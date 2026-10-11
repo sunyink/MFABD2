@@ -30,6 +30,13 @@ __version__ = "1.1.0"
 # 代理执行而非直接调 controller，是为了继承框架的拟人化曲线、end_hold 惯性保持，
 # 也让动作参数留在 Pipeline 里可被 interface / pipeline_manager 覆盖。
 #
+# [截图时点]
+# 前帧 → run_task(proxy_node) 整段返回 → settle_delay → 后帧 → 比较。
+# run_task(proxy_node) 会执行代理自身的 next/on_error；代理子流程跑完或退栈结束后，
+# 才回到 SmartAction 做后帧比较；宿主动作最终返回后，才走宿主的 next/on_error。
+# 只比较单次 Swipe：用 Agt_Proxy_Blank + proxy_override，代理不接后续链。
+# 代理若接微调，比较范围和每次重试都包含微调；不会在滑动中途提前判定。
+#
 # ------------------------------------------------------------------------------
 # 决策表：态当 key，行为当 value
 # ------------------------------------------------------------------------------
