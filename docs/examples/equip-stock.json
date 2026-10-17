@@ -1,0 +1,21 @@
+{
+    "schema_version": 2,
+    "stock": {
+        "leather": 1000,
+        "cloth": 1000,
+        "peat": 1000,
+        "wood": 1000,
+        "iron": 1000,
+        "rice": 12,
+        "gold": 100000,
+        "tonic": 1000
+    },
+    "limits": {
+        "rice": 12
+    },
+    "reserve": {
+        "wood": 500
+    },
+    "buy_tonic": true,
+    "target_level": null
+}
