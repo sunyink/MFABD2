@@ -230,7 +230,7 @@ class ConfigError(Exception):
 #
 # 注意 _LEDGERS 是 agent 进程里的普通全局 dict，框架不知道它的存在、也不会替我们清理：
 # 框架只丢弃它自己那一半（任务结束时撤销 override）。所以任务一结束，对应的桶就变成了
-# 谁也查不到的死数据，得靠 _ledger() 里那次清理回收，否则一直留到进程退出。
+# 谁也查不到的死数据，一直留到进程退出（_ledger() 里那次清理在现行框架下回收不到它，见那里）。
 _LEDGERS: "dict[int, dict[str, dict]]" = {}
 
 _MISSING = object()
@@ -243,11 +243,12 @@ _ATOMIC_KEYS = frozenset({"custom_action_param", "custom_recognition_param"})
 
 def _ledger(argv: CustomAction.RunArg) -> dict:
     task_id = argv.task_detail.task_id
-    # 只清任务号**比自己大**的桶。task_id 单调递增，所以"比我大"必然是我（或我的兄弟）
-    # 派出去、且已经跑完的子任务 —— context.run_task() 每调一次就开一个新任务号。
-    # 反过来写成 != 会让子任务把父任务的桶删掉：父任务只是在等子任务返回，并没有结束，
-    # 它登记的还原点还要用。代价是先后两个顶层任务之间不再即时回收，旧桶留到 agent
-    # 进程退出 —— 只有调过本模块的任务才建桶，量级可忽略。
+    # 嵌套 context.run_task() 里的动作看到的仍是所在顶层任务的号（框架另开的任务号只在
+    # run_task 的返回值上，v5.14.3 实测），所以一个顶层任务连同它嵌套调起的共用一个桶。
+    # 任务号只增不减，比自己大的桶在现行框架下不会出现，这次清理实际什么也不删；留着是防
+    # 框架改成嵌套任务另报任务号——那时父任务再来就回收跑完的子任务的桶。不能写成 !=：
+    # 子任务会删掉还在等它返回的父任务的桶。先后几个顶层任务的旧桶留到 agent 进程退出 ——
+    # 只有调过本模块的任务才建桶，量级可忽略。
     for stale in [k for k in _LEDGERS if k > task_id]:
         del _LEDGERS[stale]
     return _LEDGERS.setdefault(task_id, {})
