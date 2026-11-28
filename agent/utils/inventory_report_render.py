@@ -722,13 +722,22 @@ def _exchange_block(model, show):
             out.append(f'<tr class="sub"><td class="sticky">{esc(span["name"])}</td><td class="num">{fmt(span["delta"], sign=True)}'
                        f'<span class="amt">与{esc(merged)}合成一笔（{esc(span["from"])}→{esc(span["to"])}）</span></td></tr>')
         out.append("</tbody></table></div>")
+    visits = section["visits"]
     if section["runs"] and not (section["items"] or section["spans"]):
         out.append('<p class="small mut">这一段的盘点里没有兑换带来的变化。</p>')
     elif not section["runs"]:
-        out.append('<p class="small mut">' + ("买成过，买到的还没盘：下一个收尾位置（商店套利收尾、结束游戏、手动结账）盘到票券与养成材料才进表，"
-                                             "隔到次日才盘的记在次日的期初调整。" if section["pending"]
-                                             else "去过代币商店，一件没买成，库存不受影响。") + "</p>")
-    visits = section["visits"]
+        if section["pending"]:
+            text = ("买成过，买到的还没盘：下一个收尾位置（商店套利收尾、结束游戏、手动结账）盘到票券与养成材料才进表，"
+                    "隔到次日才盘的记在次日的期初调整。")
+        elif all(visit["spent"] == 0 for visit in visits):
+            text = "去过代币商店，一件没买成，库存不受影响。"
+        else:
+            # 兑换的始标记要等代币商店做完、回到主页才留：任务在那之前停了就只有到店记录。缺标记不等于没买成。
+            text = ("有到店记录，但没有可归账的兑换记录：兑换记录要等代币商店做完、回到主页才留，任务在那之前停下就会这样。"
+                    + ("下表花掉不为 0 的店买成过东西，" if any(visit["spent"] for visit in visits)
+                       else "离店余额没读到的店买没买成无从判断，")
+                    + "买到的不在这一节，记在它所在那一段的列里。")
+        out.append(f'<p class="small mut">{text}</p>')
     if visits:
         out.append('<div class="tw"><table><thead><tr><th class="sticky">主页面商店</th><th class="num">进店余额</th>'
                    '<th class="num">离店余额</th><th class="num">花掉</th><th>时刻</th></tr></thead><tbody>')
@@ -743,7 +752,7 @@ def _exchange_block(model, show):
     if section["combined"]:
         notes.append("与商店套利同一段时，金币、天赋神药按代币商店前后两次顶栏读数之差拆给兑换，余下的归商店套利")
     if section["unsplit"]:
-        notes.append(f'{"、".join(section["unsplit"])}的顶栏没读全，没有拆，整笔在商店套利那一列')
+        notes.append(f'{"、".join(section["unsplit"])}的顶栏没读全，没能拆给兑换，与商店套利动的合在一起记')
     if visits:
         notes.append("代币余额是各店右上角的读数，只列数量、不估值；赛季活动商店的代币不记")
     out.append(f'<p class="small mut">{esc("。".join(notes))}。资产表与收益表里只有「商店兑换」一行合计。</p></section>')

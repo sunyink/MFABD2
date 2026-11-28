@@ -559,7 +559,7 @@ def _notices(status, first_ever, day_intervals, day_scans, tail, checks, shop, v
         exchange = interval.get("exchange") or {}
         if exchange.get("combined") and exchange["unsplit"]:
             notices.append({"level": "warn", "text": f"{span} 代币商店前后的顶栏没读全（{'、'.join(exchange['unsplit'])}）："
-                                                     "这几样没能拆给商店兑换，整笔记在商店一列。"})
+                                                     "这几样没能拆给商店兑换，与商店套利动的合在一起记。"})
     for position, scan in enumerate(day_scans):
         if scan["unknown"]:
             if position == 0 and not first_ever:

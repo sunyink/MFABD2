@@ -30,6 +30,7 @@ with patch.object(AgentServer, "custom_action", _keep), patch.object(AgentServer
         patch.object(AgentServer, "tasker_sink", _keep), patch.object(AgentServer, "context_sink", _keep), \
         patch.object(AgentServer, "_set_api_properties", lambda *args, **kwargs: None):
     from action import ledger_point as point  # noqa: E402
+    from action import token_shop  # noqa: E402
 from utils import arbitrage_store as store  # noqa: E402
 from utils import ledger_config, task_journal  # noqa: E402
 from utils.ledger_rules import ALL_SCOPES  # noqa: E402
@@ -199,6 +200,36 @@ class LedgerPointTests(unittest.TestCase):
         self.task("Close_HomePage", 102)
         self.run_point("queue_end", None, 102, "Close_HomePage")
         self.assertEqual(self.scans[-1]["scope"], list(ALL_SCOPES))   # 之前没有可接的盘点：收尾全盘
+
+    def test_token_shop_probe_scan_that_did_not_return_still_reads_currency(self):
+        """进店前补盘没回到原位：之后三处入口都先回主页，可以换页面——去箱庭把这一盘的货币读到，顶栏也在那里读。"""
+        context = Roaming()
+        self.task("TokenShop_Start", 101)
+        self.scan_result = {"executed": True, "returned": False}
+        self.run_point("probe", "exchange", 101, "TokenShop_Start", context)
+        self.assertEqual(context.ran, ["Global_ToSandBox"])                       # 页面不明：不在原地读
+        attached, bar = self.events("currency_reading")
+        self.assertEqual((attached["scan_id"], attached["gold"]), ("scan1", 12345))
+        self.assertEqual((bar["scan_id"], bar["origin"]["mark"], bar["gold"], bar["tonic"]), (None, "probe", 12345, 9))
+
+    def test_token_shop_top_bar_resets_the_page_until_it_is_read(self):
+        """离店后那次顶栏原地读不全：回箱庭、再回主界面各读几次（这两次读数是拆金币、神药的唯一依据）。"""
+        context = Roaming()
+        self.task("TokenShop_Start", 101)
+        self.currency_queue = [{"gold": None}] * (point.CURRENCY_TRIES * 2) + [{"tonic": None}]
+        self.run_point("begin", "exchange", 101, "TokenShop_Start", context)
+        self.assertEqual(context.ran, ["Global_ToSandBox", "Global_ToHomePage"])
+        bar, = self.events("currency_reading")
+        self.assertEqual((bar["gold"], bar["tonic"], bar["origin"]["mark"]), (12345, 9, "begin"))
+        self.assertEqual(self.currency_calls, [False] * (point.CURRENCY_TRIES * 2 + 1))   # 顶栏从不点开钻石弹窗
+
+    def test_token_shop_top_bar_does_not_roam_when_the_task_is_stopping(self):
+        context = Roaming(stopping=True)
+        self.task("TokenShop_Start", 101)
+        self.currency_queue = [{"gold": None}] * 10
+        self.run_point("begin", "exchange", 101, "TokenShop_Start", context)
+        self.assertEqual(context.ran, [])
+        self.assertIsNone(self.events("currency_reading")[-1]["gold"])
 
     def test_k21_collect_marks_carry_the_cycle_records(self):
         MemoryAccountStore.data = {"cycles": {"Story_01_血骑士@g_weekly": "2025-11-15 20:00:00",
@@ -725,6 +756,70 @@ class LedgerConfigTests(unittest.TestCase):
                 self.assertEqual(ledger_config.ledger_options(session)["scan"], False)            # 沿用上一次读成的
                 bad = SimpleNamespace(source="mfaa", project_root=root, instance_id="../one")
                 self.assertEqual(ledger_config.ledger_options(bad), ledger_config.DEFAULTS)
+
+
+class ShopScreen:
+    """主页面商店的假画面：截图恒成功；识别按节点名给结果——余额节点给一个数，别的（进店节点）认不认得到由 on_tab 定。"""
+
+    def __init__(self, balance, on_tab=True):
+        self.balance, self.on_tab, self.asked = balance, on_tab, []
+        image = SimpleNamespace(size=1)
+        job = SimpleNamespace(wait=lambda: SimpleNamespace(get=lambda: image))
+        self.tasker = SimpleNamespace(controller=SimpleNamespace(post_screencap=lambda: job))
+
+    def get_node_object(self, name):
+        return SimpleNamespace(attach={})
+
+    def run_recognition(self, name, image):
+        self.asked.append(name)
+        if name == "Agt_TokenShop_Balance_Ocr":
+            return SimpleNamespace(hit=True, filtered_results=[{"text": f"{self.balance:,}", "box": [1100, 20, 60, 30]}])
+        return SimpleNamespace(hit=self.on_tab, filtered_results=[])
+
+
+class TokenShopBalanceTests(unittest.TestCase):
+    """主页面商店进店、离店的代币余额凭证：离店时用进店节点的识别核子页签，不是本店就不记离店余额。"""
+
+    def setUp(self):
+        token_shop._ENTERED.clear()
+        self.saved = []
+        for target, attribute, value in (
+                (token_shop, "current_session", lambda: SimpleNamespace(source="injected")),
+                (token_shop, "sync_from_context", lambda context, where="", stop=True: True),
+                (token_shop, "save_token_balance", lambda event: self.saved.append(event) or True),
+                (token_shop.ledger_config, "ledger_options", lambda session: {"scan": True})):
+            patcher = patch.object(target, attribute, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def balance(context, phase, task_id=101):
+        param = {"phase": "enter", "shop": "金线"} if phase == "enter" else {"phase": "leave"}
+        node = "TokenShop_GoldThread_InShop" if phase == "enter" else "TokenShop_Balance_Leave"
+        args = SimpleNamespace(custom_action_param=json.dumps(param, ensure_ascii=False), node_name=node,
+                               task_detail=SimpleNamespace(task_id=task_id, entry="TokenShop_Start"))
+        return token_shop.TokenShopBalance().run(context, args)
+
+    def test_leave_on_the_same_tab_records_the_balance(self):
+        self.assertTrue(self.balance(ShopScreen(85_141), "enter"))
+        screen = ShopScreen(82_141)
+        self.assertTrue(self.balance(screen, "leave"))
+        self.assertEqual([(event["shop"], event["phase"], event["balance"]) for event in self.saved],
+                         [("金线", "enter", 85_141), ("金线", "leave", 82_141)])
+        self.assertEqual(screen.asked, ["TokenShop_GoldThread_InShop", "Agt_TokenShop_Balance_Ocr"])
+
+    def test_leave_on_another_tab_leaves_the_balance_empty(self):
+        """回顶时切去别家没切回来：画面上的余额是别家的，记成这家的离店余额会算错花掉多少。"""
+        self.balance(ShopScreen(85_141), "enter")
+        screen = ShopScreen(100, on_tab=False)
+        self.assertTrue(self.balance(screen, "leave"))
+        self.assertEqual((self.saved[-1]["phase"], self.saved[-1]["balance"]), ("leave", None))
+        self.assertEqual(screen.asked, ["TokenShop_GoldThread_InShop"])   # 不在本店就不去读余额
+
+    def test_leave_of_another_task_does_not_borrow_the_shop(self):
+        self.balance(ShopScreen(85_141), "enter", task_id=101)
+        self.assertTrue(self.balance(ShopScreen(82_141), "leave", task_id=102))
+        self.assertEqual([event["phase"] for event in self.saved], ["enter"])
 
 
 if __name__ == "__main__":

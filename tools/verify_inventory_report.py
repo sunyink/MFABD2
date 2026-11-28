@@ -826,11 +826,43 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(model["exchange"]["visits"][0]["spent"], 0)
         self.assertIn("一件没买成", render_day_html(model))
 
+    def test_x3b_purchase_without_exchange_mark_is_not_called_nothing_bought(self):
+        """买成了、回主页前任务就停了：没有兑换标记，但余额少了——不能说「一件没买成」。"""
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(兽肉=10)
+        story.at("end", "collect", ("A",))
+        story.task("TokenShop_Start").at("probe", "exchange").bar("probe")
+        story.token("金线", "enter", 85_141).work(30, 精炼石=20).token("金线", "leave", 82_141)
+        story.task("Arbitrage_Start").at("begin", "shop").work(30, 兽肉=-5)
+        model = story.at("end", "shop", ("A",)).report()
+        self.assertEqual((model["exchange"]["runs"], model["exchange"]["pending"]), (0, False))
+        page = render_day_html(model)
+        self.assertNotIn("一件没买成", page)
+        self.assertIn("没有可归账的兑换记录", page)
+        self.assertIn("花掉不为 0 的店买成过东西", page)
+
+    def test_x3c_visit_whose_leave_balance_is_missing_is_left_open(self):
+        """离店余额记空（没读到，或离店时子页签已不是本店）：买没买成无从判断，照实说。"""
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(兽肉=10)
+        story.at("end", "collect", ("A",))
+        story.task("TokenShop_Start").at("probe", "exchange").bar("probe")
+        story.token("金线", "enter", 85_141).work(30).token("金线", "leave", None)
+        story.task("Arbitrage_Start").at("begin", "shop").work(30, 兽肉=-5)
+        model = story.at("end", "shop", ("A",)).report()
+        self.assertIsNone(model["exchange"]["visits"][0]["spent"])
+        page = render_day_html(model)
+        self.assertNotIn("一件没买成", page)
+        self.assertIn("买没买成无从判断", page)
+
     def test_x4_top_bar_not_read_after_leaving_keeps_that_currency_with_the_shop(self):
         model = self.exchange_run(Story(), close_fields=("gold",)).report()
         self.assertEqual(moved(model, "天赋神药"), {"shop": 50})
         self.assertEqual(model["exchange"]["unsplit"], ["天赋神药"])
-        self.assertTrue(any("天赋神药" in notice["text"] and "没读全" in notice["text"] for notice in model["notices"]))
+        self.assertTrue(any("天赋神药" in notice["text"] and "没读全" in notice["text"] and "合在一起记" in notice["text"]
+                            for notice in model["notices"]))
         self.assertTrue(all(check["ok"] for check in model["checks"]))
 
     def test_x5_exchange_without_a_scan_right_before_it_is_flagged(self):
