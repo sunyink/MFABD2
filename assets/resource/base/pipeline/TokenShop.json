@@ -323,7 +323,7 @@
         ]
     },
     "TokenShop_Balance_Leave": {
-        "desc": "离店前读一次右上角的代币余额（py TokenShopBalance，店名取本任务最近一次进的店），与进店那次一起给库存记账算这家店花掉多少；记账关着时不读。动作永远成功，之后退栈回商店队列。主页面商店两个离店出口（TokenShop_Queue_Halt、TokenShop_Queue_End）共用。",
+        "desc": "离店前读一次右上角的代币余额（py TokenShopBalance，店名取本任务最近一次进的店，并用进店那个节点的识别核子页签：不是本店就不记离店余额），与进店那次一起给库存记账算这家店花掉多少；记账关着时不读。动作永远成功，之后退栈回商店队列。主页面商店两个离店出口（TokenShop_Queue_Halt、TokenShop_Queue_End）共用。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "TokenShopBalance",
@@ -599,7 +599,7 @@
         "post_delay": 0
     },
     "TokenShop_Sweep_Bottom": {
-        "desc": "这一件找到底了（下翻画面没变，或回顶失败）：TokenShop_Sweep_MarkBottom／TokenShop_Sweep_RewindFail 打开标记 TokenShop_SweepBottom，回到这一件由这里认到、清标记，退栈回这一档的队列找下一件。",
+        "desc": "这一件找到底了（下翻画面没变，或回顶失败）：TokenShop_Sweep_MarkBottom／<店>_RewindFail 打开标记 TokenShop_SweepBottom，回到这一件由这里认到、清标记，退栈回这一档的队列找下一件。",
         "recognition": "Custom",
         "custom_recognition": "CheckTag",
         "custom_recognition_param": {
@@ -654,17 +654,17 @@
         },
         "post_delay": 0
     },
-    "TokenShop_Sweep_RewindFail": {
-        "desc": "回顶失败（点回本店后列表还不在顶部，点了 3 次都不行；或标题认不到）：打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。",
+    "TokenShop_Sweep_RewindLost": {
+        "desc": "回顶失败，而且本店的子页签不亮（排在各店 <店>_RewindFail 之后，它没认到才轮到这里）：画面多半停在回顶时借去的那家店——第一下切过去了、第二下没切回来。接着找下一件的话，会在别家的列表里认到同名商品，按本店的档位与保留量买下去。打开停下标记，这家店到此为止：退栈回那件，由 TokenShop_Sweep_Halt 一路退回 <店>_InShop，从 TokenShop_Queue_Halt 离店（离店那次读余额的 py 会核子页签，不是本店就不记离店余额）。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "UpdateTag",
         "custom_action_param": {
-            "tag": "TokenShop_SweepBottom",
+            "tag": "TokenShop_Halt",
             "value": -1
         },
         "post_delay": 0,
-        "focus": "TS.回不到列表顶部，这件跳过"
+        "focus": "TS.切不回本店的页签，这家店停下"
     },
     "TokenShop_Item_Bought": {
         "desc": "这件这个月已经买完：借锚点 TS_Item 的框（那件 _Find 认到的价格那一格），那里写的是「购买完成」就收工，退栈回这一档的队列找下一件，不再往下翻。主页面商店买满的格子留在原位，所以买过的也能在它那一页认到。只识别（only_rec）：这一格的框是 _Find 刚检测出来的，跳过检测直接认；这样它也不进合批 OCR——11-24 实机生命精髓那格，借来的小框和弹窗名称、购买按钮合成一批检测，整批返回空，等了 5 秒补点；离线复现时放宽 roi 合批照样全空，只识别每次都认到。",
@@ -3302,7 +3302,7 @@
         ]
     },
     "TokenShop_GoldThread_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「希望粉末」的子页签，再由 TokenShop_GoldThread_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_GoldThread_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「希望粉末」的子页签，再由 TokenShop_GoldThread_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_GoldThread_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_GoldThread_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -3318,12 +3318,12 @@
             "TokenShop_GoldThread_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_GoldThread_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_GoldThread_RewindBack": {
-        "desc": "点回子页签「金线」（固定位置）；TokenShop_GoldThread_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「金线」（固定位置）；TokenShop_GoldThread_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_GoldThread_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -3343,9 +3343,25 @@
             "TokenShop_GoldThread_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_GoldThread_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_GoldThread_RewindFail": {
+        "desc": "回顶失败、但子页签「金线」还亮着（借 TokenShop_GoldThread_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「希望粉末」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_GoldThread_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_GoldThread_AtTop": {
         "desc": "列表在顶部：子页签「金线」亮着（借 TokenShop_GoldThread_InShop 的识别），且第一行那一条里认得到「属性甄选抽抽乐兑换券、UR专用装备抽抽乐兑换券」之一或限时服装的倒计时（Rec_<TokenShop_GoldThread_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -4565,7 +4581,7 @@
         ]
     },
     "TokenShop_HopePowder_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「金线」的子页签，再由 TokenShop_HopePowder_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_HopePowder_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「金线」的子页签，再由 TokenShop_HopePowder_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_HopePowder_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_HopePowder_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -4581,12 +4597,12 @@
             "TokenShop_HopePowder_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_HopePowder_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_HopePowder_RewindBack": {
-        "desc": "点回子页签「希望粉末」（固定位置）；TokenShop_HopePowder_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「希望粉末」（固定位置）；TokenShop_HopePowder_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_HopePowder_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -4606,9 +4622,25 @@
             "TokenShop_HopePowder_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_HopePowder_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_HopePowder_RewindFail": {
+        "desc": "回顶失败、但子页签「希望粉末」还亮着（借 TokenShop_HopePowder_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「金线」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_HopePowder_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_HopePowder_AtTop": {
         "desc": "列表在顶部：子页签「希望粉末」亮着（借 TokenShop_HopePowder_InShop 的识别），且第一行那一条里认得到「1★升星之星、2★升星之星」之一或限时服装的倒计时（Rec_<TokenShop_HopePowder_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -4964,7 +4996,7 @@
         ]
     },
     "TokenShop_RefineTrace_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「金线」的子页签，再由 TokenShop_RefineTrace_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_RefineTrace_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「金线」的子页签，再由 TokenShop_RefineTrace_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_RefineTrace_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_RefineTrace_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -4980,12 +5012,12 @@
             "TokenShop_RefineTrace_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_RefineTrace_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_RefineTrace_RewindBack": {
-        "desc": "点回子页签「精炼痕迹」（固定位置）；TokenShop_RefineTrace_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「精炼痕迹」（固定位置）；TokenShop_RefineTrace_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_RefineTrace_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -5005,9 +5037,25 @@
             "TokenShop_RefineTrace_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_RefineTrace_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_RefineTrace_RewindFail": {
+        "desc": "回顶失败、但子页签「精炼痕迹」还亮着（借 TokenShop_RefineTrace_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「金线」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_RefineTrace_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_RefineTrace_AtTop": {
         "desc": "列表在顶部：子页签「精炼痕迹」亮着（借 TokenShop_RefineTrace_InShop 的识别），且第一行那一条里认得到「21–24 分装备分数更改券」之一（Rec_<TokenShop_RefineTrace_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -5685,7 +5733,7 @@
         ]
     },
     "TokenShop_MirrorWar_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「恶魔城」的子页签，再由 TokenShop_MirrorWar_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_MirrorWar_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「恶魔城」的子页签，再由 TokenShop_MirrorWar_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_MirrorWar_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_MirrorWar_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -5701,12 +5749,12 @@
             "TokenShop_MirrorWar_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_MirrorWar_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_MirrorWar_RewindBack": {
-        "desc": "点回子页签「镜中之战」（固定位置）；TokenShop_MirrorWar_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「镜中之战」（固定位置）；TokenShop_MirrorWar_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_MirrorWar_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -5726,9 +5774,25 @@
             "TokenShop_MirrorWar_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_MirrorWar_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_MirrorWar_RewindFail": {
+        "desc": "回顶失败、但子页签「镜中之战」还亮着（借 TokenShop_MirrorWar_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「恶魔城」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_MirrorWar_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_MirrorWar_AtTop": {
         "desc": "列表在顶部：子页签「镜中之战」亮着（借 TokenShop_MirrorWar_InShop 的识别），且第一行那一条里认得到「UR专用装备抽抽乐兑换券、精炼水晶」之一或限时服装的倒计时（Rec_<TokenShop_MirrorWar_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -6314,7 +6378,7 @@
         ]
     },
     "TokenShop_EvilCastle_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_EvilCastle_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_EvilCastle_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_EvilCastle_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_EvilCastle_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_EvilCastle_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -6330,12 +6394,12 @@
             "TokenShop_EvilCastle_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_EvilCastle_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_EvilCastle_RewindBack": {
-        "desc": "点回子页签「恶魔城」（固定位置）；TokenShop_EvilCastle_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「恶魔城」（固定位置）；TokenShop_EvilCastle_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_EvilCastle_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -6355,9 +6419,25 @@
             "TokenShop_EvilCastle_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_EvilCastle_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_EvilCastle_RewindFail": {
+        "desc": "回顶失败、但子页签「恶魔城」还亮着（借 TokenShop_EvilCastle_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「镜中之战」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_EvilCastle_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_EvilCastle_AtTop": {
         "desc": "列表在顶部：子页签「恶魔城」亮着（借 TokenShop_EvilCastle_InShop 的识别），且第一行那一条里认得到「黄色史莱姆、蓝色史莱姆」之一（Rec_<TokenShop_EvilCastle_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -7808,7 +7888,7 @@
         ]
     },
     "TokenShop_Guild_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_Guild_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_Guild_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_Guild_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_Guild_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_Guild_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -7824,12 +7904,12 @@
             "TokenShop_Guild_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_Guild_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_Guild_RewindBack": {
-        "desc": "点回子页签「公会」（固定位置）；TokenShop_Guild_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「公会」（固定位置）；TokenShop_Guild_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_Guild_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -7849,9 +7929,25 @@
             "TokenShop_Guild_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_Guild_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_Guild_RewindFail": {
+        "desc": "回顶失败、但子页签「公会」还亮着（借 TokenShop_Guild_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「镜中之战」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_Guild_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_Guild_AtTop": {
         "desc": "列表在顶部：子页签「公会」亮着（借 TokenShop_Guild_InShop 的识别），且第一行那一条里认得到「抽抽乐券、女神之泪、觉醒灵药、力量精髓」之一（Rec_<TokenShop_Guild_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -8866,7 +8962,7 @@
         ]
     },
     "TokenShop_GoldArena_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_GoldArena_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_GoldArena_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_GoldArena_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_GoldArena_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_GoldArena_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -8882,12 +8978,12 @@
             "TokenShop_GoldArena_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_GoldArena_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_GoldArena_RewindBack": {
-        "desc": "点回子页签「黄金竞技场」（固定位置）；TokenShop_GoldArena_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「黄金竞技场」（固定位置）；TokenShop_GoldArena_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_GoldArena_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -8907,9 +9003,25 @@
             "TokenShop_GoldArena_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_GoldArena_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_GoldArena_RewindFail": {
+        "desc": "回顶失败、但子页签「黄金竞技场」还亮着（借 TokenShop_GoldArena_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「镜中之战」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_GoldArena_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_GoldArena_AtTop": {
         "desc": "列表在顶部：子页签「黄金竞技场」亮着（借 TokenShop_GoldArena_InShop 的识别），且第一行那一条里认得到「抽抽乐券、精炼水晶、属性甄选抽抽乐兑换券」之一（Rec_<TokenShop_GoldArena_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -10027,7 +10139,7 @@
         ]
     },
     "TokenShop_Fishing_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_Fishing_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_Fishing_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_Fishing_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_Fishing_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_Fishing_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -10043,12 +10155,12 @@
             "TokenShop_Fishing_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_Fishing_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_Fishing_RewindBack": {
-        "desc": "点回子页签「钓鱼」（固定位置）；TokenShop_Fishing_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「钓鱼」（固定位置）；TokenShop_Fishing_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_Fishing_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -10068,9 +10180,25 @@
             "TokenShop_Fishing_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_Fishing_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_Fishing_RewindFail": {
+        "desc": "回顶失败、但子页签「钓鱼」还亮着（借 TokenShop_Fishing_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「镜中之战」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_Fishing_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_Fishing_AtTop": {
         "desc": "列表在顶部：子页签「钓鱼」亮着（借 TokenShop_Fishing_InShop 的识别），且第一行那一条里认得到「装饰币、金币、精炼粉末」之一（Rec_<TokenShop_Fishing_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",
@@ -10655,7 +10783,7 @@
         ]
     },
     "TokenShop_SoulDisk_Rewind": {
-        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_SoulDisk_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_SoulDisk_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "一件商品在上一件停下的那一页认不到时回顶（每件一次：max_hit 1，各件开头清零）：点同一级里「镜中之战」的子页签，再由 TokenShop_SoulDisk_RewindBack 点回本店——切过页签，列表回到顶部，由 TokenShop_SoulDisk_AtTop 认顶部特征确认。点回本店那一步 4 秒没认到标题，走 on_error：本店子页签还亮着就这件跳过（TokenShop_SoulDisk_RewindFail），不亮就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Click",
@@ -10671,12 +10799,12 @@
             "TokenShop_SoulDisk_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_SoulDisk_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
     },
     "TokenShop_SoulDisk_RewindBack": {
-        "desc": "点回子页签「魂之盘」（固定位置）；TokenShop_SoulDisk_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error 的 TokenShop_Sweep_RewindFail（这件跳过）。",
+        "desc": "点回子页签「魂之盘」（固定位置）；TokenShop_SoulDisk_AtTop 认到列表在顶部就退回那件开始找，没认到再点，最多 3 次（各件开头清零），还不在顶部走 on_error：本店子页签亮着就这件跳过（TokenShop_SoulDisk_RewindFail），不亮（3 次都没切回来）就这家店停下（TokenShop_Sweep_RewindLost）。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -10696,9 +10824,25 @@
             "TokenShop_SoulDisk_RewindBack"
         ],
         "on_error": [
-            "TokenShop_Sweep_RewindFail",
-            "Global_Null"
+            "TokenShop_SoulDisk_RewindFail",
+            "TokenShop_Sweep_RewindLost"
         ]
+    },
+    "TokenShop_SoulDisk_RewindFail": {
+        "desc": "回顶失败、但子页签「魂之盘」还亮着（借 TokenShop_SoulDisk_InShop 的识别：页签文字加亮色色核）：还在本店，只是列表没回到顶部。打开到底标记，退栈回那件，由 TokenShop_Sweep_Bottom 结束这一件、找下一件。从列表半中间往下找会漏掉上面的格子，宁可这件不买。排在 TokenShop_Sweep_RewindLost 前面：子页签不亮（画面停在「镜中之战」或别处）才轮到它，这家店停下。",
+        "recognition": "Or",
+        "any_of": [
+            "TokenShop_SoulDisk_InShop"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "TokenShop_SweepBottom",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "TS.回不到列表顶部，这件跳过"
     },
     "TokenShop_SoulDisk_AtTop": {
         "desc": "列表在顶部：子页签「魂之盘」亮着（借 TokenShop_SoulDisk_InShop 的识别），且第一行那一条里认得到「精炼粉末、女神之泪、金币、高级招募契约书」之一（Rec_<TokenShop_SoulDisk_AtTop>_Ocr）。等商品区静止后退栈回那件，开始找。",

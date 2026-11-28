@@ -156,7 +156,8 @@ class TokenShopQuantity(CustomAction):
             return False
 
 
-_ENTERED: dict = {}   # 任务号 → 这个任务最近一次进的店名；离店那次的店名取它（离店节点九家共用）
+# 任务号 → 这个任务最近一次进的（店名, 进店节点名）。离店节点九家共用：店名取它，子页签拿进店节点的识别核
+_ENTERED: dict = {}
 
 
 @AgentServer.custom_action("TokenShopBalance")
@@ -165,7 +166,9 @@ class TokenShopBalance(CustomAction):
     （代币商店接入计划 §2.4：按店名叫、不读代币名；赛季活动商店不记）。
 
     参数 {"phase": "enter", "shop": "金线"}（挂在各家 _InShop 上）／ {"phase": "leave"}（九家共用的离店节点，
-    店名取本任务最近一次进的店）。只在库存记账开着、账号确认过时读。永远返回 True：读不到只记日志，不打断兑换。
+    店名取本任务最近一次进的店）。离店时先用进店那个节点的识别（子页签文字加亮色）核一遍还在不在这家店：
+    回顶时切去别家没切回来，画面上是别家的余额，记成这家的离店余额会算错花掉多少——不在就把离店余额记空。
+    只在库存记账开着、账号确认过时读。永远返回 True：读不到只记日志，不打断兑换。
     """
 
     def run(self, context, argv):
@@ -173,12 +176,13 @@ class TokenShopBalance(CustomAction):
             raw = argv.custom_action_param
             params = raw if isinstance(raw, dict) else json.loads(str(raw or "{}"))
             phase, task_id = params.get("phase"), argv.task_detail.task_id
+            tab = None
             if phase == "enter":
                 shop = str(params.get("shop") or "")
                 _ENTERED.clear()   # 只留当前任务：任务号单调递增、不复用，旧的用不着
-                _ENTERED[task_id] = shop
+                _ENTERED[task_id] = (shop, argv.node_name)
             elif phase == "leave":
-                shop = _ENTERED.get(task_id)
+                shop, tab = _ENTERED.get(task_id) or (None, None)
             else:
                 raise ValueError(f"参数 phase 不对：{phase!r}")
             if not shop:
@@ -192,14 +196,19 @@ class TokenShopBalance(CustomAction):
             image = context.tasker.controller.post_screencap().wait().get()
             if image is None or not getattr(image, "size", 0):
                 raise RuntimeError("截图失败")
-            attach = getattr(context.get_node_object(_CONFIG), "attach", None) or {}
-            balance = balance_from(context.run_recognition(attach.get("balance_node", "Agt_TokenShop_Balance_Ocr"), image))
+            elsewhere = bool(tab) and not getattr(context.run_recognition(tab, image), "hit", False)
+            if elsewhere:
+                balance = None
+            else:
+                attach = getattr(context.get_node_object(_CONFIG), "attach", None) or {}
+                balance = balance_from(context.run_recognition(attach.get("balance_node", "Agt_TokenShop_Balance_Ocr"), image))
             saved = save_token_balance({"shop": shop, "phase": phase, "balance": balance, "at": utc_now(),
                                         "session": task_journal.SESSION,
                                         "task": {"entry": getattr(argv.task_detail, "entry", None), "task_id": task_id}})
             (mfaalog.info if balance is not None else mfaalog.warning)(
                 f"[TokenShop] {'⚠️ ' if balance is None else ''}{shop}{'进店' if phase == 'enter' else '离店'}代币余额 "
-                + (f"{balance:,}" if balance is not None else "没读到") + ("" if saved else "（⚠️ 存档未写入）"))
+                + (f"{balance:,}" if balance is not None else f"不记：子页签不是{shop}" if elsewhere else "没读到")
+                + ("" if saved else "（⚠️ 存档未写入）"))
         except Exception as exc:
             mfaalog.warning(f"[TokenShop] ⚠️ 代币余额没记成（不影响兑换）：{exc}")
         return True

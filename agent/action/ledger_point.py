@@ -115,18 +115,16 @@ def _merge_currency(record, fresh) -> dict:
     return merged
 
 
-def _read_currency(context, label: str, scan_id: str, *, roam: bool, here: bool = True) -> None:
-    """盘点之后读顶栏三大货币，挂在这次盘点名下。读不全就原地隔一秒再读，最多 CURRENCY_TRIES 次。
-    roam（收尾位置）：还读不全就回箱庭、再回主界面，各读几次（U68）。收尾之后没有下一次盘点，玩家接着手动玩会改库存，
-    这一盘是下一日期初调整的基准，要收干净。收尾位置都是任务的最后一步，换页面不打乱所在流程；任务开头的位置不换。
-    here=False：盘点没回到原位，页面不明，不在原地读。读不到的项记空，读数异常只记日志。"""
+def _read_around(context, label: str, what: str, *, here: bool, roam: bool, read, missing) -> tuple:
+    """原地读，缺了隔一秒再读，最多 CURRENCY_TRIES 次；roam 时还缺就依次去 CURRENCY_PLACES 各读几次。
+    read(已拼好的读数) 读一次；missing(读数) 列还缺的项。任务被停就不再换页面。返回（拼好的读数或 None，读过的地方）。"""
     record, tried = None, []
     for place, where in (((None, "原地"),) if here else ()) + (CURRENCY_PLACES if roam else ()):
         if place is not None:
             try:
                 if context.tasker.stopping:
                     break
-                mfaalog.info(f"[Ledger] {label}：货币还缺{'、'.join(_missing(record))}，{where}再读")
+                mfaalog.info(f"[Ledger] {label}：{what}还缺{'、'.join(missing(record))}，{where}再读")
                 detail = context.clone().run_task(place)
                 if detail is None or not detail.status.succeeded:
                     mfaalog.warning(f"[Ledger] ⚠️ {label}：{where}没成功，照样试读")
@@ -136,16 +134,28 @@ def _read_currency(context, label: str, scan_id: str, *, roam: bool, here: bool 
             if attempt:
                 time.sleep(CURRENCY_WAIT)
             try:
-                fresh = read_currency(context, diamond_detail=None if record is None or record.get("diamond") is None else False)
+                fresh = read(record)
             except Exception as exc:
-                mfaalog.warning(f"[Ledger] ⚠️ {label}：货币没读成：{exc}")
+                mfaalog.warning(f"[Ledger] ⚠️ {label}：{what}没读成：{exc}")
                 continue
             record = _merge_currency(record, fresh)
-            if not _missing(record):
+            if not missing(record):
                 break
         tried.append(where)
-        if not _missing(record):
+        if not missing(record):
             break
+    return record, tried
+
+
+def _read_currency(context, label: str, scan_id: str, *, roam: bool, here: bool = True) -> None:
+    """盘点之后读顶栏三大货币，挂在这次盘点名下。读不全就原地隔一秒再读，最多 CURRENCY_TRIES 次。
+    roam：还读不全就回箱庭、再回主界面，各读几次（U68）。收尾之后没有下一次盘点，玩家接着手动玩会改库存，
+    这一盘是下一日期初调整的基准，要收干净。收尾位置都是任务的最后一步，换页面不打乱所在流程；任务开头的位置不换，
+    只有代币商店进店前（probe）例外：之后三处入口都先回主页。
+    here=False：盘点没回到原位，页面不明，不在原地读。读不到的项记空，读数异常只记日志。"""
+    record, tried = _read_around(
+        context, label, "货币", here=here, roam=roam, missing=_missing,
+        read=lambda got: read_currency(context, diamond_detail=None if got is None or got.get("diamond") is None else False))
     if record is None:
         return
     try:
@@ -165,30 +175,27 @@ def _read_currency(context, label: str, scan_id: str, *, roam: bool, here: bool 
 BAR_NEEDED = (("gold", "金币"), ("tonic", "天赋神药"))
 
 
+def _bar_missing(record) -> list:
+    return [name for field, name in BAR_NEEDED if record is None or record.get(field) is None]
+
+
 def _read_bar(context, label: str, origin: dict) -> None:
     """不跟盘点的一次顶栏读数（商店兑换的进店前、离店后），带 origin 指回这个位置，不挂在任何盘点名下。
-    只要金币与天赋神药：缺了原地隔一秒再读，最多 CURRENCY_TRIES 次；不点开钻石弹窗、不换页面（代币商店的开头与收尾
-    都先回了主页）。读不到的项记空，做账时那一样就不拆、整笔留在套利那一列。出错只记日志。"""
-    record = None
-    for attempt in range(CURRENCY_TRIES):
-        if attempt:
-            time.sleep(CURRENCY_WAIT)
-        try:
-            record = _merge_currency(record, read_currency(context, diamond_detail=False))
-        except Exception as exc:
-            mfaalog.warning(f"[Ledger] ⚠️ {label}：顶栏没读成：{exc}")
-            continue
-        if all(record.get(field) is not None for field, _ in BAR_NEEDED):
-            break
+    只要金币与天赋神药，不点开钻石弹窗：代币商店的开头与收尾都先回了主页，原地隔一秒再读，最多 CURRENCY_TRIES 次；
+    还缺就回箱庭、再回主界面各读几次——这两处都能换页面：进店前之后三处入口都先回主页，离店后是任务的最后一步。
+    这两次读数是拆金币、天赋神药的唯一依据，缺一次那一样就拆不了。读不到的项记空；出错只记日志。"""
+    record, tried = _read_around(context, label, "顶栏", here=True, roam=True, missing=_bar_missing,
+                                 read=lambda _: read_currency(context, diamond_detail=False))
     if record is None:
         return
     try:
         record.update(label=label, scan_id=None, origin=origin)
         saved = save_currency_reading(record)
-        missing = [name for field, name in BAR_NEEDED if record.get(field) is None]
+        missing = _bar_missing(record)
         (mfaalog.warning if missing else mfaalog.info)(
             f"[Ledger] {'⚠️ ' if missing else ''}{label}：顶栏金币 {_shown(record['gold'])}、天赋神药 {_shown(record['tonic'])}"
-            + ("" if saved else "（⚠️ 存档未写入）") + (f"（还缺{'、'.join(missing)}）" if missing else ""))
+            + ("" if saved else "（⚠️ 存档未写入）")
+            + (f"（{'、'.join(tried)}各读过，还缺{'、'.join(missing)}）" if missing else ""))
     except Exception as exc:
         mfaalog.warning(f"[Ledger] ⚠️ {label}：顶栏读数没存成：{exc}")
 
@@ -373,12 +380,15 @@ def _run(context: Context, argv: CustomAction.RunArg) -> None:
                 mfaalog.warning(f"[Ledger] ⚠️ {label}：盘点没执行（{record.get('error')}），留给下一个位置；"
                                 "这个任务里出售与补查不认更早的库存读数")
             else:
-                closing = mark in ledger_rules.CLOSING   # 收尾位置：任务的最后一步，后面没有下一盘，可以换页面去把货币读到
+                closing = mark in ledger_rules.CLOSING   # 收尾位置：任务的最后一步，后面没有下一盘
+                # 读货币可以换页面的位置：收尾位置，与代币商店进店前（之后三处入口都先回主页，TokenShop.json 各 _Start）。
+                # 进店前那一盘是兑换的期初，货币缺了，兑换动的金币、天赋神药就只能和后面的并成一笔。
+                free = closing or mark == "probe"
                 record["returned"], filled = _retry(context, label, record, origin, closing=closing)
-                if record.get("returned") or closing:
+                if record.get("returned") or free:
                     if not record.get("returned"):
                         mfaalog.warning(f"[Ledger] ⚠️ {label}：盘点后没能回到原位，去箱庭读货币")
-                    _read_currency(context, label, record["scan_id"], roam=closing, here=bool(record.get("returned")))
+                    _read_currency(context, label, record["scan_id"], roam=free, here=bool(record.get("returned")))
                 else:
                     mfaalog.warning(f"[Ledger] ⚠️ {label}：盘点后没能回到原位，货币没读，页面由所在流程自行恢复")
                 # 读到的数照样留在凭证里、做账照用；断了的只是不当作盘过，下一个位置还能补。
