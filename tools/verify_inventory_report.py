@@ -8,6 +8,7 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -1290,6 +1291,12 @@ class CrossDayTests(unittest.TestCase):
         rice = next(row for row in model["shop"]["rows"] if row["name"] == "米")
         self.assertEqual((rice["replenish"], rice["replenish_gold"]), (100, 1700))
         page = render_day_html(model)
+        # 页面上表二那两格真的写出了数量与成交金额（金额写全数，负数带括号），不只是模型里有（Sourcery #11）
+        table = page.split("<h2>二、商店账实核对", 1)[1].split("</section>", 1)[0]
+        rows = dict(re.findall(r'<tr><td class="sticky">([^<]+)</td>(.*?)</tr>', table))
+        self.assertIn('<td class="num"><span class="q">+100</span><span class="amt">+1,700</span></td>', rows["米"])
+        self.assertIn('<td class="num"><span class="q"><span class="neg">(25)</span></span>'
+                      '<span class="amt"><span class="neg">(190,000)</span></span></td>', rows["包饭"])
         self.assertIn("其中：", page)
         # 锁定列表头「物品」后面的两行说明（11-28 用户定）：这里没给单价，表一只有数量、不带它，只有表二一处
         self.assertEqual(page.count('<span class="rowkey"><span class="q">数量（个）</span><span class="amt">金额（金币）</span></span>'), 1)
