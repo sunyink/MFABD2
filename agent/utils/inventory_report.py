@@ -729,12 +729,14 @@ def _cross_day_notices(subsequent, overnight, kst) -> list:
 
 
 def build_report(ledger, *, game_day: str, as_of: str, prices=None, cookbook=None, account=None, labels=None,
-                 kst=None, history_before=False, prior=None) -> dict | None:
+                 kst=None, history_before=False, prior=None, prior_legacy=False) -> dict | None:
     """账 → 某一个游戏日的报表模型；当天没有任何记账盘点返回 None。
 
     prior：上一张定稿表的期末余额（它的 balance["items"]）。本日期初与它对不上的差额记成期初调整；
     不给就从账里更早的读数推（没有定稿的表可用时：头一天、离线拿整本账单算某一天）。
     结账定稿的表自己也带 balance，供下一日结转。
+    prior_legacy：上一张定稿表在，但是没有余额块的旧表（11-18 之前出的），prior 因此是 None、同样从账里推。
+    它定稿时还没有跨日并入（U82），期末不会是本日第一盘，本日照隔夜处理。
 
     prices：{盘点编号: {物品名: {"unit", "basis", "price_day"}}}，不给就只出数量。
     cookbook：{"recipes": {料理: {材料: 用量}}, "purchasable": 可在商店买到的材料}，用于商店账实核对的推算。
@@ -753,9 +755,10 @@ def build_report(ledger, *, game_day: str, as_of: str, prices=None, cookbook=Non
     # 连续的跨日段（U82）：当天最后一盘到次日第一盘那一段整段归本日，次日第一盘一盘两用——既是本日期末、也是次日期初。
     attached = last < len(intervals) and intervals[last].get("attach") is not None
     end = last + 1 if attached else last   # 本日的账算到哪一盘
-    # 反过来：本日第一盘是上一日的期末。上一张表若是改规则前定稿的（期末不是这一盘），照旧按隔夜处理。
+    # 反过来：本日第一盘是上一日的期末。上一张表若是改规则前定稿的（期末不是这一盘，或是连余额块都没有的旧表），
+    # 照旧按隔夜处理。没有上一张定稿表时，上一日与本日同在这一回从账里算，并入照新规则。
     inherited = first > 0 and intervals[first - 1].get("attach") is not None and (
-        prior is None or any(row.get("at") == scans[first]["at"] for row in prior.values()))
+        not prior_legacy if prior is None else any(row.get("at") == scans[first]["at"] for row in prior.values()))
     day_scans = scans[first:end + 1]
     day_intervals = [dict(interval) for interval in intervals[first:end]]
     for interval in day_intervals:

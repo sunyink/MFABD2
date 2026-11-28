@@ -1148,6 +1148,34 @@ class CrossDayTests(unittest.TestCase):
         self.assertFalse(second["overnight"]["shared"])
         self.assertEqual(sorted(row["name"] for row in second["adjustments"]), ["包饭", "金币"])
 
+    def test_prior_table_without_balance_keeps_the_overnight_adjustment(self):
+        """上一张定稿表是没有余额块的旧表（11-18 之前出的）：它定稿时还没有跨日并入，期末不会是次日第一盘。
+        与「没有上一张定稿表」分开：次日照旧按隔夜处理，从账里推上日期末、记期初调整（Sourcery #10）。"""
+        story = Story(start=BOUNDARY - 900)
+        story.task("Arbitrage_Start").at("begin", "shop", FULL)
+        story.now = BOUNDARY + 60
+        story.sell("包饭", 5, 38_000).at("end", "shop", FULL)
+        with tempfile.TemporaryDirectory() as folder:
+            store = Path(folder)
+            (store / "agent_save_data.json").write_text(json.dumps(
+                {"arbitrage": {"inventory": {"events": story.end().events}}}, ensure_ascii=False), encoding="utf-8")
+            reports = output.report_dir(store, "0")
+            first = output.generate_reports(store, "0", agent_dir=ROOT / "agent", as_of=iso(story.now))
+            self.assertEqual(first["days"], ["2026-11-14", "2026-11-15"])
+            fresh = json.loads((reports / "2026-11-15.json").read_text(encoding="utf-8"))
+            self.assertTrue(fresh["overnight"]["shared"])                     # 新表：一盘两用
+            old = json.loads((reports / "2026-11-14.json").read_text(encoding="utf-8"))
+            self.assertEqual(old["status"], "final")
+            del old["balance"]                                                # 伪装成没有余额块的旧定稿表
+            (reports / "2026-11-14.json").write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+            (reports / "2026-11-15.json").unlink()
+            again = output.generate_reports(store, "0", agent_dir=ROOT / "agent", as_of=iso(story.now))
+            self.assertEqual(again["days"], ["2026-11-15"])                   # 定稿的旧表不重写（U75）
+            second = json.loads((reports / "2026-11-15.json").read_text(encoding="utf-8"))
+            self.assertFalse(second["overnight"]["shared"])
+            self.assertEqual(sorted(row["name"] for row in second["adjustments"]), ["包饭", "金币"])
+            self.assertFalse(any("同一盘" in notice["text"] for notice in second["notices"]))
+
     def test_cutoff_before_new_day_replenish_splits_the_shop(self):
         story = Story(start=BOUNDARY - 900)
         story.task("Arbitrage_Start").at("begin", "shop", FULL).work(30, gold=-1000, 米=60)
