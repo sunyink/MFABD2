@@ -253,10 +253,6 @@
             155,
             280,
             65
-        ],
-        "expected": [
-            "快速战斗",
-            "快速戰鬥"
         ]
     },
     "Redemption_Evil_Redemption_JustFree_No": {
@@ -366,10 +362,6 @@
             180,
             520,
             320
-        ],
-        "expected": [
-            "钥匙不足",
-            "鑰匙不足"
         ],
         "action": "Click",
         "target": [
