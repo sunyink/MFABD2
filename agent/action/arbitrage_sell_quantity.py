@@ -58,6 +58,11 @@ def parse_quantity(texts, inventory=False):
     return values.pop()
 
 
+def _fine_clicks(diff):
+    """从当前读数微调到目标要点几下 ±10/±1。"""
+    return abs(diff) // 10 + abs(diff) % 10
+
+
 def take_result(request_id):
     """结果只表示选量阶段，不证明已点击或成交；由派发者按请求编号领取。"""
     return _RESULTS.pop(request_id, None)
@@ -75,7 +80,8 @@ class QuantityAdjuster:
         if "reserve" not in request:
             raise ValueError("未指定保留量")
         plan_quantity(0, request["reserve"], request.get("target"))
-        self.deadline = time.monotonic() + _integer(config["timeout_seconds"], "调数时限", 1)
+        self.timeout = _integer(config["timeout_seconds"], "调数时限", 1)
+        self.deadline = time.monotonic() + self.timeout
         self.max_adjustments = _integer(config["max_adjustments"], "调数次数上限", 1)
         self.read_attempts = _integer(config["read_attempts"], "读数次数", 2)
         self.read_interval = _integer(config.get("read_interval_ms", 150), "复读间隔") / 1000
@@ -85,7 +91,7 @@ class QuantityAdjuster:
         if self.context.tasker.stopping:
             raise RuntimeError("任务已停止")
         if time.monotonic() >= self.deadline:
-            raise RuntimeError("数量调整超过时限")
+            raise RuntimeError(f"数量调整超过时限（{self.timeout}秒内操作了{self.adjustments}次）")
 
     def capture(self):
         self.check_running()
@@ -125,6 +131,16 @@ class QuantityAdjuster:
             raise ValueError("出售价格未通过本轮行情核对")
         return inventory
 
+    def read_selected(self, image):
+        """调整途中只读选量行：子页判定比读数本身贵得多（慢机上 1.6 秒对 0.8 秒），读不出数时才补判子页，
+        只为报对原因。放行前的 read(full=True) 仍核对子页、名称、库存与价格。"""
+        try:
+            return parse_quantity(self.texts("selected_node", image))
+        except ValueError:
+            if not self.recognize("menu_node", image).hit:
+                raise ValueError("调整期间出售子页消失") from None
+            raise
+
     def read(self, full=False):
         """两次连续截图读数一致才接受，短暂空读/跳数不能成为最后的出售依据。"""
         previous = None
@@ -137,9 +153,7 @@ class QuantityAdjuster:
                 if full:
                     value = (self.state(image), parse_quantity(self.texts("selected_node", image)))
                 else:
-                    if not self.recognize("menu_node", image).hit:
-                        raise ValueError("调整期间出售子页消失")
-                    value = parse_quantity(self.texts("selected_node", image))
+                    value = self.read_selected(image)
                 if value == previous:
                     return value
                 previous = value
@@ -167,6 +181,57 @@ class QuantityAdjuster:
         self.action(key)
         return self.read()
 
+    def slide(self, target, maximum, current):
+        """滑块粗调到离目标最省微调的位置。每一下都实读，结果对不对不靠线性，线性只决定快慢。
+
+        第一下按「左端≈1、右端≈MAX」插值估落点，之后在实读的两侧点之间插值夹逼；同一侧连落两次时把另一侧的
+        偏差减半，免得一直贴着同一边挪（Illinois 法）。插值 4 下还没夹到相邻像素就改二分兜底。
+        PC 两次实测读数与像素近乎成正比，3 下左右就到；原先从中点二分要 9～10 下（issue #611）。"""
+        bounds = self.config["slider_range"]
+        if (not isinstance(bounds, list) or len(bounds) != 2
+                or any(type(value) is not int for value in bounds)
+                or not 0 <= bounds[0] < bounds[1] < 1280):
+            raise ValueError("滑块范围配置无效")
+        # [像素, 读数-目标]；两端只用来估第一下，不点击。
+        left, right = [bounds[0], 1 - target], [bounds[1], maximum - target]
+        best, side, probes = None, 0, 0
+        while right[0] - left[0] > 1:
+            if probes < 4:
+                x = left[0] + round(-left[1] * (right[0] - left[0]) / (right[1] - left[1]))
+            else:
+                x = (left[0] + right[0]) // 2
+            x = min(max(x, left[0] + 1), right[0] - 1)
+            self.action("slider_node", x)
+            probes += 1
+            current = self.read()
+            if not 1 <= current <= maximum:
+                raise RuntimeError(f"滑块选量超出范围: {current}")
+            if best is None or _fine_clicks(current - target) < _fine_clicks(best[1] - target):
+                best = (x, current)
+            if current == target:
+                return current
+            if current < target:
+                left = [x, current - target]
+                if side < 0:
+                    right[1] /= 2
+                side = -1
+            else:
+                right = [x, current - target]
+                if side > 0:
+                    left[1] /= 2
+                side = 1
+        # 停在原地，或多点一下回到最好的那一格、MIN、MAX，取之后微调最少的；滑轨两端很陡时 MIN/MAX 反而近。
+        choices = [(_fine_clicks(current - target), None),
+                   (_fine_clicks(1 - target) + 1, ("min_node", None)),
+                   (_fine_clicks(maximum - target) + 1, ("max_node", None))]
+        if best is not None:
+            choices.insert(1, (_fine_clicks(best[1] - target) + 1, ("slider_node", best[0])))
+        move = min(choices, key=lambda choice: choice[0])[1]
+        if move is not None:
+            self.action(*move)
+            current = self.read()
+        return current
+
     def adjust(self, target, maximum, *, max_selected=None):
         if max_selected is None:
             self.action("max_node")
@@ -178,37 +243,14 @@ class QuantityAdjuster:
         if current == target:
             return current
 
-        # 靠近两端时直接微调；大跨度先按滑块像素二分，不依赖全范围线性。
+        # 靠近两端时直接微调；大跨度先用滑块粗调。
         if target - 1 <= 100 and target - 1 < maximum - target:
             self.action("min_node")
             current = self.read()
             if current != 1:
                 raise RuntimeError(f"MIN未回到1: {current}")
         elif maximum - target > 100:
-            bounds = self.config["slider_range"]
-            if (not isinstance(bounds, list) or len(bounds) != 2
-                    or any(type(value) is not int for value in bounds)
-                    or not 0 <= bounds[0] < bounds[1] < 1280):
-                raise ValueError("滑块范围配置无效")
-            low, high = bounds
-            best = None
-            while low <= high:
-                x = (low + high) // 2
-                self.action("slider_node", x)
-                current = self.read()
-                if not 1 <= current <= maximum:
-                    raise RuntimeError(f"滑块选量超出范围: {current}")
-                if best is None or abs(current - target) < abs(best[1] - target):
-                    best = (x, current)
-                if current == target:
-                    return current
-                if current < target:
-                    low = x + 1
-                else:
-                    high = x - 1
-            if best is not None and current != best[1]:
-                self.action("slider_node", best[0])
-                current = self.read()
+            current = self.slide(target, maximum, current)
 
         while current != target:
             before = current
