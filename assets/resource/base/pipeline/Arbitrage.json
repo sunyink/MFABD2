@@ -3856,7 +3856,7 @@
                 325,
                 589
             ],
-            "timeout_seconds": 90,
+            "timeout_seconds": 180,
             "max_adjustments": 80,
             "read_attempts": 3,
             "read_interval_ms": 150,
