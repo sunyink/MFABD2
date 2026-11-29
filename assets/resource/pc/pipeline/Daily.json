@@ -232,16 +232,17 @@
     "Daily_Busin_DecorCoin_Move_1": {
         "begin": [
             1270,
-            89,
+            5,
             1,
             1
         ],
         "end": [
-            0,
-            614,
+            10,
+            700,
             1,
             1
-        ]
+        ],
+        "duration": 1500
     },
     "Daily_Busin_DecorCoin_Move_2": {
         "begin": [
