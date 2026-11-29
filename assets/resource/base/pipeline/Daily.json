@@ -470,6 +470,7 @@
         "max_hit": 1,
         "timeout": 90000,
         "next": [
+            "Daily_Busin_DecorCoin_Move_1",
             "Daily_Busin_DecorCoin_IsFull_Binary",
             "Daily_Busin_DecorCoin_PickUp"
         ],
@@ -668,7 +669,6 @@
             "Daily_Busin_Entered"
         ],
         "next": [
-            "Daily_Busin_DecorCoin_Move_1",
             "Daily_Busin_DecorCoin_Move_2",
             "Daily_Busin_DecorCoin_Move_3"
         ]
@@ -682,7 +682,7 @@
         ],
         "end": [
             421,
-            497
+            510
         ],
         "end_hold": 500,
         "duration": 1000,
