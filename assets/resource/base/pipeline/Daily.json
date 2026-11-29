@@ -96,7 +96,8 @@
             61
         ],
         "expected": [
-            "公会"
+            "公会",
+            "公會"
         ],
         "post_delay": 5000,
         "next": [
@@ -115,7 +116,8 @@
             195
         ],
         "expected": [
-            "确认"
+            "确认",
+            "確認"
         ],
         "action": "Click",
         "post_delay": 1000
@@ -131,7 +133,8 @@
             69
         ],
         "expected": [
-            "奖励已发放至邮箱"
+            "奖励已发放至邮箱",
+            "獎勵已發送至"
         ],
         "action": "Click",
         "target": [
@@ -155,7 +158,8 @@
                     65
                 ],
                 "expected": [
-                    "公会"
+                    "公会",
+                    "公會"
                 ]
             },
             "Sub_Ocr_Enable_Clr"
@@ -271,7 +275,9 @@
             29
         ],
         "expected": [
-            "经营管理"
+            "经营管理",
+            "經营管理",
+            "經營管理"
         ]
     },
     "Rec_<Daily_Busin_Claim>_Tpl": {
@@ -300,8 +306,11 @@
         ],
         "expected": [
             "餐馆营业额",
+            "餐廳營業額",
             "立刻前往",
-            "累计奖励"
+            "立即前往",
+            "累计奖励",
+            "累計獎勵"
         ],
         "timeout": 8000,
         "next": [
@@ -330,7 +339,8 @@
                     500
                 ],
                 "expected": [
-                    "键获得"
+                    "键获得",
+                    "鍵獲得"
                 ]
             },
             "Sub_Ocr_Enable_Clr"
@@ -361,7 +371,8 @@
             139
         ],
         "expected": [
-            "立刻前往"
+            "立刻前往",
+            "立即前往"
         ],
         "action": "Click",
         "post_delay": 1000,
@@ -381,7 +392,8 @@
             50
         ],
         "expected": [
-            "^(?=.*[格鲁菲])(?=.*[餐厅]).{3,6}$"
+            "^(?=.*[格鲁菲])(?=.*[餐厅]).{3,6}$",
+            "^(?=.*[格魯菲])(?=.*[餐廳]).{3,6}$"
         ],
         "next": [
             "[JumpBack]Global_WaitingForLoading",
@@ -573,7 +585,10 @@
             94,
             35
         ],
-        "expected": "常客笔记",
+        "expected": [
+            "常客笔记",
+            "熟客錄"
+        ],
         "only_rec": true,
         "action": "Click",
         "target_offset": [
@@ -598,7 +613,10 @@
             122,
             51
         ],
-        "expected": "常客笔记",
+        "expected": [
+            "常客笔记",
+            "熟客錄"
+        ],
         "only_rec": true,
         "next": [
             "[JumpBack]Daily_Busin_DiaDetour",
@@ -621,7 +639,8 @@
                     49
                 ],
                 "expected": [
-                    "全部获得"
+                    "全部获得",
+                    "全部獲得"
                 ]
             },
             "Sub_Ocr_Enable_Clr"
@@ -738,7 +757,8 @@
             116
         ],
         "expected": [
-            "常客"
+            "常客",
+            "熟客"
         ],
         "next": [
             "Daily_Busin_End"
@@ -794,7 +814,10 @@
                     158,
                     81
                 ],
-                "expected": "升级"
+                "expected": [
+                    "升级",
+                    "升級"
+                ]
             },
             "Sub_Ocr_Enable_Clr"
         ],
@@ -813,7 +836,10 @@
             252,
             221
         ],
-        "expected": "^(?=.*[点击])(?=.*[画面])(?=.*[关闭]).{3,8}$",
+        "expected": [
+            "^(?=.*[点击])(?=.*[画面])(?=.*[关闭]).{3,8}$",
+            "點擊畫面關閉"
+        ],
         "action": "Click",
         "post_delay": 500
     },
@@ -955,7 +981,10 @@
             203,
             256
         ],
-        "expected": "^(?=.*[移动至])(?=.*[艾力克史])(?=.*[温女]).{5,12}$",
+        "expected": [
+            "^(?=.*[移动至])(?=.*[艾力克史])(?=.*[温女]).{5,12}$",
+            "^(?=.*[移動至])(?=.*[艾力克史])(?=.*[温女]).{5,12}$"
+        ],
         "action": "Click",
         "target_offset": [
             3,
@@ -996,7 +1025,8 @@
             91
         ],
         "expected": [
-            "向女神像许愿"
+            "向女神像许愿",
+            "對女神像許願"
         ],
         "action": "Click",
         "post_delay": 2000,
@@ -1205,7 +1235,10 @@
             91,
             34
         ],
-        "expected": "亲密度",
+        "expected": [
+            "亲密度",
+            "親密度"
+        ],
         "next": [
             "Daily_Intimacy_TalkClear",
             "Daily_Intimacy_Exhausted_Grid",
@@ -1224,7 +1257,10 @@
             81,
             43
         ],
-        "expected": "贝拉",
+        "expected": [
+            "贝拉",
+            "貝拉"
+        ],
         "action": "Click",
         "target": [
             1,
@@ -1766,7 +1802,10 @@
             95,
             27
         ],
-        "expected": "亲密度增益",
+        "expected": [
+            "亲密度增益",
+            "親密度加成"
+        ],
         "only_rec": true,
         "next": [
             "[JumpBack]Daily_Intimacy_Switch_Set",
@@ -2005,7 +2044,10 @@
             118,
             118
         ],
-        "expected": "确认",
+        "expected": [
+            "确认",
+            "確認"
+        ],
         "action": "Click",
         "post_delay": 1000,
         "next": [
