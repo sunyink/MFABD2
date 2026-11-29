@@ -173,10 +173,15 @@ def _balance(model) -> dict | None:
     return {name: row for name, row in rows.items() if isinstance(row, dict) and type(row.get("quantity")) is int}
 
 
-def _carry(saved, day) -> dict | None:
-    """day 之前最近一张定稿表的期末余额：这一天的上日期末以它为准。没有定稿的表、或那张是旧表，返回 None（改从账里推）。"""
+def _carry(saved, day) -> tuple[dict | None, bool]:
+    """day 之前最近一张定稿表的期末余额：这一天的上日期末以它为准。返回 (余额, 是不是旧表)。
+    没有定稿的表 → (None, False)，改从账里推；那张是没有余额块的旧表 → (None, True)，同样从账里推，
+    但它定稿时还没有跨日并入，不认一盘两用（build_report 的 prior_legacy）。"""
     earlier = [other for other, model in saved.items() if other < day and model.get("status") == "final"]
-    return _balance(saved[max(earlier)]) if earlier else None
+    if not earlier:
+        return None, False
+    balance = _balance(saved[max(earlier)])
+    return balance, balance is None
 
 
 def write_entry(store_dir, entry_dir) -> Path | None:
@@ -189,11 +194,19 @@ def write_entry(store_dir, entry_dir) -> Path | None:
         model = _read_json(folder / f"{days[-1]}.json") if days else None
         if not latest.is_file() or not isinstance(model, dict):
             continue
+        page = latest
+        # 最新一天只有与上日期末共用的那一盘（U82：跨日段并进了上一日）：那一页没有可看的变动，入口改指上一日。
+        shared = (model.get("overnight") or {}).get("shared") and len(model.get("scans") or ()) == 1
+        earlier = _read_json(folder / f"{days[-2]}.json") if shared and len(days) > 1 else None
+        if isinstance(earlier, dict) and (folder / f"{days[-2]}.html").is_file():
+            note = f"{str(model.get('game_day'))[5:]} 只有与上日期末共用的那一盘"
+            model = {**earlier, "summary": f"{earlier.get('summary') or ''}（{note}）"}
+            page = folder / f"{days[-2]}.html"
         alias = (model.get("account") or {}).get("alias")
         index = folder / "index.html"
         accounts.append({"name": f"存档 {alias}" if alias else "默认存档", "day": model.get("game_day") or days[-1],
                          "status": model.get("status"), "summary": model.get("summary"), "as_of": model.get("as_of"),
-                         "latest": latest.resolve().as_uri(), "index": index.resolve().as_uri() if index.is_file() else None,
+                         "latest": page.resolve().as_uri(), "index": index.resolve().as_uri() if index.is_file() else None,
                          "touched": latest.stat().st_mtime})
     if not accounts:
         return None
@@ -240,8 +253,10 @@ def generate_reports(store_dir, account, *, agent_dir, as_of: str | None = None,
               and not (frozen and day <= frozen)]
     written = []
     for day in wanted:   # 从早到晚：这一回刚定稿的表，就是下一天的上日期末
+        prior, legacy = _carry(saved, day)
         model = build_report(ledger, game_day=day, as_of=as_of, prices=prices, cookbook=cookbook, labels=labels,
-                             kst=clock(day), history_before=any(other < day for other in saved), prior=_carry(saved, day),
+                             kst=clock(day), history_before=any(other < day for other in saved), prior=prior,
+                             prior_legacy=legacy,
                              account={"hash": folder.name, "alias": alias or (None if str(account) == "0" else str(account))})
         if model is None:
             continue

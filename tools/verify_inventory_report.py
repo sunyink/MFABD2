@@ -8,6 +8,7 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -81,7 +82,7 @@ class Story:
         row = self.rows[-1]
         node = node or f"Ledger_{mark}_{kind}"
         task = {"entry": row["entry"], "task_id": row["task_id"]}
-        if mark != "end" or end_mark:
+        if mark != "probe" and (mark != "end" or end_mark):   # 进店前的 probe 不留标记
             self.events.append({"kind": "ledger_mark", "mark": mark, "type": kind, "at": iso(self.now),
                                 **({"cards": dict(self.cycles)} if kind == "collect" else {}),
                                 "observed_at": iso(self.now), "session": self.session, "task": task, "node": node,
@@ -169,6 +170,32 @@ class Story:
                             "items": dict(items), "unknown": {}, "unread": 0, "stuck": 0})
         return self
 
+    def bar(self, mark, fields=("gold", "tonic")):
+        """商店兑换前后各一次的顶栏读数：不挂盘点，带 origin 指回读它的位置（probe 进店前、begin 离店后）。"""
+        row = self.rows[-1]
+        self.now += 2
+        self.events.append({"kind": "currency_reading", "scan_id": None, "observed_at": iso(self.now),
+                            "label": f"记账·商店兑换{mark}", **{key: self.money.get(key) for key in fields},
+                            "origin": {"mark": mark, "type": "exchange", "node": f"Ledger_{mark}_exchange", "session": self.session,
+                                       "task": {"entry": row["entry"], "task_id": row["task_id"]}}})
+        return self
+
+    def token(self, shop, phase, balance):
+        row = self.rows[-1]
+        self.now += 3
+        self.events.append({"kind": "token_balance", "shop": shop, "phase": phase, "balance": balance, "at": iso(self.now),
+                            "observed_at": iso(self.now), "session": self.session,
+                            "task": {"entry": row["entry"], "task_id": row["task_id"]}})
+        return self
+
+    def token_shop(self, probe=None, bought=True, close_fields=("gold", "tonic"), **changes):
+        """代币商店一趟：进店前（probe 给了范围才补盘）读顶栏，金线进店、买、离店，买成过才留事后的始标记并再读顶栏。"""
+        self.task("TokenShop_Start").at("probe", "exchange", probe).bar("probe")
+        self.token("金线", "enter", 85_141).work(30, **changes).token("金线", "leave", 85_141 - (3_000 if bought else 0))
+        if bought:
+            self.at("begin", "exchange").bar("begin", close_fields)
+        return self
+
     def ledger(self):
         return build_ledger(self.events, catalog=CATALOG, quiet=QUIET)
 
@@ -197,6 +224,11 @@ def next_morning(story):
 
 def item(model, name):
     return next(row for row in model["items"] if row["name"] == name)
+
+
+def moved(model, name):
+    """一样东西在各列的变动，只留不为 0 的。"""
+    return {key: value for key, value in item(model, name)["deltas"].items() if value}
 
 
 class LedgerTests(unittest.TestCase):
@@ -349,8 +381,9 @@ class ReportTests(unittest.TestCase):
         story = preset_run(Story())
         story.restart(1800).task("Pass_HomePage").at("begin", "daily", FULL).work(精炼石=7)
         model = next_morning(story).report()
+        # 重启前后那段期间外什么也没变：不出这一列（11-27 用户定）
         self.assertEqual([(col["key"], col["runs"]) for col in model["cols"]],
-                         [("daily", 1), ("collect", 1), ("shop", 1), ("outside", 1)])
+                         [("daily", 1), ("collect", 1), ("shop", 1)])
         self.assertEqual((item(model, "精炼石")["deltas"]["daily"], item(model, "精炼石")["closing"]), (3, 33))
         self.assertTrue(any("最后一次盘点之后还跑过日常" in notice["text"] for notice in model["notices"]))
         self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
@@ -467,8 +500,8 @@ class ReportTests(unittest.TestCase):
                 self.assertIn("包饭 的出售没核到金币", check["detail"])
                 self.assertIn("余额项 +70,000 为正，不是常规采购", check["detail"])
                 labels = [row["label"] for row in model["statement"]["rows"]]
-                self.assertIn("商店套利：未分清的金币（余额项）", labels)
-                self.assertNotIn("商店套利：常规采购支出", labels)
+                self.assertIn("未分清的金币（余额项）", labels)
+                self.assertNotIn("常规采购支出", labels)
 
     def test_shop_mismatch_is_reported_not_smoothed(self):
         story = Story()
@@ -493,6 +526,12 @@ class ReportTests(unittest.TestCase):
         totals = model["statement"]["totals"]
         self.assertEqual(totals["profit"], totals["cash"] + totals["stock"])
         self.assertEqual(model["statement"]["closing"]["total"], model["statement"]["opening"]["total"] + totals["profit"])
+        # 估值小计排成一行、金额落在各列下面，不再整句横跨塞进锁定列（11-28 用户定）；单价调整不为 0 时注在名称下
+        page = render_day_html(model)
+        dish_row = next(row for row in page.split("<tr ") if row.startswith('class="val"') and "单价调整 +680" in row)
+        self.assertNotIn("colspan", dish_row)
+        self.assertIn("<b>3.9万</b>", dish_row)                                    # 期末 5 × 7868，落在期末一列（表一满万以万计）
+        self.assertIn('<span class="rowkey"><span class="q">数量（个）</span><span class="amt">金额（金币）</span></span>', page)
         del prices["scan1"]["米"]
         model = build_report(ledger, game_day="2026-11-14", as_of=iso(story.now), prices=prices, cookbook=COOKBOOK)
         self.assertEqual(model["valuation"]["ingredient"]["unpriced"], ["米"])
@@ -738,6 +777,141 @@ class RenderTests(unittest.TestCase):
         model = story.report(account={"hash": "3f9a0c21", "alias": "A 号"}, **options)
         return model, render_day_html(model)
 
+    def exchange_run(self, story, **options):
+        """预设顺序插进代币商店：日常 → 吸取 → 代币商店（买成）→ 商店套利，收尾那一盘 A+B。"""
+        story.task("Daily_HomePage").at("begin", "daily", FULL).work(精炼石=3)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(600, 兽肉=400, gold=20_000)
+        story.at("end", "collect", ("A",))
+        story.token_shop(精炼石=20, 抽抽乐券=1, gold=100_000, tonic=50, **options)
+        story.task("Arbitrage_Start").at("begin", "shop").buy("米", 100, 1700).work(30, 兽肉=-100, gold=-50_000)
+        return story.at("end", "shop", ("A", "B"))
+
+    def test_x1_exchange_splits_by_category_inside_the_shop_interval(self):
+        """代币商店接入计划 §2：同一段里 B 类归兑换，存货归套利；金币、天赋神药按兑换前后两次顶栏读数拆。"""
+        story = self.exchange_run(Story())
+        ledger = story.ledger()
+        shop = ledger["intervals"][-1]
+        self.assertEqual((shop["kind"], shop["types"], shop["flags"]), ("shop", ["exchange", "shop"], []))
+        self.assertEqual(shop["exchange"]["split"], {"金币": 100_000, "天赋神药": 50})
+        model = story.report()
+        self.assertEqual([col["key"] for col in model["cols"]], ["daily", "collect", "exchange", "shop"])
+        self.assertEqual(moved(model, "精炼石"), {"daily": 3, "exchange": 20})   # 跨过吸取段，整笔归兑换
+        self.assertEqual(moved(model, "抽抽乐券"), {"exchange": 1})
+        self.assertEqual(moved(model, "金币"), {"collect": 20_000, "exchange": 100_000, "shop": -51_700})
+        self.assertEqual(moved(model, "天赋神药"), {"exchange": 50})
+        self.assertEqual(moved(model, "兽肉"), {"collect": 400, "shop": -100})
+        self.assertNotIn("exchange", item(model, "兽肉")["gaps"])
+        self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
+        self.assertEqual(model["shop"]["gold"]["net"], -51_700)   # 套利的账实核对不含兑换的金币
+        rows = {row["label"]: row for row in model["statement"]["rows"]}
+        self.assertEqual(rows["代币商店兑换"]["cash"], 100_000)
+        section = model["exchange"]
+        self.assertEqual([(row["name"], row["quantity"]) for row in section["items"]],
+                         [("金币", 100_000), ("天赋神药", 50), ("抽抽乐券", 1), ("精炼石", 20)])
+        self.assertEqual([(visit["shop"], visit["entered"], visit["left"], visit["spent"]) for visit in section["visits"]],
+                         [("金线", 85_141, 82_141, 3_000)])
+        page = render_day_html(model)
+        self.assertIn("六、商店兑换", page)
+        self.assertIn("金线", page)
+        self.assertIn("兑换 +100,000", model["summary"])
+
+    def test_x2_no_token_shop_no_section(self):
+        model = preset_run(Story()).report()
+        self.assertIsNone(model["exchange"])
+        self.assertNotIn("六、商店兑换", render_day_html(model))
+        self.assertNotIn("exchange", [col["key"] for col in model["cols"]])
+
+    def test_x3_visit_without_purchase_shows_only_the_balances(self):
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(兽肉=10)
+        story.at("end", "collect", ("A",))
+        story.token_shop(bought=False)
+        story.task("Arbitrage_Start").at("begin", "shop").work(30, 兽肉=-5)
+        model = story.at("end", "shop", ("A",)).report()
+        self.assertNotIn("exchange", [col["key"] for col in model["cols"]])
+        self.assertEqual(model["exchange"]["runs"], 0)
+        self.assertEqual(model["exchange"]["visits"][0]["spent"], 0)
+        self.assertIn("一件没买成", render_day_html(model))
+
+    def test_x3b_purchase_without_exchange_mark_is_not_called_nothing_bought(self):
+        """买成了、回主页前任务就停了：没有兑换标记，但余额少了——不能说「一件没买成」。"""
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(兽肉=10)
+        story.at("end", "collect", ("A",))
+        story.task("TokenShop_Start").at("probe", "exchange").bar("probe")
+        story.token("金线", "enter", 85_141).work(30, 精炼石=20).token("金线", "leave", 82_141)
+        story.task("Arbitrage_Start").at("begin", "shop").work(30, 兽肉=-5)
+        model = story.at("end", "shop", ("A",)).report()
+        self.assertEqual((model["exchange"]["runs"], model["exchange"]["pending"]), (0, False))
+        page = render_day_html(model)
+        self.assertNotIn("一件没买成", page)
+        self.assertIn("没有可归账的兑换记录", page)
+        self.assertIn("花掉不为 0 的店买成过东西", page)
+
+    def test_x3c_visit_whose_leave_balance_is_missing_is_left_open(self):
+        """离店余额记空（没读到，或离店时子页签已不是本店）：买没买成无从判断，照实说。"""
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(兽肉=10)
+        story.at("end", "collect", ("A",))
+        story.task("TokenShop_Start").at("probe", "exchange").bar("probe")
+        story.token("金线", "enter", 85_141).work(30).token("金线", "leave", None)
+        story.task("Arbitrage_Start").at("begin", "shop").work(30, 兽肉=-5)
+        model = story.at("end", "shop", ("A",)).report()
+        self.assertIsNone(model["exchange"]["visits"][0]["spent"])
+        page = render_day_html(model)
+        self.assertNotIn("一件没买成", page)
+        self.assertIn("买没买成无从判断", page)
+
+    def test_x4_top_bar_not_read_after_leaving_keeps_that_currency_with_the_shop(self):
+        model = self.exchange_run(Story(), close_fields=("gold",)).report()
+        self.assertEqual(moved(model, "天赋神药"), {"shop": 50})
+        self.assertEqual(model["exchange"]["unsplit"], ["天赋神药"])
+        self.assertTrue(any("天赋神药" in notice["text"] and "没读全" in notice["text"] and "合在一起记" in notice["text"]
+                            for notice in model["notices"]))
+        self.assertTrue(all(check["ok"] for check in model["checks"]))
+
+    def test_x5_exchange_without_a_scan_right_before_it_is_flagged(self):
+        """进店前补盘没执行时：这一段开头那次盘点是上一次运行的，兑换与其间的手动操作分不开。"""
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL)
+        story.task("Ledger_Settle_Manual").at("manual", None, ("B", "C"))
+        story.restart(1800).work(精炼石=-7)   # 隔了半小时，中间手动玩过
+        story.token_shop(精炼石=20)
+        model = story.task("Ledger_Settle_Manual").at("manual", None, ("B",)).report()
+        last = model["segments"][-1]
+        self.assertEqual((last["kind"], last["flags"]), ("exchange", ["unanchored"]))
+        self.assertEqual(moved(model, "精炼石"), {"exchange": 13})
+        self.assertTrue(any("没有紧挨着的盘点" in notice["text"] for notice in model["notices"]))
+
+    def test_x6_daily_straight_into_token_shop(self):
+        """没排吸取：进店前补盘收掉日常，兑换与套利同一段照常拆。"""
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL).work(精炼石=3)
+        story.token_shop(probe=FULL, 精炼石=20, gold=100_000)
+        story.task("Arbitrage_Start").at("begin", "shop").work(30, 兽肉=-100, gold=-50_000)
+        model = story.at("end", "shop", ("A", "B")).report()
+        self.assertEqual([segment["kind"] for segment in model["segments"]], ["daily", "shop"])
+        self.assertEqual(moved(model, "精炼石"), {"daily": 3, "exchange": 20})
+        self.assertEqual(moved(model, "金币"), {"exchange": 100_000, "shop": -50_000})
+        self.assertTrue(all(check["ok"] for check in model["checks"]))
+
+    def test_x7_exchange_pending_until_a_later_close(self):
+        """买成了、后面没排套利：期中表上提醒还没盘；结束游戏盘了 B 才进「商店兑换」一列。"""
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(兽肉=10)
+        story.at("end", "collect", ("A",))
+        story.token_shop(精炼石=20)
+        waiting = story.report()
+        self.assertTrue(waiting["exchange"]["pending"])
+        self.assertIn("买到的还没盘", render_day_html(waiting))
+        model = story.task("Close_HomePage").at("queue_end", None, ("B",)).report()
+        self.assertEqual(model["segments"][-1]["kind"], "exchange")
+        self.assertEqual(moved(model, "精炼石"), {"exchange": 20})
+
     def test_page_is_one_self_contained_file(self):
         model, page = self.page()
         for needle in ("http://", "https://", 'src="//', "<script src", "<link"):
@@ -960,6 +1134,226 @@ class OutputTests(unittest.TestCase):
             with patch.object(output, "_write", read_only_install):
                 again = output.generate_reports(store, "0", agent_dir=ROOT / "agent", force=True, entry_dir=install)
             self.assertEqual((again["entry"], bool(again["days"])), (None, True))
+
+
+BOUNDARY = datetime(2026, 11, 15, tzinfo=timezone.utc).timestamp()   # 游戏日 11-15 从这里起（09:00 KST）
+
+
+class CrossDayTests(unittest.TestCase):
+    """跨日列报（U82）：一种业务从头做到尾、两头盘点接得上的一段跨过 09:00 KST，整段归开始那天；
+    要动用新一天额度之前运行时盘一次（换日切点）；切点没拦住的补买花费移到次日。"""
+
+    @staticmethod
+    def checks_ok(model):
+        return [check["name"] for check in model["checks"] if not check["ok"]]
+
+    def test_shop_crossing_with_only_sales_after_9am_stays_with_its_day(self):
+        story = Story(start=BOUNDARY - 900)                                    # 08:45 KST 进店
+        story.task("Arbitrage_Start").at("begin", "shop", FULL).work(30, gold=-1000, 米=60).cook("包饭", 20)
+        story.now = BOUNDARY + 60                                              # ⑤ 出售时已过 09:00 KST
+        story.sell("包饭", 25, 190_000).at("end", "shop", FULL)
+        ledger = story.end().ledger()
+        (interval,) = ledger["intervals"]
+        self.assertEqual((interval["day"], interval["flags"]), ("2026-11-14", ["cross_day"]))
+        self.assertEqual(interval["attach"]["book"]["sales"]["包饭"]["quantity"], 25)
+        first = story.report("2026-11-14")
+        self.assertEqual((first["status"], len(first["scans"]), [col["key"] for col in first["cols"]]), ("final", 2, ["shop"]))
+        self.assertEqual((moved(first, "包饭"), moved(first, "金币")), ({"shop": -5}, {"shop": 189_000}))
+        self.assertEqual(first["subsequent"]["sales"], [{"name": "包饭", "quantity": 25, "gold": 190_000, "unknown": 0}])
+        self.assertEqual(first["balance"]["as_of"], ledger["scans"][1]["at"])   # 期末取换日后那一盘
+        self.assertEqual(self.checks_ok(first), [])
+        self.assertIn("期后事项", render_day_html(first))
+        for prior in (first["balance"]["items"], None):                       # 逐日结转、从账里推，结果相同
+            second = story.report("2026-11-15", prior=prior)
+            self.assertEqual((second["adjustments"], second["overnight"]["shared"], second["cols"]), ([], True, []))
+            self.assertTrue(any("同一盘" in notice["text"] for notice in second["notices"]))
+
+    def test_old_prior_table_keeps_the_overnight_adjustment(self):
+        """上一张表是改规则前定稿的（期末是换日前那一盘）：次日照旧按隔夜处理，不认一盘两用。"""
+        story = Story(start=BOUNDARY - 900)
+        story.task("Arbitrage_Start").at("begin", "shop", FULL)
+        story.now = BOUNDARY + 60
+        story.sell("包饭", 5, 38_000).at("end", "shop", FULL)
+        ledger = story.end().ledger()
+        old = {name: {"quantity": quantity, "at": ledger["scans"][0]["at"]}
+               for name, quantity in {"金币": 1_000_000, "包饭": 10}.items()}
+        second = story.report("2026-11-15", prior=old)
+        self.assertFalse(second["overnight"]["shared"])
+        self.assertEqual(sorted(row["name"] for row in second["adjustments"]), ["包饭", "金币"])
+
+    def test_prior_table_without_balance_keeps_the_overnight_adjustment(self):
+        """上一张定稿表是没有余额块的旧表（11-18 之前出的）：它定稿时还没有跨日并入，期末不会是次日第一盘。
+        与「没有上一张定稿表」分开：次日照旧按隔夜处理，从账里推上日期末、记期初调整（Sourcery #10）。"""
+        story = Story(start=BOUNDARY - 900)
+        story.task("Arbitrage_Start").at("begin", "shop", FULL)
+        story.now = BOUNDARY + 60
+        story.sell("包饭", 5, 38_000).at("end", "shop", FULL)
+        with tempfile.TemporaryDirectory() as folder:
+            store = Path(folder)
+            (store / "agent_save_data.json").write_text(json.dumps(
+                {"arbitrage": {"inventory": {"events": story.end().events}}}, ensure_ascii=False), encoding="utf-8")
+            reports = output.report_dir(store, "0")
+            first = output.generate_reports(store, "0", agent_dir=ROOT / "agent", as_of=iso(story.now))
+            self.assertEqual(first["days"], ["2026-11-14", "2026-11-15"])
+            fresh = json.loads((reports / "2026-11-15.json").read_text(encoding="utf-8"))
+            self.assertTrue(fresh["overnight"]["shared"])                     # 新表：一盘两用
+            old = json.loads((reports / "2026-11-14.json").read_text(encoding="utf-8"))
+            self.assertEqual(old["status"], "final")
+            del old["balance"]                                                # 伪装成没有余额块的旧定稿表
+            (reports / "2026-11-14.json").write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+            (reports / "2026-11-15.json").unlink()
+            again = output.generate_reports(store, "0", agent_dir=ROOT / "agent", as_of=iso(story.now))
+            self.assertEqual(again["days"], ["2026-11-15"])                   # 定稿的旧表不重写（U75）
+            second = json.loads((reports / "2026-11-15.json").read_text(encoding="utf-8"))
+            self.assertFalse(second["overnight"]["shared"])
+            self.assertEqual(sorted(row["name"] for row in second["adjustments"]), ["包饭", "金币"])
+            self.assertFalse(any("同一盘" in notice["text"] for notice in second["notices"]))
+
+    def test_cutoff_before_new_day_replenish_splits_the_shop(self):
+        story = Story(start=BOUNDARY - 900)
+        story.task("Arbitrage_Start").at("begin", "shop", FULL).work(30, gold=-1000, 米=60)
+        story.now = BOUNDARY + 60
+        story.at("cutoff", "shop", FULL).buy("米", 100, 1700).sell("包饭", 5, 38_000).at("end", "shop", ("A",))
+        ledger = story.end().ledger()
+        self.assertEqual([(row["kind"], row["day"], row["attach"] is not None, row["flags"]) for row in ledger["intervals"]],
+                         [("shop", "2026-11-14", True, ["cross_day"]), ("shop", "2026-11-15", False, [])])
+        first = story.report("2026-11-14")
+        self.assertEqual((first["subsequent"]["replenish"], moved(first, "金币")), ([], {"shop": -1000}))
+        second = story.report("2026-11-15", prior=first["balance"]["items"])
+        self.assertEqual((moved(second, "金币"), second["shop"]["gold"]["replenish"]), ({"shop": 36_300}, -1700))
+        self.assertEqual((second["adjustments"], self.checks_ok(second)), ([], []))
+
+    def test_late_replenish_spend_moves_to_the_next_day(self):
+        story = Story(start=BOUNDARY - 900)
+        story.task("Arbitrage_Start").at("begin", "shop", FULL)
+        story.now = BOUNDARY + 60                                              # 切点没拦住：换日后才补买
+        story.buy("米", 100, 1700).cook("包饭", 20).sell("包饭", 25, 190_000).at("end", "shop", FULL)
+        read = story.end().money["gold"]
+        first = story.report("2026-11-14")
+        gold = item(first, "金币")
+        self.assertEqual((gold["closing"], gold["moved"]), (read + 1700, 1700))   # 期末金币是读数加回花费
+        self.assertEqual((moved(first, "金币"), moved(first, "米")), ({"shop": 190_000}, {"shop": 40}))   # 买到的留在本日
+        self.assertEqual((first["subsequent"]["moved"], first["shop"]["gold"]["replenish"]), (1700, 0))
+        self.assertEqual(first["balance"]["items"]["金币"]["carry"]["delta"], -1700)
+        self.assertEqual(self.checks_ok(first), [])
+        for prior in (first["balance"]["items"], None):
+            second = story.report("2026-11-15", prior=prior)
+            gold = item(second, "金币")
+            self.assertEqual((gold["opening"], gold["closing"], gold["adjust"]), (read + 1700, read, None))
+            self.assertEqual((moved(second, "金币"), second["shop"]["gold"]["replenish"]), ({"shop": -1700}, -1700))
+            self.assertEqual((second["adjustments"], self.checks_ok(second)), ([], []))
+            self.assertTrue(any("商店一列的开头" in notice["text"] for notice in second["notices"]))
+            self.assertNotIn("carry", (second["balance"] or {}).get("items", {}).get("金币", {}))
+
+    def test_late_one_click_purchase_is_noted_but_stays(self):
+        story = Story(start=BOUNDARY - 900)
+        story.task("Arbitrage_Start").at("begin", "shop", FULL)
+        story.now = BOUNDARY + 60
+        story.events.append({"kind": "inventory_invalidate", "reason": "purchase_bought", "observed_at": iso(story.now),
+                             "items": ["米"]})
+        story.work(30, gold=-1000, 米=60).at("end", "shop", FULL)
+        first = story.end().report("2026-11-14")
+        self.assertEqual((len(first["subsequent"]["purchases"]), moved(first, "金币")), (1, {"shop": -1000}))
+        self.assertIn("warn", [notice["level"] for notice in first["notices"] if "一键购买" in notice["text"]])
+        second = story.report("2026-11-15", prior=first["balance"]["items"])
+        self.assertEqual(second["overnight"]["purchases"], first["subsequent"]["purchases"])
+
+    def test_daily_task_crossing_9am_stays_with_its_day(self):
+        story = Story(start=BOUNDARY - 600)
+        story.task("Daily_HomePage").at("begin", "daily", FULL).work(30, 精炼石=3)
+        story.task("Mail_HomePage").at("begin", "daily")
+        story.now = BOUNDARY + 30
+        story.work(30, 抽抽乐券=1)                                               # 换日后才领到的
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL)   # 下一个任务开头：跨过游戏日全盘
+        ledger = story.ledger()
+        self.assertIsNotNone(ledger["intervals"][0]["attach"])
+        first = story.report("2026-11-14")
+        self.assertEqual((moved(first, "抽抽乐券"), moved(first, "精炼石")), ({"daily": 1}, {"daily": 3}))
+        self.assertEqual(first["subsequent"]["tasks"], ["Mail_HomePage"])
+
+    def test_collect_cutoff_puts_later_cards_into_the_new_day(self):
+        story = Story(start=BOUNDARY - 600)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL)
+        story.loot("Story_01_血骑士", 兽肉=50).work(30, 兽肉=50)
+        story.cycles["Story_01_血骑士@g_weekly"] = "2026-11-15 08:55:00"
+        story.now = BOUNDARY + 30
+        story.at("cutoff", "collect", FULL)                                    # 换卡时：跨过游戏日全盘
+        story.loot("Story_02_苍蓝魔女", 米=20).work(30, 米=20)
+        story.cycles["Story_02_苍蓝魔女@g_weekly"] = "2026-11-15 09:05:00"
+        story.at("end", "collect", ("A",))
+        ledger = story.end().ledger()
+        self.assertEqual([(row["kind"], row["cards"], row["flags"]) for row in ledger["intervals"]],
+                         [("collect", ["Story_01_血骑士"], ["cross_day"]), ("collect", ["Story_02_苍蓝魔女"], [])])
+        self.assertEqual(moved(story.report("2026-11-14"), "兽肉"), {"collect": 50})
+        self.assertEqual(moved(story.report("2026-11-15"), "米"), {"collect": 20})
+
+    def test_quiet_outside_is_left_out_and_shown_ones_have_fixed_width(self):
+        """期间外（11-27 用户定）：什么也没变、又在头尾的不画，各段都没变时表里也不出这一列；
+        夹在两段业务中间的照画、有变化的照列——时间轴上一律固定宽度、写时长，不按时长比例。"""
+        story = preset_run(Story())
+        story.restart(1800).task("Daily_HomePage").at("begin", "daily", FULL).work(精炼石=2)   # 重启前后什么也没变
+        story.task("Close_HomePage").at("queue_end", scopes=("B", "C"))
+        quiet = story.report()
+        self.assertNotIn("outside", [col["key"] for col in quiet["cols"]])
+        page = render_day_html(quiet)
+        self.assertIn('class="seg outside fixed"', page)                     # 夹在商店与日常中间：照画
+        self.assertNotIn('outside fixed" style', page)
+        busy = preset_run(Story())
+        busy.restart(1800).work(0, 米=-50)                                   # 两次运行之间手动卖了米
+        busy.task("Daily_HomePage").at("begin", "daily", FULL)
+        model = busy.report()
+        self.assertEqual(moved(model, "米").get("outside"), -50)
+        self.assertIn("outside", [col["key"] for col in model["cols"]])
+        head = Story(start=BOUNDARY - 900)                                    # 次日开头那段：一盘两用之后隔了三小时
+        head.task("Arbitrage_Start").at("begin", "shop", FULL)
+        head.now = BOUNDARY + 60
+        head.sell("包饭", 5, 38_000).at("end", "shop", FULL)
+        head.restart(3 * 3600).task("Daily_HomePage").at("begin", "daily", FULL).work(精炼石=2)
+        head.task("Close_HomePage").at("queue_end", scopes=("B", "C"))
+        second = head.report("2026-11-15")
+        self.assertEqual([segment["kind"] for segment in second["segments"]], ["outside", "daily"])
+        self.assertNotIn('class="seg outside', render_day_html(second))        # 头上那段没变化：不画
+
+    def test_shop_table_shows_amounts_and_statement_puts_the_total_first(self):
+        model = preset_run(Story()).report()
+        shop = [row["label"] for row in model["statement"]["rows"] if row["col"] == "shop"]
+        self.assertEqual(shop, ["商店套利", "出售收入", "补买支出", "常规采购支出"])   # 总额在前，「其中」在后（11-27 用户定）
+        meal = next(row for row in model["shop"]["rows"] if row["name"] == "包饭")
+        self.assertEqual((meal["sales"], meal["sales_gold"]), (-25, -190_000))      # 出售一格：成交金额，物品一侧
+        rice = next(row for row in model["shop"]["rows"] if row["name"] == "米")
+        self.assertEqual((rice["replenish"], rice["replenish_gold"]), (100, 1700))
+        page = render_day_html(model)
+        # 页面上表二那两格真的写出了数量与成交金额（金额写全数，负数带括号），不只是模型里有（Sourcery #11）
+        table = page.split("<h2>二、商店账实核对", 1)[1].split("</section>", 1)[0]
+        rows = dict(re.findall(r'<tr><td class="sticky">([^<]+)</td>(.*?)</tr>', table))
+        self.assertIn('<td class="num"><span class="q">+100</span><span class="amt">+1,700</span></td>', rows["米"])
+        self.assertIn('<td class="num"><span class="q"><span class="neg">(25)</span></span>'
+                      '<span class="amt"><span class="neg">(190,000)</span></span></td>', rows["包饭"])
+        self.assertIn("其中：", page)
+        # 锁定列表头「物品」后面的两行说明（11-28 用户定）：这里没给单价，表一只有数量、不带它，只有表二一处
+        self.assertEqual(page.count('<span class="rowkey"><span class="q">数量（个）</span><span class="amt">金额（金币）</span></span>'), 1)
+        self.assertNotIn("已含在下一行", page)
+
+    def test_overnight_gap_is_never_attached(self):
+        ledger = next_morning(preset_run(Story())).ledger()
+        self.assertTrue(all(row["attach"] is None for row in ledger["intervals"]))
+
+    def test_entry_page_skips_a_day_that_only_has_the_shared_scan(self):
+        story = Story(start=BOUNDARY - 900)
+        story.task("Arbitrage_Start").at("begin", "shop", FULL)
+        story.now = BOUNDARY + 60
+        story.sell("包饭", 5, 38_000).at("end", "shop", FULL)
+        with tempfile.TemporaryDirectory() as folder:
+            store, install = Path(folder) / "存档", Path(folder) / "安装目录"
+            store.mkdir()
+            install.mkdir()
+            (store / "agent_save_data.json").write_text(json.dumps(
+                {"arbitrage": {"inventory": {"events": story.end().events}}}, ensure_ascii=False), encoding="utf-8")
+            output.generate_reports(store, "0", agent_dir=ROOT / "agent", as_of=iso(story.now), entry_dir=install)
+            page = (install / output.ENTRY_NAME).read_text(encoding="utf-8")
+            day = output.report_dir(store, "0").joinpath("2026-11-14.html").resolve().as_uri()
+            self.assertIn(f"location.replace({json.dumps(day)})", page)
+            self.assertIn("只有与上日期末共用的那一盘", page)
 
 
 if __name__ == "__main__":

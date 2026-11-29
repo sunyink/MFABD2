@@ -12,7 +12,8 @@ import re
 from .inventory_report import GOLD, GROUPS, KIND_LABEL, REASONS, VALUED
 
 KST = timezone(timedelta(hours=9))
-FLAG_LABEL = {"abnormal_end": "未正常结束", "unsettled": "未当场结清", "cross_day": "跨日", "partial_scan": "有一次盘点中断"}
+FLAG_LABEL = {"abnormal_end": "未正常结束", "unsettled": "未当场结清", "cross_day": "跨日", "partial_scan": "有一次盘点中断",
+              "unanchored": "兑换前没接上盘点"}
 STATUS_LABEL = {"interim": "期中（未结账）", "final": "期末（已结账）"}
 GROUP_TITLE = {"operating": "经营活动", "valuation": "估值调整", "outside": "未入账"}
 # 期初调整的差额是哪一种（inventory_report._gap_reason）：隔夜那一段的变化最平常；其余几种是本日开头的盘点没读到它，
@@ -30,7 +31,7 @@ CSS = r"""
 :root{
   --bg:#f3f5f2; --card:#ffffff; --fg:#1a1f1c; --mut:#5f6964; --line:#d7ddd8; --rule:#c3cbc6; --head:#eaefeb;
   --acc:#2b5d8a; --neg:#9a3d2e; --dim:#9aa39d;
-  --c-daily:#2a78d6; --c-collect:#1baf7a; --c-shop:#eb6834; --c-outside:#8a938e; --c-mixed:#c98500;
+  --c-daily:#2a78d6; --c-collect:#1baf7a; --c-shop:#eb6834; --c-outside:#8a938e; --c-mixed:#c98500; --c-exchange:#8a4fcf;
   --warn-bg:#fff6e0; --warn-fg:#6b4a00; --crit:#b4352f; --ok:#1d6b3a;
   --font:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif;
   --serif:"Songti SC","STSong","SimSun","Noto Serif CJK SC","Noto Serif SC",Georgia,serif;
@@ -38,12 +39,12 @@ CSS = r"""
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#15181a; --card:#1d2124; --fg:#e6eae7; --mut:#9aa49e; --line:#2d3439; --rule:#3a434a; --head:#22282c;
   --acc:#7fb0dc; --neg:#e3907f; --dim:#6b756f;
-  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100;
+  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100; --c-exchange:#9d6fe0;
   --warn-bg:#3a2e12; --warn-fg:#f3d98a; --crit:#e46b65; --ok:#5fbf85; color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#15181a; --card:#1d2124; --fg:#e6eae7; --mut:#9aa49e; --line:#2d3439; --rule:#3a434a; --head:#22282c;
   --acc:#7fb0dc; --neg:#e3907f; --dim:#6b756f;
-  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100;
+  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100; --c-exchange:#9d6fe0;
   --warn-bg:#3a2e12; --warn-fg:#f3d98a; --crit:#e46b65; --ok:#5fbf85; color-scheme:dark }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 var(--font);padding-block:16px 40px;padding-inline:16px}
@@ -63,6 +64,7 @@ a{color:var(--acc)}
 .tag{display:inline-block;font-size:11px;line-height:1;padding:3px 6px;border-radius:3px;color:#fff;white-space:nowrap}
 .tag.daily{background:var(--c-daily)} .tag.collect{background:var(--c-collect)} .tag.shop{background:var(--c-shop)}
 .tag.outside{background:var(--c-outside)} .tag.mixed{background:var(--c-mixed);color:#1a1400}
+.tag.exchange{background:var(--c-exchange)}
 header.sheet{display:grid;gap:4px}
 header.sheet .meta{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mut)}
 header.sheet .meta b{color:var(--fg);font-weight:500}
@@ -78,8 +80,12 @@ header.sheet .meta b{color:var(--fg);font-weight:500}
 .tl .seg{min-width:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;overflow:hidden;white-space:nowrap;padding:0 4px}
 .tl .seg.daily{background:var(--c-daily)} .tl .seg.collect{background:var(--c-collect)} .tl .seg.shop{background:var(--c-shop)}
 .tl .seg.outside{background:repeating-linear-gradient(135deg,var(--c-outside) 0 4px,transparent 4px 8px);color:var(--fg)}
+.tl .seg.exchange{background:var(--c-exchange)}
 .tl .seg.mixed{background:repeating-linear-gradient(135deg,var(--c-mixed) 0 4px,var(--warn-bg) 4px 8px);color:var(--fg)}
 .tl .seg.compressed{flex:0 0 72px}
+.tl .seg.fixed{flex:0 0 96px}
+.rowkey{display:inline-block;vertical-align:middle;margin-left:8px;padding-left:8px;border-left:1px solid var(--line);font-weight:400;text-align:right;line-height:1.25}
+.rowkey .q{color:var(--fg)}
 .ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:3px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mut);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:4px}
@@ -102,6 +108,8 @@ td.note{color:var(--mut);font-size:12px;white-space:normal;min-width:8em;max-wid
 td.bad{color:var(--crit);font-weight:600}
 .col-daily{box-shadow:inset 0 -2px 0 var(--c-daily)} .col-collect{box-shadow:inset 0 -2px 0 var(--c-collect)} .col-shop{box-shadow:inset 0 -2px 0 var(--c-shop)}
 .col-outside{box-shadow:inset 0 -2px 0 var(--c-outside)} .col-mixed{box-shadow:inset 0 -2px 0 var(--c-mixed)}
+.col-exchange{box-shadow:inset 0 -2px 0 var(--c-exchange)}
+.minor{font-size:11px;color:var(--mut)} th.minor{width:1%}
 details{border:1px solid var(--line);border-radius:6px;background:var(--card)}
 details>summary{cursor:pointer;padding:9px 12px;font-weight:600;list-style:none;display:flex;gap:8px;align-items:center}
 details>summary::-webkit-details-marker{display:none}
@@ -115,6 +123,7 @@ details.plain{border:0;background:transparent} details.plain>summary{padding:6px
 .segc{border:1px solid var(--line);border-left-width:4px;border-radius:4px;padding:8px 10px;background:var(--card);display:grid;gap:4px}
 .segc.daily{border-left-color:var(--c-daily)} .segc.collect{border-left-color:var(--c-collect)} .segc.shop{border-left-color:var(--c-shop)}
 .segc.outside{border-left-color:var(--c-outside)} .segc.mixed{border-left-color:var(--c-mixed)}
+.segc.exchange{border-left-color:var(--c-exchange)}
 .segc .hd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .segc ul{margin:0;padding-left:18px;font-size:12px;color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
@@ -186,14 +195,18 @@ RULES = (
                        "期初是当天第一次盘点，期末是当天最后一次盘点，各列只收这两次盘点之间的各段。"
                        "下一个游戏日的盘点到来之前只能记账，按期中列报；到来之后结账定稿，按期末列报——"
                        "结账用的就是最后一次记账的数，定稿之后不再改。上日最后一次盘点到本日第一次盘点之间的变化"
-                       "（没当场结清的任务、夜里的手动操作）不归任何一天的各列，记成本日的<b>期初调整</b>。"),
+                       "（没当场结清的任务、夜里的手动操作）不归任何一天的各列，记成本日的<b>期初调整</b>。"
+                       "例外是一种业务从头做到尾、两头的盘点接得上的一段：它跨过 09:00 KST 也整段记在开始那天，"
+                       "期末取换日后那一盘，次日的期初就是同一盘；09:00 之后做了什么列在<b>期后事项</b>。"
+                       "换日后才用掉的次日补买限购，花费记在次日。"),
     ("（三）单位与写法", "数量以「个」计，金额以金币计；满一万以「万」计，保留一位小数。负数以括号表示并着红色。"
                     "「–」为零，「·」为这一段两头的盘点没读到它，「不扫」为这一列的盘点不盘这一科目。"),
     ("（四）科目", "分货币票券、存货、养成材料三类。金币按面值；钻石、天赋神药、票券与养成材料不估值，只报数量。"
                 "没有负债，资产合计即所有者权益。"),
     ("（五）存货计价", "存货按<b>当月出售列表最高价</b>计价，月内一般不变；没读到行情时用内置的参考价，并在单价格里标出。"
                   "数量变动按变动后的单价计入各列；单价本身变了，对原有存货的重估差额单列「公允价值变动」，不归任何一列。"),
-    ("（六）各列的归属", "每一段按流程留下的标记归到日常、吸取或商店；没有任何任务的一段记为期间外，通常是手动操作。"
+    ("（六）各列的归属", "每一段按流程留下的标记归到日常、吸取、商店或商店兑换；没有任何任务的一段记为期间外，通常是手动操作。"
+                    "商店兑换（代币商店）与商店套利同属商店阶段，同一段里两者都有时按类别拆开，见（十一）。"
                     "同一天同一类的各段把变化相加成一列。一段里混进了两类任务、或夹着没接记账的任务，整段单列「混合」，不拆。"
                     "任务没有当场结清（收尾的盘点隔了很久才来）时，变化仍记在它那一列，列头注明，其中混有期间外。"),
     ("（七）扫描范围与跨区间合并", "每类任务只盘它会动的科目。某次盘点不盘、或没读准某样东西时，它前后的几段合成一笔，"
@@ -208,6 +221,10 @@ RULES = (
     ("（十）吸取分卡产出", "放技能时读屏幕左侧的获得列表，每进一次卡记一笔。各张卡列它自己读到的数，不按盘点缩放；"
                      "盘点与各卡读数之和的差单列「卡带未知」，可正可负（走路碰到的、没读到的、吸完却没有记录的卡，说不清是哪张卡的）。"
                      "同一张卡一天里进了几次合成一行。盘点不扫的东西只列读数，不计入。"),
+    ("（十一）商店兑换", "代币商店买成过才算一段，它排在商店套利前面时，套利收尾那一盘把票券与养成材料一并盘上。"
+                   "同一段里按类别拆：票券与养成材料的差额归商店兑换（从上一次读到它算起，其间吸取与套利按设计不动这一类），"
+                   "存货归商店套利；金币与天赋神药按代币商店前后两次顶栏读数之差拆给兑换，其余归套利。"
+                   "主页面九家店进店、离店各读一次代币余额，差就是这家店花掉的，只列数量、不估值；赛季活动商店的代币不记。"),
 )
 
 
@@ -273,6 +290,18 @@ def cell(quantity, price=None, *, sign=False) -> str:
     return f'<span class="q">{fmt(quantity, sign=sign)}</span><span class="amt">{amount(quantity * price, sign=sign)}</span>'
 
 
+def pair(quantity, money, *, sign=True) -> str:
+    """数量金额式，金额写全数、不缩成万（表二，11-27 用户定）；没有金额就只写数量。"""
+    if quantity is None or money is None:
+        return fmt(quantity, sign=sign)
+    return f'<span class="q">{fmt(quantity, sign=sign)}</span><span class="amt">{fmt(money, sign=sign)}</span>'
+
+
+def row_key(money="金币") -> str:
+    """锁定列表头「物品」后面的两行说明：上行数量、下行金额，括号里写单位，字体与颜色同单元格（11-28 用户定）。"""
+    return f'<span class="rowkey"><span class="q">数量（个）</span><span class="amt">金额（{esc(money)}）</span></span>'
+
+
 def _unit(row):
     return row["unit"] if row else None
 
@@ -301,8 +330,8 @@ def _header(model, show):
 
 def _kpis(model):
     kpis, valued = model["kpis"], model["valuation"] is not None
-    parts = [f"{label} {fmt(kpis[key], sign=True)}" for label, key in (("商店", "shop_cash"), ("期间外", "outside_cash"))
-             if kpis[key] is not None]
+    parts = [f"{label} {fmt(kpis.get(key), sign=True)}" for label, key in
+             (("商店", "shop_cash"), ("兑换", "exchange_cash"), ("期间外", "outside_cash")) if kpis.get(key) is not None]
     out = ['<section class="kpis">',
            f'<div class="kpi"><div class="k">金币净变动</div><div class="v">{fmt(kpis["gold_delta"], sign=True)}</div>'
            f'<div class="s">{" · ".join(parts) or "顶栏金币的盘点差"}</div></div>']
@@ -318,18 +347,31 @@ def _kpis(model):
     return "".join(out)
 
 
+def _span(minutes) -> str:
+    hours, rest = divmod(int(minutes or 0), 60)
+    return f"{hours} 时 {rest} 分" if hours else f"{rest} 分"
+
+
 def _timeline(model, show):
-    segments = model["segments"]
+    """期间外（11-27 用户定）：这一段里什么也没变、又在头尾的不画；画的一律固定宽度、写上时长——灰条长短说明不了变化落在哪。"""
+    every = model["segments"]
+    segments = [segment for position, segment in enumerate(every)
+                if not (segment["kind"] == "outside" and segment.get("quiet") and position in (0, len(every) - 1))]
     if not segments:
         return ""
-    out = ["<section><h2>时间轴 <small>宽度按时长；斜纹 = 不属于任何一类任务</small></h2>",
+    out = ["<section><h2>时间轴 <small>宽度按时长；斜纹 = 不属于任何一类任务，宽度固定、不按时长</small></h2>",
            cap(("期间", f'{esc(show(segments[0]["start"]))} → {esc(show(segments[-1]["end"]))} 盘点'), ("时刻", "KST")),
            '<div class="tl">']
     for segment in segments:
-        squeezed = " compressed" if segment["minutes"] > 180 else ""   # 隔夜那样的长段压成固定宽度，免得把别的挤没
         label = KIND_LABEL[segment["kind"]]
-        out.append(f'<div class="seg {segment["kind"]}{squeezed}" style="flex:{max(segment["minutes"], 1)} 1 0" '
-                   f'title="{esc(label)} {esc(show(segment["start"]))}→{esc(show(segment["end"]))}（{segment["minutes"]} 分）">{esc(label)}</div>')
+        if segment["kind"] == "outside":
+            width, text = ' class="seg outside fixed"', f'{label} {_span(segment["minutes"])}'
+        elif segment["minutes"] > 180:   # 别的长段也压成固定宽度，免得把别的挤没；不写行内宽度，否则会盖过压缩
+            width, text = f' class="seg {segment["kind"]} compressed"', label
+        else:
+            width, text = f' class="seg {segment["kind"]}" style="flex:{max(segment["minutes"], 1)} 1 0"', label
+        out.append(f'<div{width} title="{esc(label)} {esc(show(segment["start"]))}→{esc(show(segment["end"]))}'
+                   f'（{segment["minutes"]} 分）">{esc(text)}</div>')
     out.append('</div><div class="ticks">' + "".join(f"<span>{esc(show(moment))}</span>" for moment in dict.fromkeys(
         [segments[0]["start"]] + [segment["end"] for segment in segments])) + "</div>")
     out.append('<div class="legend">' + "".join(
@@ -348,14 +390,19 @@ def _stock_table(model, show):
            cap(("期间", f'{esc(model["game_day"])} 游戏日，{esc(show(first["at"]))} → {esc(show(last["at"]))} 盘点'),
                ("单位", "数量：个" + ("；金额：金币，满万以万计" if valued else ""))),
            ]
-    head = ['<div class="tw"><table><thead><tr><th class="sticky">物品</th>']
+    head = [f'<div class="tw"><table><thead><tr><th class="sticky">物品{row_key() if valued else ""}</th>']
     if valued:
         head.append('<th class="num">单价<span class="sub">月度最高价</span></th>')
     head.append(f'<th class="num">期初<span class="sub">{esc(show(first["at"]))}</span></th>')
     for col in cols:
-        notes = [f'{col["runs"]} 段'] + [FLAG_LABEL[flag] for flag in col["flags"] if flag in ("abnormal_end", "unsettled")]
+        notes = [f'{col["runs"]} 段'] + [FLAG_LABEL[flag] for flag in col["flags"]
+                                         if flag in ("abnormal_end", "unsettled", "unanchored")]
         if col["key"] in ("daily", "collect", "shop"):
             notes.append("盘 " + ("+".join(col["scopes"]) or "–"))
+        if col["key"] == "exchange":   # 不重要的一列（用户 11-25）：收窄，明细在「六、商店兑换」
+            head.append(f'<th class="num col-exchange minor" title="商店兑换；与商店同段的只收票券、养成材料与金币、神药">兑换'
+                        f'<span class="sub">{esc(notes[0])}</span></th>')
+            continue
         head.append(f'<th class="num col-{col["key"]}">{esc(col["label"])}<span class="sub">{esc(" · ".join(notes))}</span></th>')
     if with_spans:
         head.append('<th class="num">跨区间<span class="sub">几段合成一笔</span></th>')
@@ -382,8 +429,9 @@ def _stock_table(model, show):
             early = f'<span class="amt">{esc(item["opening_at"])}</span>' if item["opening_at"] != first["id"] else ""
             out.append(f'<td class="num">{cell(item["opening"], unit_open)}{early}</td>')
             for col in cols:
+                minor = " minor" if col["key"] == "exchange" else ""
                 if col["key"] in item["deltas"]:
-                    out.append(f'<td class="num">{cell(item["deltas"][col["key"]], unit, sign=True)}</td>')
+                    out.append(f'<td class="num{minor}">{cell(item["deltas"][col["key"]], unit, sign=True)}</td>')
                 elif col["key"] in item["gaps"]:
                     out.append('<td class="gap">不扫</td>')
                 else:
@@ -410,10 +458,19 @@ def _stock_table(model, show):
         out.append(f'<tr class="grp"><td class="sticky" colspan="{width}">{esc(title)}</td></tr>')
         out.extend(rows_of(item for item in moving if item["group"] == key))
         if valued and key in VALUED:
+            # 估值小计排成一行，金额落在各列下面（11-28 用户嫌整句塞在锁定列里把「物品」列撑得太宽、名称与数字隔得远）；
+            # 单价调整不为 0 才在名称下注明。期初 + 各列 + 跨区间 + 单价调整 = 期末（C6）。
             value = model["valuation"][key]
-            flows = sum(value["flows"].values()) + value["spans"]
-            out.append(f'<tr class="val"><td class="sticky" colspan="{width}">估值小计（含未变动的）· 期初 {wan(value["opening"])}'
-                       f' · 各列 {wan(flows, sign=True)} · 单价调整 {wan(value["reval"], sign=True)} · 期末 {wan(value["closing"])}</td></tr>')
+            note = "含未变动的" + (f'；单价调整 {wan(value["reval"], sign=True)}' if value["reval"] else "")
+            row = [f'<tr class="val"><td class="sticky">估值小计<span class="amt">{note}</span></td><td></td>',
+                   f'<td class="num">{amount(value["opening"])}</td>']
+            for col in cols:
+                minor = " minor" if col["key"] == "exchange" else ""
+                row.append(f'<td class="num{minor}">{amount(value["flows"].get(col["key"], 0), sign=True)}</td>')
+            if with_spans:
+                row.append(f'<td class="num">{amount(value["spans"], sign=True)}</td>')
+            row.append(f'<td class="num"><b>{amount(value["closing"])}</b></td></tr>')
+            out.append("".join(row))
     unchanged = model["unchanged"]
     if not model["items"]:
         out.append(f'<tr class="sub"><td class="sticky" colspan="{width}">当天还没有可比较的两次盘点，或没有任何变动</td></tr>')
@@ -517,9 +574,9 @@ def _shop_table(model):
         notes.append(f'另有 {money["unconfirmed_sales"]} 笔出售未确认，未计入')
     regular = money.get("regular", True)
     bad = "" if regular else " bad"
-    out = ["<section><h2>二、商店账实核对 <small>逐笔记下的 对 两头盘点</small></h2>",
-           cap(("期间", "当天的商店各段"), ("单位", "个（数量表）；金币一行为金币")),
-           '<div class="tw"><table><thead><tr><th class="sticky">物品</th><th class="num">盘点净额</th>'
+    out = ["<section><h2>二、商店账实核对 <small>逐笔记下的 对 两头盘点；物品行上行数量、下行金额</small></h2>",
+           cap(("期间", "当天的商店各段"), ("单位", "数量：个；金额：金币，写全数；金币一行为金币")),
+           f'<div class="tw"><table><thead><tr><th class="sticky">物品{row_key()}</th><th class="num">盘点净额</th>'
            '<th class="num">已记账<span class="sub">补买买入</span></th><th class="num">已记账<span class="sub">出售</span></th>'
            '<th class="num">制作 ±<span class="sub">成品记账，材料按配方</span></th>'
            '<th class="num">余额项<span class="sub">= 常规采购（推算）</span></th><th>依据</th></tr></thead><tbody>',
@@ -532,12 +589,22 @@ def _shop_table(model):
         out.append('<tr class="grp"><td class="sticky" colspan="7">料理 / 食材</td></tr>')
     for row in shop["rows"]:
         bad = ' bad' if row["mismatch"] else ""
-        out.append(f'<tr><td class="sticky">{esc(row["name"])}</td><td class="num">{fmt(row["net"], sign=True)}</td>'
-                   f'<td class="num">{fmt(row["replenish"] or 0, sign=True)}</td><td class="num">{fmt(row["sales"] or 0, sign=True)}</td>'
-                   f'<td class="num">{fmt(row["cooking"] or 0, sign=True)}</td><td class="num{bad}">{fmt(row["residual"], sign=True)}</td>'
+        unit = row.get("unit")
+
+        def worth(quantity, unit=unit):
+            return None if quantity is None or unit is None else quantity * unit
+
+        out.append(f'<tr><td class="sticky">{esc(row["name"])}</td><td class="num">{pair(row["net"], worth(row["net"]))}</td>'
+                   f'<td class="num">{pair(row["replenish"] or 0, row.get("replenish_gold"))}</td>'
+                   f'<td class="num">{pair(row["sales"] or 0, row.get("sales_gold"))}</td>'
+                   f'<td class="num">{pair(row["cooking"] or 0, worth(row["cooking"]))}</td>'
+                   f'<td class="num{bad}">{pair(row["residual"], worth(row["residual"]))}</td>'
                    f'<td class="note{bad}">{esc(("推算失配：" if row["mismatch"] else "") + row["basis"])}</td></tr>')
     out.append('</tbody></table></div><p class="small mut">补买、出售、料理制作是逐笔记下的事实；材料消耗按配方展开。'
-               "常规采购不逐笔记，是余额项——不可购买的材料余额项应为 0，这是推算的自检。</p></section>")
+               "常规采购不逐笔记，是余额项——不可购买的材料余额项应为 0，这是推算的自检。"
+               "物品行的金额：「已记账补买」「已记账出售」两列是逐笔记下的成交金额，站在物品一边记，与金币一行正负相反"
+               "（各物品出售金额之和就是金币行的「已记账出售」）；盘点净额、制作、余额项三列按本日单价折算，与表一同价。"
+               "两种金额口径不同，一行之间不相加。</p></section>")
     return "".join(out)
 
 
@@ -596,10 +663,11 @@ def _statement_table(model):
         profit = None if row["cash"] is None or row["part"] else row["cash"] + (row["stock"] or 0)
         stock = '<td class="num"><span class="dim">·</span></td>' if row["part"] or not valued \
             else f'<td class="num">{amount(row["stock"], sign=True)}</td>'
-        out.append(f'<tr{" class=sub" if row["part"] else ""}><td class="sticky">{tag}{esc(row["label"])}</td>'
+        name = f'<span class="mut">其中：</span>{esc(row["label"])}' if row["part"] else esc(row["label"])
+        out.append(f'<tr{" class=sub" if row["part"] else ""}><td class="sticky">{tag}{name}</td>'
                    f'<td class="num">{fmt(row["cash"], sign=True)}</td>{stock}'
                    f'<td class="num">{amount(profit, sign=True)}</td><td class="note">{BASIS_LABEL[row["basis"]]}'
-                   + ("，已含在下一行" if row["part"] else "") + "</td></tr>")
+                   + "</td></tr>")
     totals = statement["totals"]
     out.append(f'<tr class="sum"><td class="sticky">本日合计</td><td class="num">{fmt(totals["cash"], sign=True)}</td>'
                f'<td class="num">{amount(totals["stock"], sign=True)}</td><td class="num">{amount(totals["profit"], sign=True)}</td>'
@@ -684,6 +752,64 @@ def _collect_section(model):
     return "".join(out)
 
 
+def _exchange_block(model, show):
+    """六、商店兑换：当天去过代币商店才有。资产表、收益表只给一行合计，明细都在这里（用户 11-25 定）。"""
+    section = model.get("exchange")
+    if not section:
+        return ""
+    chips = [f'<span class="chip">{section["runs"]} 段</span>'] if section["runs"] else []
+    chips += [f'<span class="chip warn">{esc(FLAG_LABEL.get(flag, flag))}</span>' for flag in section["flags"]]
+    if section["pending"]:
+        chips.append('<span class="chip warn">买到的还没盘</span>')
+    out = ['<section><h2>六、商店兑换 <small>代币商店：主页面九家与赛季活动</small></h2>'
+           + (f'<div class="chips">{"".join(chips)}</div>' if chips else ""),
+           cap(("期间", f'{esc(model["game_day"])} 游戏日'), ("单位", "个（数量表）；金币一行为金币，代币为各店自己的代币"))]
+    if section["items"] or section["spans"]:
+        out.append('<div class="tw"><table><thead><tr><th class="sticky">兑换所得</th><th class="num">变动</th></tr></thead><tbody>')
+        for row in section["items"]:
+            out.append(f'<tr><td class="sticky">{esc(row["name"])}</td><td class="num">{fmt(row["quantity"], sign=True)}</td></tr>')
+        for span in section["spans"]:
+            merged = "、".join(KIND_LABEL[kind] for kind in span["cols"])
+            out.append(f'<tr class="sub"><td class="sticky">{esc(span["name"])}</td><td class="num">{fmt(span["delta"], sign=True)}'
+                       f'<span class="amt">与{esc(merged)}合成一笔（{esc(span["from"])}→{esc(span["to"])}）</span></td></tr>')
+        out.append("</tbody></table></div>")
+    visits = section["visits"]
+    if section["runs"] and not (section["items"] or section["spans"]):
+        out.append('<p class="small mut">这一段的盘点里没有兑换带来的变化。</p>')
+    elif not section["runs"]:
+        if section["pending"]:
+            text = ("买成过，买到的还没盘：下一个收尾位置（商店套利收尾、结束游戏、手动结账）盘到票券与养成材料才进表，"
+                    "隔到次日才盘的记在次日的期初调整。")
+        elif all(visit["spent"] == 0 for visit in visits):
+            text = "去过代币商店，一件没买成，库存不受影响。"
+        else:
+            # 兑换的始标记要等代币商店做完、回到主页才留：任务在那之前停了就只有到店记录。缺标记不等于没买成。
+            text = ("有到店记录，但没有可归账的兑换记录：兑换记录要等代币商店做完、回到主页才留，任务在那之前停下就会这样。"
+                    + ("下表花掉不为 0 的店买成过东西，" if any(visit["spent"] for visit in visits)
+                       else "离店余额没读到的店买没买成无从判断，")
+                    + "买到的不在这一节，记在它所在那一段的列里。")
+        out.append(f'<p class="small mut">{text}</p>')
+    if visits:
+        out.append('<div class="tw"><table><thead><tr><th class="sticky">主页面商店</th><th class="num">进店余额</th>'
+                   '<th class="num">离店余额</th><th class="num">花掉</th><th>时刻</th></tr></thead><tbody>')
+        for visit in visits:
+            spent = '<span class="dim">·</span>' if visit["spent"] is None else fmt(visit["spent"])
+            out.append(f'<tr><td class="sticky">{esc(visit["shop"])}</td><td class="num">{fmt(visit["entered"])}</td>'
+                       f'<td class="num">{fmt(visit["left"])}</td><td class="num">{spent}</td>'
+                       f'<td>{esc(show(visit["entered_at"]))}' + (f'–{esc(show(visit["left_at"]))}' if visit["left_at"] else "")
+                       + "</td></tr>")
+        out.append("</tbody></table></div>")
+    notes = ["票券与养成材料的变动从上一次读到它算到收尾那一盘，其间吸取与商店套利按设计不动这一类"]
+    if section["combined"]:
+        notes.append("与商店套利同一段时，金币、天赋神药按代币商店前后两次顶栏读数之差拆给兑换，余下的归商店套利")
+    if section["unsplit"]:
+        notes.append(f'{"、".join(section["unsplit"])}的顶栏没读全，没能拆给兑换，与商店套利动的合在一起记')
+    if visits:
+        notes.append("代币余额是各店右上角的读数，只列数量、不估值；赛季活动商店的代币不记")
+    out.append(f'<p class="small mut">{esc("。".join(notes))}。资产表与收益表里只有「商店兑换」一行合计。</p></section>')
+    return "".join(out)
+
+
 def _details(model, show):
     out = ['<details><summary>各段与任务明细 <small>每一段里跑过什么、怎么结束</small></summary><div class="body"><div class="segs">']
     for segment in model["segments"]:
@@ -691,6 +817,8 @@ def _details(model, show):
         chips = "".join(f'<span class="chip warn">{esc(FLAG_LABEL.get(flag, flag))}</span>' for flag in segment["flags"])
         if kind in ("collect", "shop") and "abnormal_end" not in segment["flags"]:
             chips += '<span class="chip ok">正常结束</span>'
+        if (segment.get("exchange") or {}).get("combined"):
+            chips += '<span class="chip">含商店兑换</span>'
         out.append(f'<div class="segc {kind}"><div class="hd"><span class="tag {kind}">{esc(KIND_LABEL[kind])}</span>'
                    f'<b>{esc(show(segment["start"]))} → {esc(show(segment["end"]))}</b>'
                    f'<span class="mut small">{segment["minutes"]} 分 · 盘点 {esc(segment["from"])}→{esc(segment["to"])}</span>'
@@ -717,6 +845,34 @@ def _details(model, show):
                    f'<td class="num">{scan["absent"]}</td><td>{unknown}</td><td class="num">{fmt(scan["gold"])}</td></tr>')
     out.append("</tbody></table></div></div></details>")
     return "".join(out)
+
+
+def _subsequent_block(model, show):
+    """期后事项（U82）：本日期末是换日后那一盘时，09:00 KST 之后到那一盘之间做了什么。这些都已计入本日各表。"""
+    after = model.get("subsequent")
+    if not after:
+        return ""
+    lines = []
+    if after["tasks"]:
+        lines.append(f'还在跑：{esc("、".join(after["tasks"]))}')
+    for row in after["sales"]:
+        gold = "金币未核到" if row["unknown"] else f'金币 {fmt(row["gold"], sign=True)}'
+        lines.append(f'出售 {esc(row["name"])} {fmt(row["quantity"])} 个（{gold}）')
+    if after["cooked"]:
+        lines.append("做菜：" + "、".join(f'{esc(row["recipe"])} {fmt(row["made"])} 份' for row in after["cooked"]))
+    for row in after["replenish"]:
+        lines.append(f'补买 {esc(row["name"])} {fmt(row["quantity"])} 个，花费 {fmt(row["spent"])} 金币用的是次日的限购：'
+                     '花费移到次日的表，买到的东西留在本日')
+    for at in after["purchases"]:
+        lines.append(f'② 一键购买（{esc(show(at))}）用的是次日的限购，金额没有逐笔记录，记在本日')
+    if after["cards"]:
+        lines.append("吸取：" + "、".join(esc(card_name(card)) for card in after["cards"]))
+    if not lines:
+        lines.append("没有逐笔记录的活动")
+    return (f'<section><h2>期后事项 <small>换日（{esc(show(after["boundary"]))}）之后到期末那一盘（{esc(show(after["closing"]))}）'
+            '之间，已计入本日各表</small></h2><div class="small mut">一种业务从头做到尾、两头的盘点接得上的，跨过 09:00 KST '
+            '也整段记在开始那天；要动用新一天额度（购入、补买、吸取下一张卡）之前，运行时会先盘一次把两天切开。</div>'
+            '<ul class="small">' + "".join(f"<li>{line}</li>" for line in lines) + "</ul></section>")
 
 
 def _balance_block(model, show):
@@ -770,13 +926,14 @@ def render_day_html(model) -> str:
                  + "".join(f'<div class="rule"><b>{esc(title)}</b><p>{text}</p></div>' for title, text in RULES)
                  + "</div></details>")
     parts += [_kpis(model), _timeline(model, show), _adjust_table(model, show), _stock_table(model, show), _shop_table(model),
-              _assets_table(model, show), _statement_table(model), _collect_section(model)]
+              _assets_table(model, show), _statement_table(model), _subsequent_block(model, show), _collect_section(model),
+              _exchange_block(model, show)]
     parts.append(_details(model, show))
     parts.append(_balance_block(model, show))
     parts.append('<section><h2>自检</h2><div class="checks">' + "".join(
         f'<div class="{"" if check["ok"] else "bad"}">{esc(check["name"])} <span class="mut">· {esc(check["detail"])}</span></div>'
         for check in model["checks"]) + "</div></section>")
-    parts.append(f'<footer><span>做账规则第 {model["rule_version"]} 版 · 一日的账只算到当天最后一次盘点，隔夜的变化记成次日的期初调整 · '
+    parts.append(f'<footer><span>做账规则第 {model["rule_version"]} 版 · 一日的账只算到当天最后一次盘点（接得上的跨日段算开始那天），隔夜的变化记成次日的期初调整 · '
                  '数据来源：账号存档与库存历史 · 本页由凭证现场生成，重算不改数据</span>'
                  f'<span>摘要：{esc(model["summary"])}</span><span><a href="index.html">多日总览</a></span></footer>')
     return _page(f'库存日报 {model["game_day"]}', "\n".join(part for part in parts if part))
