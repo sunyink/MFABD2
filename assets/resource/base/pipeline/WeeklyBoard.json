@@ -1,0 +1,909 @@
+{
+    "WeeklyBoard_Entry": {
+        "desc": "C4 大逃脱声望入口（刷粉子计划：声望良好时本卡带商店九折，神药 45 金）。进 C4 看小地图笑脸，绿色即打标退栈；否则去任务布告栏接 C4 的每周任务，做完一个后再看笑脸。 | 结果标记 WeeklyBoard_C4Good：确认绿色笑脸才置 -1，调用方用 CheckTag max 0 判定（通过=良好）；拿不到良好声望时静默退栈、不打标。暂未接入 interface。",
+        "next": [
+            "Env_AgentLost_Stop",
+            "WeeklyBoard_ResetTag"
+        ],
+        "focus": "WB.检查 C4 声望"
+    },
+    "WeeklyBoard_ResetTag": {
+        "desc": "清掉上一轮或上一个存档留下的结果标记。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ResetTag",
+        "custom_action_param": {
+            "tags": [
+                "WeeklyBoard_C4Good"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "WeeklyBoard_ResetHit"
+        ]
+    },
+    "WeeklyBoard_ResetHit": {
+        "desc": "清零本模块所有带 max_hit 的节点，同一个 task 里再次进入时从头计数。本模块新增带 max_hit 的节点时要补进这份清单。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "WeeklyBoard_QC_Tab",
+                "WeeklyBoard_QC_C4",
+                "WeeklyBoard_QC_Swip",
+                "WeeklyBoard_Board_Open",
+                "WeeklyBoard_Board_OpenLbl",
+                "WeeklyBoard_Card_1",
+                "WeeklyBoard_Card_2",
+                "WeeklyBoard_Card_3",
+                "WeeklyBoard_Board_Swip",
+                "WeeklyBoard_Track_1",
+                "WeeklyBoard_Track_2",
+                "WeeklyBoard_Act_1",
+                "WeeklyBoard_Act_2",
+                "WeeklyBoard_ActMark_1",
+                "WeeklyBoard_ActMark_2",
+                "WeeklyBoard_Talk",
+                "WeeklyBoard_Reward",
+                "WeeklyBoard_Moving_1",
+                "WeeklyBoard_Moving_2"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "WeeklyBoard_Sandplay",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "#1进C4": {},
+    "WeeklyBoard_Sandplay": {
+        "desc": "在任意箱庭调出快速卡带列表，去角色游戏卡里找 C4。列表没开时先回跳调出。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin_Tpl",
+            "Rec_SandBox_Run_Tpl"
+        ],
+        "next": [
+            "WeeklyBoard_QC_Tab",
+            "[JumpBack]Global_QuickCart_MenuReset"
+        ]
+    },
+    "WeeklyBoard_QC_Tab": {
+        "desc": "快速卡带列表：点「角色游戏卡」页签。借采集的页签识别。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_QuickCart_SelectType_CharacterPack"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "WeeklyBoard_QC_C4",
+            "WeeklyBoard_QC_Swip",
+            "WeeklyBoard_QC_Tab"
+        ]
+    },
+    "WeeklyBoard_QC_C4": {
+        "desc": "在角色卡列表里认出 C4 大逃脱并点进去。模板、点击偏移抄采集的 Collect_Pack_Character_4 与 Collect_Pack_Click；之后按采集进卡的做法处理载入和新卡带对话。",
+        "max_hit": 3,
+        "recognition": "TemplateMatch",
+        "roi": [
+            0,
+            580,
+            1240,
+            114
+        ],
+        "template": [
+            "Cartridges/Q_cp4.png"
+        ],
+        "action": "Click",
+        "target_offset": [
+            -10,
+            15,
+            0,
+            0
+        ],
+        "post_delay": 5000,
+        "next": [
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Collect_FirstPack",
+            "[JumpBack]Collect_FirstPack_Talk",
+            "WeeklyBoard_Field",
+            "WeeklyBoard_QC_C4"
+        ],
+        "focus": "WB.进入 C4 大逃脱"
+    },
+    "WeeklyBoard_QC_Swip": {
+        "desc": "本页没有 C4 时向左滑一页再找。滑动参数抄采集的 Collect_PackScroll_Restore。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Global_QuickCart_MenuReset_Ocr"
+        ],
+        "action": "Swipe",
+        "begin": [
+            1234,
+            637,
+            1,
+            1
+        ],
+        "end": [
+            106,
+            637,
+            1,
+            1
+        ],
+        "end_hold": 800,
+        "duration": 500,
+        "post_delay": 1000,
+        "next": [
+            "WeeklyBoard_QC_C4",
+            "WeeklyBoard_QC_Swip"
+        ]
+    },
+    "WeeklyBoard_Field": {
+        "desc": "已在 C4 箱庭：笑脸已绿就打标退栈，否则去布告栏。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin_Tpl",
+            "Rec_SandBox_Run_Tpl"
+        ],
+        "post_delay": 1000,
+        "next": [
+            "WeeklyBoard_RepGood",
+            "WeeklyBoard_ToBoard"
+        ]
+    },
+    "WeeklyBoard_RepGood": {
+        "desc": "小地图左上的声望笑脸是绿色＝本卡带声望良好：打标 WeeklyBoard_C4Good 后退栈（退 ok）。 | 绿色核心色 (54,196,105)，灰态 (222,218,210)。PC 截图实测：做完任务后的场景 97–170 个点，之前及非场景画面 0 个；ADB 的 roi 由 PC 按 1.2 倍倒推，待实测。",
+        "recognition": "ColorMatch",
+        "roi": [
+            92,
+            64,
+            40,
+            40
+        ],
+        "lower": [
+            20,
+            150,
+            80
+        ],
+        "upper": [
+            80,
+            215,
+            130
+        ],
+        "count": 40,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "WeeklyBoard_C4Good",
+            "value": -1
+        },
+        "post_delay": 0,
+        "focus": "WB.C4 声望良好（绿色笑脸），商店九折、神药 45 金"
+    },
+    "#2布告栏接任务": {},
+    "WeeklyBoard_ToBoard": {
+        "desc": "借快速移动模块去任务布告栏：成功交给 WeeklyBoard_Board_Arrive，失败交给 WeeklyBoard_Fail；两个返回锚由接收方清掉。",
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Target": "Collect_QuickMove_ToBoard",
+            "QuickMove_Success": "WeeklyBoard_Board_Arrive",
+            "QuickMove_Failure": "WeeklyBoard_Fail"
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_QuickMove_Entry"
+        ],
+        "focus": "WB.声望不是良好，去任务布告栏"
+    },
+    "WeeklyBoard_Board_Arrive": {
+        "desc": "已到布告栏旁（商场4楼安全区）：先再看一次笑脸——它只在安全区显示，进卡时人在别的楼层就认不到，绿了直接打标退栈，不白占本周次数；否则先点右下交互按钮，再试布告栏标签。5 秒内都认不到就按失败收尾。",
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Success": "",
+            "QuickMove_Failure": ""
+        },
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "WeeklyBoard_RepGood",
+            "WeeklyBoard_Board_Open",
+            "WeeklyBoard_Board_OpenLbl"
+        ],
+        "on_error": [
+            "WeeklyBoard_Fail"
+        ]
+    },
+    "WeeklyBoard_Board_Open": {
+        "desc": "点右下交互按钮（「!」气泡）打开布告栏。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_WeeklyBoard_QuestIco_Tpl"
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "next": [
+            "WeeklyBoard_Board_Ready",
+            "WeeklyBoard_Board_Open",
+            "WeeklyBoard_Board_OpenLbl"
+        ]
+    },
+    "WeeklyBoard_Board_OpenLbl": {
+        "desc": "交互按钮点不开时，改点布告栏头顶的名字标签。",
+        "max_hit": 2,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_WeeklyBoard_BoardLabel_Ocr"
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "next": [
+            "WeeklyBoard_Board_Ready",
+            "WeeklyBoard_Board_OpenLbl"
+        ]
+    },
+    "WeeklyBoard_Board_Ready": {
+        "desc": "布告栏已打开：次数已用完就不接新任务，否则从第 1 张 C4 任务卡开始逐张接；本页一张 C4 都没有时先下滑。所在卡带的任务排在列表最前（11-29 PC、ADB 实录）。",
+        "recognition": "OCR",
+        "roi": [
+            100,
+            0,
+            420,
+            80
+        ],
+        "expected": [
+            "任[务務]布告[栏欄]",
+            "探索告示板",
+            "探索佈告欄"
+        ],
+        "post_delay": 500,
+        "next": [
+            "WeeklyBoard_Board_Full",
+            "WeeklyBoard_Card_1",
+            "WeeklyBoard_Board_Swip",
+            "WeeklyBoard_Board_Exit"
+        ],
+        "focus": "WB.任务布告栏已打开"
+    },
+    "WeeklyBoard_Board_Full": {
+        "desc": "顶栏写着本周次数已全数耗尽：不接新任务，直接回箱庭看有没有已接的。",
+        "recognition": "OCR",
+        "roi": [
+            100,
+            55,
+            620,
+            60
+        ],
+        "expected": [
+            "耗[尽盡]"
+        ],
+        "next": [
+            "WeeklyBoard_Board_Exit"
+        ],
+        "focus": "WB.本周布告栏次数已用完"
+    },
+    "WeeklyBoard_Card_1": {
+        "desc": "点第 1 张 C4 任务卡；次数用完后不再点。弹窗出来就交给本卡的接受／关闭节点，它们处理完接着点第 2 张；3 秒内没弹窗（点击被吞，或已完成的卡本来就不弹）再点一次本卡，两次都没弹就跳到第 2 张，没有第 2 张就回箱庭。 | 重点放在 on_error 而不放 next：放 next 会在弹窗动画没走完时抢先重点。 | 三张卡写成一条链，不放在同一个 next 里并排：并排的 Card_N 的 OCR 参数只差 index，实测同一帧的候选框按并排个数重复（3 个并排时每框 3 份、2 个时 2 份），index 1、2 取到的是重复项——11-29 ADB 两次实录 Card_1、Card_2 都点了第一张。链式写法每个 next 里只有一个卡片节点；index 0 本来就不受重复影响。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    0,
+                    90,
+                    1280,
+                    630
+                ],
+                "expected": [
+                    "商[场場]4[楼樓]"
+                ],
+                "order_by": "Horizontal",
+                "index": 0
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "WeeklyBoard_Board_Full"
+                }
+            }
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "WeeklyBoard_Card_1_Accept",
+            "WeeklyBoard_Card_1_Close"
+        ],
+        "on_error": [
+            "WeeklyBoard_Card_1",
+            "WeeklyBoard_Card_2",
+            "WeeklyBoard_Board_Exit"
+        ]
+    },
+    "WeeklyBoard_Card_2": {
+        "desc": "点第 2 张 C4 任务卡，同 WeeklyBoard_Card_1；处理完接着点第 3 张。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    0,
+                    90,
+                    1280,
+                    630
+                ],
+                "expected": [
+                    "商[场場]4[楼樓]"
+                ],
+                "order_by": "Horizontal",
+                "index": 1
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "WeeklyBoard_Board_Full"
+                }
+            }
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "WeeklyBoard_Card_2_Accept",
+            "WeeklyBoard_Card_2_Close"
+        ],
+        "on_error": [
+            "WeeklyBoard_Card_2",
+            "WeeklyBoard_Card_3",
+            "WeeklyBoard_Board_Exit"
+        ]
+    },
+    "WeeklyBoard_Card_3": {
+        "desc": "点第 3 张 C4 任务卡，同 WeeklyBoard_Card_1；处理完回箱庭。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    0,
+                    90,
+                    1280,
+                    630
+                ],
+                "expected": [
+                    "商[场場]4[楼樓]"
+                ],
+                "order_by": "Horizontal",
+                "index": 2
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "WeeklyBoard_Board_Full"
+                }
+            }
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "WeeklyBoard_Card_3_Accept",
+            "WeeklyBoard_Card_3_Close"
+        ],
+        "on_error": [
+            "WeeklyBoard_Card_3",
+            "WeeklyBoard_Board_Exit"
+        ]
+    },
+    "WeeklyBoard_Card_1_Accept": {
+        "desc": "第 1 张卡弹出可接的任务窗：点「接受任务」（简体客户端是「领取探索」，文本编号 104），接着点第 2 张；5 秒内认不到第 2 张就回箱庭。",
+        "recognition": "OCR",
+        "roi": [
+            540,
+            440,
+            460,
+            120
+        ],
+        "expected": [
+            "接受任[务務]",
+            "[领領]取探索"
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "WeeklyBoard_Card_2"
+        ],
+        "on_error": [
+            "WeeklyBoard_Board_Exit"
+        ],
+        "focus": "WB.已接取一个 C4 每周任务"
+    },
+    "WeeklyBoard_Card_1_Close": {
+        "desc": "第 1 张卡弹出的是说明框（已接）或不想接的任务窗：点确认／取消关掉，识别同 WeeklyBoard_Popup_Close；接着点第 2 张。",
+        "recognition": "Or",
+        "any_of": [
+            "WeeklyBoard_Popup_Close"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 5000,
+        "next": [
+            "WeeklyBoard_Card_2"
+        ],
+        "on_error": [
+            "WeeklyBoard_Board_Exit"
+        ]
+    },
+    "WeeklyBoard_Card_2_Accept": {
+        "desc": "第 2 张卡的任务窗点接受，识别同 WeeklyBoard_Card_1_Accept；接着点第 3 张。",
+        "recognition": "Or",
+        "any_of": [
+            "WeeklyBoard_Card_1_Accept"
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "WeeklyBoard_Card_3"
+        ],
+        "on_error": [
+            "WeeklyBoard_Board_Exit"
+        ],
+        "focus": "WB.已接取一个 C4 每周任务"
+    },
+    "WeeklyBoard_Card_2_Close": {
+        "desc": "第 2 张卡弹出的是说明框（已接）或不想接的任务窗：点确认／取消关掉，识别同 WeeklyBoard_Popup_Close；接着点第 3 张。",
+        "recognition": "Or",
+        "any_of": [
+            "WeeklyBoard_Popup_Close"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 5000,
+        "next": [
+            "WeeklyBoard_Card_3"
+        ],
+        "on_error": [
+            "WeeklyBoard_Board_Exit"
+        ]
+    },
+    "WeeklyBoard_Card_3_Accept": {
+        "desc": "第 3 张卡的任务窗点接受，识别同 WeeklyBoard_Card_1_Accept；接着回箱庭。",
+        "recognition": "Or",
+        "any_of": [
+            "WeeklyBoard_Card_1_Accept"
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "next": [
+            "WeeklyBoard_Board_Exit"
+        ],
+        "focus": "WB.已接取一个 C4 每周任务"
+    },
+    "WeeklyBoard_Card_3_Close": {
+        "desc": "第 3 张卡弹出的是说明框（已接）或不想接的任务窗：点确认／取消关掉，识别同 WeeklyBoard_Popup_Close；接着回箱庭。",
+        "recognition": "Or",
+        "any_of": [
+            "WeeklyBoard_Popup_Close"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "WeeklyBoard_Board_Exit"
+        ]
+    },
+    "WeeklyBoard_Popup_Close": {
+        "desc": "关掉不需要的任务弹窗：已接或已完成的任务卡弹出的说明框点「确认」，可接任务的弹窗没接时点「取消」。场景里点到任务说明框时同样用它关。",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            400,
+            520,
+            140
+        ],
+        "expected": [
+            "^取消$",
+            "^[确確][认認]$"
+        ],
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "WeeklyBoard_Board_Swip": {
+        "desc": "本页一张 C4 任务卡都没有时把列表上滑一次，再从第 1 张找；滑两次还没有就回箱庭。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "WeeklyBoard_Board_Ready",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_WeeklyBoard_C4Card_Ocr"
+                }
+            }
+        ],
+        "action": "Swipe",
+        "begin": [
+            640,
+            600,
+            1,
+            1
+        ],
+        "end": [
+            640,
+            250,
+            1,
+            1
+        ],
+        "end_hold": 500,
+        "duration": 500,
+        "post_delay": 1000,
+        "timeout": 3000,
+        "next": [
+            "WeeklyBoard_Card_1",
+            "WeeklyBoard_Board_Swip"
+        ],
+        "on_error": [
+            "WeeklyBoard_Board_Exit"
+        ]
+    },
+    "WeeklyBoard_Board_Exit": {
+        "desc": "关掉布告栏回到箱庭，开始做已接的每周任务。",
+        "next": [
+            "WeeklyBoard_Run",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "#3做任务": {},
+    "WeeklyBoard_Run": {
+        "desc": "做任务的调度：笑脸已绿就打标退栈；追踪栏只剩「立即前往任务布告栏」说明一个都没接到；否则做追踪栏第 1 个每周任务，它做不下去（次数用完）再经 WeeklyBoard_Run_Fb1 做第 2 个。每次从任务链退回这里都先看笑脸。5 秒内什么都认不到按失败收尾。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin_Tpl",
+            "Rec_SandBox_Run_Tpl"
+        ],
+        "post_delay": 1000,
+        "timeout": 5000,
+        "next": [
+            "WeeklyBoard_RepGood",
+            "WeeklyBoard_Track_None",
+            "[JumpBack]WeeklyBoard_Track_1",
+            "WeeklyBoard_Run_Fb1"
+        ],
+        "on_error": [
+            "WeeklyBoard_Fail"
+        ]
+    },
+    "WeeklyBoard_Run_Fb1": {
+        "desc": "fb1 入口：第 1 个每周任务点满次数仍没做完时，改做追踪栏第 2 个；每次从任务链退回都先看笑脸，5 秒内都认不到按失败收尾。 | Track_2 单独放在这里，不和 Track_1 在 WeeklyBoard_Run 的 next 里并排：并排时 OCR 候选会重复，index 1 取到的是第 1 个任务（同 WeeklyBoard_Card_1 的说明）。",
+        "recognition": "Or",
+        "any_of": [
+            "WeeklyBoard_Track_1"
+        ],
+        "timeout": 5000,
+        "next": [
+            "WeeklyBoard_RepGood",
+            "[JumpBack]WeeklyBoard_Track_2"
+        ],
+        "on_error": [
+            "WeeklyBoard_Fail"
+        ]
+    },
+    "WeeklyBoard_Track_None": {
+        "desc": "右上追踪栏的每周项写着「立即前往任务布告栏」（简体客户端是「立刻前往探索告示板」）：一个每周任务都没接到。",
+        "recognition": "OCR",
+        "roi": [
+            968,
+            76,
+            230,
+            256
+        ],
+        "expected": [
+            "立[即刻]前往"
+        ],
+        "next": [
+            "WeeklyBoard_Fail"
+        ]
+    },
+    "WeeklyBoard_Track_1": {
+        "desc": "点右上追踪栏第 1 个「每周」字样（略往下偏），角色自动走去当前步骤的目标；不点右边的 +，那会弹任务说明框。到了先点交互按钮，再试头顶 ◆ 标记；对话跳过；最后出现全屏完成页。条目前的编号圈会被 OCR 连读成「3每週」，所以允许前面带一位数字。 | ADB 的 roi 由 PC 按 1.2 倍、贴右上角倒推，对照 Daily_DailyIco_2。",
+        "max_hit": 8,
+        "recognition": "OCR",
+        "roi": [
+            968,
+            76,
+            230,
+            256
+        ],
+        "expected": [
+            "^[0-9]?每[周週]$"
+        ],
+        "order_by": "Vertical",
+        "index": 0,
+        "action": "Click",
+        "target_offset": [
+            0,
+            7,
+            0,
+            0
+        ],
+        "post_delay": 2000,
+        "next": [
+            "WeeklyBoard_Reward",
+            "[JumpBack]WeeklyBoard_Talk",
+            "[JumpBack]WeeklyBoard_Popup_Close",
+            "[JumpBack]WeeklyBoard_Moving_1",
+            "[JumpBack]Global_WaitingForLoading",
+            "WeeklyBoard_Act_1",
+            "WeeklyBoard_ActMark_1",
+            "WeeklyBoard_Track_1",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "focus": "WB.前往每周任务目标"
+    },
+    "WeeklyBoard_Act_1": {
+        "desc": "走到目标后点右下交互按钮（「!」气泡）；布告栏标签在场时不点，免得又打开布告栏。点完处理对话，再点追踪栏去下一步。 | 超时 15 秒：一步做完后追踪栏那一条换成下一步时，「每周」字样会先被「完成」「开始」顶替约 13 秒，OCR 认不到；8 秒时会提前退回 WeeklyBoard_Run 重新调度（11-29 ADB 实录）。",
+        "max_hit": 6,
+        "recognition": "And",
+        "all_of": [
+            "Rec_WeeklyBoard_QuestIco_Tpl",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_WeeklyBoard_BoardLabel_Ocr"
+                }
+            }
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "timeout": 15000,
+        "next": [
+            "WeeklyBoard_Reward",
+            "[JumpBack]WeeklyBoard_Talk",
+            "WeeklyBoard_Track_1"
+        ]
+    },
+    "WeeklyBoard_ActMark_1": {
+        "desc": "交互按钮不是「!」时，点场景里任务目标头顶的紫色 ◆ 标记。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_WeeklyBoard_Mark_Tpl"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "timeout": 15000,
+        "next": [
+            "WeeklyBoard_Reward",
+            "[JumpBack]WeeklyBoard_Talk",
+            "WeeklyBoard_Track_1"
+        ]
+    },
+    "WeeklyBoard_Track_2": {
+        "desc": "第 1 个每周任务做不下去时，由 WeeklyBoard_Run_Fb1 调来做追踪栏第 2 个（fb1）；做法同 WeeklyBoard_Track_1。",
+        "max_hit": 8,
+        "recognition": "OCR",
+        "roi": [
+            968,
+            76,
+            230,
+            256
+        ],
+        "expected": [
+            "^[0-9]?每[周週]$"
+        ],
+        "order_by": "Vertical",
+        "index": 1,
+        "action": "Click",
+        "target_offset": [
+            0,
+            7,
+            0,
+            0
+        ],
+        "post_delay": 2000,
+        "next": [
+            "WeeklyBoard_Reward",
+            "[JumpBack]WeeklyBoard_Talk",
+            "[JumpBack]WeeklyBoard_Popup_Close",
+            "[JumpBack]WeeklyBoard_Moving_2",
+            "[JumpBack]Global_WaitingForLoading",
+            "WeeklyBoard_Act_2",
+            "WeeklyBoard_ActMark_2",
+            "WeeklyBoard_Track_2",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "focus": "WB.第 1 个任务没做成，改做第 2 个"
+    },
+    "WeeklyBoard_Act_2": {
+        "desc": "第 2 个任务的交互，识别同 WeeklyBoard_Act_1。",
+        "max_hit": 6,
+        "recognition": "Or",
+        "any_of": [
+            "WeeklyBoard_Act_1"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "timeout": 15000,
+        "next": [
+            "WeeklyBoard_Reward",
+            "[JumpBack]WeeklyBoard_Talk",
+            "WeeklyBoard_Track_2"
+        ]
+    },
+    "WeeklyBoard_ActMark_2": {
+        "desc": "第 2 个任务的 ◆ 标记，识别同 WeeklyBoard_ActMark_1。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_WeeklyBoard_Mark_Tpl"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "timeout": 15000,
+        "next": [
+            "WeeklyBoard_Reward",
+            "[JumpBack]WeeklyBoard_Talk",
+            "WeeklyBoard_Track_2"
+        ]
+    },
+    "WeeklyBoard_Moving_1": {
+        "desc": "第 1 个任务等「自动移动中」走完：每次等 5 秒，最多 36 次（约 3 分钟），用完就不再等、由 WeeklyBoard_Track_1 接着点交互或重点追踪栏。识别借采集的 Collect_IM_OnFoot_Moveing；那个节点没有次数上限，寻路被挡住时会一直等下去，所以这里单独配上限，两个任务各一份互不挤占。",
+        "max_hit": 36,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_IM_OnFoot_Moveing"
+        ],
+        "post_delay": 5000
+    },
+    "WeeklyBoard_Moving_2": {
+        "desc": "第 2 个任务等「自动移动中」走完：每次等 5 秒，最多 36 次（约 3 分钟），用完就不再等、由 WeeklyBoard_Track_2 接着点交互或重点追踪栏。识别借采集的 Collect_IM_OnFoot_Moveing；那个节点没有次数上限，寻路被挡住时会一直等下去，所以这里单独配上限，两个任务各一份互不挤占。",
+        "max_hit": 36,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_IM_OnFoot_Moveing"
+        ],
+        "post_delay": 5000
+    },
+    "WeeklyBoard_Talk": {
+        "desc": "NPC 对话点右上跳过，有确认框就点确认；对话结束后 3 秒内认不到就退回调用方。识别借 Collect_FirstPack_Talk。",
+        "max_hit": 20,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_FirstPack_Talk"
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "WeeklyBoard_Talk_Ck",
+            "WeeklyBoard_Talk"
+        ]
+    },
+    "WeeklyBoard_Talk_Ck": {
+        "desc": "跳过对话后的确认框。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_FirstPack_Talk_Ck"
+        ],
+        "action": "Click",
+        "post_delay": 1500
+    },
+    "WeeklyBoard_Reward": {
+        "desc": "全屏完成页「已完成每周任务」（简体客户端是「已完成每周探索」，文本编号 1555）：点金币图标下方的空位关掉，点 (1,1) 关不掉（11-29 用户实测）。偏移量从文字框中心往下算。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            640,
+            200,
+            520,
+            140
+        ],
+        "expected": [
+            "已完成每[周週](任[务務]|探索)"
+        ],
+        "action": "Click",
+        "target_offset": [
+            0,
+            222,
+            0,
+            0
+        ],
+        "post_delay": 2000,
+        "next": [
+            "WeeklyBoard_Reward_Back",
+            "WeeklyBoard_Reward"
+        ],
+        "focus": "WB.每周任务完成"
+    },
+    "WeeklyBoard_Reward_Back": {
+        "desc": "完成页关掉、回到箱庭后退回调度节点，由它看笑脸。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin_Tpl",
+            "Rec_SandBox_Run_Tpl"
+        ],
+        "post_delay": 1500
+    },
+    "WeeklyBoard_Fail": {
+        "desc": "没拿到良好声望的出口：不打标，静默退栈（退 false）。由快速移动失败、布告栏打不开、没接到任务或任务做不完进入。顺手清掉快速移动的两个返回锚。",
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Success": "",
+            "QuickMove_Failure": ""
+        },
+        "post_delay": 0,
+        "focus": "WB.[WRN]没拿到 C4 良好声望：本周布告栏次数已用完、没接到 C4 任务，或任务没做完。神药不会打折"
+    },
+    "#识别": {},
+    "Rec_WeeklyBoard_QuestIco_Tpl": {
+        "desc": "[识别]右下交互按钮是带「!」的对话气泡：靠近布告栏或每周任务的 NPC、调查点时出现；平时是钱袋。roi 抄 Rec_<Arbitrage_Merchant_Ico>_Tpl。ADB 模板由 PC 裁图放大 1.2 倍倒推，待实测。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            838,
+            534,
+            71,
+            69
+        ],
+        "template": [
+            "WeeklyBoard_IcoQuest.png"
+        ],
+        "threshold": 0.8
+    },
+    "Rec_WeeklyBoard_BoardLabel_Ocr": {
+        "desc": "[识别]场景里布告栏头顶的名字标签，靠近布告栏时才显示。",
+        "recognition": "OCR",
+        "roi": [
+            150,
+            100,
+            900,
+            480
+        ],
+        "expected": [
+            "任[务務]布告[栏欄]",
+            "探索告示板",
+            "探索佈告欄"
+        ]
+    },
+    "Rec_WeeklyBoard_Mark_Tpl": {
+        "desc": "[识别]每周任务目标头顶的紫色 ◆：NPC 名字标签上的与物件上浮着的两种。只认场景中部，避开左上小地图和右侧追踪栏。ADB 模板由 PC 裁图放大 1.2 倍倒推，待实测。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            150,
+            120,
+            850,
+            440
+        ],
+        "template": [
+            "WeeklyBoard_Mark1.png",
+            "WeeklyBoard_Mark2.png"
+        ],
+        "threshold": 0.9
+    },
+    "Rec_WeeklyBoard_C4Card_Ocr": {
+        "desc": "[识别]布告栏当前页有没有 C4（商场4楼）的任务卡。",
+        "recognition": "OCR",
+        "roi": [
+            0,
+            90,
+            1280,
+            630
+        ],
+        "expected": [
+            "商[场場]4[楼樓]"
+        ]
+    }
+}

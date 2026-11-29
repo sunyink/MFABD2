@@ -1,0 +1,104 @@
+{
+    "WeeklyBoard_QC_C4": {
+        "desc": "[PC覆盖] 模板、roi、阈值抄 pc 包的 Collect_Pack_Character_4 与 Rec_Collect_PackFrames_Tpl。",
+        "roi": [
+            0,
+            600,
+            1240,
+            90
+        ],
+        "template": [
+            "Cartridges/Q_cp4_PC.png"
+        ],
+        "threshold": [
+            0.85
+        ]
+    },
+    "WeeklyBoard_QC_Swip": {
+        "desc": "[PC覆盖] 滑动参数抄 pc 包的 Collect_PackScroll_Restore。",
+        "begin": [
+            1252,
+            662
+        ],
+        "end": [
+            55,
+            662
+        ]
+    },
+    "WeeklyBoard_RepGood": {
+        "desc": "[PC覆盖·2026-11-29 截图实测] 笑脸中心约 (94,70)。",
+        "roi": [
+            82,
+            58,
+            24,
+            24
+        ]
+    },
+    "WeeklyBoard_Track_None": {
+        "desc": "[PC覆盖·2026-11-29 截图实测] 追踪栏每周项在 x≈1055、y 137/184/230。",
+        "roi": [
+            1035,
+            75,
+            170,
+            200
+        ]
+    },
+    "WeeklyBoard_Track_1": {
+        "desc": "[PC覆盖·2026-11-29 截图实测] 追踪栏每周项在 x≈1055、y 137/184/230；点字样往下偏一点。",
+        "roi": [
+            1035,
+            75,
+            170,
+            200
+        ],
+        "target_offset": [
+            0,
+            6,
+            0,
+            0
+        ]
+    },
+    "WeeklyBoard_Track_2": {
+        "desc": "[PC覆盖] 同 WeeklyBoard_Track_1。",
+        "roi": [
+            1035,
+            75,
+            170,
+            200
+        ],
+        "target_offset": [
+            0,
+            6,
+            0,
+            0
+        ]
+    },
+    "WeeklyBoard_Reward": {
+        "desc": "[PC覆盖·2026-11-29 截图实测] 「已完成每週任務。」文字中心约 (865,285)，金币下方空位约 (865,470)。",
+        "target_offset": [
+            0,
+            185,
+            0,
+            0
+        ]
+    },
+    "Rec_WeeklyBoard_QuestIco_Tpl": {
+        "desc": "[PC覆盖·2026-11-29 截图实测] 交互按钮中心 (941,591)，roi 抄 pc 包 Rec_<Arbitrage_Merchant_Ico>_Tpl。模板 28x20 裁自 150016：靠近任务目标的截图得分 0.979–1.000，钱袋、移动中、对话、弹窗最高 0.598。",
+        "roi": [
+            900,
+            555,
+            110,
+            80
+        ],
+        "template": [
+            "WeeklyBoard_IcoQuest_PC.png"
+        ]
+    },
+    "Rec_WeeklyBoard_Mark_Tpl": {
+        "desc": "[PC覆盖·2026-11-29 截图实测] 两张 17x17 模板分别裁自 145956（NPC 标签）与 150016（柜子上方），各自得分 1.000。",
+        "template": [
+            "WeeklyBoard_Mark1_PC.png",
+            "WeeklyBoard_Mark2_PC.png"
+        ]
+    }
+}
