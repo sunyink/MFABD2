@@ -21,7 +21,7 @@ class StartupActionTests(unittest.TestCase):
         modules["maa.agent.agent_server"].AgentServer = types.SimpleNamespace(custom_action=lambda name: lambda cls: cls)
         modules["maa.custom_action"].CustomAction = object
         modules["startup.sink"].guard = self.guard
-        modules["utils"].mfaalog = types.SimpleNamespace(info=Mock(), error=Mock())
+        modules["utils"].mfaalog = types.SimpleNamespace(info=Mock(), error=Mock(), debug=Mock())
         with patch.dict(sys.modules, modules):
             spec = importlib.util.spec_from_file_location("test_startup_adapter", ROOT / "agent/action/startup_prepare.py")
             self.module = importlib.util.module_from_spec(spec)
@@ -68,6 +68,22 @@ class StartupActionTests(unittest.TestCase):
                 self.assertEqual(context.run_action.call_args.args, (target,))
         self.guard.ensure.assert_not_called()
         context.tasker.post_stop.assert_not_called()
+
+    def test_adb_launch_opens_play_store_before_game(self):
+        context = self.context("adb")
+        for store in (types.SimpleNamespace(success=True), types.SimpleNamespace(success=False), None):
+            context.run_action.reset_mock()
+            context.run_action.side_effect = [store, types.SimpleNamespace(success=True)]
+            self.assertTrue(self.module.StartupRunApp().run(
+                context, types.SimpleNamespace(node_name="StartGame_RunApp")))
+            self.assertEqual([call.args for call in context.run_action.call_args_list],
+                             [("StartGame_ADB_RunPlayStore",), ("StartGame_ADB_RunApp",)])
+
+    def test_adb_shell_fallback_does_not_reopen_play_store(self):
+        context = self.context("adb")
+        self.assertTrue(self.module.StartupRunApp().run(
+            context, types.SimpleNamespace(node_name="StartGame_RunApp_Shell")))
+        context.run_action.assert_called_once_with("StartGame_ADB_RunApp_Shell")
 
     def test_non_adb_checks_do_not_run_legacy_shell(self):
         for kind in ("win32", "playcover", "native_android", "custom"):

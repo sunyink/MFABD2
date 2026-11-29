@@ -89,6 +89,12 @@
         "action": "Shell",
         "cmd": "dumpsys window | grep mCurrentFocus | grep com.neowizgames.game.browndust2"
     },
+    "StartGame_ADB_RunPlayStore": {
+        "desc": "ADB 启动 Play 商店",
+        "action": "StartApp",
+        "package": "com.android.vending",
+        "post_delay": 2000
+    },
     "StartGame_ADB_RunApp": {
         "desc": "仅供 ADB 适配动作调用，使用框架原生 StartApp。",
         "action": "StartApp",
