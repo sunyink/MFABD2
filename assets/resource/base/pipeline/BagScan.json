@@ -1,0 +1,675 @@
+{
+    "BagScan_Entry": {
+        "desc": "背包仓检模块入口：从当前页面进入背包，复位、按料理食材排序后按页读取物品数量，再原路返回主页或箱庭。由启动器BagScan（agent/action/bag_scan.py）在子任务里run_task调用，也可[JumpBack]直接挂入（扫描参数在BagScan_Run.custom_action_param）。返回锚点BagReturn默认主页，从箱庭背包进入时改为箱庭。",
+        "anchor": {
+            "BagReturn": "Global_ToHomePage"
+        },
+        "next": [
+            "BagScan_InBag",
+            "BagScan_Open_Home",
+            "BagScan_Open_Sand",
+            "[JumpBack]Arbitrage_ShopOut",
+            "[JumpBack]BagScan_Entry_ToHome"
+        ]
+    },
+    "BagScan_Entry_ToHome": {
+        "desc": "当前页面进不了背包时先回主页，一次仓检最多两回 | 回主页的通用复位每次都会清自己的计数，游戏不响应时它照样「正常」退栈回来，入口会无限重来（11-14 模拟器游戏卡死时实跑空转十多分钟）。两回用完后入口再无候选，超时退栈，仓检按「没执行」收场，由调用方的流程自己处理卡死。计数在进包成功后由 BagScan_Prepare 清掉。",
+        "max_hit": 2,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Global_ToHomePage"
+        ]
+    },
+    "BagScan_Open_Home": {
+        "desc": "从主页底部背包按钮进入，返回锚点设为主页。",
+        "recognition": "OCR",
+        "roi": [
+            236,
+            613,
+            128,
+            89
+        ],
+        "expected": "背包",
+        "action": "Click",
+        "target_offset": [
+            0,
+            -5,
+            0,
+            0
+        ],
+        "anchor": {
+            "BagReturn": "Global_ToHomePage"
+        },
+        "post_delay": 2000,
+        "next": [
+            "BagScan_InBag",
+            "BagScan_Open_Home"
+        ]
+    },
+    "BagScan_Open_Sand": {
+        "desc": "从箱庭右上背包按钮进入，返回锚点设为箱庭。",
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    886,
+                    8,
+                    344,
+                    76
+                ],
+                "template": "Bag_GE.png",
+                "green_mask": true
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "HSVShapeMatching",
+                "custom_recognition_param": {
+                    "hsv_map": {
+                        "Rec_BagScan_Open_Sand_Bin": {
+                            "lower": [
+                                0,
+                                0,
+                                200
+                            ],
+                            "upper": [
+                                180,
+                                25,
+                                255
+                            ]
+                        }
+                    },
+                    "edge_assist": true
+                }
+            }
+        ],
+        "action": "Click",
+        "anchor": {
+            "BagReturn": "Global_ToSandBox"
+        },
+        "post_delay": 2000,
+        "next": [
+            "BagScan_InBag",
+            "BagScan_Open_Sand"
+        ]
+    },
+    "Rec_BagScan_Open_Sand_Bin": {
+        "recognition": "TemplateMatch",
+        "roi": [
+            886,
+            8,
+            344,
+            76
+        ],
+        "template": [
+            "Bag_Bin1.png",
+            "Bag_Bin2.png"
+        ]
+    },
+    "BagScan_InBag": {
+        "desc": "背包界面确认",
+        "recognition": "Or",
+        "any_of": [
+            "Setup_Equip_Per"
+        ],
+        "next": [
+            "BagScan_Prepare"
+        ]
+    },
+    "BagScan_Prepare": {
+        "desc": "切回消耗品并复位页首，再设置料理食材排序。先清本模块的一次性计数，同一任务里第二次仓检（如吸取前、吸取后）照常复位和排序。",
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "BagScan_Entry_ToHome",
+                "BagScan_TabReset_Once",
+                "BagScan_Sort",
+                "BagScan_Sort_Open",
+                "BagScan_Sort_Menu_Swipe"
+            ]
+        },
+        "next": [
+            "[JumpBack]BagScan_TabReset_Once",
+            "[JumpBack]BagScan_Sort",
+            "BagScan_Run"
+        ]
+    },
+    "BagScan_TabReset_Once": {
+        "max_hit": 1,
+        "next": [
+            "BagScan_TabReset"
+        ]
+    },
+    "BagScan_Run": {
+        "desc": "按页读取物品精确数量并写入账号库存与扫描记录。agent/action/bag_scan.py的BagScanRun把整页截图切成格子、每格同全部图标比对，只点开还没读数的目标与认不出的格子；各段走完或见到列表尽头的空格后判定未见物品为0，结束后经BagReturn锚点原路返回。参数由启动器在子任务里覆盖：scope（扫描类型，Agt_BagScan_Config.attach.scopes的键，一个或一组：A存货、B票券与养成、C装备制作材料）、label（扫描用途）、targets（all或名称列表）。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "BagScanRun",
+        "custom_action_param": {
+            "scope": "A",
+            "label": "未指定",
+            "targets": "all"
+        },
+        "post_delay": 0,
+        "next": [
+            "[Anchor]BagReturn"
+        ],
+        "focus": "背包仓检：按页读取物品数量"
+    },
+    "BagScan_Sort": {
+        "max_hit": 1,
+        "next": [
+            "BagScan_Sort_Open"
+        ]
+    },
+    "BagScan_Sort_Open": {
+        "desc": "消耗品列表排序菜单",
+        "max_hit": 10,
+        "action": "Click",
+        "target": [
+            1147,
+            30,
+            6,
+            5
+        ],
+        "post_delay": 1500,
+        "next": [
+            "BagScan_Sort_Menu",
+            "BagScan_Sort_Open"
+        ]
+    },
+    "BagScan_Sort_Menu": {
+        "desc": "确定菜单已打开",
+        "recognition": "OCR",
+        "roi": [
+            885,
+            75,
+            287,
+            264
+        ],
+        "expected": [
+            "优先",
+            "排序",
+            "優先"
+        ],
+        "next": [
+            "BagScan_Sort_Egress",
+            "[JumpBack]BagScan_Sort_Menu_Set",
+            "[JumpBack]BagScan_Sort_Menu_Swipe"
+        ]
+    },
+    "BagScan_Sort_Menu_Swipe": {
+        "desc": "排序菜单里没看到料理食材选项时往下滑。滑后等画面静止，前后不另加延迟。",
+        "max_hit": 10,
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            1032,
+            310
+        ],
+        "end": [
+            1032,
+            92
+        ],
+        "end_hold": 250,
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                986,
+                79,
+                84,
+                237
+            ]
+        },
+        "post_delay": 0
+    },
+    "BagScan_Sort_Menu_Set": {
+        "recognition": "OCR",
+        "roi": [
+            885,
+            75,
+            287,
+            264
+        ],
+        "expected": [
+            "料理食材优先",
+            "料理食材優先",
+            "按料理食材[数數]量[从從]高到低排序",
+            "料理食材由多至少排序"
+        ],
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "BagScan_Sort_Egress": {
+        "recognition": "OCR",
+        "roi": [
+            885,
+            75,
+            287,
+            264
+        ],
+        "expected": [
+            "按料理食材[数數]量[从從]低到高排序",
+            "料理食材由少至多排序"
+        ],
+        "action": "Click",
+        "target": [
+            376,
+            138,
+            17,
+            16
+        ],
+        "repeat": 3,
+        "repeat_delay": 150
+    },
+    "BagScan_TabReset": {
+        "desc": "进行一次背包列表复位到头部，通过切换类别实现。扫描中途恢复时由py经run_task调用，以BagScan_TabReset_Egress为完成标志。",
+        "next": [
+            "BagScan_TabReset_Coll",
+            "[JumpBack]BagScan_TabReset_Coll_Act"
+        ],
+        "focus": "背包排序复位"
+    },
+    "BagScan_TabReset_Coll": {
+        "desc": "同时确认收集品页标题与按钮点亮，避免切页动画中把旧列表当成已复位",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    138,
+                    357,
+                    7,
+                    6
+                ],
+                "method": 40,
+                "lower": [
+                    0,
+                    0,
+                    230
+                ],
+                "upper": [
+                    180,
+                    30,
+                    255
+                ]
+            },
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    215,
+                    15,
+                    300,
+                    50
+                ],
+                "expected": [
+                    "收集品$",
+                    "收藏品$"
+                ]
+            }
+        ],
+        "next": [
+            "BagScan_TabReset_Cons",
+            "[JumpBack]BagScan_TabReset_Cons_Act"
+        ]
+    },
+    "BagScan_TabReset_Coll_Act": {
+        "max_hit": 10,
+        "action": "Click",
+        "target": [
+            134,
+            350,
+            12,
+            13
+        ],
+        "post_delay": 800
+    },
+    "BagScan_TabReset_Cons": {
+        "desc": "同时确认消耗品页标题与按钮点亮，避免切页动画中把旧列表当成已复位",
+        "recognition": "And",
+        "all_of": [
+            "Rec_BagScan_ConsTab_Lit_Clr",
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    215,
+                    15,
+                    300,
+                    50
+                ],
+                "expected": [
+                    "^消耗品"
+                ]
+            }
+        ],
+        "next": [
+            "BagScan_TabReset_Egress"
+        ]
+    },
+    "Rec_BagScan_ConsTab_Lit_Clr": {
+        "desc": "消耗品页签按钮处于高亮。物品详情弹窗的全屏遮罩会把它压暗，所以也用来判断弹窗已关闭（BagScan_Detail_Closed）。",
+        "recognition": "ColorMatch",
+        "roi": [
+            138,
+            125,
+            4,
+            6
+        ],
+        "method": 40,
+        "lower": [
+            0,
+            0,
+            230
+        ],
+        "upper": [
+            180,
+            30,
+            255
+        ]
+    },
+    "BagScan_TabReset_Cons_Act": {
+        "max_hit": 10,
+        "action": "Click",
+        "target": [
+            134,
+            120,
+            13,
+            15
+        ],
+        "post_delay": 800
+    },
+    "BagScan_TabReset_Egress": {
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "BagScan_TabReset_Coll_Act",
+                "BagScan_TabReset_Cons_Act"
+            ]
+        }
+    },
+    "BagScan_Detail_Open": {
+        "desc": "py用run_task调用：点开一个物品格子的详情，坐标由py注入target。只点击：弹窗淡入走没走完由py截帧判定（遮罩在、名称白字接近纯白、与上一帧几乎一样，识别带见Agt_BagScan_Detail），等的是画面状态，不是钟点。淡入途中字是半透明的，走完之前不读（11-12实测：点击后约0.4秒遮罩出现，约0.3秒淡入走完）。",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            0,
+            0,
+            0,
+            0
+        ],
+        "post_delay": 0
+    },
+    "BagScan_Detail_Ready": {
+        "desc": "后备读法：py的截帧判定等不到弹窗走完、或按颜色找不到字时，用这个节点在当前帧上读名称与数量（检测+识别），py再截帧两帧复核。同一帧里数量（完整的「拥有/持有…个」）与名称都读到才算；数量排在前面，弹窗还在淡入时And就此打住、少跑一次名称识别。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_BagScan_Quantity_Ocr",
+            "Rec_BagScan_Name_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Agt_BagScan_Detail": {
+        "desc": "py独占，勿挂进管路。物品详情弹窗的截帧判定与按颜色定字，资源包整节点覆盖（agent/utils/bag_detail.py）。name名称行、name_lit名称行里不与列表和右侧闪烁粒子重叠的左段、quantity数量行（往下多留一行：宝箱多一行锁定开关，数量行下移约33像素）、close_icon关闭按钮「×」终态所在的一块；弹窗出现是上滑加淡入，走完的判据是「×」与本趟第一次读完时记下的样子一致（平均差≤anchor_diff，实测终态0–2、差一步≥4）且名称与数量两处与上一帧一样（平均差<still）；open_timeout点击后等遮罩出现的上限，timeout等走完的上限（毫秒），interval两次截帧的最小间隔。名称白字、数量浅蓝字，颜色阈值用模块默认值。",
+        "enabled": false,
+        "attach": {
+            "name": [
+                262,
+                183,
+                370,
+                51
+            ],
+            "name_lit": [
+                262,
+                183,
+                290,
+                51
+            ],
+            "quantity": [
+                265,
+                250,
+                280,
+                90
+            ],
+            "close_icon": [
+                992,
+                172,
+                32,
+                32
+            ],
+            "still": 1.0,
+            "anchor_diff": 2.5,
+            "open_timeout": 2000,
+            "timeout": 5000,
+            "interval": 30
+        }
+    },
+    "Rec_BagScan_Text_Rec": {
+        "desc": "背包详情的文字，只识别（不找字框）：py先按颜色定出名称、数量的外接框，裁下来（读数量时两段拼成一行）整块送进来，roi取整张小图。本机识别模型每调用一次约0.42秒、与字宽几乎无关，拼成一行比分开读省一次（11-12实测54格拼读与分读结果全同）。",
+        "recognition": "OCR",
+        "only_rec": true
+    },
+    "BagScan_Detail_Close": {
+        "desc": "py用run_task调用：点弹窗外空白处关闭物品详情，只点一下；关闭本身有动画，按rate_limit重试识别直到消耗品页签恢复高亮。超时没亮由py再关一次或恢复——「确保关掉」靠这个核对，不靠连点：同一处连点三下时，后两下落在已关掉的背包页上，紧接着点开下一格的那一下会被游戏吞掉（11-12模拟器实测：连点10次里吞5次，只点一下10次0次；上一版实跑「第一次没等到」的两成多半也是它）。",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            376,
+            138,
+            17,
+            16
+        ],
+        "post_delay": 0,
+        "timeout": 2000,
+        "rate_limit": 100,
+        "next": [
+            "BagScan_Detail_Closed"
+        ]
+    },
+    "BagScan_Detail_Closed": {
+        "desc": "物品详情已关闭：消耗品页签恢复高亮（阈值接近满亮，遮罩淡出快结束才命中）。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_BagScan_ConsTab_Lit_Clr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "BagScan_Page_Next": {
+        "desc": "py用run_task调用：经SmartAction代理Agt_BagScan_Page_Swipe下滑一页，比对列表区前后两帧。画面变了走BagScan_Page_Moved；连续两次没变走BagScan_Page_Bottom。SmartAction截图失败、滑动没发出去也会走Bottom，所以py收到Bottom后亲自补滑一次并确认动作执行了，列表仍不动才按到底处理。代理节点自带画面静止等待，这里不另加等待。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "SmartAction",
+        "custom_action_param": {
+            "proxy_node": "Agt_BagScan_Page_Swipe",
+            "detect_roi": [
+                578,
+                62,
+                600,
+                634
+            ],
+            "threshold": 3.0,
+            "settle_delay": 0,
+            "on_changed": "next",
+            "on_unchanged": "error",
+            "unchanged_streak": 2
+        },
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "BagScan_Page_Moved"
+        ],
+        "on_error": [
+            "BagScan_Page_Bottom"
+        ]
+    },
+    "BagScan_Page_Moved": {
+        "desc": "翻页结果标记：列表已下滑。py只看它是否出现在子任务节点里。",
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "BagScan_Page_Bottom": {
+        "desc": "翻页结果标记：连续两次下滑画面都没变。背包没满时py见到列表尽头的整行空格就主动停下，走不到这里；背包满格没有空格时靠它判到底，py补滑核对仍不动才按列表结束判定未见物品。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "背包仓检：列表已滑到底，按列表结束处理"
+    },
+    "Agt_BagScan_Page_Swipe": {
+        "desc": "py独占，勿挂进管路。列表下滑一页：BagScan_Page_Next的SmartAction代理，py核对到底时也直接run_task它并看动作是否执行成功。拖动距离小于一页可见高度减一行，保证相邻两页至少重叠一行（py按此核对连续性，接不上就不判0）。滑后等画面静止，前后不另加延迟。",
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            640,
+            620
+        ],
+        "end": [
+            640,
+            180
+        ],
+        "end_hold": 500,
+        "duration": 600,
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                986,
+                79,
+                84,
+                237
+            ]
+        },
+        "post_delay": 0
+    },
+    "Agt_BagScan_Ingredients_Ready": {
+        "desc": "py独占，勿挂进管路。每页一次的完整就绪核对：消耗品页签亮起且排序为料理食材优先；详情弹窗的遮罩在时不命中。",
+        "recognition": "And",
+        "all_of": [
+            "BagScan_TabReset_Cons",
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    850,
+                    15,
+                    300,
+                    40
+                ],
+                "expected": [
+                    "^料理食材[优優]先$"
+                ]
+            }
+        ]
+    },
+    "Rec_BagScan_Name_Ocr": {
+        "desc": "背包详情名称（检测+识别），后备读法用：被BagScan_Detail_Ready引用、py读名称的后备也直接调用；简繁名称交由背包名录处理。框宽取名称行的实际范围：票券名最长约16个全角字，仍是单行（11-12模拟器实测最右到x≈612）。弹窗开着时整框都在弹窗里。",
+        "recognition": "OCR",
+        "roi": [
+            262,
+            183,
+            370,
+            51
+        ]
+    },
+    "Rec_BagScan_Quantity_Ocr": {
+        "desc": "背包详情数量（检测+识别），后备读法用：完整读取「拥有234,937个」，先去掉逗号、句点等分隔符，只认完整一行；不接受K缩写、不拼接独立识别结果。框只盖数量这一行：加高会把下面的说明文字也识别进去，单次识别从约0.5秒涨到2秒以上（11-12实测）。宝箱的详情多一行锁定开关、数量不在这里——平常的读法按颜色找数量行，不受影响。被BagScan_Detail_Ready引用；attach.retry_scale供py放大重读。",
+        "recognition": "OCR",
+        "roi": [
+            265,
+            254,
+            280,
+            39
+        ],
+        "expected": [
+            "(?:[拥擁]有|持有)[0-9]+[个個]"
+        ],
+        "replace": [
+            [
+                "[,，.．。、·]",
+                ""
+            ]
+        ],
+        "attach": {
+            "retry_scale": 3
+        }
+    },
+    "Agt_BagScan_Config": {
+        "desc": "py独占，勿挂进管路。背包仓检的扫描类型与各项上限。scopes：启动器的scope参数取这里的键，可一个或一组；profiles是物品表（agent/data/bag_item_names.json）里的档案；segment=head表示这类物品在料理食材排序下从列表开头连成一段，走出这一段就给段内没见到的判0；run表示在列表中间连成一段，进去再出来就结清；tail表示没有可靠的段尾，扫到列表底。loose_kinds：彼此相像、图标信不过的类别，这类格子一律点开读名。",
+        "enabled": false,
+        "attach": {
+            "ready_node": "Agt_BagScan_Ingredients_Ready",
+            "scopes": {
+                "A": {
+                    "title": "存货",
+                    "profiles": [
+                        "ingredients",
+                        "dishes"
+                    ],
+                    "segment": "head",
+                    "zero_evidence": "ingredient_boundary"
+                },
+                "B": {
+                    "title": "票券与养成材料",
+                    "profiles": [
+                        "growth"
+                    ],
+                    "segment": "tail"
+                },
+                "C": {
+                    "title": "装备制作材料",
+                    "profiles": [
+                        "craft"
+                    ],
+                    "segment": "run",
+                    "zero_evidence": "section_end"
+                }
+            },
+            "loose_kinds": [
+                "票券",
+                "服装券",
+                "其他券"
+            ],
+            "max_pages": 40,
+            "timeout_seconds": 1500,
+            "confirm_frames": 4,
+            "box_tolerance": 3,
+            "continuity_threshold": 12.0
+        }
+    },
+    "Agt_BagScan_Grid": {
+        "desc": "py独占，勿挂进管路。背包列表在截图里的排布，资源包整节点覆盖。icons：agent/data里的图标图集（tools/gen_bag_templates.py生成）；area列表区、columns列数、left第一列格子左沿、pitch列距与行距、footer列表区最下方压着的固定底栏行数；row_offset图标相对边框估出的行上沿的竖直偏移（整页对齐失败时的后备值）；known认定一个图标的最低分、margin认定时要领先另一个图标的分差；corner格子右下角数量字的找字参数（agent/utils/bag_corner.py：band条带起点占格高的比例、white_min与white_spread白字亮度下限与三通道差上限、gap同一串字的列空隙上限、guard左沿外再看多宽、edge字串右端离条带右沿上限、pad裁块留白，像素）。",
+        "enabled": false,
+        "attach": {
+            "icons": "base",
+            "area": [
+                578,
+                62,
+                600,
+                634
+            ],
+            "columns": 6,
+            "left": 577,
+            "pitch": [
+                100.8,
+                101
+            ],
+            "footer": 64,
+            "row_offset": 0,
+            "known": 0.85,
+            "margin": 0.05,
+            "corner": {
+                "band": 0.74,
+                "white_min": 150,
+                "white_spread": 40,
+                "gap": 8,
+                "guard": 16,
+                "edge": 16,
+                "pad": 3
+            }
+        }
+    }
+}

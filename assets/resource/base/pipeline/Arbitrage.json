@@ -26,7 +26,7 @@
         ]
     },
     "Arbitrage_Archive_Begin": {
-        "desc": "任何买卖制作前捕获库存位置A并记录本轮开始；同日只保留首次A，归档异常不阻断业务。",
+        "desc": "任何买卖制作前捕获库存位置A并记录本轮开始；同日只保留首次A，归档异常不阻断业务。随后到库存记账的商店开头位置（Ledger_Begin_Shop，留始标记、按规则决定盘不盘），它不写 next，跑完退栈回 Arbitrage_StagePrepare。五个阶段全关时走不到这里，也就不留标记。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
@@ -37,10 +37,13 @@
             "keep": "first",
             "phase": "begin"
         },
-        "post_delay": 0
+        "post_delay": 0,
+        "next": [
+            "Ledger_Begin_Shop"
+        ]
     },
     "Arbitrage_Archive_End": {
-        "desc": "五阶段返回且确认页面已收尾后捕获库存位置B；覆盖同日上次B并记录本轮正常结束，不声称库存完整或全部交易成功。",
+        "desc": "五阶段返回且确认页面已收尾后捕获库存位置B；覆盖同日上次B并记录本轮正常结束，不声称库存完整或全部交易成功。随后到库存记账的商店正常结束位置（Ledger_End_Shop，留正常结束标记并当场盘），它不写 next，盘完任务结束。本节点是任务的栈底出口：这之后不能再接会动库存的节点，否则那部分变化没有标记。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
@@ -55,7 +58,10 @@
             "keep": "last",
             "phase": "end"
         },
-        "post_delay": 0
+        "post_delay": 0,
+        "next": [
+            "Ledger_End_Shop"
+        ]
     },
     "#1总控与进图寻路": {},
     "Arbitrage_HomePageOldCardMenu_Goin": {
@@ -105,18 +111,21 @@
         ]
     },
     "Arbitrage_OperationsMain_Sandplay": {
-        "desc": "中断：章节内主要操作开始。找到图钉，确认进入箱庭",
+        "desc": "中断：章节内主要操作开始。找到图钉，确认进入箱庭 | 设两个锚点，每次进箱庭都重设（补买、出售再次寻路同样经过这里）：SandBox_Bypass 指向本节点，借采集选图传送后由采集的点阵节点交回这里；AreaMap_Return 指向 Arbitrage_Merchant_Locate_AreaMapReturn——那次交回发生在 Collect_TargetMap1-2 的单图回跳里，寻路到商人后 Egress 退栈先落到 TargetMap1-2，由它消费此锚点再退回调用方。",
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
             "Rec_SandBox_Run_Tpl"
         ],
-        "anchor": "SandBox_Bypass",
+        "anchor": {
+            "SandBox_Bypass": "Arbitrage_OperationsMain_Sandplay",
+            "AreaMap_Return": "Arbitrage_Merchant_Locate_AreaMapReturn"
+        },
         "post_delay": 1000,
         "next": [
             "[JumpBack]PVP_PerPetTask",
             "Arbitrage_Merchant_Locate_Egress",
-            "Arbitrage_Sandplay_SeeMerchant",
+            "Arbitrage_Sandplay_QuickMove",
             "[JumpBack]Collect_FindTeleporCircle0.9",
             "[JumpBack]Collect_FindTeleporCircle",
             "[JumpBack]Collect_ForceTeleporCircle",
@@ -124,23 +133,25 @@
         ],
         "focus": "箱庭模块启动"
     },
-    "Arbitrage_Sandplay_SeeMerchant": {
-        "recognition": "TemplateMatch",
-        "roi": [
-            163,
-            142,
-            129,
-            115
+    "Arbitrage_Sandplay_QuickMove": {
+        "desc": "认到左上寻路按钮就快速移动去商店：寻路列表里一直有「商店」，人在哪都能直接飞到商人面前，不用先在小地图上看到商人（11-20 用户确认）。每次寻路前清零 NviGuide_Butt 的命中计数：重启后重新寻路、补买和出售再次寻路都要从这里重新进入 Butt | 寻路按钮认不到时才轮到后面借采集的传送阵、传送技能与区域地图那几档。",
+        "recognition": "Or",
+        "any_of": [
+            "Arbitrage_NviGuide_Butt"
         ],
-        "template": [
-            "Map_Merchant.png"
-        ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Arbitrage_NviGuide_Butt"
+        },
         "next": [
             "Arbitrage_NviGuide_Butt"
         ],
-        "focus": "小地图发现商人"
+        "focus": "快速移动去商店"
     },
     "Arbitrage_NviGuide_Butt": {
+        "desc": "点开寻路列表，连点 11 次仍打不开就重启游戏。按钮是开关，列表打开后本模板认不到，自引用不会把已打开的列表点关。on_error 不经 Exception 直接 Panic：游戏不响应点击时退栈会掉进 Global_ToHomePage_HomeButton 同样无限连点；Panic 用满 3 次后无节点接住，任务判失败",
+        "max_hit": 11,
         "recognition": "TemplateMatch",
         "roi": [
             208,
@@ -154,9 +165,13 @@
         "green_mask": true,
         "pre_delay": 500,
         "action": "Click",
+        "timeout": 5000,
         "next": [
             "Arbitrage_NviGuide_Merchant_Ocr",
             "Arbitrage_NviGuide_Butt"
+        ],
+        "on_error": [
+            "Global_Null_Panic"
         ],
         "focus": "点击小地图导航按钮"
     },
@@ -215,6 +230,30 @@
         "focus": "行路中..."
     },
     "Arbitrage_Merchant_Ico": {
+        "desc": "已站在商人身边：右下交互按钮是钱袋，或商人头顶出现可点的名牌。商人脚下有传送阵时右下按钮会变成手型，名牌点了同样进商人对话；引用本节点做Click时点的是命中的那一个。名牌roi左缘切掉对话气泡里说话人名字的「丝路商团」，对话态不算站在商人身边。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_<Arbitrage_Merchant_Ico>_Tpl",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    665,
+                    180,
+                    235,
+                    100
+                ],
+                "expected": [
+                    "[丝絲]路商[团團]"
+                ]
+            }
+        ],
+        "next": [
+            "[Anchor]PractiseBargaining_Per",
+            "Arbitrage_Action_Hub"
+        ]
+    },
+    "Rec_<Arbitrage_Merchant_Ico>_Tpl": {
+        "desc": "[识别]右下交互按钮是钱袋。单独抽出供PC覆盖包改roi与模板。",
         "recognition": "TemplateMatch",
         "roi": [
             838,
@@ -225,19 +264,27 @@
         "template": [
             "Merchant_IcoGE.png"
         ],
-        "green_mask": true,
-        "next": [
-            "[Anchor]PractiseBargaining_Per",
-            "Arbitrage_Action_Hub"
-        ]
+        "green_mask": true
     },
     "Arbitrage_Merchant_Locate_Egress": {
-        "desc": "寻路到商人的公共出口。由卡带5箱庭导航链进入；仅引用商人图标识别，空next退回总入口或出售恢复调用方，不进入Action_Hub。",
+        "desc": "寻路到商人的公共出口。由卡带5箱庭导航链进入；仅引用商人交互识别（钱袋或名牌），空next退回总入口或出售恢复调用方，不进入Action_Hub。 | 借采集选图传送过来时，最近一层回跳在 Collect_TargetMap1-2，这里退栈先落到那里，由锚点 AreaMap_Return 接到 Arbitrage_Merchant_Locate_AreaMapReturn 再退一层。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Ico"
         ],
         "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Arbitrage_Merchant_Locate_AreaMapReturn": {
+        "desc": "借采集选图传送后，寻路到商人的第二道出口：再认一次商人交互，清锚点 AreaMap_Return，空 next 退回总入口或出售恢复调用方 | 由 Collect_TargetMap1-2 的 next 经锚点进入（Arbitrage_OperationsMain_Sandplay 设）。Egress 那次退栈只退出采集的单图回跳，落在 TargetMap1-2；这里再退一层才回到套利。认不到商人时不命中，TargetMap1-2 照旧往后走、退卡重进兜底，锚点留到下次进箱庭重设。 | 清理：这里用完即清；采集每张卡点卡时 Collect_Pack_Click 再清一次。",
+        "recognition": "Or",
+        "any_of": [
+            "Arbitrage_Merchant_Ico"
+        ],
+        "pre_delay": 0,
+        "anchor": {
+            "AreaMap_Return": ""
+        },
         "post_delay": 0
     },
     "#2商人交互与分支总枢纽": {},
@@ -264,6 +311,7 @@
         ]
     },
     "Arbitrage_Merchant_Entry": {
+        "desc": "点商人交互图标打开砍价页。正常点后 2.0–2.2 秒必见砍价页；若 5 秒内既无砍价页、图标也不在（角色被带离商人，2026-11-04 PC 实录一次），走寻路列表回到商人，退栈回来由自引用再点。寻路按钮次数用尽则静默退栈。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Ico"
@@ -273,9 +321,14 @@
             "Merchant_Bypass": ""
         },
         "post_delay": 2000,
+        "timeout": 5000,
         "next": [
             "Arbitrage_Merchant_Dialog",
             "Arbitrage_Merchant_Entry"
+        ],
+        "on_error": [
+            "[JumpBack]Arbitrage_NviGuide_Butt",
+            "Global_Null"
         ],
         "focus": "打开折扣商店..."
     },
@@ -475,9 +528,19 @@
         },
         "post_delay": 0,
         "next": [
+            "[JumpBack]Arbitrage_Buy_Cutoff",
             "Arbitrage_Buy_ListPrepare"
         ],
         "focus": "② 低价购入套利材料"
+    },
+    "Arbitrage_Buy_Cutoff": {
+        "desc": "② 购入用的是 09:00 KST 刷新的限购，进购入之前过一次库存记账的换日切点（Ledger_Cutoff_Shop）：上一次记账盘点之后跨过了游戏日才全盘，没跨日什么都不做（U82）。max_hit 限一次，退栈回 Arbitrage_BuyItem 后让位给 Arbitrage_Buy_ListPrepare。盘点从店里出发会经 Arbitrage_ShopOut 退到箱庭、盘完回箱庭，人仍在商人旁边，由 Arbitrage_Buy_Open 重新进店。",
+        "max_hit": 1,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Ledger_Cutoff_Shop"
+        ]
     },
     "Arbitrage_Buy_Button": {
         "desc": "验证类型-购买",
@@ -2098,9 +2161,12 @@
         ]
     },
     "Arbitrage_Buy_Select_End": {
-        "desc": "记录已确认的常规采购并退出购买页。由Arbitrage_Favorit_Buy_GlodConfirm进入；ArbitrageBuyComplete只保存本轮最终名单的成交日期，供补买排除已购供给，不再写扫描周标记。",
+        "desc": "金币确认扣款后登记成交并退出购买页。只由Arbitrage_Favorit_Buy_GlodConfirm进入；ArbitrageBuyComplete保存本轮最终名单的成交日期供补买排除已购供给，并作废名单商品的库存旧数（U63），不写扫描周标记。",
         "action": "Custom",
         "custom_action": "ArbitrageBuyComplete",
+        "custom_action_param": {
+            "result": "bought"
+        },
         "timeout": 1005,
         "next": [
             "Arbitrage_Buy_Cleanup"
@@ -2167,7 +2233,7 @@
         ]
     },
     "Arbitrage_Favorit_Buy_Empty": {
-        "desc": "识别一键购买后的中央无商品提示，直接收尾，不登记购买成功。",
+        "desc": "识别一键购买后的中央无商品提示并收尾：今天的收藏已买过，只登记成交日期供补买排除，不作废库存旧数（U63）。",
         "recognition": "OCR",
         "roi": [
             540,
@@ -2179,9 +2245,14 @@
             "[没沒]有可以[购購][买買]的商品"
         ],
         "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ArbitrageBuyComplete",
+        "custom_action_param": {
+            "result": "empty"
+        },
         "post_delay": 0,
         "next": [
-            "Arbitrage_Buy_Select_End"
+            "Arbitrage_Buy_Cleanup"
         ],
         "focus": "② 没有可以购买的商品，结束本轮常规采购"
     },
@@ -2269,14 +2340,19 @@
         ]
     },
     "Arbitrage_Favorit_Buy_WRN": {
-        "desc": "未确认成交时报告并收尾，不把未知成交重新提交为一笔购买。",
+        "desc": "点了确认却核不上扣款时报告并收尾：不登记成交，也不把未知成交重新提交为一笔购买；按可能买进作废名单商品的库存旧数（U63）。",
+        "action": "Custom",
+        "custom_action": "ArbitrageBuyComplete",
+        "custom_action_param": {
+            "result": "unconfirmed"
+        },
         "next": [
             "Arbitrage_Buy_Cleanup"
         ],
         "focus": "[WRN]常规购买不能验证"
     },
     "Arbitrage_ShopOut": {
-        "desc": "[复用.末端]从商店退出去",
+        "desc": "[复用.末端]从商店退出去。退不出去（游戏无响应、返回次数用尽）时，调用方会经 [JumpBack] 反复进来；超时次数过多由 Panic 重启游戏并放弃本任务",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_ItemList_Swip"
@@ -2286,6 +2362,10 @@
             "[JumpBack]Global_BackPageHub_Once",
             "[JumpBack]Global_WaitingForLoading",
             "Global_ToSandBox_Enter"
+        ],
+        "on_error": [
+            "Global_Null_Exception",
+            "Global_Null_Panic"
         ]
     },
     "Arbitrage_Select_Swip": {
@@ -2432,7 +2512,7 @@
         "focus": "④ 收尾出售料理"
     },
     "Arbitrage_PreSell_Entry": {
-        "desc": "①开局出售料理以回笼金币。由Arbitrage_Action_Hub调用；先确保今日完整行情，再经Arbitrage_PreSell_GlobalMarket_Reset进入仅拥有扫描及出售。",
+        "desc": "①开局出售料理以回笼金币。由Arbitrage_Action_Hub调用；与④走同一条出售路：先确保今日完整行情、恢复出售页，再经Arbitrage_PreSell_GlobalMarket_Reset清计数后按今日行情与库存记录出售。",
         "enabled": true,
         "max_hit": 1,
         "anchor": {
@@ -2441,6 +2521,7 @@
         },
         "next": [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
+            "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_PreSell_GlobalMarket_Reset"
         ],
         "focus": "① 开局出售料理，回笼金币"
@@ -2513,7 +2594,7 @@
         ]
     },
     "Arbitrage_PriceList_Open_Egress": {
-        "desc": "确认价目表已打开并退栈。由Arbitrage_PriceList_Open_Entry点击后进入，不派发扫描；全盘和拥有准备链同时复用此节点的识别条件。",
+        "desc": "确认价目表已打开并退栈。由Arbitrage_PriceList_Open_Entry点击后进入，不派发扫描；全盘准备链复用此节点的识别条件。",
         "recognition": "OCR",
         "roi": [
             165,
@@ -2527,7 +2608,7 @@
         ]
     },
     "Arbitrage_PriceList_Sort_Entry": {
-        "desc": "全盘和拥有准备链共用的价目表排序入口；仅在价目表已打开且首项识别到非120%时回跳调整，本次最多4次。",
+        "desc": "全盘准备链的价目表排序入口；仅在价目表已打开且首项识别到非120%时回跳调整，本次最多4次。",
         "max_hit": 4,
         "recognition": "And",
         "all_of": [
@@ -2621,37 +2702,6 @@
             43
         ]
     },
-    "Arbitrage_PriceList_Owned_Enable": {
-        "desc": "拥有准备链按需回跳：确认价目表已打开且仅拥有为灰色关闭时点击勾选；变黄后不再命中。",
-        "max_hit": 4,
-        "recognition": "And",
-        "all_of": [
-            {
-                "sub_name": "Clr",
-                "recognition": "ColorMatch",
-                "roi": [
-                    1039,
-                    572,
-                    16,
-                    15
-                ],
-                "lower": [
-                    0,
-                    0,
-                    0
-                ],
-                "upper": [
-                    255,
-                    255,
-                    255
-                ]
-            },
-            "Rec_SliderSwitch_GryOff_Clr",
-            "Arbitrage_PriceList_Open_Egress"
-        ],
-        "action": "Click",
-        "post_delay": 1500
-    },
     "Arbitrage_PriceList_Owned_Disable": {
         "desc": "全盘准备链按需回跳：确认价目表已打开且仅拥有为黄色开启时点击取消；变灰后不再命中。",
         "max_hit": 4,
@@ -2684,7 +2734,7 @@
         "post_delay": 1500
     },
     "Arbitrage_PriceList_Calibrate": {
-        "desc": "价目表已打开时执行本次首次校准，将4行价格纵向对齐。由全盘和拥有准备链回跳调用，入口清除max_hit:1计数，回跳后跳过。",
+        "desc": "价目表已打开时执行本次首次校准，将4行价格纵向对齐。由全盘准备链回跳调用，入口清除max_hit:1计数，回跳后跳过。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
@@ -2700,7 +2750,8 @@
         "custom_action": "ArbitrageSellController",
         "custom_action_param": {
             "mode": "sell",
-            "sale_scope": "recipes"
+            "sale_scope": "recipes",
+            "stage": "④收尾出售"
         },
         "timeout": 3000,
         "next": [
@@ -2752,24 +2803,23 @@
         "focus": "Arb.M.观察今日共享行情"
     },
     "Arbitrage_PreSell_Run": {
-        "desc": "确认价目表已打开后，扫描已有物品价目表，随后尝试出售达到今日峰值的料理。由Arbitrage_PreSell_Prepare调用；agent/action/arbitrage_result.py的ArbitrageSellController使用preview_possess模式完成①开局变现，再进入Arbitrage_PriceList_Egress。",
-        "recognition": "Or",
-        "any_of": [
-            "Arbitrage_PriceList_Open_Egress"
-        ],
+        "desc": "执行①开局料理出售。由Arbitrage_PreSell_GlobalMarket_Reset进入；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及recipes范围，与④同一套逻辑：按今日行情挑峰值料理，本轮库存记录为0的不去柜台，其余到柜台核价成交，结束后退出商店。失败走默认退栈，跳过①继续后续阶段。",
+        "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSellController",
         "custom_action_param": {
-            "mode": "preview_possess",
-            "max_scan_pages": 80
+            "mode": "sell",
+            "sale_scope": "recipes",
+            "stage": "①开局变现"
         },
+        "post_delay": 0,
         "next": [
-            "Arbitrage_PriceList_Egress"
+            "Arbitrage_ShopOut"
         ],
         "focus": "Arb.M.启动变现:仅出售料理"
     },
     "Arbitrage_PriceList_Egress": {
-        "desc": "全盘扫描与①拥有扫描出售的共同出口。清除首次校准计数后退出商店，返回各自调用方，不串接另一种扫描。",
+        "desc": "全盘扫描的出口。清除首次校准计数后退出商店，返回调用方。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
@@ -2819,6 +2869,19 @@
                 "秃鹫羽毛"
             ]
         ]
+    },
+    "Arbitrage_Sell_Col_Label": {
+        "desc": "数据节点:出售解析·「当前／每月N日」标签列带。py 只认「当前」，其后那个框即本件「每月」，在两框空隙正中画大行线与中位线切格；左界不碰名字，右界停在金额列金币之前。",
+        "recognition": "OCR",
+        "roi": [
+            714,
+            209,
+            86,
+            344
+        ],
+        "attach": {
+            "current_pattern": "^.?前$"
+        }
     },
     "Arbitrage_Sell_Col_Amount": {
         "desc": "数据节点:出售解析·金额列带；与溢价率分列,用于按当前金额==月峰值金额判满价",
@@ -2927,11 +2990,24 @@
         }
     },
     "Agt_PriceList_Swip": {
-        "desc": "py独占，勿挂进管路：价目表翻页及微调后等待300ms再比较商品区；最多尝试3次，无变化交回py复核判底。空on_error确保截图等异常向调用方返回失败。",
+        "desc": "py独占，勿挂进管路：仅比较价目表下滑前后的商品区，最多尝试3次；正常结束后执行位置微调，再交回py读表判底。空on_error确保截图等异常向调用方返回失败。",
         "action": "Custom",
         "custom_action": "SmartAction",
         "custom_action_param": {
-            "proxy_node": "Arbitrage_Swip_PriceList",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Swipe",
+                "begin": [
+                    653,
+                    511
+                ],
+                "end": [
+                    653,
+                    150
+                ],
+                "end_hold": 500,
+                "duration": 700
+            },
             "detect_roi": [
                 478,
                 209,
@@ -2946,24 +3022,10 @@
             "loop_exhausted": "next"
         },
         "timeout": 1,
-        "on_error": []
-    },
-    "Arbitrage_Swip_PriceList": {
-        "desc": "【非孤立节点】由Agent调用,价目表下滑Runtask入口",
-        "action": "Swipe",
-        "begin": [
-            653,
-            511
-        ],
-        "end": [
-            653,
-            150
-        ],
-        "end_hold": 500,
-        "duration": 700,
         "next": [
             "Arbitrage_Swip_Calibration_Hub"
-        ]
+        ],
+        "on_error": []
     },
     "Arbitrage_Swip_Calibration_Hub": {
         "desc": "滑动后微调,使价目表完整显示,设定多种情况不同力度调整,反复运作后能准确控制位置",
@@ -3074,7 +3136,8 @@
     "Arbitrage_Sell_HUB": {
         "desc": "单件出售选卡入口：设置选卡后进入出售列表等待；恢复与失败去向固定在出售侧，不影响补买。",
         "anchor": {
-            "PackSelect_Next": "Arbitrage_Sell_PackShopSwich_Wait"
+            "PackSelect_Next": "Arbitrage_Sell_PackShopSwich_Wait",
+            "PackSelect_Locked": "Arbitrage_Sell_Item_BatchExit"
         },
         "next": [
             "Arbitrage_Sell_Button_Ocr"
@@ -3118,12 +3181,15 @@
         ]
     },
     "Arbitrage_Sell_PackList": {
-        "desc": "开始本轮找卡，清除柜台回顶恢复次数及上轮复位出口；找卡滑动可重入，柜台恢复回跳不经过此处。",
+        "desc": "开始本轮找卡，清除柜台回顶恢复次数、选卡点击次数及上轮复位出口；找卡滑动可重入，柜台恢复回跳不经过此处。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
-            "node_name": "Arbitrage_Sell_Item_ListReset_Recovery"
+            "node_name": [
+                "Arbitrage_Sell_Item_ListReset_Recovery",
+                "Arbitrage_Sell_PackShopSwich"
+            ]
         },
         "anchor": {
             "SellList_Return": ""
@@ -3135,7 +3201,8 @@
         ]
     },
     "Arbitrage_Sell_PackShopSwich": {
-        "desc": "需要[custom]传入正确的名称.出售卡带选择,空格删去匹配cus源,保留默认",
+        "desc": "需要[custom]传入正确的名称.出售卡带选择,空格删去匹配cus源,保留默认。点击后先认选中高亮，再认本行缩略图上的锁或「尚未解锁，无法使用商店功能」提示，交给 _Locked 按入口锚点退出。自循环 max_hit 5，每轮找卡由 Arbitrage_Sell_PackList 清零；用完走默认 on_error（Global_Null）结束本批，不再静默连点（2026-10-20 实测对剧情游戏卡18连点 456 次）：出售侧未到 BatchEnd，主控停止后续派发；补买侧判未正常退出。",
+        "max_hit": 5,
         "recognition": "OCR",
         "roi": [
             236,
@@ -3156,6 +3223,7 @@
         "post_delay": 2000,
         "next": [
             "Arbitrage_Sell_PackShopSwich_Clr",
+            "Arbitrage_Sell_PackShopSwich_Locked",
             "Arbitrage_Sell_PackShopSwich"
         ]
     },
@@ -3184,6 +3252,47 @@
         "next": [
             "[Anchor]PackSelect_Next"
         ]
+    },
+    "Arbitrage_Sell_PackShopSwich_Locked": {
+        "desc": "目标卡带未解锁：本行锁图或屏幕提示任一路命中即退出，选中高亮仍由前置 _Clr 优先处理。锁图 roi 取选卡命中框左移 51、上下各扩 25，覆盖本行缩略图中央，不含相邻行；提示 ROI 与简体词取自 1280×720 截图，另补繁体提示词。PC 图与区域由覆盖包适配，PC 繁体提示已于 2026-11-01 实机核对；ADB、PlayCover 的繁体提示 OCR 未实机核对。按入口锚点 PackSelect_Locked 退出：出售侧结束本批、主控跳过本项；补买侧按未找到处理。",
+        "recognition": "Or",
+        "any_of": [
+            {
+                "sub_name": "LockIcon",
+                "recognition": "TemplateMatch",
+                "roi": "Arbitrage_Sell_PackShopSwich",
+                "roi_offset": [
+                    -51,
+                    -25,
+                    0,
+                    50
+                ],
+                "template": [
+                    "Shop/PackLocked.png"
+                ],
+                "threshold": 0.8
+            },
+            {
+                "sub_name": "LockedToast",
+                "recognition": "OCR",
+                "roi": [
+                    400,
+                    130,
+                    650,
+                    80
+                ],
+                "expected": [
+                    "游戏卡尚未解锁.*无法使用商店功能",
+                    "遊戲卡帶為鎖定狀態.*無法使用商店"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[Anchor]PackSelect_Locked"
+        ],
+        "focus": "[WRN]目标卡带尚未解锁，跳过本项"
     },
     "Arbitrage_Sell_PackShopSwich_Wait": {
         "desc": "出售侧等待列表顶部；超时回跳尝试一次柜台复位，再检查PostOcr，恢复耗尽则报告失败。补买不经过此节点。",
@@ -3402,6 +3511,55 @@
         "timeout": 1,
         "focus": "滑动出售物品列表"
     },
+    "Agt_SellList_Swip_Shifted": {
+        "desc": "出售列表下滑的换点重试：起手点比 Arbitrage_ItemList_Swip 上移半行（44 像素），其余照抄。py 独占（ArbitrageSaleSearch 在第一次滑不动时调用），勿挂进管路。 | 分类标题（如「料理食材」）上方那条空隙按下去拖不动列表，再上、再下一点都能拖（11-20 用户实测）；空隙不到半行高，两个起手点不会同时落进去。",
+        "max_hit": 15,
+        "recognition": "Or",
+        "any_of": [
+            "Arbitrage_Merchant_Egress"
+        ],
+        "action": "Custom",
+        "custom_action": "SmartAction",
+        "custom_action_param": {
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Swipe",
+                "begin": [
+                    894,
+                    536
+                ],
+                "end": [
+                    894,
+                    0
+                ],
+                "duration": 800,
+                "end_hold": 800,
+                "post_wait_freezes": {
+                    "time": 500,
+                    "target": [
+                        407,
+                        157,
+                        50,
+                        142
+                    ]
+                }
+            },
+            "detect_roi": [
+                384,
+                128,
+                85,
+                276
+            ],
+            "settle_delay": 500,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "loop_limit": 3,
+            "loop_exhausted": "error",
+            "threshold": 3.0
+        },
+        "timeout": 1,
+        "focus": "滑动出售物品列表（换起手点）"
+    },
     "Arbitrage_Sell_Item_ListTraverse": {
         "desc": "出售物品双入口；先从全名OCR候选中选置信度最高者，未命中才试模板。Python向源OCR传名称、向子模板传路径，无对应模板时仅使用OCR。",
         "recognition": "Or",
@@ -3479,6 +3637,7 @@
                 "玉米": "Shop/SellList/食材_玉米.png",
                 "甜椒": "Shop/SellList/食材_甜椒.png",
                 "甜辣酱": "Shop/SellList/食材_甜辣酱.png",
+                "生蚝": "Shop/SellList/食材_生蚝.png",
                 "番茄": "Shop/SellList/食材_番茄.png",
                 "白糖": "Shop/SellList/食材_白糖.png",
                 "盐": "Shop/SellList/食材_盐.png",
@@ -3512,6 +3671,43 @@
                 "黄金罗勒": "Shop/SellList/食材_黄金罗勒.png"
             }
         }
+    },
+    "Agt_SellList_NameSlot": {
+        "desc": "【Py引用·被动数据节点,不入任何流程】出售查找按卡片对账的版面参数：以类型标签定位每张卡，只读标签上方的名字框，星级、角标、价格行不再参与判零。columns=各列标签左缘x，不在列上的同名字样（ADB分区标题◆食物）不算卡；slot=名字框相对标签左上角[dx,dy,w,h]，右缘不得碰到同一行下一张卡的角标；band_start=最后一排标签往下多少像素起，按列检查底部标签被切掉的卡。base为ADB三列实测，PC由pc覆盖。",
+        "enabled": false,
+        "attach": {
+            "tag_pattern": "^(食物|材料|升[级級])$",
+            "name_node": "Agt_SellList_NameSlot_Ocr",
+            "columns": [
+                476,
+                742,
+                1007
+            ],
+            "slot": [
+                -6,
+                -28,
+                175,
+                26
+            ],
+            "column_tolerance": 8,
+            "band_start": 48
+        }
+    },
+    "Agt_SellList_NameSlot_Ocr": {
+        "desc": "【Py引用·纯识别】出售查找名字框OCR，roi由Py按类型标签逐卡改写；框内先检测再识别，实测优于only_rec整框识别（短名不丢字）。",
+        "recognition": "OCR",
+        "roi": [
+            392,
+            94,
+            733,
+            540
+        ],
+        "replace": [
+            [
+                " ",
+                ""
+            ]
+        ]
     },
     "Arbitrage_Sell_Item_ListTraverse_End": {
         "desc": "列表关注项类已结束",
@@ -3660,7 +3856,7 @@
                 325,
                 589
             ],
-            "timeout_seconds": 90,
+            "timeout_seconds": 180,
             "max_adjustments": 80,
             "read_attempts": 3,
             "read_interval_ms": 150,
@@ -3887,12 +4083,13 @@
         ],
         "pre_delay": 0,
         "action": "Custom",
-        "custom_action": "GoldVerdict",
+        "custom_action": "GoldVerdictAction",
         "custom_action_param": {
             "node": "Arbitrage_Sell_GoldRead"
         },
         "anchor": {
-            "PackSelect_Next": ""
+            "PackSelect_Next": "",
+            "PackSelect_Locked": ""
         },
         "post_delay": 0,
         "focus": "Arb.B.出售一轮循环结束"
@@ -4184,13 +4381,13 @@
             "[JumpBack]Arbitrage_Cooking_B21_Entry",
             "[JumpBack]Arbitrage_Cooking_B11_Entry",
             "[JumpBack]Arbitrage_Cooking_B14_Entry",
+            "[JumpBack]Arbitrage_Cooking_B17_Entry",
             "[JumpBack]Arbitrage_Cooking_B20_Entry",
             "[JumpBack]Arbitrage_Cooking_B15_Entry",
             "[JumpBack]Arbitrage_Cooking_B12_Entry",
-            "[JumpBack]Arbitrage_Cooking_B19_Entry",
-            "[JumpBack]Arbitrage_Cooking_B17_Entry",
-            "[JumpBack]Arbitrage_Cooking_B18_Entry",
             "[JumpBack]Arbitrage_Cooking_B16_Entry",
+            "[JumpBack]Arbitrage_Cooking_B19_Entry",
+            "[JumpBack]Arbitrage_Cooking_B18_Entry",
             "[JumpBack]Arbitrage_Cooking_B13_Entry",
             "[JumpBack]Arbitrage_Cooking_Page1"
         ],
@@ -4204,7 +4401,6 @@
         "next": [
             "[JumpBack]Arbitrage_Cooking_MateProtec_B17",
             "[JumpBack]Arbitrage_Cooking_MateProtec_B14",
-            "[JumpBack]Arbitrage_Cooking_MateProtec_B10",
             "[JumpBack]Arbitrage_Cooking_MateProtec_A2",
             "[JumpBack]Arbitrage_Cooking_Swip_Page2"
         ]
@@ -4303,31 +4499,6 @@
             }
         }
     },
-    "Arbitrage_Cooking_MateProtec_B10": {
-        "desc": "辣椒素：地狱火紫菜包饭已解锁时，禁用火烤鱼板棒。",
-        "max_hit": 1,
-        "recognition": "TemplateMatch",
-        "roi": [
-            592,
-            103,
-            596,
-            598
-        ],
-        "template": [
-            "Shop/RecipeList/料理_地狱火紫菜包饭.png"
-        ],
-        "green_mask": true,
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": [
-                "Arbitrage_Cooking_A7_Entry"
-            ],
-            "patch": {
-                "enabled": false
-            }
-        }
-    },
     "Arbitrage_Cooking_MateProtec_A2": {
         "desc": "蜂蜜：蜂蜜黄油杏仁已解锁时，禁用烤蜂蜜苹果。",
         "max_hit": 1,
@@ -4354,7 +4525,7 @@
         }
     },
     "Arbitrage_Cooking_Swip_Page2": {
-        "desc": "翻到第二页（五星料理）。ROI是第二行料理",
+        "desc": "翻到第二页（五星料理）。ROI是第二行料理。翻完仍认出第一页特征时，由 Swip_Page2_Stuck 停用本节点",
         "recognition": "TemplateMatch",
         "roi": [
             581,
@@ -4387,7 +4558,29 @@
                 168
             ]
         },
+        "next": [
+            "Arbitrage_Cooking_Swip_Page2_Stuck",
+            "Global_Null"
+        ],
         "focus": "Arb.下滑料理页面"
+    },
+    "Arbitrage_Cooking_Swip_Page2_Stuck": {
+        "desc": "下滑后第一页特征还在：配方只有一页，列表滑不动。本任务内停用 Swip_Page2，调用方改走自己的其余分支，不再反复下滑",
+        "recognition": "Or",
+        "any_of": [
+            "Arbitrage_Cooking_Swip_Page2"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "PatchPipeline",
+        "custom_action_param": {
+            "target": "Arbitrage_Cooking_Swip_Page2",
+            "patch": {
+                "enabled": false
+            }
+        },
+        "post_delay": 0,
+        "focus": "Arb.料理只有一页，停止下滑"
     },
     "Arbitrage_Cooking_B10_Entry": {
         "desc": "「地狱火紫菜包饭」入口。先在当前页试识别，看不到就翻页再试。max_hit保证MenuEnter每轮往下挑一个。",
@@ -5700,6 +5893,8 @@
         "any_of": [
             "Arbitrage_Cooking_SubMenu"
         ],
+        "action": "Custom",
+        "custom_action": "CookingMadeConfirm",
         "next": [
             "Arbitrage_Cooking_ExMax",
             "Arbitrage_Cooking_MaterialInsufficient",
@@ -6109,34 +6304,34 @@
         "attach": {
             "S1:血骑士": "小麦,樱桃,甜辣酱,米,胡萝卜,蘑菇",
             "S2:苍蓝魔女": "啤酒花,大麦,小麦,牛奶,白糖,鸡蛋,黄油",
-            "S3:迷雾神射手": "白糖,苹果,葡萄,蜂蜜,黄油",
+            "S3:迷雾神射手": "白糖,苹果,葡萄,蜂蜜,香草,黄油",
             "S4:眼镜与猫": "三文鱼,咖啡豆,小麦,洋葱,牛奶,米,香草",
-            "S5:沙漠之花": "哈密瓜,白糖,藏红花",
-            "S6:异教塔": "奶酪,小麦,洋葱,甜椒,米,鸡蛋",
+            "S5:沙漠之花": "哈密瓜,白糖,藏红花,香草",
+            "S6:异教塔": "奶酪,小麦,洋葱,甜椒,米,香草,鸡蛋",
             "S7:愤怒天使": "三文鱼,奶酪,小麦,番茄,米,芥末,萝卜缨",
             "S8:血之狂想曲": "大蒜,奶酪,小麦,料酒,洋葱,玉米,豆子",
-            "S10:霍尔蒙克斯": "杏仁,白糖,肉桂,黄油",
+            "S10:霍尔蒙克斯": "杏仁,白糖,盐,肉桂,香草,黄油",
             "S11:虚假游戏": "奶酪,小麦,樱桃,橄榄油,洋葱,甜椒,米,香草,鸡蛋",
             "S12:黑羽毛": "三文鱼,咖啡豆,大蒜,小麦,洋葱,牛奶,米,胡椒,香草",
-            "S13:雪之歌": "橄榄油,白糖,苹果,葡萄,蜂蜜,黄油",
-            "S14:神圣审判": "杏仁,生蚝,白糖,黄油",
+            "S13:雪之歌": "白糖,苹果,葡萄,蜂蜜,香草,黄油",
+            "S14:神圣审判": "杏仁,白糖,盐,香草,黄油",
             "S15:复仇的誓言": "洋葱,番茄,胡萝卜,芥末,苹果,香草",
-            "S16:三国同盟": "三文鱼,咖啡豆,奶酪,料酒,生蚝,白糖,盐,虾",
+            "S16:三国同盟": "三文鱼,咖啡豆,奶酪,料酒,白糖,盐",
             "S17:试炼之路": "啤酒花,小麦,杏仁,白糖,盐,米",
             "S18:救赎": "大麦,小麦,牛奶,玉米,米,苹果,鸡蛋",
             "S19:被遗忘的战争": "咖啡豆,奶酪,白糖,盐,香草,黄油",
             "R1:杰登之门": "吐司,巧克力,牛奶,金枪鱼罐头,鸡蛋,黄油",
             "R2:火晶片": "巧克力,水果罐头,牛奶,白糖,辣椒,辣椒素",
-            "R3:美丽无望": "奶酪,巧克力,牛奶,白糖,鱼子酱罐头,鸡蛋,黄油",
+            "R3:美丽无望": "奶酪,巧克力,牛奶,白糖,盐,鱼子酱罐头,鸡蛋,黄油",
             "R4:大逃脱": "小麦,甜椒,米,蛋黄酱,袋装鸡胸肉,调味海苔,辣椒,辣椒素",
-            "R5:鲁的迷宫": "橄榄油,白糖,苹果,葡萄,蘑菇,虾,蜂蜜,黄油",
-            "R6:御剑传": "橄榄油,白糖,苹果,葡萄,蘑菇,虾,蜂蜜,黄油",
+            "R5:鲁的迷宫": "橄榄油,白糖,苹果,葡萄,蜂蜜,香草,黄油",
+            "R6:御剑传": "橄榄油,白糖,苹果,葡萄,蜂蜜,香草,黄油",
             "R7:合约之战": "吐司,巧克力,牛奶,金枪鱼罐头,鸡蛋,黄油",
-            "E1:夏日骑士": "吐司,巧克力,牛奶,袋装鸡胸肉,金枪鱼罐头,鸡蛋,黄油",
+            "E1:夏日骑士": "吐司,巧克力,牛奶,金枪鱼罐头,鸡蛋,黄油",
             "E2:恶梦之冬": "巧克力,水果罐头,牛奶,白糖,辣椒,辣椒素",
-            "E3:海滨天使": "奶酪,巧克力,牛奶,白糖,鱼子酱罐头,鸡蛋,黄油",
+            "E3:海滨天使": "奶酪,巧克力,牛奶,白糖,盐,鱼子酱罐头,鸡蛋,黄油",
             "E4:记忆边缘": "巧克力,水果罐头,牛奶,白糖,辣椒,辣椒素",
-            "E5:戏水女王": "吐司,咖啡豆,巧克力,水果罐头,牛奶,袋装鸡胸肉,金枪鱼罐头,鱼子酱罐头",
+            "E5:戏水女王": "吐司,咖啡豆,巧克力,水果罐头,牛奶,金枪鱼罐头,鱼子酱罐头",
             "ocr_exclude": "材料,食材,食物,购买,購買,出售,販售,初始化,还剩,重置,剩下,購买,购買,贩售,還剩",
             "S9:铁假面": ""
         }
@@ -6577,403 +6772,17 @@
         "focus": "② 收藏未核实，按设置跳过本轮常规购买并继续后续阶段"
     },
     "Arbitrage_BagStockScan": {
-        "desc": "决定③阶段需要补查哪些食材库存。由Arbitrage_Cooking通过JumpBack调用；agent/action/arbitrage_flow.py的ArbitrageBagPrepare按本轮实际检查过的料理计算缺失库存，动态将next改为进背包、仅记录或直接结束。",
+        "desc": "③按需补查库存。由Arbitrage_Cooking通过JumpBack调用；agent/action/arbitrage_flow.py的ArbitrageBagScan按本轮实际检查过的料理算出仍缺有效读数的食材，经通用背包仓检（BagScan.json）读取后写回本轮汇总；无需补查时不进背包。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
-        "custom_action": "ArbitrageBagPrepare",
+        "custom_action": "ArbitrageBagScan",
         "post_delay": 0,
         "timeout": 4000,
-        "next": [
-            "Arbitrage_BagStockScan_Open"
-        ],
         "on_error": [
             "Arbitrage_Replenish_Stop"
         ],
         "focus": "③ 按需补查库存"
-    },
-    "Arbitrage_BagStockScan_Entry_Main": {
-        "recognition": "OCR",
-        "roi": [
-            236,
-            613,
-            128,
-            89
-        ],
-        "expected": "背包",
-        "action": "Click",
-        "target_offset": [
-            0,
-            -5,
-            0,
-            0
-        ],
-        "anchor": {
-            "BagStockReturn": "Global_ToHomePage"
-        },
-        "post_delay": 2000,
-        "next": [
-            "Arbitrage_BagStockScan_Bag",
-            "Arbitrage_BagStockScan_Entry_Main"
-        ]
-    },
-    "Arbitrage_BagStockScan_Entry_Sand": {
-        "recognition": "Or",
-        "any_of": [
-            {
-                "recognition": "TemplateMatch",
-                "roi": [
-                    886,
-                    8,
-                    344,
-                    76
-                ],
-                "template": "Bag_GE.png",
-                "green_mask": true
-            },
-            {
-                "recognition": "Custom",
-                "custom_recognition": "HSVShapeMatching",
-                "custom_recognition_param": {
-                    "hsv_map": {
-                        "Rec_BagStockScan_Entry_Sand_Bin": {
-                            "lower": [
-                                0,
-                                0,
-                                200
-                            ],
-                            "upper": [
-                                180,
-                                25,
-                                255
-                            ]
-                        }
-                    },
-                    "edge_assist": true
-                }
-            }
-        ],
-        "action": "Click",
-        "anchor": {
-            "BagStockReturn": "Global_ToSandBox"
-        },
-        "post_delay": 2000,
-        "next": [
-            "Arbitrage_BagStockScan_Bag",
-            "Arbitrage_BagStockScan_Entry_Sand"
-        ]
-    },
-    "Rec_BagStockScan_Entry_Sand_Bin": {
-        "recognition": "TemplateMatch",
-        "roi": [
-            886,
-            8,
-            344,
-            76
-        ],
-        "template": [
-            "Bag_Bin1.png",
-            "Bag_Bin2.png"
-        ]
-    },
-    "Arbitrage_BagStockScan_Bag": {
-        "desc": "背包界面确认",
-        "recognition": "Or",
-        "any_of": [
-            "Setup_Equip_Per"
-        ],
-        "next": [
-            "Arbitrage_BagStockScan_Prepare"
-        ]
-    },
-    "Arbitrage_BagStockScan_Prepare": {
-        "desc": "切回消耗品并复位页首，再设置料理食材排序",
-        "action": "Custom",
-        "custom_action": "ClearNodeHitCount",
-        "custom_action_param": {
-            "node_name": [
-                "Arbitrage_BagStockScan_Sort",
-                "Arbitrage_BagStockScan_Sort_Enty",
-                "Arbitrage_BagStockScan_Sort_Menu_Swipe"
-            ]
-        },
-        "next": [
-            "[JumpBack]Arbitrage_Bag_TabReset_Once",
-            "[JumpBack]Arbitrage_BagStockScan_Sort",
-            "Arbitrage_BagStockScan_Run"
-        ]
-    },
-    "Arbitrage_Bag_TabReset_Once": {
-        "max_hit": 1,
-        "next": [
-            "Arbitrage_Bag_TabReset_Entry"
-        ]
-    },
-    "Arbitrage_BagStockScan_Run": {
-        "desc": "从背包读取本轮仍待补查的食材精确数量并保存账号库存。由Arbitrage_BagStockScan_Prepare进入；agent/action/bag_stock.py的BagStockScan读取Agt_BagStock_Config，结束后按BagStockReturn锚点退出。",
-        "action": "Custom",
-        "custom_action": "BagStockScan",
-        "custom_action_param": {
-            "config_node": "Agt_BagStock_Config"
-        },
-        "next": [
-            "[Anchor]BagStockReturn"
-        ],
-        "focus": "Arb.背包仓捡：补查食材精确数量"
-    },
-    "Arbitrage_BagStockScan_Sort": {
-        "max_hit": 1,
-        "next": [
-            "Arbitrage_BagStockScan_Sort_Enty"
-        ]
-    },
-    "Arbitrage_BagStockScan_Sort_Enty": {
-        "desc": "消耗品列表排序菜单",
-        "max_hit": 10,
-        "action": "Click",
-        "target": [
-            1147,
-            30,
-            6,
-            5
-        ],
-        "post_delay": 1500,
-        "next": [
-            "Arbitrage_BagStockScan_Sort_Menu",
-            "Arbitrage_BagStockScan_Sort_Enty"
-        ]
-    },
-    "Arbitrage_BagStockScan_Sort_Menu": {
-        "desc": "确定菜单已打开",
-        "recognition": "OCR",
-        "roi": [
-            885,
-            75,
-            287,
-            264
-        ],
-        "expected": [
-            "优先",
-            "排序",
-            "優先"
-        ],
-        "next": [
-            "Arbitrage_BagStockScan_Sort_Egress",
-            "[JumpBack]Arbitrage_BagStockScan_Sort_Menu_Set",
-            "[JumpBack]Arbitrage_BagStockScan_Sort_Menu_Swipe"
-        ]
-    },
-    "Arbitrage_BagStockScan_Sort_Menu_Swipe": {
-        "max_hit": 10,
-        "action": "Swipe",
-        "begin": [
-            1032,
-            310
-        ],
-        "end": [
-            1032,
-            92
-        ],
-        "end_hold": 250,
-        "post_wait_freezes": {
-            "time": 500,
-            "target": [
-                986,
-                79,
-                84,
-                237
-            ]
-        }
-    },
-    "Arbitrage_BagStockScan_Sort_Menu_Set": {
-        "recognition": "OCR",
-        "roi": [
-            885,
-            75,
-            287,
-            264
-        ],
-        "expected": [
-            "料理食材优先",
-            "料理食材優先",
-            "按料理食材[数數]量[从從]高到低排序",
-            "料理食材由多至少排序"
-        ],
-        "action": "Click",
-        "post_delay": 1000
-    },
-    "Arbitrage_BagStockScan_Sort_Egress": {
-        "recognition": "OCR",
-        "roi": [
-            885,
-            75,
-            287,
-            264
-        ],
-        "expected": [
-            "按料理食材[数數]量[从從]低到高排序",
-            "料理食材由少至多排序"
-        ],
-        "action": "Click",
-        "target": [
-            376,
-            138,
-            17,
-            16
-        ],
-        "repeat": 3,
-        "repeat_delay": 150
-    },
-    "Arbitrage_Bag_TabReset_Entry": {
-        "desc": "进行一次背包位置复位到头部.通过切换类别实现",
-        "next": [
-            "Arbitrage_Bag_TabReset_Coll",
-            "[JumpBack]Arbitrage_Bag_TabReset_Coll_Act"
-        ],
-        "focus": "背包排序复位"
-    },
-    "Arbitrage_Bag_TabReset_Coll": {
-        "desc": "同时确认收集品页标题与按钮点亮，避免切页动画中把旧列表当成已复位",
-        "recognition": "And",
-        "all_of": [
-            {
-                "sub_name": "ColorMatch",
-                "recognition": "ColorMatch",
-                "roi": [
-                    138,
-                    357,
-                    7,
-                    6
-                ],
-                "method": 40,
-                "lower": [
-                    0,
-                    0,
-                    230
-                ],
-                "upper": [
-                    180,
-                    30,
-                    255
-                ]
-            },
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    215,
-                    15,
-                    300,
-                    50
-                ],
-                "expected": [
-                    "收集品$",
-                    "收藏品$"
-                ]
-            }
-        ],
-        "next": [
-            "Arbitrage_Bag_TabReset_Cons",
-            "[JumpBack]Arbitrage_Bag_TabReset_Cons_Act"
-        ]
-    },
-    "Arbitrage_Bag_TabReset_Coll_Act": {
-        "max_hit": 10,
-        "action": "Click",
-        "target": [
-            134,
-            350,
-            12,
-            13
-        ],
-        "post_delay": 800
-    },
-    "Arbitrage_Bag_TabReset_Cons": {
-        "desc": "同时确认消耗品页标题与按钮点亮，避免切页动画中把旧列表当成已复位",
-        "recognition": "And",
-        "all_of": [
-            {
-                "sub_name": "ColorMatch",
-                "recognition": "ColorMatch",
-                "roi": [
-                    138,
-                    125,
-                    4,
-                    6
-                ],
-                "method": 40,
-                "lower": [
-                    0,
-                    0,
-                    230
-                ],
-                "upper": [
-                    180,
-                    30,
-                    255
-                ]
-            },
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    215,
-                    15,
-                    300,
-                    50
-                ],
-                "expected": [
-                    "^消耗品"
-                ]
-            }
-        ],
-        "next": [
-            "Arbitrage_Bag_TabReset_Egress"
-        ]
-    },
-    "Arbitrage_Bag_TabReset_Cons_Act": {
-        "max_hit": 10,
-        "action": "Click",
-        "target": [
-            134,
-            120,
-            13,
-            15
-        ],
-        "post_delay": 800
-    },
-    "Arbitrage_Bag_TabReset_Egress": {
-        "action": "Custom",
-        "custom_action": "ClearNodeHitCount",
-        "custom_action_param": {
-            "node_name": [
-                "Arbitrage_Bag_TabReset_Coll_Act",
-                "Arbitrage_Bag_TabReset_Cons_Act"
-            ]
-        }
-    },
-    "Arbitrage_BagStockScan_Swipe": {
-        "desc": "列表向下滑动,参数要准,刚好顶端齐平",
-        "action": "Swipe",
-        "begin": [
-            640,
-            620
-        ],
-        "end": [
-            640,
-            100
-        ],
-        "end_hold": 500,
-        "duration": 600,
-        "post_wait_freezes": {
-            "time": 500,
-            "target": [
-                986,
-                79,
-                84,
-                237
-            ]
-        }
     },
     "Agt_Cooking_Commit_Click": {
         "desc": "py 独占，勿挂进管路。库存作废后点击原制作按钮识别框，外层保留等待和后续链",
@@ -6981,114 +6790,6 @@
         "action": "Click",
         "target": true,
         "post_delay": 0
-    },
-    "Agt_BagStock_Config": {
-        "desc": "py 独占，勿挂进管路。沿用料理材料名称与图片文件名，切换为背包模板目录；查找与动作节点统一在此传参",
-        "enabled": false,
-        "attach": {
-            "catalog_node": "Agt_Cooking_Materials_Tpl",
-            "template_dir": "Shop/BagList",
-            "template_node": "Agt_BagStock_Item_Tpl",
-            "list_node": "Agt_BagStock_List_Ready",
-            "name_node": "Agt_BagStock_Name_Ocr",
-            "quantity_node": "Agt_BagStock_Quantity_Ocr",
-            "end_node": "Agt_BagStock_End_Tpl",
-            "click_node": "Agt_BagStock_Item_Click",
-            "close_node": "Arbitrage_BagStockScan_Sort_Egress",
-            "reset_node": "Arbitrage_Bag_TabReset_Entry",
-            "reset_exit": "Arbitrage_Bag_TabReset_Egress",
-            "swipe_node": "Arbitrage_BagStockScan_Swipe",
-            "max_pages_per_item": 30,
-            "timeout_seconds": 900
-        }
-    },
-    "Agt_BagStock_List_Ready": {
-        "desc": "py 独占，勿挂进管路。确认消耗品页签亮起且排序为料理食材优先，弹窗遮罩存在时不应命中",
-        "recognition": "And",
-        "all_of": [
-            "Arbitrage_Bag_TabReset_Cons",
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    850,
-                    15,
-                    300,
-                    40
-                ],
-                "expected": [
-                    "^料理食材[优優]先$"
-                ]
-            }
-        ]
-    },
-    "Agt_BagStock_Item_Tpl": {
-        "desc": "py 独占，勿挂进管路。每次注入目标材料模板；只点击图标，绝不读取列表缩略数量",
-        "recognition": "TemplateMatch",
-        "roi": [
-            578,
-            62,
-            600,
-            634
-        ],
-        "template": "Shop/BagList/食材_兽肉.png",
-        "threshold": 0.9,
-        "order_by": "Score"
-    },
-    "Agt_BagStock_Item_Click": {
-        "desc": "py 独占，勿挂进管路。点击模板命中框进入物品详情",
-        "pre_delay": 0,
-        "action": "Click",
-        "target": true,
-        "post_delay": 800
-    },
-    "Agt_BagStock_Name_Ocr": {
-        "desc": "py 独占，勿挂进管路。背包详情名称复核，简繁名称交由共用字典处理",
-        "recognition": "OCR",
-        "roi": [
-            262,
-            183,
-            215,
-            51
-        ]
-    },
-    "Agt_BagStock_Quantity_Ocr": {
-        "desc": "py 独占，勿挂进管路。完整读取拥有234,937个，清除逗号、句点等数量分隔符；不接受K缩写、不拼接独立识别结果",
-        "recognition": "OCR",
-        "roi": [
-            265,
-            254,
-            280,
-            39
-        ],
-        "replace": [
-            [
-                "[,，.．。、·]",
-                ""
-            ]
-        ],
-        "attach": {
-            "retry_scale": 3
-        }
-    },
-    "Agt_BagStock_End_Tpl": {
-        "desc": "py 独占，勿挂进管路。任一成长材料命中即到食材列表末端；同屏目标必须先查再判断缺货",
-        "recognition": "TemplateMatch",
-        "roi": [
-            578,
-            62,
-            600,
-            634
-        ],
-        "template": [
-            "Shop/BagList/成长材料_等级突破1.png",
-            "Shop/BagList/成长材料_生活技能书1.png",
-            "Shop/BagList/成长材料_生活技能书2.png",
-            "Shop/BagList/成长材料_生活技能书3.png",
-            "Shop/BagList/成长材料_生活技能书4.png",
-            "Shop/BagList/成长材料_史莱姆1.png"
-        ],
-        "threshold": 0.9
     },
     "Arbitrage_TargetedSales_Entry": {
         "desc": "精准出售入口"
@@ -7112,7 +6813,8 @@
         "desc": "补买单批选卡入口：复用选卡动作，选中后直接查找商品；不进入出售顶部检查及柜台恢复。",
         "pre_delay": 0,
         "anchor": {
-            "PackSelect_Next": "Arbitrage_PreciseBuy_Search"
+            "PackSelect_Next": "Arbitrage_PreciseBuy_Search",
+            "PackSelect_Locked": "Arbitrage_PreciseBuy_NotFound"
         },
         "post_delay": 0,
         "next": [
@@ -7580,7 +7282,8 @@
         "pre_delay": 0,
         "anchor": {
             "PackSelect_Next": "",
-            "SellList_Return": ""
+            "SellList_Return": "",
+            "PackSelect_Locked": ""
         },
         "post_delay": 0
     },
@@ -7610,16 +7313,16 @@
         "attach": {
             "三文鱼": 6900,
             "兽肉": 198000,
-            "凯洛药材": 0,
+            "凯洛药材": 200,
             "卢戈山参": -1,
             "吐司": 4200,
             "咖啡豆": 48000,
-            "哈密瓜": 0,
-            "啤酒花": 0,
-            "土豆": 0,
+            "哈密瓜": 300,
+            "啤酒花": 200,
+            "土豆": 200,
             "地狱火辣酱": -1,
             "大蒜": -1,
-            "大麦": 0,
+            "大麦": 200,
             "奶酪": 90000,
             "姜黄": -1,
             "小麦": 12300,
@@ -7629,16 +7332,16 @@
             "松露油": -1,
             "樱桃": -1,
             "橄榄油": -1,
-            "水果罐头": 0,
+            "水果罐头": 100,
             "永恒之爱": -1,
             "洋葱": -1,
             "灵魂鲜奶油": -1,
             "牛奶": 4500,
-            "玉米": 0,
+            "玉米": 200,
             "甜椒": 33000,
-            "甜辣酱": -1,
+            "甜辣酱": 600,
             "生命木炭": -1,
-            "生蚝": -1,
+            "生蚝": 800,
             "番茄": 4800,
             "白糖": 45000,
             "盐": -1,
@@ -7652,23 +7355,23 @@
             "能量粉末": -1,
             "能量药水": -1,
             "能量蘑菇": -1,
-            "芥末": -1,
-            "苹果": 0,
+            "芥末": 4500,
+            "苹果": 200,
             "萝卜缨": 4500,
-            "葡萄": 0,
-            "藏红花": 0,
+            "葡萄": 300,
+            "藏红花": 200,
             "蘑菇": 33000,
             "虾": 24000,
             "蛋黄酱": -1,
-            "蜂蜜": 12000,
+            "蜂蜜": -1,
             "袋装鸡胸肉": 42000,
-            "西蓝花": 0,
+            "西蓝花": 200,
             "调味海苔": 450,
             "豆子": 660,
             "辣椒": 660,
             "辣椒素": 450,
             "透明蘑菇": -1,
-            "金枪鱼罐头": 0,
+            "金枪鱼罐头": 200,
             "闪光粉末": -1,
             "雷瓦汀火腿": -1,
             "香草": -1,
@@ -7713,9 +7416,9 @@
                 "牛奶": 150,
                 "玉米": 0,
                 "甜椒": 1100,
-                "甜辣酱": -1,
+                "甜辣酱": 0,
                 "生命木炭": -1,
-                "生蚝": -1,
+                "生蚝": 0,
                 "番茄": 160,
                 "白糖": 1500,
                 "盐": -1,
@@ -7729,7 +7432,7 @@
                 "能量粉末": -1,
                 "能量药水": -1,
                 "能量蘑菇": -1,
-                "芥末": -1,
+                "芥末": 150,
                 "苹果": 0,
                 "萝卜缨": 150,
                 "葡萄": 0,
@@ -7737,7 +7440,7 @@
                 "蘑菇": 1100,
                 "虾": 430,
                 "蛋黄酱": -1,
-                "蜂蜜": 400,
+                "蜂蜜": -1,
                 "袋装鸡胸肉": 1400,
                 "西蓝花": 0,
                 "调味海苔": 15,
@@ -7757,20 +7460,34 @@
             },
             "floor_reserve": {
                 "兽肉": 198000,
+                "凯洛药材": 200,
                 "吐司": 2400,
+                "哈密瓜": 300,
+                "啤酒花": 200,
+                "土豆": 200,
+                "大麦": 200,
                 "小麦": 600,
                 "巧克力": 600,
+                "水果罐头": 100,
+                "玉米": 200,
                 "甜椒": 27000,
+                "甜辣酱": 600,
+                "生蚝": 800,
                 "番茄": 2000,
                 "白糖": 400,
                 "米": 600,
+                "苹果": 200,
+                "葡萄": 300,
+                "藏红花": 200,
                 "蘑菇": 22000,
                 "虾": 24000,
                 "袋装鸡胸肉": 35000,
+                "西蓝花": 200,
                 "调味海苔": 400,
                 "豆子": 600,
                 "辣椒": 600,
                 "辣椒素": 400,
+                "金枪鱼罐头": 200,
                 "鸡蛋": 1600,
                 "黄油": 800
             },
@@ -8344,39 +8061,19 @@
         ]
     },
     "Arbitrage_PreSell_GlobalMarket_Reset": {
-        "desc": "①行情准备返回后清除Arbitrage_GlobalMarket_Ensure计数，供后续阶段复用。由Arbitrage_PreSell_Entry普通next进入，再普通next进入Arbitrage_PreSell_Prepare；页面打开和扫描由下游完成。",
+        "desc": "①行情与出售页准备好后清除Arbitrage_GlobalMarket_Ensure计数，供③补买计划等后续阶段复用。由Arbitrage_PreSell_Entry普通next进入，再普通next进入Arbitrage_PreSell_Run。",
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": "Arbitrage_GlobalMarket_Ensure"
         },
         "next": [
-            "Arbitrage_PreSell_Prepare"
-        ]
-    },
-    "Arbitrage_PreSell_Prepare": {
-        "desc": "准备仅拥有价目表并启动①扫描及出售。由Arbitrage_PreSell_GlobalMarket_Reset进入；ClearNodeHitCount清除本次勾选、校准和排序计数，依次按需回跳处理，页面未打开时复用出售页及无折扣进店链。",
-        "action": "Custom",
-        "custom_action": "ClearNodeHitCount",
-        "custom_action_param": {
-            "node_name": [
-                "Arbitrage_PriceList_Owned_Enable",
-                "Arbitrage_PriceList_Calibrate",
-                "Arbitrage_PriceList_Sort_Entry"
-            ]
-        },
-        "next": [
-            "[JumpBack]Arbitrage_PriceList_Owned_Enable",
-            "[JumpBack]Arbitrage_PriceList_Calibrate",
-            "[JumpBack]Arbitrage_PriceList_Sort_Entry",
-            "Arbitrage_PreSell_Run",
-            "[JumpBack]Arbitrage_Sell_Type_Ocr",
-            "[JumpBack]Arbitrage_Merchant_NoDiscount_Entry"
+            "Arbitrage_PreSell_Run"
         ]
     },
     "Arbitrage_SellMaterials": {
-        "desc": "⑤出售多余材料的阶段入口，默认关闭。由Arbitrage_Action_Hub调用；先清除两个Ensure计数，确保④退出商店后可重新准备行情和进店。Ensure的max_hit:1防本阶段回跳重入；材料预留与出售数量由Python计算。",
-        "enabled": false,
+        "desc": "⑤出售多余材料的阶段入口，默认开启。由Arbitrage_Action_Hub调用；先清除两个Ensure计数，确保④退出商店后可重新准备行情和进店。Ensure的max_hit:1防本阶段回跳重入；材料预留与出售数量由Python计算。",
+        "enabled": true,
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
@@ -8410,7 +8107,8 @@
         "custom_action": "ArbitrageSellController",
         "custom_action_param": {
             "mode": "sell",
-            "sale_scope": "materials"
+            "sale_scope": "materials",
+            "stage": "⑤材料出售"
         },
         "post_delay": 0,
         "timeout": 3000,
@@ -8469,19 +8167,6 @@
         ],
         "focus": "③ 料理阶段结束"
     },
-    "Arbitrage_BagStockScan_Open": {
-        "desc": "进入背包补查食材，并将完成后的返回位置设为主页。由ArbitrageBagPrepare在确有待查食材时选入Arbitrage_BagStockScan.next；支持从商店、主页或箱庭恢复入口。",
-        "anchor": {
-            "BagStockReturn": "Global_ToHomePage"
-        },
-        "next": [
-            "Arbitrage_BagStockScan_Bag",
-            "Arbitrage_BagStockScan_Entry_Main",
-            "Arbitrage_BagStockScan_Entry_Sand",
-            "[JumpBack]Arbitrage_ShopOut",
-            "[JumpBack]Global_ToHomePage"
-        ]
-    },
     "Arbitrage_Buy_Open": {
         "desc": "打开常规采购的购买页。由Arbitrage_Buy_ListPrepare进入；必要时切换购买页签或重新进店，后续由Arbitrage_Buy_Button选择更新收藏或直接购买。",
         "next": [
@@ -8509,18 +8194,8 @@
             "custom_enabled": false
         }
     },
-    "Arbitrage_BagStockScan_Record": {
-        "desc": "无需进背包时保存本轮库存复用及未知项汇总。由ArbitrageBagPrepare选入Arbitrage_BagStockScan.next；agent/action/bag_stock.py的BagStockScan读取Agt_BagStock_Config，完成后返回料理阶段。",
-        "pre_delay": 0,
-        "action": "Custom",
-        "custom_action": "BagStockScan",
-        "custom_action_param": {
-            "config_node": "Agt_BagStock_Config"
-        },
-        "post_delay": 0
-    },
     "Arbitrage_Sale_EnsureShop": {
-        "desc": "为④料理出售和⑤材料出售准备出售页及卡带列表顶部。由阶段入口JumpBack调用；仅使用ClearNodeHitCount清本次局部计数，按next顺序修复页面，成功出口退栈后继续各自出售；恢复失败停止当前套利任务。max_hit:1由总调度及④⑤入口清理，内部回跳不重做本入口动作。",
+        "desc": "为①④料理出售和⑤材料出售准备出售页及卡带列表顶部。由阶段入口JumpBack调用；仅使用ClearNodeHitCount清本次局部计数，按next顺序修复页面，成功出口退栈后继续各自出售；恢复失败停止当前套利任务。max_hit:1由总调度及④⑤入口清理，内部回跳不重做本入口动作。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
@@ -8553,7 +8228,7 @@
         ]
     },
     "Arbitrage_Sale_Shop_Egress": {
-        "desc": "④⑤出售准备确认：出售页签亮色且卡带列表顶部出现血骑士。仅确认卡带列表回顶，不代表选中卡带1；继续等待商品列表加载后退回阶段入口。",
+        "desc": "①④⑤出售准备确认：出售页签亮色且卡带列表顶部出现血骑士。仅确认卡带列表回顶，不代表选中卡带1；继续等待商品列表加载后退回阶段入口。",
         "recognition": "And",
         "all_of": [
             "Arbitrage_Sell_Type_Clr",
@@ -8566,7 +8241,7 @@
         ]
     },
     "Arbitrage_Sale_Shop_PostOcr": {
-        "desc": "④⑤出售准备的加载等待出口：借用商品列表OCR并等待商品区域稳定，空next退栈，不进入单件出售扫描。",
+        "desc": "①④⑤出售准备的加载等待出口：借用商品列表OCR并等待商品区域稳定，空next退栈，不进入单件出售扫描。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Sell_Item_ListReset_PostOcr"
@@ -8585,7 +8260,7 @@
         "post_delay": 0
     },
     "Arbitrage_Sale_Shop_Switch": {
-        "desc": "④⑤出售准备按需切页：购买页签亮色且出售文字可见时，点击出售文字；空next返回准备入口。每次准备最多3次，入口清计数。",
+        "desc": "①④⑤出售准备按需切页：购买页签亮色且出售文字可见时，点击出售文字；空next返回准备入口。每次准备最多3次，入口清计数。",
         "max_hit": 3,
         "recognition": "And",
         "all_of": [
@@ -8597,7 +8272,7 @@
         "post_delay": 2000
     },
     "Arbitrage_Sale_Shop_Reset": {
-        "desc": "④⑤出售准备按需回顶：确认出售页签亮色后滑动卡带列表；成功出口优先确认血骑士已在顶部。每次准备最多8次，入口清计数，空next返回。",
+        "desc": "①④⑤出售准备按需回顶：确认出售页签亮色后滑动卡带列表；成功出口优先确认血骑士已在顶部。每次准备最多8次，入口清计数，空next返回。",
         "max_hit": 8,
         "recognition": "And",
         "all_of": [
@@ -8626,7 +8301,7 @@
         }
     },
     "Arbitrage_Sale_Shop_Navigate": {
-        "desc": "④⑤出售准备的寻路入口：主页或箱庭可识别时借用对应导航链，到Arbitrage_Merchant_Locate_Egress退回准备入口。每次准备最多进入1次，入口清计数；不调用Arbitrage_Start及总调度。",
+        "desc": "①④⑤出售准备的寻路入口：主页或箱庭可识别时借用对应导航链，到Arbitrage_Merchant_Locate_Egress退回准备入口。每次准备最多进入1次，入口清计数；不调用Arbitrage_Start及总调度。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
@@ -8645,7 +8320,7 @@
         ]
     },
     "Arbitrage_Sale_SubMenu_Close": {
-        "desc": "④⑤出售准备关闭已知料理或出售子菜单。Or只引用子菜单识别，命中后点击左上空白处，空next返回；排在通用返回之前，每次准备最多3次，入口清计数。",
+        "desc": "①④⑤出售准备关闭已知料理或出售子菜单。Or只引用子菜单识别，命中后点击左上空白处，空next返回；排在通用返回之前，每次准备最多3次，入口清计数。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -8679,6 +8354,16 @@
         "expected": [
             "天赋技能",
             "天賦技能"
+        ]
+    },
+    "Agt_Cooking_Owned_Ocr": {
+        "desc": "py 独占，勿挂进管路。详情页左上「持有 N 个食物」，成品持有数；制作前后各读一次得出这次做了几个。roi 与页面判据 Arbitrage_Cooking_SubMenu 相同。",
+        "recognition": "OCR",
+        "roi": [
+            173,
+            107,
+            183,
+            80
         ]
     }
 }

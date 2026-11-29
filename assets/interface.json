@@ -16,13 +16,29 @@
             "type": "Win32",
             "win32": {
                 "class_regex": "UnityWndClass",
-                "window_regex": "^BrownDust II$",
+                "window_regex": "BrownDust II",
                 "screencap": "PrintWindow",
                 "mouse": "PostMessageWithWindowPos",
                 "keyboard": "PostMessageWithWindowPos"
             },
             "permission_required": true,
-            "display_short_side": 720
+            "display_short_side": 720,
+            "description": "鼠标不抢,窗口移动,默认后台最小化"
+        },
+        {
+            "name": "PC客户端(Cursor)",
+            "label": "PC客户端(Cursor)",
+            "type": "Win32",
+            "win32": {
+                "class_regex": "UnityWndClass",
+                "window_regex": "BrownDust II",
+                "screencap": "PrintWindow",
+                "mouse": "SendMessageWithCursorPos",
+                "keyboard": "PostMessageWithCursorPos"
+            },
+            "permission_required": true,
+            "display_short_side": 720,
+            "description": "短暂抢鼠标控制权,窗口不动,不最小化"
         }
     ],
     "pretask": [
@@ -31,7 +47,8 @@
             "label": "PC游戏启动准备",
             "description": "游戏未运行时自动拉起官方启动器，等到游戏主窗口出现、再多等约 3 秒让它就绪。<br>窗口分辨率与最小化改在任务开始时处理，不在这一步，因此这里不需要任何选项。<br>游戏本来就在运行时，本步骤瞬间完成。",
             "controller": [
-                "PC客户端"
+                "PC客户端",
+                "PC客户端(Cursor)"
             ],
             "exec": "../../../.venv/Scripts/python.exe",
             "args": [
@@ -48,6 +65,10 @@
             "label": "安卓端",
             "path": [
                 "./resource/base"
+            ],
+            "controller": [
+                "Adb",
+                "PlayCover"
             ]
         },
         {
@@ -68,7 +89,8 @@
                 "./resource/pc"
             ],
             "controller": [
-                "PC客户端"
+                "PC客户端",
+                "PC客户端(Cursor)"
             ]
         }
     ],
@@ -87,45 +109,64 @@
             "description": "账号选择只看下方「启用多存档」开关，与左侧任务勾选、全选/全不选无关；本任务无需先执行。<br>关闭使用默认档；开启使用填写的号码。修改从下一任务生效，建议停止队列后修改。<br><b>升级或应用预设后默认为 0，多账号用户请重新确认号码。</b>"
         },
         {
+            "name": "库存记账",
+            "label": "⚙️ 库存记账",
+            "entry": "Env_Ledger_Config",
+            "default_check": true,
+            "option": [
+                "记账盘点",
+                "记账盘点范围",
+                "记账报表"
+            ],
+            "description": "开启后，脚本在各任务之间自动盘点背包与货币，记下每天的收支。<br>使用 MFA 时只看下方选项，与左侧任务勾选无关，本任务无需先执行；其他客户端请保持勾选并排在前面。<br>按预设顺序跑一轮会盘 4 次，每次几分钟。<b>不想多花这些时间，把「库存盘点与记账」关掉即可。</b>"
+        },
+        {
             "name": "[全局]启动脚本(置顶)",
             "entry": "StartGame_Start",
             "default_check": true,
-            "description": "<b>最新版探测 &amp; 下载渠道：</b><br>[![正式版](https://img.shields.io/github/v/release/sunyink/MFABD2?label=仓库源·正式版&color=green&logo=github)](https://github.com/sunyink/MFABD2/releases/latest)<br>[![公测版](https://img.shields.io/github/v/release/sunyink/MFABD2?include_prereleases&sort=date&filter=%2Abeta%2A&label=仓库源·公测版&color=blue&logo=github)](https://github.com/sunyink/MFABD2/releases?q=beta)<br>[![Mirror酱](https://img.shields.io/badge/Mirror%E9%85%B1-镜像源·高速下载-%239af3f6?logo=countingworkspro&logoColor=4f46e5)](https://mirrorchyan.com/zh/projects?rid=MFABD2)<br>自动判断游戏运行状态，按需启动；处理更新弹框、支付失败等异常提示；完成后领取<b>主界面</b>奖励并执行<b>宠物派遣</b>。<br><b>注意：</b>网络环境请提前解决，脚本不处理网络问题。<br><b>首次运行前，务必查看 <code>使用帮助</code> 卡片！</b><br><br>PC端控制器（720P窗口化）资源适配尚不完整，仅供探索。"
-        },
-        {
-            "name": "[执行]快速狩猎扫荡",
-            "entry": "QuickHunt_Start",
+            "description": "<b>最新版探测 &amp; 下载渠道：</b><br>[![正式版](https://img.shields.io/github/v/release/sunyink/MFABD2?label=仓库源·正式版&color=green&logo=github)](https://github.com/sunyink/MFABD2/releases/latest)<br>[![公测版](https://img.shields.io/github/v/release/sunyink/MFABD2?include_prereleases&sort=date&filter=%2Abeta%2A&label=仓库源·公测版&color=blue&logo=github)](https://github.com/sunyink/MFABD2/releases?q=beta)<br>[![Mirror酱](https://img.shields.io/badge/Mirror%E9%85%B1-镜像源·高速下载-%239af3f6?logo=countingworkspro&logoColor=4f46e5)](https://mirrorchyan.com/zh/projects?rid=MFABD2)<br>自动判断游戏运行状态，按需启动；处理更新弹框、支付失败等异常提示；完成后领取<b>主界面</b>奖励并执行<b>宠物派遣</b>。<br><b>注意：</b>网络环境请提前解决，脚本不处理网络问题。<br><b>首次运行前，务必查看 <code>使用帮助</code> 卡片！</b>",
             "controller": [
                 "Adb",
                 "PlayCover"
-            ],
-            "default_check": true,
-            "option": [
-                "冒险航线",
-                "狩猎场",
-                "圣石洞穴属性"
-            ],
-            "description": "消耗每日免费米饭与火把，依次扫荡冒险航线·狩猎场、圣石洞穴。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>注意：</b>请确认目标狩猎场已通关，且冒险航线<哥布林遗迹>已完成。</span>"
-        },
-        {
-            "name": "[执行]地图采集[单章]",
-            "entry": "Collect_StartGame_HomePage_OnlyOnce",
-            "controller": [
-                "Adb",
-                "PlayCover"
-            ],
-            "default_check": true,
-            "description": "<地图采集[完整]>的单卡带模式，满足日常任务所需即停止。",
-            "option": [
-                "采集卡带屏蔽",
-                "第三图采集额外等待"
             ]
         },
         {
+            "name": "[全局]启动脚本(置顶)PC",
+            "entry": "StartGame_Start",
+            "default_check": true,
+            "description": "<b>最新版探测 &amp; 下载渠道：</b><br>[![正式版](https://img.shields.io/github/v/release/sunyink/MFABD2?label=仓库源·正式版&color=green&logo=github)](https://github.com/sunyink/MFABD2/releases/latest)<br>[![公测版](https://img.shields.io/github/v/release/sunyink/MFABD2?include_prereleases&sort=date&filter=%2Abeta%2A&label=仓库源·公测版&color=blue&logo=github)](https://github.com/sunyink/MFABD2/releases?q=beta)<br>[![Mirror酱](https://img.shields.io/badge/Mirror%E9%85%B1-镜像源·高速下载-%239af3f6?logo=countingworkspro&logoColor=4f46e5)](https://mirrorchyan.com/zh/projects?rid=MFABD2)<br>自动判断游戏运行状态，按需启动；处理更新弹框、支付失败等异常提示；完成后领取<b>主界面</b>奖励并执行<b>宠物派遣</b>。<br><b>注意：</b>网络环境请提前解决，脚本不处理网络问题。<br><b>首次运行前，务必查看 <code>使用帮助</code> 卡片！</b><br>",
+            "controller": [
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ]
+        },
+        {
+            "name": "[执行]快速狩猎扫荡",
+            "label": "[日常]快速狩猎扫荡",
+            "entry": "QuickHunt_Start",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
+                "PlayCover"
+            ],
+            "default_check": true,
+            "option": [
+                "快速狩猎日常-强制重跑",
+                "快速狩猎-双倍时先打",
+                "快速狩猎-平时打",
+                "圣石洞穴属性"
+            ],
+            "description": "消耗每日免费米饭与火把。米饭先按<b>①双倍时先打</b>查看冒险航线有没有双倍，没有就按<b>②平时打</b>投到狩猎场或冒险航线；火把打圣石洞穴。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>注意：</b>请确认目标狩猎场已通关，且冒险航线<哥布林遗迹>已完成。</span>"
+        },
+        {
             "name": "[执行]装备制作&炼制日常",
+            "label": "[日常]装备制作&炼制",
             "entry": "Equip_HomePage",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "default_check": true,
@@ -140,22 +181,29 @@
         },
         {
             "name": "[执行]白嫖抽卡",
+            "label": "[日常]白嫖抽卡",
             "entry": "GachaADV_Start",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "default_check": true,
             "option": [
+                "白嫖抽卡-强制重跑",
                 "一键速抽"
             ],
             "description": "<b>白嫖抽卡：</b>每日免费一次的`角色`、`专属装备`抽取。<br><br>关闭`一键速抽`后，可启用保底留存、90钻付费抽等高级功能。<br><br><font color=\"Crimson\"><b>付费钻是危险功能</b><br>务必仔细确认，平时常闭。脚本协议不承担其使用责任！<br>打开此`总开关`，则是你知晓并自行承担相关风险的意思表示！</font><br><br>![](resource/image/GUI/CHAGA_Doc.png)"
         },
         {
             "name": "[执行]竞技场",
+            "label": "[日常]竞技场",
             "entry": "PVP_TaskStart",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "default_check": true,
@@ -166,23 +214,28 @@
         },
         {
             "name": "[执行]赛季活动快速战斗",
+            "label": "[日常]赛季活动快速战斗",
             "entry": "Event_HomePage",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "option": [
                 "赛季-强制只跑指定子项",
-                "赛季活动快速战斗难度",
-                "魔兽初始等级"
+                "赛季活动快速战斗难度"
             ],
-            "description": "自动识别并执行赛季三类活动：<br><b>· 剧情关卡</b>（普通/挑战，共15+15关）：优先尝试快速战斗；未解锁或不满足条件时，退回常规战斗自动刷取。<br><b>· 魔兽补刀</b>：每日快速战斗一次领取参与奖。支持手动配队(推荐)或获取推荐配队；赛季外的回归魔兽同样适用。<br><b>· 小游戏</b>：跑酷需先手动通关，脚本负责快速完成；问答由脚本自动执行。两类分别记录每日完成状态。"
+            "description": "自动识别并执行赛季三类活动：<br><b>· 剧情关卡</b>（普通/挑战，共15+15关）：优先尝试快速战斗；未解锁或不满足条件时，退回常规战斗自动刷取。<br><b>· 魔兽讨伐</b>：从 EASY 起逐档挑战尚未完成讨伐的难度，输一场或全部完成后本周不再进入（每周四 08:00 刷新），赛季外的回归魔兽单独记录。难度梯度机制下每档通关一次即可，自己打过的可以不跑。建议手动配队；队伍漏配时自动套用推荐部署。<br><b>· 小游戏</b>：跑酷需先手动通关，脚本负责快速完成；问答由脚本自动执行。两类分别记录每日完成状态。"
         },
         {
             "name": "[执行]肉鸽塔每日快速战斗",
+            "label": "[日常]肉鸽塔每日快速战斗",
             "entry": "Redemption_HomePage",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "option": [
@@ -192,9 +245,12 @@
         },
         {
             "name": "[执行]周常任务",
+            "label": "[日常]周常任务",
             "entry": "Weekly_Start",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "option": [
@@ -211,6 +267,8 @@
             "entry": "Daily_HomePage",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "option": [
@@ -228,6 +286,8 @@
             "entry": "RewardsDaily_Start",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "description": "领取主界面<code>任务</code>页内的每日与每周任务奖励。"
@@ -238,6 +298,8 @@
             "entry": "Activities_Start",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "option": [
@@ -251,6 +313,8 @@
             "entry": "Pass_HomePage",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "description": "领取主界面<code>通行证</code>页内的可领奖励。"
@@ -261,34 +325,60 @@
             "entry": "Mail_HomePage",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "description": "领取主界面<code>邮件</code>内的全部邮件奖励（含一般与商品类）。<br>无未读红点时自动跳过，不进入邮件页面。"
         },
         {
             "name": "[执行]地图采集[完整]",
+            "label": "[执行]①地图采集[完整]",
             "entry": "Collect_StartGame_HomePage",
             "default_check": true,
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
-            "description": "进入卡带，对含传送阵的地图依次执行探查、吸取、召集。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>前提：</b>传送阵须已激活，且周围箱庭迷雾已探明，使区域地图能完整显示传送阵图标。</span><br><b>周常CD：</b>自动跳过本周已刷卡带，进度记录于 <code>agent_save_data.json</code>，可手动迁移。刷取顺序：卡带框从左到右，依故事→角色→活动大类推进。",
+            "description": "进入卡带，对含传送阵的地图依次执行探查、吸取、召集。<br>建议排在各日常任务之后、商店套利之前：先拿到材料再做料理；开着库存记账时，这个顺序盘点次数也最少。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>前提：</b>传送阵须已激活，且周围箱庭迷雾已探明，使区域地图能完整显示传送阵图标。</span><br><b>选卡：</b>按剧情→角色→活动推进。某类允许采集的卡带本周均有完成记录时，跳过整类；进入类别后，普通模式只采集徽章彩色亮起且能识别身份的卡带，未知或未识别卡带跳过。成功采集后记录进度并在本轮跳过该卡；扫描结束不代表整类已采完。",
             "option": [
-                "简单类跳过",
+                "采集卡带指定",
                 "采集卡带屏蔽",
-                "第三图采集额外等待"
+                "采集卡带调试直采",
+                "第三图采集额外等待",
+                "采集掉落记录",
+                "采集顺手偷商人"
+            ]
+        },
+        {
+            "name": "[执行]代币商店兑换",
+            "label": "[执行]代币商店兑换",
+            "entry": "TokenShop_Start",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
+                "PlayCover"
+            ],
+            "description": "<b>把攒下的代币按清单换成东西。</b>进主页面商店的九家代币商店与赛季活动商店（当期、上期），逐件按顺序购买；清单里没有的商品不会碰，也不买用钻石计价的东西。<br><br><b>每件商品分两档：</b><br>• <b>必买</b>：买得起就买。<br>• <b>有余才买</b>：给代币留够保留量之后，多出来的才拿去买。<br><br><b>什么时候换：</b><br>• 主页面商店：留到月末前最后几天。<br>• 赛季活动的上期商店：代币不会再增加，见到就换；换完会把主页的赛季入口切回当期。<br>• 赛季活动的当期商店：当期最后 3 天里每天进去，只买「当期就买」的商品。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>注意：</b>上期商店随当期赛季一起结束，过期后代币作废。</span><br><br><b>与库存记账：</b>请排在<b>商店套利</b>之前。买成过的话，套利收尾那一次盘点会顺带把票券与养成材料一起盘上（多花一分多钟），日报里单列「商店兑换」一节；一件没买成就不多盘。<br><small>限时服装的提醒，后续版本加入。</small>",
+            "option": [
+                "代币商店-要换的商店",
+                "代币商店-月末几天"
             ]
         },
         {
             "name": "[执行]商店套利",
-            "label": "✨商店套利 Opus",
+            "label": "[执行]②商店套利",
             "entry": "Arbitrage_Start",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
-            "description": "<b>低价买进材料，做成料理，等价格涨到峰值再卖出，赚取金币。</b><br>适合每天运行，建议排在<b>地图采集[完整]</b>之后；初次使用保持默认设置即可。<br><br><b>流程：</b>①先卖料理 → ②买材料 → ③做料理 → ④再卖料理 → ⑤卖多余材料（默认关闭）<br>当天未到峰值的料理与材料不会出售，留待下次。<br><br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>⚠️ 运行前须知</b><br>• ①④会卖出背包中已到价的料理，不论是否由本任务制作；想保留料理请关闭①④。<br>• ②会按采购名单调整游戏内的商店收藏，名单外的收藏会被取消（采购名单可在②中自定义）。<br>• ③缺料时会额外补买材料，可在③中设置补买支出上限。</span><br><small>各开关的细则见其说明。</small>",
+            "description": "<b>低价买进材料，做成料理，等价格涨到峰值再卖出，赚取金币。</b><br>适合每天运行，建议排在<b>地图采集[完整]</b>之后；初次使用保持默认设置即可。<br><br><b>流程：</b>①先卖料理 → ②买材料 → ③做料理 → ④再卖料理 → ⑤卖多余材料<br>当天未到峰值的料理与材料不会出售，留待下次。<br><br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>⚠️ 运行前须知</b><br>• ①④会卖出背包中已到价的料理，不论是否由本任务制作；想保留料理请关闭①④。<br>• ②会按采购名单调整游戏内的商店收藏，名单外的收藏会被取消（采购名单可在②中自定义）。<br>• ③缺料时会额外补买材料，可在③中设置补买支出上限。</span><br><small>各开关的细则见其说明。</small>",
             "option": [
                 "开局出售料理",
                 "利润商品-低价进货",
@@ -311,9 +401,17 @@
             "description": "自动导航至指定钓鱼点，持续钓鱼至目标条数后结束。<br>注意：受鱼类判定复杂度影响，成功率因鱼种而异。适合挂机刷普通鱼类经验与兑换币。<br><span style=\"color:Crimson;font-size:12px\">钓鱼模块重构进行中，当前为先行版，行为与参数可能随后续版本调整。</span>"
         },
         {
+            "name": "[全局]库存结账",
+            "entry": "Ledger_Settle_Manual",
+            "default_check": false,
+            "description": "不关游戏的结账：上一次盘点之后还有没盘掉的任务就盘一次（几分钟），刚盘过就不盘。<br>队列末尾没排「结束游戏」时把它排在最后，或想看账时单独跑。需要先开启「⚙️ 库存记账」。"
+        },
+        {
             "name": "[全局]结束游戏",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "entry": "Close_HomePage"
@@ -324,7 +422,9 @@
             "entry": "Practise_Start",
             "controller": [
                 "Adb",
-                "PlayCover"
+                "PlayCover",
+                "PC客户端",
+                "PC客户端(Cursor)"
             ],
             "option": [
                 "选择要刷取的技能"
@@ -335,7 +435,9 @@
             "entry": "SemiAuto_HomePage",
             "controller": [
                 "Adb",
-                "PlayCover"
+                "PlayCover",
+                "PC客户端",
+                "PC客户端(Cursor)"
             ],
             "option": [
                 "半自动作业"
@@ -348,22 +450,12 @@
             "type": "select",
             "label": "PC窗口分辨率",
             "controller": [
-                "PC客户端"
+                "PC客户端",
+                "PC客户端(Cursor)"
             ],
-            "default_case": "720p",
-            "description": "调整游戏窗口内部画面的尺寸：720p 为 1280×720，1080p 为 1920×1080。<br>每个任务开始时自动校正（连接之后、第一次识别之前），无需重新连接。识别坐标仍由框架按短边 720 缩放。<br>若游戏拒绝调整、但窗口长宽比仍是 16:9，识别不受影响，任务会带一条提示继续执行；只有长宽比明显偏离 16:9 才会停止当前任务，下个任务重新检查。",
+            "default_case": "1080p",
+            "description": "调整游戏窗口内部画面的尺寸：1080p 为 1920×1080，720p 为 1280×720。<br>「PC客户端」与「PC客户端(Cursor)」各存一份设置，默认都是 1080p；切换控制器后请确认一次。<br>每个任务开始时自动校正（连接之后、第一次识别之前），无需重新连接。识别坐标仍由框架按短边 720 缩放。<br>若游戏拒绝调整、但窗口长宽比仍是 16:9，识别不受影响，任务会带一条提示继续执行；只有长宽比明显偏离 16:9 才会停止当前任务，下个任务重新检查。",
             "cases": [
-                {
-                    "name": "720p",
-                    "label": "720p（1280×720）",
-                    "pipeline_override": {
-                        "StartGame_PCWindowOptions": {
-                            "attach": {
-                                "resolution": "720p"
-                            }
-                        }
-                    }
-                },
                 {
                     "name": "1080p",
                     "label": "1080p（1920×1080）",
@@ -374,16 +466,27 @@
                             }
                         }
                     }
+                },
+                {
+                    "name": "720p",
+                    "label": "720p（1280×720）",
+                    "pipeline_override": {
+                        "StartGame_PCWindowOptions": {
+                            "attach": {
+                                "resolution": "720p"
+                            }
+                        }
+                    }
                 }
             ]
         },
         "PC启动最小化": {
             "type": "switch",
-            "label": "PC启动后最小化",
+            "label": "后台操作（任务开始时最小化）",
             "controller": [
                 "PC客户端"
             ],
-            "default_case": "No",
+            "default_case": "Yes",
             "description": "每个任务开始时先校正分辨率、再最小化游戏，减少后台操作时窗口跳动的干扰。<br>最小化后框架仍能截图：它会把窗口设为透明并开启点击穿透，这是 MaaFramework 自身的后台截图机制；想查看画面，点任务栏中的游戏即可恢复。任务结束或停止时，框架可能自动恢复窗口。<br>下一个任务开始时生效。",
             "cases": [
                 {
@@ -489,6 +592,15 @@
                         },
                         "Daily_Intimacy_Switch": {
                             "recognition": "DirectHit"
+                        },
+                        "Daily_Intimacy_Band10_Switch": {
+                            "recognition": "DirectHit"
+                        },
+                        "Daily_Intimacy_Band15_Switch": {
+                            "recognition": "DirectHit"
+                        },
+                        "Daily_Intimacy_Band20_Switch": {
+                            "recognition": "DirectHit"
                         }
                     }
                 },
@@ -590,7 +702,7 @@
             "label": "[手动开关]-强制只跑指定子项",
             "type": "switch",
             "default_case": "No",
-            "description": "<span style=\"color:Crimson\"><b>开启后本任务默认什么都不跑</b>，只执行下面展开的清单里勾选的子项——一项都不勾就等于整个任务空跑。</span><br><b>小游戏</b>包含跑酷与问答，两类分别记录每日完成状态，默认当天完成后各自跳过；勾选后两类都无视记录重跑。完成记录按游戏日计（每日 08:00 刷新）。<br>15战与魔兽讨伐的完成态是 AP 耗尽、而 AP 会随时间恢复，回归魔兽与魔兽讨伐共用收尾链无法区分，这三项<b>不做按日跳过</b>，勾选与否只决定跑不跑。",
+            "description": "<span style=\"color:Crimson\"><b>开启后本任务默认什么都不跑</b>，只执行下面展开的清单里勾选的子项——一项都不勾就等于整个任务空跑。</span><br><b>小游戏</b>包含跑酷与问答，两类分别记录每日完成状态，默认当天完成后各自跳过；勾选后两类都无视记录重跑。完成记录按游戏日计（每日 08:00 刷新）。<br><b>魔兽讨伐、回归魔兽</b>分别记录本周是否挑战过，默认挑战过一次后本周跳过（每周四 08:00 刷新）；勾选后无视记录重跑。<br>15战的完成态是 AP 耗尽、而 AP 会随时间恢复，<b>不做按日跳过</b>，勾选与否只决定跑不跑。",
             "cases": [
                 {
                     "name": "No"
@@ -624,7 +736,7 @@
             "label": "手控开关",
             "type": "checkbox",
             "default_case": [],
-            "description": "勾选的子项才执行，未勾选的一律不跑。<br><b>小游戏（跑酷 / 问答）</b>勾选后，两类都无视各自的每日完成记录重跑。",
+            "description": "勾选的子项才执行，未勾选的一律不跑。<br><b>小游戏（跑酷 / 问答）</b>勾选后，两类都无视各自的每日完成记录重跑。<br><b>魔兽讨伐 / 回归魔兽</b>勾选后，无视本周的挑战记录重跑。",
             "cases": [
                 {
                     "name": "剧情15战",
@@ -639,6 +751,9 @@
                     "pipeline_override": {
                         "Event_Mamono_Hub": {
                             "enabled": true
+                        },
+                        "Event_Mamono_Switch": {
+                            "recognition": "DirectHit"
                         }
                     }
                 },
@@ -665,6 +780,9 @@
                     "pipeline_override": {
                         "SeasonEvent_ReMamono_Hub": {
                             "enabled": true
+                        },
+                        "SeasonEvent_ReMamono_Switch": {
+                            "recognition": "DirectHit"
                         }
                     }
                 }
@@ -689,6 +807,25 @@
                 }
             ]
         },
+        "白嫖抽卡-强制重跑": {
+            "type": "switch",
+            "default_case": "No",
+            "description": "关：当前存档本游戏日已完成抽卡时直接跳过。<br>开：忽略完成记录，重新检查并尝试抽卡；首页无红点时仍会结束本轮。<br>只有正常收尾后确认主界面抽卡入口亮起且无红点才记录完成；完成记录按游戏日刷新（北京时间每日 08:00）。",
+            "cases": [
+                {
+                    "name": "No",
+                    "pipeline_override": {}
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "GachaADV_Daily_Switch": {
+                            "recognition": "DirectHit"
+                        }
+                    }
+                }
+            ]
+        },
         "肉鸽塔日常-强制重跑": {
             "type": "switch",
             "default_case": "No",
@@ -702,6 +839,25 @@
                     "name": "Yes",
                     "pipeline_override": {
                         "Redemption_Daily_Switch": {
+                            "recognition": "DirectHit"
+                        }
+                    }
+                }
+            ]
+        },
+        "快速狩猎日常-强制重跑": {
+            "type": "switch",
+            "default_case": "No",
+            "description": "关：当前存档本游戏日已确认免费米饭与火把都用完时直接跳过。<br>开：忽略完成记录，每次运行都完整执行一遍。<br>完成记录按游戏日刷新（北京时间每日 08:00）；只有读到两种免费次数都为 0 才记为完成，中途失败不会记录。",
+            "cases": [
+                {
+                    "name": "No",
+                    "pipeline_override": {}
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "QuickHunt_Daily_Switch": {
                             "recognition": "DirectHit"
                         }
                     }
@@ -787,22 +943,99 @@
                 }
             }
         },
-        "冒险航线": {
-            "description": "是否扫荡冒险航线图。<br>关闭时，全部次数转入狩猎场",
-            "type": "switch",
+        "快速狩猎-双倍时先打": {
+            "type": "select",
+            "label": "①双倍时先打",
+            "default_case": "金币双倍",
+            "description": "免费米饭先看冒险航线当天有没有双倍。<br>按箭头顺序依次查看，第一个有双倍的图拿走全部米饭；都没有，就交给<b>②平时打</b>。",
             "cases": [
                 {
-                    "name": "Yes",
-                    "option": [
-                        "双倍策略",
-                        "资源策略",
-                        "米饭分配次数"
-                    ]
+                    "name": "不管双倍",
+                    "pipeline_override": {
+                        "QuickHunt_DoubleScan_ExpBefore": {
+                            "enabled": false
+                        },
+                        "QuickHunt_DoubleScan_Gold": {
+                            "enabled": false
+                        },
+                        "QuickHunt_DoubleScan_ExpAfter": {
+                            "enabled": false
+                        }
+                    }
                 },
                 {
-                    "name": "No",
-                    "description": "不打:不打航线图，全刷狩猎场。",
+                    "name": "金币双倍",
                     "pipeline_override": {
+                        "QuickHunt_DoubleScan_ExpBefore": {
+                            "enabled": false
+                        },
+                        "QuickHunt_DoubleScan_Gold": {
+                            "enabled": true
+                        },
+                        "QuickHunt_DoubleScan_ExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "经验双倍",
+                    "pipeline_override": {
+                        "QuickHunt_DoubleScan_ExpBefore": {
+                            "enabled": false
+                        },
+                        "QuickHunt_DoubleScan_Gold": {
+                            "enabled": false
+                        },
+                        "QuickHunt_DoubleScan_ExpAfter": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "金币双倍 → 经验双倍",
+                    "pipeline_override": {
+                        "QuickHunt_DoubleScan_ExpBefore": {
+                            "enabled": false
+                        },
+                        "QuickHunt_DoubleScan_Gold": {
+                            "enabled": true
+                        },
+                        "QuickHunt_DoubleScan_ExpAfter": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "经验双倍 → 金币双倍",
+                    "pipeline_override": {
+                        "QuickHunt_DoubleScan_ExpBefore": {
+                            "enabled": true
+                        },
+                        "QuickHunt_DoubleScan_Gold": {
+                            "enabled": true
+                        },
+                        "QuickHunt_DoubleScan_ExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "快速狩猎-平时打": {
+            "type": "select",
+            "label": "②平时打",
+            "default_case": "狩猎场",
+            "description": "没碰上双倍时，免费米饭全部打这里；①选了<b>不管双倍</b>就是每天都打这里。<br>每日任务对狩猎场和冒险航线都认，选哪个都能完成。",
+            "cases": [
+                {
+                    "name": "狩猎场",
+                    "option": [
+                        "快速狩猎-狩猎场章节"
+                    ],
+                    "pipeline_override": {
+                        "QuickHunt_HuntingGrounds": {
+                            "enabled": true
+                        },
                         "QuickHunt_AdventureRoute": {
                             "enabled": false
                         },
@@ -810,26 +1043,85 @@
                             "enabled": true
                         }
                     }
-                }
-            ]
-        },
-        "狩猎场": {
-            "description": "是否扫荡狩猎场。<br>关闭时跳过；若同时选了<优先双倍>但当日无双倍图，仍会补打狩猎场。",
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "option": [
-                        "章节图策略"
-                    ]
                 },
                 {
-                    "name": "No",
+                    "name": "冒险航线·金币",
                     "pipeline_override": {
                         "QuickHunt_HuntingGrounds": {
                             "enabled": false
+                        },
+                        "QuickHunt_AdventureRoute": {
+                            "enabled": true
+                        },
+                        "QuickHunt_RiceRecheck_HuntingGrounds_Entry": {
+                            "enabled": false
+                        },
+                        "QuickHunt_CollectMapAdventureRoute_Select_Glod": {
+                            "enabled": true
+                        },
+                        "QuickHunt_CollectMapAdventureRoute_Select_Exp": {
+                            "enabled": false
                         }
                     }
+                },
+                {
+                    "name": "冒险航线·经验",
+                    "pipeline_override": {
+                        "QuickHunt_HuntingGrounds": {
+                            "enabled": false
+                        },
+                        "QuickHunt_AdventureRoute": {
+                            "enabled": true
+                        },
+                        "QuickHunt_RiceRecheck_HuntingGrounds_Entry": {
+                            "enabled": false
+                        },
+                        "QuickHunt_CollectMapAdventureRoute_Select_Glod": {
+                            "enabled": false
+                        },
+                        "QuickHunt_CollectMapAdventureRoute_Select_Exp": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "快速狩猎-狩猎场章节": {
+            "type": "select",
+            "label": "狩猎场章节",
+            "description": "打哪一章的狩猎场，需已通关。中期一般缺木，后期一般缺矿。",
+            "cases": [
+                {
+                    "name": "矿石·章节7",
+                    "pipeline_override": {
+                        "QuickHunt_CollectMap_SwipLeft": {
+                            "enabled": true
+                        },
+                        "QuickHunt_CollectMapHuntingGrounds_7": {
+                            "enabled": true
+                        },
+                        "QuickHunt_CollectMapHuntingGrounds_1": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "木材·章节9",
+                    "pipeline_override": {
+                        "QuickHunt_CollectMap_SwipNoth": {
+                            "enabled": true
+                        },
+                        "QuickHunt_CollectMapHuntingGrounds_7": {
+                            "enabled": true
+                        },
+                        "QuickHunt_CollectMapHuntingGrounds_1": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "低练度·章节1",
+                    "pipeline_override": {}
                 }
             ]
         },
@@ -910,210 +1202,108 @@
                 }
             ]
         },
-        "双倍策略": {
-            "type": "select",
-            "description": "双倍加成与资源倾向之间的优先级权衡策略。",
-            "cases": [
-                {
-                    "name": "优先双倍",
-                    "description": "优先：先按资源倾向筛选，若恰好有双倍则打航线；否则转打狩猎场。",
-                    "pipeline_override": {
-                        "QuickHunt_AdventureRouteReBackHuntingGrounds": {
-                            "enabled": true
-                        }
-                    }
-                },
-                {
-                    "name": "强制双倍",
-                    "description": "强制:优先保证打到双倍图，再尽量匹配资源倾向；无法匹配时打另一种双倍资源。",
-                    "pipeline_override": {}
-                },
-                {
-                    "name": "忽视双倍",
-                    "description": "忽视:不检查双倍状态，直接按资源倾向打航线。",
-                    "pipeline_override": {
-                        "QuickHunt_CollectMapAdventureRouteDoubleCk1": {
-                            "template": [
-                                "Exp.png",
-                                "Gold.png"
-                            ]
-                        },
-                        "QuickHunt_CollectMapAdventureRouteDoubleCk1No": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
-        "资源策略": {
-            "description": "同等条件下优先刷取哪种资源。",
-            "type": "select",
-            "cases": [
-                {
-                    "name": "优先金币",
-                    "pipeline_override": {
-                        "QuickHunt_CollectMapAdventureRoute_Select_Glod": {
-                            "enabled": true
-                        },
-                        "QuickHunt_CollectMapAdventureRoute_Select_Exp": {
-                            "enabled": false
-                        }
-                    }
-                },
-                {
-                    "name": "优先经验",
-                    "pipeline_override": {
-                        "QuickHunt_CollectMapAdventureRoute_Select_Glod": {
-                            "enabled": false
-                        },
-                        "QuickHunt_CollectMapAdventureRoute_Select_Exp": {
-                            "enabled": true
-                        }
-                    }
-                }
-            ]
-        },
-        "米饭分配次数": {
-            "description": "米饭在狩猎场与冒险航线之间的分配策略。",
-            "label": "米饭分配",
-            "type": "select",
-            "cases": [
-                {
-                    "name": "狩猎场x1 / 双倍图MAX",
-                    "pipeline_override": {
-                        "QuickHunt_FastBattleMAXTouchAdventureRoute": {
-                            "expected": [
-                                "MAX"
-                            ]
-                        },
-                        "QuickHunt_FastBattleMAXTouchHuntingGrounds": {
-                            "expected": [
-                                "MIN"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "狩猎场MAX / 双倍图x1",
-                    "pipeline_override": {
-                        "QuickHunt_FastBattleMAXTouchAdventureRoute": {
-                            "expected": [
-                                "MIN"
-                            ]
-                        },
-                        "QuickHunt_FastBattleMAXTouchHuntingGrounds": {
-                            "expected": [
-                                "MAX"
-                            ]
-                        },
-                        "QuickHunt_Hub": {
-                            "next": [
-                                "[JumpBack]QuickHunt_OpenGui",
-                                "[JumpBack]QuickHunt_AdventureRoute",
-                                "[JumpBack]QuickHunt_HuntingGrounds",
-                                "[JumpBack]QuickHunt_RiceRecheck",
-                                "[JumpBack]QuickHunt_CrystalCave"
-                            ]
-                        }
-                    }
-                }
-            ]
-        },
-        "章节图策略": {
-            "type": "select",
-            "description": "目标刷取资源，中期一般缺木，后期一般缺矿。",
-            "cases": [
-                {
-                    "name": "矿石·章节7",
-                    "pipeline_override": {
-                        "QuickHunt_CollectMap_SwipLeft": {
-                            "enabled": true
-                        },
-                        "QuickHunt_CollectMapHuntingGrounds_7": {
-                            "enabled": true
-                        },
-                        "QuickHunt_CollectMapHuntingGrounds_1": {
-                            "enabled": false
-                        }
-                    }
-                },
-                {
-                    "name": "木材·章节9",
-                    "pipeline_override": {
-                        "QuickHunt_CollectMap_SwipNoth": {
-                            "enabled": true
-                        },
-                        "QuickHunt_CollectMapHuntingGrounds_7": {
-                            "enabled": true
-                        },
-                        "QuickHunt_CollectMapHuntingGrounds_1": {
-                            "enabled": false
-                        }
-                    }
-                },
-                {
-                    "name": "低练度·章节1",
-                    "pipeline_override": {}
-                }
-            ]
-        },
-        "简单类跳过": {
+        "采集卡带屏蔽": {
+            "label": "排除卡带",
             "type": "switch",
-            "description": "卡带右滑到底时，认为该大类本周已全部刷完并打标，下次运行跳过。<br>可<b>节省时间</b>，每周重置。",
+            "default_case": "No",
+            "description": "名单内的卡带不采集，其余照常。<br>同一张卡带同时在「自选采集卡带范围」里时，以排除为准。",
             "cases": [
                 {
                     "name": "No",
                     "pipeline_override": {
-                        "Collect_StoryPack_SetSimpleSkip": {
-                            "recognition": "DirectHit"
-                        },
-                        "Collect_CharacterPack_SetSimpleSkip": {
-                            "recognition": "DirectHit"
-                        },
-                        "Collect_EventPack_SetSimpleSkip": {
-                            "recognition": "DirectHit"
+                        "Collect_BlackList_User": {
+                            "action": "DoNothing",
+                            "focus": "<span style=\"color:Green\">CM.P.未设定[排除卡带]</span>"
                         }
                     }
                 },
                 {
-                    "name": "Yes"
-                }
-            ]
-        },
-        "采集卡带屏蔽": {
-            "description": "启用后，带有屏蔽标记的卡带将被跳过，不参与识别也不写入周期标记。",
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "No"
-                },
-                {
                     "name": "Yes",
-                    "pipeline_override": {
-                        "Collect_BlackList_User": {
-                            "enabled": true
-                        }
-                    },
+                    "pipeline_override": {},
                     "option": [
-                        "故事卡带屏蔽",
-                        "角色卡带屏蔽",
-                        "活动卡带屏蔽"
+                        "剧情游戏卡屏蔽",
+                        "角色游戏卡屏蔽",
+                        "活动游戏卡屏蔽"
                     ]
                 }
             ]
         },
-        "故事卡带屏蔽": {
+        "采集卡带指定": {
+            "label": "自选采集卡带范围",
+            "type": "switch",
+            "default_case": "No",
+            "description": "只允许采集范围内的卡带，范围外的（包括没填写的类别）都不采集。<br>此选项只限制范围：某类允许采集的卡带本周均有完成记录时，跳过整类；进入类别后，普通模式只采集徽章彩色亮起且能识别身份的卡带。未知或未识别卡带跳过，默认不支持采集的卡带不会因填写编号而启用。<br>同一张卡带同时在「排除卡带」里时，不采集。三类都不填写时不限制范围。",
+            "cases": [
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Collect_WhiteList_User": {
+                            "action": "DoNothing",
+                            "focus": "<span style=\"color:Green\">CM.P.未设定[自选采集卡带范围]</span>"
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {},
+                    "option": [
+                        "剧情游戏卡指定",
+                        "角色游戏卡指定",
+                        "活动游戏卡指定"
+                    ]
+                }
+            ]
+        },
+        "采集卡带调试直采": {
+            "label": "【调试】仅采集指定卡带（含已完成）",
+            "type": "switch",
+            "default_case": "No",
+            "description": "调试用：只进入下面填写的卡带，本周已完成或暂不支持采集的也会进入。<br>此时「自选采集卡带范围」与「排除卡带」不生效；没填写的卡带一律不进入。",
+            "cases": [
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Collect_DebugList_User": {
+                            "enabled": false
+                        },
+                        "Collect_PackScan_DebugMode": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Collect_DebugList_User": {
+                            "enabled": true
+                        },
+                        "Collect_PackScan_DebugMode": {
+                            "enabled": true
+                        },
+                        "Collect_Skill3_2_Depleted": {
+                            "enabled": false
+                        }
+                    },
+                    "option": [
+                        "剧情游戏卡调试",
+                        "角色游戏卡调试",
+                        "活动游戏卡调试"
+                    ]
+                }
+            ]
+        },
+        "剧情游戏卡屏蔽": {
             "type": "input",
             "label": "",
             "inputs": [
                 {
                     "name": "要屏蔽的剧情游戏卡",
-                    "label": "故事卡带屏蔽",
+                    "label": "排除的剧情游戏卡",
                     "pipeline_type": "string",
                     "default": "",
                     "verify": "^[0-9\\s,，;\\-~～]*$",
                     "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
-                    "description": "填入要跳过的章节编号，多个用逗号分隔，支持范围写法（如 1,3~5）。"
+                    "description": "填不采集的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。<br>编号对照：1 血骑士 · 2 苍蓝魔女 · 3 迷雾神射手 · 4 眼镜与猫 · 5 沙漠之花 · 6 异教塔 · 7 愤怒天使 · 8 血之狂想曲 · 9 铁假面 · 10 霍尔蒙克斯 · 11 虚假游戏 · 12 黑羽毛 · 13 雪之歌 · 14 神圣审判 · 15 复仇的誓言 · 16 三国同盟 · 17 试炼之路 · 18 救赎 · 19 被遗忘的战争"
                 }
             ],
             "pipeline_override": {
@@ -1124,18 +1314,18 @@
                 }
             }
         },
-        "角色卡带屏蔽": {
+        "角色游戏卡屏蔽": {
             "type": "input",
             "label": "",
             "inputs": [
                 {
                     "name": "要屏蔽的角色游戏卡",
-                    "label": "角色卡带屏蔽",
+                    "label": "排除的角色游戏卡",
                     "pipeline_type": "string",
                     "default": "",
                     "verify": "^[0-9\\s,，;\\-~～]*$",
                     "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
-                    "description": "填入要跳过的章节编号，多个用逗号分隔，支持范围写法（如 1,3~5）。"
+                    "description": "填不采集的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。<br>编号对照：1 杰登之门 · 2 火晶片 · 3 美丽无望 · 4 大逃脱 · 5 鲁的迷宫 · 6 御剑传 · 7 合约之战"
                 }
             ],
             "pipeline_override": {
@@ -1146,24 +1336,156 @@
                 }
             }
         },
-        "活动卡带屏蔽": {
+        "活动游戏卡屏蔽": {
             "type": "input",
             "label": "",
             "inputs": [
                 {
                     "name": "要屏蔽的活动游戏卡",
-                    "label": "活动卡带屏蔽",
+                    "label": "排除的活动游戏卡",
                     "pipeline_type": "string",
                     "default": "",
                     "verify": "^[0-9\\s,，;\\-~～]*$",
                     "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
-                    "description": "填入要跳过的章节编号，多个用逗号分隔，支持范围写法（如 1,3~5）。"
+                    "description": "填不采集的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。<br>编号对照：1 夏日骑士 · 2 恶梦之冬 · 3 海滨天使 · 4 记忆边缘 · 5 戏水女王"
                 }
             ],
             "pipeline_override": {
                 "Collect_BlackList_User": {
                     "attach": {
                         "EventPack": "{要屏蔽的活动游戏卡}"
+                    }
+                }
+            }
+        },
+        "剧情游戏卡指定": {
+            "type": "input",
+            "label": "",
+            "inputs": [
+                {
+                    "name": "要指定的剧情游戏卡",
+                    "label": "范围内的剧情游戏卡",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9\\s,，;\\-~～]*$",
+                    "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
+                    "description": "填要采集的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。不填的类别不采集；三类都不填则不限制范围。<br>编号对照：1 血骑士 · 2 苍蓝魔女 · 3 迷雾神射手 · 4 眼镜与猫 · 5 沙漠之花 · 6 异教塔 · 7 愤怒天使 · 8 血之狂想曲 · 9 铁假面 · 10 霍尔蒙克斯 · 11 虚假游戏 · 12 黑羽毛 · 13 雪之歌 · 14 神圣审判 · 15 复仇的誓言 · 16 三国同盟 · 17 试炼之路 · 18 救赎 · 19 被遗忘的战争"
+                }
+            ],
+            "pipeline_override": {
+                "Collect_WhiteList_User": {
+                    "attach": {
+                        "StoryPack": "{要指定的剧情游戏卡}"
+                    }
+                }
+            }
+        },
+        "角色游戏卡指定": {
+            "type": "input",
+            "label": "",
+            "inputs": [
+                {
+                    "name": "要指定的角色游戏卡",
+                    "label": "范围内的角色游戏卡",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9\\s,，;\\-~～]*$",
+                    "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
+                    "description": "填要采集的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。不填的类别不采集；三类都不填则不限制范围。<br>编号对照：1 杰登之门 · 2 火晶片 · 3 美丽无望 · 4 大逃脱 · 5 鲁的迷宫 · 6 御剑传 · 7 合约之战"
+                }
+            ],
+            "pipeline_override": {
+                "Collect_WhiteList_User": {
+                    "attach": {
+                        "CharacterPack": "{要指定的角色游戏卡}"
+                    }
+                }
+            }
+        },
+        "活动游戏卡指定": {
+            "type": "input",
+            "label": "",
+            "inputs": [
+                {
+                    "name": "要指定的活动游戏卡",
+                    "label": "范围内的活动游戏卡",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9\\s,，;\\-~～]*$",
+                    "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
+                    "description": "填要采集的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。不填的类别不采集；三类都不填则不限制范围。<br>编号对照：1 夏日骑士 · 2 恶梦之冬 · 3 海滨天使 · 4 记忆边缘 · 5 戏水女王"
+                }
+            ],
+            "pipeline_override": {
+                "Collect_WhiteList_User": {
+                    "attach": {
+                        "EventPack": "{要指定的活动游戏卡}"
+                    }
+                }
+            }
+        },
+        "剧情游戏卡调试": {
+            "type": "input",
+            "label": "",
+            "inputs": [
+                {
+                    "name": "要调试的剧情游戏卡",
+                    "label": "调试采集的剧情游戏卡",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9\\s,，;\\-~～]*$",
+                    "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
+                    "description": "填调试时要进入的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。不填的类别不进入。<br>编号对照：1 血骑士 · 2 苍蓝魔女 · 3 迷雾神射手 · 4 眼镜与猫 · 5 沙漠之花 · 6 异教塔 · 7 愤怒天使 · 8 血之狂想曲 · 9 铁假面 · 10 霍尔蒙克斯 · 11 虚假游戏 · 12 黑羽毛 · 13 雪之歌 · 14 神圣审判 · 15 复仇的誓言 · 16 三国同盟 · 17 试炼之路 · 18 救赎 · 19 被遗忘的战争 · 20 堕入深渊（暂不支持采集）"
+                }
+            ],
+            "pipeline_override": {
+                "Collect_DebugList_User": {
+                    "attach": {
+                        "StoryPack": "{要调试的剧情游戏卡}"
+                    }
+                }
+            }
+        },
+        "角色游戏卡调试": {
+            "type": "input",
+            "label": "",
+            "inputs": [
+                {
+                    "name": "要调试的角色游戏卡",
+                    "label": "调试采集的角色游戏卡",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9\\s,，;\\-~～]*$",
+                    "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
+                    "description": "填调试时要进入的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。不填的类别不进入。<br>编号对照：1 杰登之门 · 2 火晶片 · 3 美丽无望 · 4 大逃脱 · 5 鲁的迷宫 · 6 御剑传 · 7 合约之战 · 8 妖魔讨伐团（暂不支持采集）"
+                }
+            ],
+            "pipeline_override": {
+                "Collect_DebugList_User": {
+                    "attach": {
+                        "CharacterPack": "{要调试的角色游戏卡}"
+                    }
+                }
+            }
+        },
+        "活动游戏卡调试": {
+            "type": "input",
+            "label": "",
+            "inputs": [
+                {
+                    "name": "要调试的活动游戏卡",
+                    "label": "调试采集的活动游戏卡",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9\\s,，;\\-~～]*$",
+                    "pattern_msg": "请输入数字，支持区间(1-3)和逗号(1,5)",
+                    "description": "填调试时要进入的卡带编号，多个用逗号分隔，支持范围写法（如 1,3~5）。不填的类别不进入。<br>编号对照：1 夏日骑士 · 2 恶梦之冬 · 3 海滨天使 · 4 记忆边缘 · 5 戏水女王"
+                }
+            ],
+            "pipeline_override": {
+                "Collect_DebugList_User": {
+                    "attach": {
+                        "EventPack": "{要调试的活动游戏卡}"
                     }
                 }
             }
@@ -1186,6 +1508,44 @@
                     "post_delay": "{第三次采集额外等待时间(ms)}"
                 }
             }
+        },
+        "采集掉落记录": {
+            "label": "记录吸取掉落",
+            "type": "switch",
+            "default_case": "Yes",
+            "description": "放技能时读取屏幕左侧的「获得物品」列表，按卡带记下每张卡吸到了什么，库存日报据此把吸取的产出分到各张卡带上（总数仍以盘点为准）；每个采集点放完也在日志里报一次。<br><b>只在「⚙️ 库存记账」开着时生效</b>：记账关掉时，这里开着也不读。<br>放技能期间只连续截图、不做识别，所以读得全不全与电脑快慢无关；每个采集点多花约 1–2 秒做识别。不想多花这些时间可以单独关掉，日报里的吸取产出就不分卡。",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Collect_Skill_FeedCollect": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "采集顺手偷商人": {
+            "label": "吸取完顺手偷商人",
+            "type": "switch",
+            "default_case": "Yes",
+            "description": "S1、S3、S5、S6 这四张卡吸取完，顺路瞬移到商人那里，把号里偷窃角色还能偷的都偷掉，再接着收尾。剧情卡 1–8 里能偷的商人只有这四位，其他卡不去。<br>每个偷窃角色对每个商人每周能偷一次（周一刷新），偷过的会盖上倒计时、自动跳过；号里没有偷窃角色时只是去看一眼。偷完人留在商人旁，下周进卡时自动回传送阵。",
+            "cases": [
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Collect_Steal_Entry": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "Yes"
+                }
+            ]
         },
         "精炼装备阶级": {
             "type": "select",
@@ -1304,7 +1664,8 @@
                     "pipeline_override": {
                         "Equip_Overdrive_RefLvMax_OCR": {
                             "expected": [
-                                "制作"
+                                "制作",
+                                "製作"
                             ]
                         }
                     }
@@ -1623,28 +1984,6 @@
                 }
             ]
         },
-        "魔兽初始等级": {
-            "type": "input",
-            "label": "",
-            "inputs": [
-                {
-                    "name": "魔兽初始等级",
-                    "label": "魔兽补刀起步等级",
-                    "description": "从指定等级开始进行魔兽补刀。默认从1级起，逐级跟随。",
-                    "pipeline_type": "string",
-                    "default": "1",
-                    "verify": "^(0|[1-9][0-9]*)$",
-                    "pattern_msg": "仅数字，不可有前导零"
-                }
-            ],
-            "pipeline_override": {
-                "Even_MamonoFollow_lvCustom_Ck": {
-                    "expected": [
-                        "[lL][Vv][^a-zA-Z0-9]?{魔兽初始等级}$"
-                    ]
-                }
-            }
-        },
         "末日之书": {
             "type": "switch",
             "description": "参与末日之书副本一轮，领取每周参与奖励。关闭后跳过此项。",
@@ -1743,17 +2082,7 @@
             "cases": [
                 {
                     "name": "Yes",
-                    "pipeline_override": {
-                        "Daily_Busin_NoGift": {
-                            "next": []
-                        },
-                        "Daily_Busin_Nothing_Binary": {
-                            "next": []
-                        },
-                        "Daily_Busin_DecorCoin_IsFull_Binary": {
-                            "next": []
-                        }
-                    }
+                    "pipeline_override": {}
                 },
                 {
                     "name": "No",
@@ -1766,58 +2095,18 @@
             ]
         },
         "亲密度谈心": {
-            "description": "在亲密度目录中依次与符合等级条件且仍有次数的对象谈心。",
+            "description": "按等级分三档谈心：先把 10 级以下的推到 10 级，再推 10–14 级，最后 15–19 级；每档从等级最高的那张开始。<br>等级被<b>角色觉醒</b>或<b>服装潜力释放</b>卡住的对象会跳过，不浪费次数。某档本周没有可谈对象时，到下周一前不再进入该档；三档都没有则整周跳过。<br>结束后顺带领取亲密度增益奖励。",
             "type": "switch",
             "cases": [
                 {
                     "name": "Yes",
-                    "pipeline_override": {},
-                    "option": [
-                        "亲密度谈心等级筛选"
-                    ]
+                    "pipeline_override": {}
                 },
                 {
                     "name": "No",
                     "pipeline_override": {
                         "Daily_Intimacy_HUB": {
                             "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
-        "亲密度谈心等级筛选": {
-            "description": "仅与亲密度等级低于所选阈值的对象谈心。",
-            "type": "select",
-            "default_case": "Lv<10",
-            "cases": [
-                {
-                    "name": "Lv<10",
-                    "pipeline_override": {
-                        "Sub_Intimacy_LV": {
-                            "expected": [
-                                "^[1-9]$"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "Lv<15",
-                    "pipeline_override": {
-                        "Sub_Intimacy_LV": {
-                            "expected": [
-                                "^([1-9]|1[0-4])$"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "Lv<20",
-                    "pipeline_override": {
-                        "Sub_Intimacy_LV": {
-                            "expected": [
-                                "^([1-9]|1[0-9])$"
-                            ]
                         }
                     }
                 }
@@ -1974,7 +2263,7 @@
         },
         "料理稀有材料保护": {
             "type": "switch",
-            "description": "建议开启。制作前检查已解锁的高位料理，跳过与其争抢稀有材料的低位料理，保留材料供高位料理制作；同级料理仍按顺序制作。可能减少当日收益。",
+            "description": "建议开启。制作前检查已解锁的高位料理，跳过与其争抢稀有材料的低位料理，保留材料供高位料理制作；同级料理仍按顺序制作。可能减少当日收益。<br>目前保护三种材料：蛋黄酱留给三明治便当（跳过三角美乃滋饭团）；橄榄油留给透明沙拉、闪闪铁板虾、洛克菲勒生蚝、橄榄油意面（跳过炸三文鱼便当）；蜂蜜留给蜂蜜黄油杏仁（跳过烤蜂蜜苹果）。",
             "default_case": "Yes",
             "cases": [
                 {
@@ -2284,10 +2573,10 @@
                     "name": "凯洛药材",
                     "label": "凯洛药材",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份凯洛养身汤）｜用于：凯洛养身汤"
                 },
                 {
                     "name": "吐司",
@@ -2311,28 +2600,28 @@
                     "name": "哈密瓜",
                     "label": "哈密瓜",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "300",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 300｜默认 300（固定，不随天数变化；够做 100 份哈密瓜雪酪）｜用于：哈密瓜雪酪、藏红花甜茶"
                 },
                 {
                     "name": "啤酒花",
                     "label": "啤酒花",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份达雷普黑啤酒或黑啤酒炖锅）｜用于：达雷普黑啤酒、黑啤酒炖锅"
                 },
                 {
                     "name": "土豆",
                     "label": "土豆",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份炒土豆或流浪美食家烤肉）｜用于：土豆汤、炒土豆、流浪美食家烤肉"
                 },
                 {
                     "name": "大蒜",
@@ -2347,10 +2636,10 @@
                     "name": "大麦",
                     "label": "大麦",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份达雷普黑啤酒或黑啤酒炖锅）｜用于：达雷普黑啤酒、黑啤酒炖锅"
                 },
                 {
                     "name": "奶酪",
@@ -2419,10 +2708,10 @@
                     "name": "水果罐头",
                     "label": "水果罐头",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "100",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 100｜默认 100（固定，不随天数变化；够做 100 份水果冰沙）｜用于：水果冰沙"
                 },
                 {
                     "name": "洋葱",
@@ -2446,10 +2735,10 @@
                     "name": "玉米",
                     "label": "玉米",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份玉米奶酪）｜用于：玉米奶酪"
                 },
                 {
                     "name": "甜椒",
@@ -2464,19 +2753,19 @@
                     "name": "甜辣酱",
                     "label": "甜辣酱",
                     "pipeline_type": "int",
-                    "default": "-1",
+                    "default": "600",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 -1（不卖）：每天买到的基本都被料理用掉，库存只减不增｜用于：卢戈山参烤串、甜辣鲜虾"
+                    "description": "日用量 0，保底 600｜默认 600（固定，不随天数变化）｜用于：卢戈山参烤串、甜辣鲜虾"
                 },
                 {
                     "name": "生蚝",
                     "label": "生蚝",
                     "pipeline_type": "int",
-                    "default": "-1",
+                    "default": "800",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 -1（不卖）：长期净消耗，迟早会被做成菜，现在卖只会少赚｜用于：洛克菲勒生蚝"
+                    "description": "日用量 0，保底 800｜默认 800（固定，不随天数变化）｜用于：洛克菲勒生蚝（默认停做；商店买价高于峰值价，推荐采购不买）"
                 },
                 {
                     "name": "番茄",
@@ -2545,19 +2834,19 @@
                     "name": "芥末",
                     "label": "芥末",
                     "pipeline_type": "int",
-                    "default": "-1",
+                    "default": "4500",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 -1（不卖）：每天买到的基本都被料理用掉，库存只减不增｜用于：三文鱼芥末寿司"
+                    "description": "日用量约 150｜默认 4,500（30 天）｜用于：三文鱼芥末寿司"
                 },
                 {
                     "name": "苹果",
                     "label": "苹果",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：只用于烤蜂蜜苹果；该菜受蜂蜜限制（每日限购 400），苹果日购 1,700 足够｜用于：烤蜂蜜苹果"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份藏红花甜茶）｜用于：烤蜂蜜苹果（受蜂蜜限制，苹果日购 1,700 足够）、藏红花甜茶"
                 },
                 {
                     "name": "萝卜缨",
@@ -2572,19 +2861,19 @@
                     "name": "葡萄",
                     "label": "葡萄",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "300",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 300｜默认 300（固定，不随天数变化；够做 100 份桑格利亚酒）｜用于：桑格利亚酒、藏红花甜茶"
                 },
                 {
                     "name": "藏红花",
                     "label": "藏红花",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份藏红花甜茶）｜用于：藏红花甜茶"
                 },
                 {
                     "name": "蘑菇",
@@ -2617,10 +2906,10 @@
                     "name": "蜂蜜",
                     "label": "蜂蜜",
                     "pipeline_type": "int",
-                    "default": "12000",
+                    "default": "-1",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "日用量约 400｜默认 12,000（30 天）｜用于：蜂蜜黄油杏仁、烤蜂蜜苹果"
+                    "description": "默认 -1（不卖）：每天买到的都被料理用掉，库存只减不增｜用于：蜂蜜黄油杏仁、烤蜂蜜苹果"
                 },
                 {
                     "name": "袋装鸡胸肉",
@@ -2635,10 +2924,10 @@
                     "name": "西蓝花",
                     "label": "西蓝花",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份酱炒牛排）｜用于：酱炒牛排"
                 },
                 {
                     "name": "调味海苔",
@@ -2680,10 +2969,10 @@
                     "name": "金枪鱼罐头",
                     "label": "金枪鱼罐头",
                     "pipeline_type": "int",
-                    "default": "0",
+                    "default": "200",
                     "verify": "^(?:-1|[0-9]+)$",
                     "pattern_msg": "请输入非负整数，或输入 -1 表示无限保留。",
-                    "description": "默认 0：增值料理都不用，峰值日全部卖出"
+                    "description": "日用量 0，保底 200｜默认 200（固定，不随天数变化；够做 100 份金枪鱼鸡胸肉三明治）｜用于：金枪鱼鸡胸肉三明治"
                 },
                 {
                     "name": "雷瓦汀火腿",
@@ -3077,6 +3366,7 @@
                 "苹果",
                 "葡萄",
                 "蜂蜜",
+                "香草",
                 "黄油"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
@@ -3419,7 +3709,8 @@
             "default_case": [
                 "哈密瓜",
                 "白糖",
-                "藏红花"
+                "藏红花",
+                "香草"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
             "cases": [
@@ -3541,6 +3832,7 @@
                 "洋葱",
                 "甜椒",
                 "米",
+                "香草",
                 "鸡蛋"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
@@ -4091,7 +4383,9 @@
             "default_case": [
                 "杏仁",
                 "白糖",
+                "盐",
                 "肉桂",
+                "香草",
                 "黄油"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
@@ -4589,11 +4883,11 @@
             "label": "雪之歌：购买商品",
             "type": "checkbox",
             "default_case": [
-                "橄榄油",
                 "白糖",
                 "苹果",
                 "葡萄",
                 "蜂蜜",
+                "香草",
                 "黄油"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
@@ -4762,8 +5056,9 @@
             "type": "checkbox",
             "default_case": [
                 "杏仁",
-                "生蚝",
                 "白糖",
+                "盐",
+                "香草",
                 "黄油"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
@@ -5057,10 +5352,8 @@
                 "咖啡豆",
                 "奶酪",
                 "料酒",
-                "生蚝",
                 "白糖",
-                "盐",
-                "虾"
+                "盐"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
             "cases": [
@@ -5832,6 +6125,7 @@
                 "巧克力",
                 "牛奶",
                 "白糖",
+                "盐",
                 "鱼子酱罐头",
                 "鸡蛋",
                 "黄油"
@@ -6099,9 +6393,8 @@
                 "白糖",
                 "苹果",
                 "葡萄",
-                "蘑菇",
-                "虾",
                 "蜂蜜",
+                "香草",
                 "黄油"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
@@ -6253,9 +6546,8 @@
                 "白糖",
                 "苹果",
                 "葡萄",
-                "蘑菇",
-                "虾",
                 "蜂蜜",
+                "香草",
                 "黄油"
             ],
             "description": "初始勾选为推荐方案，可自行增减。仅控制②常规采购，不限制③缺料补买。",
@@ -6518,7 +6810,6 @@
                 "吐司",
                 "巧克力",
                 "牛奶",
-                "袋装鸡胸肉",
                 "金枪鱼罐头",
                 "鸡蛋",
                 "黄油"
@@ -6744,6 +7035,7 @@
                 "巧克力",
                 "牛奶",
                 "白糖",
+                "盐",
                 "鱼子酱罐头",
                 "鸡蛋",
                 "黄油"
@@ -7000,7 +7292,6 @@
                 "巧克力",
                 "水果罐头",
                 "牛奶",
-                "袋装鸡胸肉",
                 "金枪鱼罐头",
                 "鱼子酱罐头"
             ],
@@ -7141,7 +7432,7 @@
                             "enabled": true
                         },
                         "Arbitrage_Cooking_B11_Entry": {
-                            "enabled": true
+                            "enabled": false
                         },
                         "Arbitrage_Cooking_B11": {
                             "enabled": true
@@ -7225,19 +7516,19 @@
                             "enabled": true
                         },
                         "Arbitrage_Cooking_A8_Entry": {
-                            "enabled": true
+                            "enabled": false
                         },
                         "Arbitrage_Cooking_A8": {
                             "enabled": true
                         },
                         "Arbitrage_Cooking_A3_Entry": {
-                            "enabled": true
+                            "enabled": false
                         },
                         "Arbitrage_Cooking_A3": {
                             "enabled": true
                         },
                         "Arbitrage_Cooking_A9_Entry": {
-                            "enabled": true
+                            "enabled": false
                         },
                         "Arbitrage_Cooking_A9": {
                             "enabled": true
@@ -7268,16 +7559,12 @@
                 "蜂蜜黄油杏仁",
                 "火烤鱼板棒",
                 "鱼子酱蛋包饭",
-                "三角美乃滋饭团",
-                "甜辣鲜虾",
-                "三文鱼芥末寿司",
                 "地狱火紫菜包饭",
                 "透明沙拉",
                 "闪闪铁板虾",
                 "煤炭饼干",
                 "卢戈山参烤串",
                 "香草牛排",
-                "洛克菲勒生蚝",
                 "橄榄油意面",
                 "街头烤鸡肉串",
                 "汉堡排便当",
@@ -7781,8 +8068,8 @@
         "出售多余材料": {
             "label": "⑤ 出售多余材料",
             "type": "switch",
-            "default_case": "No",
-            "description": "只出售达到峰值且超过保留量的材料。保留量不限制③制作消耗。",
+            "default_case": "Yes",
+            "description": "只出售达到峰值且超过保留量的材料。保留量不限制③制作消耗。<br>②推荐采购表含转卖用的材料，关闭后这些材料只会留在背包。",
             "cases": [
                 {
                     "name": "Yes",
@@ -7800,6 +8087,90 @@
                     "pipeline_override": {
                         "Arbitrage_SellMaterials": {
                             "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "记账盘点": {
+            "type": "switch",
+            "label": "库存盘点与记账",
+            "default_case": "Yes",
+            "description": "开启后在各任务之间自动盘点并记账；关闭后不盘点、不记账，也不出报表。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_Ledger_Inject": {
+                            "attach": {
+                                "scan": "Yes"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Agt_Ledger_Inject": {
+                            "attach": {
+                                "scan": "No"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "记账盘点范围": {
+            "type": "select",
+            "label": "盘点范围",
+            "default_case": "按规则",
+            "description": "按规则：每次运行第一次全盘，之后只盘前后两类任务用得到的类别，省时间。<br>每次全盘：每次都把存货、票券与养成材料、装备制作材料盘一遍，更慢。",
+            "cases": [
+                {
+                    "name": "按规则",
+                    "pipeline_override": {
+                        "Agt_Ledger_Inject": {
+                            "attach": {
+                                "full": "按规则"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "每次全盘",
+                    "pipeline_override": {
+                        "Agt_Ledger_Inject": {
+                            "attach": {
+                                "full": "每次全盘"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "记账报表": {
+            "type": "switch",
+            "label": "生成报表",
+            "default_case": "Yes",
+            "description": "关闭后只记录盘点结果，不生成报表。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_Ledger_Inject": {
+                            "attach": {
+                                "report": "Yes"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Agt_Ledger_Inject": {
+                            "attach": {
+                                "report": "No"
+                            }
                         }
                     }
                 }
@@ -7828,6 +8199,3457 @@
                     }
                 }
             ]
+        },
+        "代币商店-赛季活动-哪一期": {
+            "type": "checkbox",
+            "label": "赛季活动 · 哪一期",
+            "description": "主页右侧的赛季横幅横滑可在当期、上期之间切换，两期是同一家店的前后半段。<br>• <b>上期</b>：代币不会再涨，见到就换；勾上的商品都买，买不起的跳过。<br>• <b>当期</b>：只在当期最后 3 天（横幅写着 D-2、D-1、D-day）进去，只买开了「当期就买」的商品；买不起排在前面的就停下，等明天。",
+            "default_case": [
+                "上期",
+                "当期"
+            ],
+            "cases": [
+                {
+                    "name": "上期",
+                    "label": "上期（见到就换）",
+                    "pipeline_override": {
+                        "TokenShop_EventPast_Hub": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "当期",
+                    "label": "当期（最后 3 天）",
+                    "pipeline_override": {
+                        "TokenShop_EventNow_Hub": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-狂暴火种-当期就买": {
+            "type": "switch",
+            "label": "狂暴火种 · 当期就买",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_FireSeed": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-远古水晶-当期就买": {
+            "type": "switch",
+            "label": "远古水晶 · 当期就买",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_AncientCrystal": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-抽抽乐券-当期就买": {
+            "type": "switch",
+            "label": "抽抽乐券 · 当期就买",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GachaTicket": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-女神之泪 1000-当期就买": {
+            "type": "switch",
+            "label": "女神之泪 1000 · 当期就买",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GoddessTear1000": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-女神之泪 2000-当期就买": {
+            "type": "switch",
+            "label": "女神之泪 2000 · 当期就买",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GoddessTear2000": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-女神之泪 3000-当期就买": {
+            "type": "switch",
+            "label": "女神之泪 3000 · 当期就买",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GoddessTear3000": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-精炼水晶-当期就买": {
+            "type": "switch",
+            "label": "精炼水晶 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_RefineCrystal": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-力量精髓-当期就买": {
+            "type": "switch",
+            "label": "力量精髓 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_EssencePower": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-生命精髓-当期就买": {
+            "type": "switch",
+            "label": "生命精髓 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_EssenceLife": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-忍耐精髓-当期就买": {
+            "type": "switch",
+            "label": "忍耐精髓 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_EssenceEndure": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-天赋神药-当期就买": {
+            "type": "switch",
+            "label": "天赋神药 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_TalentElixir": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-金币 10万-当期就买": {
+            "type": "switch",
+            "label": "金币 10万 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_Gold100k": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-红色史莱姆-当期就买": {
+            "type": "switch",
+            "label": "红色史莱姆 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_RedSlime": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-4★升星之星-当期就买": {
+            "type": "switch",
+            "label": "4★升星之星 · 当期就买",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_Star4": "must"
+                            }
+                        },
+                        "TokenShop_EventPast_PassMust": {
+                            "enabled": true
+                        },
+                        "TokenShop_EventNow_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-赛季活动-商品": {
+            "type": "checkbox",
+            "label": "赛季活动 · 要买的商品",
+            "description": "免费货币，换完为止。<br><b>勾上＝要买</b>，没勾的不买；圈号是购买顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 当期就买</b>：当期最后 3 天里就买（完成消费任务）；当期没买完的，上期先补。<br>• <b>No ＝ 上期才买</b>：等退到上期、代币不再涨了再买。<br><small>每件都按「限购剩余」与「代币够买几个」里小的那个数买。</small>",
+            "default_case": [
+                "狂暴火种",
+                "远古水晶",
+                "抽抽乐券",
+                "女神之泪 1000",
+                "女神之泪 2000",
+                "女神之泪 3000",
+                "精炼水晶",
+                "力量精髓",
+                "生命精髓",
+                "忍耐精髓",
+                "天赋神药",
+                "金币 10万",
+                "红色史莱姆",
+                "4★升星之星"
+            ],
+            "cases": [
+                {
+                    "name": "狂暴火种",
+                    "label": "狂暴火种 ①",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_FireSeed": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-狂暴火种-当期就买"
+                    ]
+                },
+                {
+                    "name": "远古水晶",
+                    "label": "远古水晶 ②",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_AncientCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-远古水晶-当期就买"
+                    ]
+                },
+                {
+                    "name": "抽抽乐券",
+                    "label": "抽抽乐券 ③",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GachaTicket": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-抽抽乐券-当期就买"
+                    ]
+                },
+                {
+                    "name": "女神之泪 1000",
+                    "label": "女神之泪 1000 ④",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GoddessTear1000": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-女神之泪 1000-当期就买"
+                    ]
+                },
+                {
+                    "name": "女神之泪 2000",
+                    "label": "女神之泪 2000 ⑤",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GoddessTear2000": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-女神之泪 2000-当期就买"
+                    ]
+                },
+                {
+                    "name": "女神之泪 3000",
+                    "label": "女神之泪 3000 ⑥",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_GoddessTear3000": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-女神之泪 3000-当期就买"
+                    ]
+                },
+                {
+                    "name": "精炼水晶",
+                    "label": "精炼水晶 ⑦",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_RefineCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-精炼水晶-当期就买"
+                    ]
+                },
+                {
+                    "name": "力量精髓",
+                    "label": "力量精髓 ⑧",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_EssencePower": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-力量精髓-当期就买"
+                    ]
+                },
+                {
+                    "name": "生命精髓",
+                    "label": "生命精髓 ⑨",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_EssenceLife": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-生命精髓-当期就买"
+                    ]
+                },
+                {
+                    "name": "忍耐精髓",
+                    "label": "忍耐精髓 ⑩",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_EssenceEndure": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-忍耐精髓-当期就买"
+                    ]
+                },
+                {
+                    "name": "天赋神药",
+                    "label": "天赋神药 ⑪",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_TalentElixir": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-天赋神药-当期就买"
+                    ]
+                },
+                {
+                    "name": "金币 10万",
+                    "label": "金币 10万 ⑫",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_Gold100k": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-金币 10万-当期就买"
+                    ]
+                },
+                {
+                    "name": "红色史莱姆",
+                    "label": "红色史莱姆 ⑬",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_RedSlime": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-红色史莱姆-当期就买"
+                    ]
+                },
+                {
+                    "name": "4★升星之星",
+                    "label": "4★升星之星 ⑭",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_Star4": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-赛季活动-4★升星之星-当期就买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-赛季活动-清空零头": {
+            "type": "switch",
+            "label": "上期最后用刻印咒语书清空零头",
+            "description": "上期商店里，前面勾选的都轮过了还有代币，就全换成刻印咒语书（无限购，5 代币一个）。当期不买它。",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_TokenShop_Event_Tiers": {
+                            "attach": {
+                                "TokenShop_Event_SealBook": "spare"
+                            }
+                        },
+                        "TokenShop_EventPast_PassSpare": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-狂暴火种-必买": {
+            "type": "switch",
+            "label": "狂暴火种 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_FireSeed": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-远古水晶-必买": {
+            "type": "switch",
+            "label": "远古水晶 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_AncientCrystal": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-抽抽乐券-必买": {
+            "type": "switch",
+            "label": "抽抽乐券 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_GachaTicket": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-女神之泪-必买": {
+            "type": "switch",
+            "label": "女神之泪 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_GoddessTear": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-力量精髓-必买": {
+            "type": "switch",
+            "label": "力量精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_EssencePower": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-生命精髓-必买": {
+            "type": "switch",
+            "label": "生命精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_EssenceLife": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-忍耐精髓-必买": {
+            "type": "switch",
+            "label": "忍耐精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_EssenceEndure": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-4★升星之星-必买": {
+            "type": "switch",
+            "label": "4★升星之星 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_Star4": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-特调饮料-必买": {
+            "type": "switch",
+            "label": "特调饮料 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_SpecialDrink": "must"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-金线-商品": {
+            "type": "checkbox",
+            "label": "金线 · 要买的商品",
+            "description": "抽到重复角色获得，各账号用法差别大。<br><small>繁体客户端里这家店叫「黃金線」。</small><br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "狂暴火种",
+                "远古水晶",
+                "抽抽乐券",
+                "女神之泪",
+                "力量精髓",
+                "生命精髓",
+                "忍耐精髓",
+                "4★升星之星",
+                "特调饮料"
+            ],
+            "cases": [
+                {
+                    "name": "狂暴火种",
+                    "label": "狂暴火种 ①",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_FireSeed": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-狂暴火种-必买"
+                    ]
+                },
+                {
+                    "name": "远古水晶",
+                    "label": "远古水晶 ②",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_AncientCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-远古水晶-必买"
+                    ]
+                },
+                {
+                    "name": "抽抽乐券",
+                    "label": "抽抽乐券 ③",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_GachaTicket": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-抽抽乐券-必买"
+                    ]
+                },
+                {
+                    "name": "女神之泪",
+                    "label": "女神之泪 ④",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_GoddessTear": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-女神之泪-必买"
+                    ]
+                },
+                {
+                    "name": "力量精髓",
+                    "label": "力量精髓 ⑤",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_EssencePower": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-力量精髓-必买"
+                    ]
+                },
+                {
+                    "name": "生命精髓",
+                    "label": "生命精髓 ⑥",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_EssenceLife": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-生命精髓-必买"
+                    ]
+                },
+                {
+                    "name": "忍耐精髓",
+                    "label": "忍耐精髓 ⑦",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_EssenceEndure": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-忍耐精髓-必买"
+                    ]
+                },
+                {
+                    "name": "4★升星之星",
+                    "label": "4★升星之星 ⑧",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_Star4": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-4★升星之星-必买"
+                    ]
+                },
+                {
+                    "name": "特调饮料",
+                    "label": "特调饮料 ⑨",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_InShop": {
+                            "attach": {
+                                "TokenShop_GoldThread_SpecialDrink": "spare"
+                            }
+                        },
+                        "TokenShop_GoldThread_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-特调饮料-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-金线-保留量": {
+            "type": "input",
+            "label": "金线 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>默认 3,200 ＝ 两件限时服装的价格。</small>",
+            "inputs": [
+                {
+                    "name": "金线保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "3200",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_GoldThread_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{金线保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-希望粉末-狂暴火种-必买": {
+            "type": "switch",
+            "label": "狂暴火种 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_HopePowder_InShop": {
+                            "attach": {
+                                "TokenShop_HopePowder_FireSeed": "must"
+                            }
+                        },
+                        "TokenShop_HopePowder_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-希望粉末-商品": {
+            "type": "checkbox",
+            "label": "希望粉末 · 要买的商品",
+            "description": "抽卡资源，1 抽 1 个，贵重。<br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "狂暴火种"
+            ],
+            "cases": [
+                {
+                    "name": "狂暴火种",
+                    "label": "狂暴火种 ①",
+                    "pipeline_override": {
+                        "TokenShop_HopePowder_InShop": {
+                            "attach": {
+                                "TokenShop_HopePowder_FireSeed": "spare"
+                            }
+                        },
+                        "TokenShop_HopePowder_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-希望粉末-狂暴火种-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-希望粉末-保留量": {
+            "type": "input",
+            "label": "希望粉末 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>默认 200 ＝ 一件服装的价格。</small>",
+            "inputs": [
+                {
+                    "name": "希望粉末保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "200",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_HopePowder_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{希望粉末保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-精炼痕迹-狂暴火种-必买": {
+            "type": "switch",
+            "label": "狂暴火种 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_FireSeed": "must"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-精炼痕迹-女神之泪-必买": {
+            "type": "switch",
+            "label": "女神之泪 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_GoddessTear": "must"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-精炼痕迹-远古水晶-必买": {
+            "type": "switch",
+            "label": "远古水晶 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_AncientCrystal": "must"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-精炼痕迹-精炼水晶-必买": {
+            "type": "switch",
+            "label": "精炼水晶 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_RefineCrystal": "must"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-精炼痕迹-商品": {
+            "type": "checkbox",
+            "label": "精炼痕迹 · 要买的商品",
+            "description": "精炼装备获得。<br><small>繁体客户端里这家店叫「煉製之痕」。</small><br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "狂暴火种",
+                "女神之泪",
+                "远古水晶",
+                "精炼水晶"
+            ],
+            "cases": [
+                {
+                    "name": "狂暴火种",
+                    "label": "狂暴火种 ①",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_FireSeed": "spare"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-精炼痕迹-狂暴火种-必买"
+                    ]
+                },
+                {
+                    "name": "女神之泪",
+                    "label": "女神之泪 ②",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_GoddessTear": "spare"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-精炼痕迹-女神之泪-必买"
+                    ]
+                },
+                {
+                    "name": "远古水晶",
+                    "label": "远古水晶 ③",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_AncientCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-精炼痕迹-远古水晶-必买"
+                    ]
+                },
+                {
+                    "name": "精炼水晶",
+                    "label": "精炼水晶 ④",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_InShop": {
+                            "attach": {
+                                "TokenShop_RefineTrace_RefineCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_RefineTrace_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-精炼痕迹-精炼水晶-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-精炼痕迹-保留量": {
+            "type": "input",
+            "label": "精炼痕迹 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>填 0 表示不留。</small>",
+            "inputs": [
+                {
+                    "name": "精炼痕迹保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_RefineTrace_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{精炼痕迹保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-镜中之战-狂暴火种-必买": {
+            "type": "switch",
+            "label": "狂暴火种 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_MirrorWar_InShop": {
+                            "attach": {
+                                "TokenShop_MirrorWar_FireSeed": "must"
+                            }
+                        },
+                        "TokenShop_MirrorWar_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-镜中之战-UR专用装备抽抽乐兑换券-必买": {
+            "type": "switch",
+            "label": "UR专用装备抽抽乐兑换券 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_MirrorWar_InShop": {
+                            "attach": {
+                                "TokenShop_MirrorWar_UrGearTicket": "must"
+                            }
+                        },
+                        "TokenShop_MirrorWar_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-镜中之战-精炼水晶-必买": {
+            "type": "switch",
+            "label": "精炼水晶 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_MirrorWar_InShop": {
+                            "attach": {
+                                "TokenShop_MirrorWar_RefineCrystal": "must"
+                            }
+                        },
+                        "TokenShop_MirrorWar_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-镜中之战-商品": {
+            "type": "checkbox",
+            "label": "镜中之战 · 要买的商品",
+            "description": "传统 PVP，不打没有。<br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "狂暴火种",
+                "UR专用装备抽抽乐兑换券",
+                "精炼水晶"
+            ],
+            "cases": [
+                {
+                    "name": "狂暴火种",
+                    "label": "狂暴火种 ①",
+                    "pipeline_override": {
+                        "TokenShop_MirrorWar_InShop": {
+                            "attach": {
+                                "TokenShop_MirrorWar_FireSeed": "spare"
+                            }
+                        },
+                        "TokenShop_MirrorWar_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-镜中之战-狂暴火种-必买"
+                    ]
+                },
+                {
+                    "name": "UR专用装备抽抽乐兑换券",
+                    "label": "UR专用装备抽抽乐兑换券 ②",
+                    "pipeline_override": {
+                        "TokenShop_MirrorWar_InShop": {
+                            "attach": {
+                                "TokenShop_MirrorWar_UrGearTicket": "spare"
+                            }
+                        },
+                        "TokenShop_MirrorWar_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-镜中之战-UR专用装备抽抽乐兑换券-必买"
+                    ]
+                },
+                {
+                    "name": "精炼水晶",
+                    "label": "精炼水晶 ③",
+                    "pipeline_override": {
+                        "TokenShop_MirrorWar_InShop": {
+                            "attach": {
+                                "TokenShop_MirrorWar_RefineCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_MirrorWar_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-镜中之战-精炼水晶-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-镜中之战-保留量": {
+            "type": "input",
+            "label": "镜中之战 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>默认 18,000 ＝ 一件限时服装的价格。</small>",
+            "inputs": [
+                {
+                    "name": "镜中之战保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "18000",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_MirrorWar_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{镜中之战保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-恶魔城-力量精髓-必买": {
+            "type": "switch",
+            "label": "力量精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_EssencePower": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-生命精髓-必买": {
+            "type": "switch",
+            "label": "生命精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_EssenceLife": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-忍耐精髓-必买": {
+            "type": "switch",
+            "label": "忍耐精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_EssenceEndure": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-金币袋-必买": {
+            "type": "switch",
+            "label": "金币袋 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_GoldBag": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-普通招募契约书-必买": {
+            "type": "switch",
+            "label": "普通招募契约书 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_ContractNormal": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-蓝色史莱姆-必买": {
+            "type": "switch",
+            "label": "蓝色史莱姆 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_BlueSlime": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-黄色史莱姆-必买": {
+            "type": "switch",
+            "label": "黄色史莱姆 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_YellowSlime": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-刻印咒语书-必买": {
+            "type": "switch",
+            "label": "刻印咒语书 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_SealBook": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-精炼粉末-必买": {
+            "type": "switch",
+            "label": "精炼粉末 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_RefinePowder": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-3★升星之星-必买": {
+            "type": "switch",
+            "label": "3★升星之星 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_Star3": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-4★升星之星-必买": {
+            "type": "switch",
+            "label": "4★升星之星 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_Star4": "must"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-恶魔城-商品": {
+            "type": "checkbox",
+            "label": "恶魔城 · 要买的商品",
+            "description": "<b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "力量精髓",
+                "生命精髓",
+                "忍耐精髓",
+                "金币袋",
+                "普通招募契约书",
+                "蓝色史莱姆",
+                "黄色史莱姆",
+                "刻印咒语书",
+                "精炼粉末",
+                "3★升星之星",
+                "4★升星之星"
+            ],
+            "cases": [
+                {
+                    "name": "力量精髓",
+                    "label": "力量精髓 ①",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_EssencePower": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-力量精髓-必买"
+                    ]
+                },
+                {
+                    "name": "生命精髓",
+                    "label": "生命精髓 ②",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_EssenceLife": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-生命精髓-必买"
+                    ]
+                },
+                {
+                    "name": "忍耐精髓",
+                    "label": "忍耐精髓 ③",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_EssenceEndure": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-忍耐精髓-必买"
+                    ]
+                },
+                {
+                    "name": "金币袋",
+                    "label": "金币袋 ④",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_GoldBag": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-金币袋-必买"
+                    ]
+                },
+                {
+                    "name": "普通招募契约书",
+                    "label": "普通招募契约书 ⑤",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_ContractNormal": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-普通招募契约书-必买"
+                    ]
+                },
+                {
+                    "name": "蓝色史莱姆",
+                    "label": "蓝色史莱姆 ⑥",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_BlueSlime": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-蓝色史莱姆-必买"
+                    ]
+                },
+                {
+                    "name": "黄色史莱姆",
+                    "label": "黄色史莱姆 ⑦",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_YellowSlime": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-黄色史莱姆-必买"
+                    ]
+                },
+                {
+                    "name": "刻印咒语书",
+                    "label": "刻印咒语书 ⑧",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_SealBook": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-刻印咒语书-必买"
+                    ]
+                },
+                {
+                    "name": "精炼粉末",
+                    "label": "精炼粉末 ⑨",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_RefinePowder": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-精炼粉末-必买"
+                    ]
+                },
+                {
+                    "name": "3★升星之星",
+                    "label": "3★升星之星 ⑩",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_Star3": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-3★升星之星-必买"
+                    ]
+                },
+                {
+                    "name": "4★升星之星",
+                    "label": "4★升星之星 ⑪",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_InShop": {
+                            "attach": {
+                                "TokenShop_EvilCastle_Star4": "spare"
+                            }
+                        },
+                        "TokenShop_EvilCastle_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-4★升星之星-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-恶魔城-保留量": {
+            "type": "input",
+            "label": "恶魔城 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>填 0 表示不留。</small>",
+            "inputs": [
+                {
+                    "name": "恶魔城保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_EvilCastle_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{恶魔城保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-公会-狂暴火种-必买": {
+            "type": "switch",
+            "label": "狂暴火种 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_FireSeed": "must"
+                            }
+                        },
+                        "TokenShop_Guild_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-公会-抽抽乐券-必买": {
+            "type": "switch",
+            "label": "抽抽乐券 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_GachaTicket": "must"
+                            }
+                        },
+                        "TokenShop_Guild_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-公会-女神之泪-必买": {
+            "type": "switch",
+            "label": "女神之泪 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_GoddessTear": "must"
+                            }
+                        },
+                        "TokenShop_Guild_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-公会-觉醒灵药-必买": {
+            "type": "switch",
+            "label": "觉醒灵药 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_AwakenElixir": "must"
+                            }
+                        },
+                        "TokenShop_Guild_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-公会-力量精髓-必买": {
+            "type": "switch",
+            "label": "力量精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_EssencePower": "must"
+                            }
+                        },
+                        "TokenShop_Guild_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-公会-生命精髓-必买": {
+            "type": "switch",
+            "label": "生命精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_EssenceLife": "must"
+                            }
+                        },
+                        "TokenShop_Guild_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-公会-忍耐精髓-必买": {
+            "type": "switch",
+            "label": "忍耐精髓 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_EssenceEndure": "must"
+                            }
+                        },
+                        "TokenShop_Guild_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-公会-商品": {
+            "type": "checkbox",
+            "label": "公会 · 要买的商品",
+            "description": "签到给少量，打活动给大量。<br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "狂暴火种",
+                "抽抽乐券",
+                "女神之泪",
+                "觉醒灵药",
+                "力量精髓",
+                "生命精髓",
+                "忍耐精髓"
+            ],
+            "cases": [
+                {
+                    "name": "狂暴火种",
+                    "label": "狂暴火种 ①",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_FireSeed": "spare"
+                            }
+                        },
+                        "TokenShop_Guild_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-狂暴火种-必买"
+                    ]
+                },
+                {
+                    "name": "抽抽乐券",
+                    "label": "抽抽乐券 ②",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_GachaTicket": "spare"
+                            }
+                        },
+                        "TokenShop_Guild_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-抽抽乐券-必买"
+                    ]
+                },
+                {
+                    "name": "女神之泪",
+                    "label": "女神之泪 ③",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_GoddessTear": "spare"
+                            }
+                        },
+                        "TokenShop_Guild_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-女神之泪-必买"
+                    ]
+                },
+                {
+                    "name": "觉醒灵药",
+                    "label": "觉醒灵药 ④",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_AwakenElixir": "spare"
+                            }
+                        },
+                        "TokenShop_Guild_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-觉醒灵药-必买"
+                    ]
+                },
+                {
+                    "name": "力量精髓",
+                    "label": "力量精髓 ⑤",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_EssencePower": "spare"
+                            }
+                        },
+                        "TokenShop_Guild_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-力量精髓-必买"
+                    ]
+                },
+                {
+                    "name": "生命精髓",
+                    "label": "生命精髓 ⑥",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_EssenceLife": "spare"
+                            }
+                        },
+                        "TokenShop_Guild_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-生命精髓-必买"
+                    ]
+                },
+                {
+                    "name": "忍耐精髓",
+                    "label": "忍耐精髓 ⑦",
+                    "pipeline_override": {
+                        "TokenShop_Guild_InShop": {
+                            "attach": {
+                                "TokenShop_Guild_EssenceEndure": "spare"
+                            }
+                        },
+                        "TokenShop_Guild_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-忍耐精髓-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-公会-保留量": {
+            "type": "input",
+            "label": "公会 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>填 0 表示不留。</small>",
+            "inputs": [
+                {
+                    "name": "公会保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_Guild_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{公会保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-黄金竞技场-狂暴火种-必买": {
+            "type": "switch",
+            "label": "狂暴火种 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_FireSeed": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-远古水晶-必买": {
+            "type": "switch",
+            "label": "远古水晶 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_AncientCrystal": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-抽抽乐券-必买": {
+            "type": "switch",
+            "label": "抽抽乐券 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_GachaTicket": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-属性甄选抽抽乐兑换券-必买": {
+            "type": "switch",
+            "label": "属性甄选抽抽乐兑换券 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_ElementTicket": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-觉醒灵药-必买": {
+            "type": "switch",
+            "label": "觉醒灵药 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_AwakenElixir": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-金币 10万-必买": {
+            "type": "switch",
+            "label": "金币 10万 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_Gold100k": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-精炼水晶-必买": {
+            "type": "switch",
+            "label": "精炼水晶 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_RefineCrystal": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-精炼粉末 2000-必买": {
+            "type": "switch",
+            "label": "精炼粉末 2000 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_RefinePowder2000": "must"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-商品": {
+            "type": "checkbox",
+            "label": "黄金竞技场 · 要买的商品",
+            "description": "PVP，货币较贵；排在前面的三件较重要。<br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "狂暴火种",
+                "远古水晶",
+                "抽抽乐券",
+                "属性甄选抽抽乐兑换券"
+            ],
+            "cases": [
+                {
+                    "name": "狂暴火种",
+                    "label": "狂暴火种 ①",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_FireSeed": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-狂暴火种-必买"
+                    ]
+                },
+                {
+                    "name": "远古水晶",
+                    "label": "远古水晶 ②",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_AncientCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-远古水晶-必买"
+                    ]
+                },
+                {
+                    "name": "抽抽乐券",
+                    "label": "抽抽乐券 ③",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_GachaTicket": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-抽抽乐券-必买"
+                    ]
+                },
+                {
+                    "name": "属性甄选抽抽乐兑换券",
+                    "label": "属性甄选抽抽乐兑换券 ④",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_ElementTicket": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-属性甄选抽抽乐兑换券-必买"
+                    ]
+                },
+                {
+                    "name": "觉醒灵药",
+                    "label": "觉醒灵药 ⑤",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_AwakenElixir": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-觉醒灵药-必买"
+                    ]
+                },
+                {
+                    "name": "金币 10万",
+                    "label": "金币 10万 ⑥",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_Gold100k": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-金币 10万-必买"
+                    ]
+                },
+                {
+                    "name": "精炼水晶",
+                    "label": "精炼水晶 ⑦",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_RefineCrystal": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-精炼水晶-必买"
+                    ]
+                },
+                {
+                    "name": "精炼粉末 2000",
+                    "label": "精炼粉末 2000 ⑧",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_InShop": {
+                            "attach": {
+                                "TokenShop_GoldArena_RefinePowder2000": "spare"
+                            }
+                        },
+                        "TokenShop_GoldArena_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-精炼粉末 2000-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-黄金竞技场-保留量": {
+            "type": "input",
+            "label": "黄金竞技场 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>默认 520 ＝ 下个月买满火种要用的数。</small>",
+            "inputs": [
+                {
+                    "name": "黄金竞技场保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "520",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_GoldArena_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{黄金竞技场保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-钓鱼-金币-必买": {
+            "type": "switch",
+            "label": "金币 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Fishing_InShop": {
+                            "attach": {
+                                "TokenShop_Fishing_Gold": "must"
+                            }
+                        },
+                        "TokenShop_Fishing_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-钓鱼-精炼粉末-必买": {
+            "type": "switch",
+            "label": "精炼粉末 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Fishing_InShop": {
+                            "attach": {
+                                "TokenShop_Fishing_RefinePowder": "must"
+                            }
+                        },
+                        "TokenShop_Fishing_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-钓鱼-装饰币-必买": {
+            "type": "switch",
+            "label": "装饰币 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_Fishing_InShop": {
+                            "attach": {
+                                "TokenShop_Fishing_DecoCoin": "must"
+                            }
+                        },
+                        "TokenShop_Fishing_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-钓鱼-商品": {
+            "type": "checkbox",
+            "label": "钓鱼 · 要买的商品",
+            "description": "不钓鱼则没有。<br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "金币",
+                "精炼粉末",
+                "装饰币"
+            ],
+            "cases": [
+                {
+                    "name": "金币",
+                    "label": "金币 ①",
+                    "pipeline_override": {
+                        "TokenShop_Fishing_InShop": {
+                            "attach": {
+                                "TokenShop_Fishing_Gold": "spare"
+                            }
+                        },
+                        "TokenShop_Fishing_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-钓鱼-金币-必买"
+                    ]
+                },
+                {
+                    "name": "精炼粉末",
+                    "label": "精炼粉末 ②",
+                    "pipeline_override": {
+                        "TokenShop_Fishing_InShop": {
+                            "attach": {
+                                "TokenShop_Fishing_RefinePowder": "spare"
+                            }
+                        },
+                        "TokenShop_Fishing_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-钓鱼-精炼粉末-必买"
+                    ]
+                },
+                {
+                    "name": "装饰币",
+                    "label": "装饰币 ③",
+                    "pipeline_override": {
+                        "TokenShop_Fishing_InShop": {
+                            "attach": {
+                                "TokenShop_Fishing_DecoCoin": "spare"
+                            }
+                        },
+                        "TokenShop_Fishing_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-钓鱼-装饰币-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-钓鱼-保留量": {
+            "type": "input",
+            "label": "钓鱼 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>填 0 表示不留。</small>",
+            "inputs": [
+                {
+                    "name": "钓鱼保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_Fishing_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{钓鱼保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-魂之盘-女神之泪-必买": {
+            "type": "switch",
+            "label": "女神之泪 · 必买（不看保留量）",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_GoddessTear": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-顶级招募契约书-必买": {
+            "type": "switch",
+            "label": "顶级招募契约书 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_ContractTop": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-金币-必买": {
+            "type": "switch",
+            "label": "金币 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_Gold": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-火圣石-必买": {
+            "type": "switch",
+            "label": "火圣石 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneFire": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-水圣石-必买": {
+            "type": "switch",
+            "label": "水圣石 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneWater": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-风圣石-必买": {
+            "type": "switch",
+            "label": "风圣石 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneWind": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-光明圣石-必买": {
+            "type": "switch",
+            "label": "光明圣石 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneLight": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-黑暗圣石-必买": {
+            "type": "switch",
+            "label": "黑暗圣石 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneDark": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-精炼粉末-必买": {
+            "type": "switch",
+            "label": "精炼粉末 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_RefinePowder": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-高级招募契约书-必买": {
+            "type": "switch",
+            "label": "高级招募契约书 · 必买（不看保留量）",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_ContractHigh": "must"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassMust": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "代币商店-魂之盘-商品": {
+            "type": "checkbox",
+            "label": "魂之盘 · 要买的商品",
+            "description": "要把当期全部打完才换得完。<br><small>繁体客户端里这家店叫「死魂之盤」。</small><br><b>勾上＝要买</b>，没勾的不买；圈号是清单顺序。<br>勾上之后，下面会多出它的开关：<br>• <b>Yes ＝ 必买</b>：不看保留量，买得起就买。<br>• <b>No ＝ 有余才买</b>：只在买完后余额仍不低于保留量时才买。<br><small>先按圈号买完必买的，再按圈号买有余才买的。</small>",
+            "default_case": [
+                "女神之泪",
+                "顶级招募契约书",
+                "金币",
+                "火圣石",
+                "水圣石",
+                "风圣石",
+                "光明圣石",
+                "黑暗圣石",
+                "精炼粉末",
+                "高级招募契约书"
+            ],
+            "cases": [
+                {
+                    "name": "女神之泪",
+                    "label": "女神之泪 ①",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_GoddessTear": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-女神之泪-必买"
+                    ]
+                },
+                {
+                    "name": "顶级招募契约书",
+                    "label": "顶级招募契约书 ②",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_ContractTop": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-顶级招募契约书-必买"
+                    ]
+                },
+                {
+                    "name": "金币",
+                    "label": "金币 ③",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_Gold": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-金币-必买"
+                    ]
+                },
+                {
+                    "name": "火圣石",
+                    "label": "火圣石 ④",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneFire": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-火圣石-必买"
+                    ]
+                },
+                {
+                    "name": "水圣石",
+                    "label": "水圣石 ⑤",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneWater": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-水圣石-必买"
+                    ]
+                },
+                {
+                    "name": "风圣石",
+                    "label": "风圣石 ⑥",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneWind": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-风圣石-必买"
+                    ]
+                },
+                {
+                    "name": "光明圣石",
+                    "label": "光明圣石 ⑦",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneLight": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-光明圣石-必买"
+                    ]
+                },
+                {
+                    "name": "黑暗圣石",
+                    "label": "黑暗圣石 ⑧",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_StoneDark": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-黑暗圣石-必买"
+                    ]
+                },
+                {
+                    "name": "精炼粉末",
+                    "label": "精炼粉末 ⑨",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_RefinePowder": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-精炼粉末-必买"
+                    ]
+                },
+                {
+                    "name": "高级招募契约书",
+                    "label": "高级招募契约书 ⑩",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_InShop": {
+                            "attach": {
+                                "TokenShop_SoulDisk_ContractHigh": "spare"
+                            }
+                        },
+                        "TokenShop_SoulDisk_PassSpare": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-高级招募契约书-必买"
+                    ]
+                }
+            ]
+        },
+        "代币商店-魂之盘-保留量": {
+            "type": "input",
+            "label": "魂之盘 · 保留量",
+            "description": "给这种代币留个底。<b>有余才买</b>的商品，只在买完之后余额仍不低于这个数时才买；<b>必买</b>的不受它限制。<br><small>填 0 表示不留。</small>",
+            "inputs": [
+                {
+                    "name": "魂之盘保留量",
+                    "label": "买完后余额不低于",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "TokenShop_SoulDisk_Buy_Spare": {
+                    "attach": {
+                        "reserve": "{魂之盘保留量}"
+                    }
+                }
+            }
+        },
+        "代币商店-要换的商店": {
+            "type": "checkbox",
+            "label": "要换的商店",
+            "description": "勾选的商店会进去按各自的清单换代币，没勾的不进。<br>勾上之后，下面会展开这家店的清单与保留量。<br><small>「赛季活动」是主页右侧赛季横幅里的活动商店（当期、上期两期，下面再选）；其余九家在主页底栏「商店」里的「点数」「玩法商店」下面。</small>",
+            "default_case": [
+                "赛季活动",
+                "金线",
+                "希望粉末",
+                "精炼痕迹",
+                "镜中之战",
+                "恶魔城",
+                "公会",
+                "黄金竞技场",
+                "钓鱼",
+                "魂之盘"
+            ],
+            "cases": [
+                {
+                    "name": "赛季活动",
+                    "option": [
+                        "代币商店-赛季活动-哪一期",
+                        "代币商店-赛季活动-商品",
+                        "代币商店-赛季活动-清空零头"
+                    ]
+                },
+                {
+                    "name": "金线",
+                    "pipeline_override": {
+                        "TokenShop_GoldThread_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-金线-商品",
+                        "代币商店-金线-保留量"
+                    ]
+                },
+                {
+                    "name": "希望粉末",
+                    "pipeline_override": {
+                        "TokenShop_HopePowder_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-希望粉末-商品",
+                        "代币商店-希望粉末-保留量"
+                    ]
+                },
+                {
+                    "name": "精炼痕迹",
+                    "pipeline_override": {
+                        "TokenShop_RefineTrace_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-精炼痕迹-商品",
+                        "代币商店-精炼痕迹-保留量"
+                    ]
+                },
+                {
+                    "name": "镜中之战",
+                    "pipeline_override": {
+                        "TokenShop_MirrorWar_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-镜中之战-商品",
+                        "代币商店-镜中之战-保留量"
+                    ]
+                },
+                {
+                    "name": "恶魔城",
+                    "pipeline_override": {
+                        "TokenShop_EvilCastle_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-恶魔城-商品",
+                        "代币商店-恶魔城-保留量"
+                    ]
+                },
+                {
+                    "name": "公会",
+                    "pipeline_override": {
+                        "TokenShop_Guild_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-公会-商品",
+                        "代币商店-公会-保留量"
+                    ]
+                },
+                {
+                    "name": "黄金竞技场",
+                    "pipeline_override": {
+                        "TokenShop_GoldArena_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-黄金竞技场-商品",
+                        "代币商店-黄金竞技场-保留量"
+                    ]
+                },
+                {
+                    "name": "钓鱼",
+                    "pipeline_override": {
+                        "TokenShop_Fishing_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-钓鱼-商品",
+                        "代币商店-钓鱼-保留量"
+                    ]
+                },
+                {
+                    "name": "魂之盘",
+                    "pipeline_override": {
+                        "TokenShop_SoulDisk_Hub": {
+                            "enabled": true
+                        },
+                        "TokenShop_Monthly_Hub": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "代币商店-魂之盘-商品",
+                        "代币商店-魂之盘-保留量"
+                    ]
+                }
+            ]
+        },
+        "代币商店-月末几天": {
+            "type": "select",
+            "label": "主页面商店：月末前几天开始换",
+            "description": "代币整个月都在涨，留到月末换买得最多，平时不进店。<br>到了这几天，<b>每次运行都会进店</b>按顺序买；买不起排在前面的就停下，等下次再试。<br><small>镜中之战、黄金竞技场这类按周结算发币的店也按月末算：限购是按月的，最后几天每天进去，最后一次结算发的代币赶得上。魂之盘也按月末算。赛季活动不看这一项：上期见到就换，当期看横幅上的天数。</small>",
+            "default_case": "5 天",
+            "cases": [
+                {
+                    "name": "3 天",
+                    "pipeline_override": {
+                        "TokenShop_Monthly_Last3": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "5 天",
+                    "pipeline_override": {
+                        "TokenShop_Monthly_Last5": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "7 天",
+                    "pipeline_override": {
+                        "TokenShop_Monthly_Last7": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "不等，每次都换",
+                    "pipeline_override": {
+                        "TokenShop_Monthly_Anytime": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
         }
     },
     "preset": [
@@ -7840,7 +11662,15 @@
                     "enabled": true
                 },
                 {
+                    "name": "库存记账",
+                    "enabled": true
+                },
+                {
                     "name": "[全局]启动脚本(置顶)",
+                    "enabled": true
+                },
+                {
+                    "name": "[全局]启动脚本(置顶)PC",
                     "enabled": true
                 },
                 {
@@ -7858,13 +11688,6 @@
                 {
                     "name": "[执行]白嫖抽卡",
                     "enabled": true
-                },
-                {
-                    "name": "[执行]地图采集[单章]",
-                    "enabled": true,
-                    "option": {
-                        "简单类跳过": "Yes"
-                    }
                 },
                 {
                     "name": "[执行]竞技场",
@@ -7904,10 +11727,11 @@
                 },
                 {
                     "name": "[执行]地图采集[完整]",
-                    "enabled": true,
-                    "option": {
-                        "简单类跳过": "Yes"
-                    }
+                    "enabled": true
+                },
+                {
+                    "name": "[执行]代币商店兑换",
+                    "enabled": true
                 },
                 {
                     "name": "[执行]商店套利",
@@ -7932,7 +11756,15 @@
                     "enabled": true
                 },
                 {
+                    "name": "库存记账",
+                    "enabled": true
+                },
+                {
                     "name": "[全局]启动脚本(置顶)",
+                    "enabled": true
+                },
+                {
+                    "name": "[全局]启动脚本(置顶)PC",
                     "enabled": true
                 },
                 {
@@ -7954,10 +11786,6 @@
                         "一键速抽": "No",
                         "5星必出保留": "Yes"
                     }
-                },
-                {
-                    "name": "[执行]地图采集[单章]",
-                    "enabled": true
                 },
                 {
                     "name": "[执行]竞技场",
@@ -8003,10 +11831,11 @@
                 },
                 {
                     "name": "[执行]地图采集[完整]",
-                    "enabled": true,
-                    "option": {
-                        "简单类跳过": "Yes"
-                    }
+                    "enabled": true
+                },
+                {
+                    "name": "[执行]代币商店兑换",
+                    "enabled": true
                 },
                 {
                     "name": "[执行]商店套利",
@@ -8031,6 +11860,10 @@
                     "enabled": true
                 },
                 {
+                    "name": "库存记账",
+                    "enabled": true
+                },
+                {
                     "name": "[半自动]自动钓鱼",
                     "enabled": false
                 },
@@ -8041,13 +11874,20 @@
                 {
                     "name": "[手动]生活技能刷级",
                     "enabled": false
+                },
+                {
+                    "name": "[全局]库存结账",
+                    "enabled": false
                 }
             ]
         }
     ],
     "agent": {
-        "child_exec": "../.venv/Scripts/python.exe",
+        "child_exec": "uv",
         "child_args": [
+            "run",
+            "--no-project",
+            "python",
             "-u",
             "-X",
             "utf8=1",
@@ -8056,7 +11896,7 @@
     },
     "interface_version": 2,
     "name": "MFABD2",
-    "title": "MFABD2 | 棕色尘埃2自动化助手(sunyink/MFABD2)v0.0.20 | 游戏版本：20260910 ( Chained Soldier2 )",
+    "title": "MFABD2 | 棕色尘埃2自动化助手(sunyink/MFABD2)v0.0.20 | 游戏版本：20261119 ( Cheer On! )",
     "github": "https://github.com/sunyink/MFABD2",
     "mirrorchyan_rid": "MFABD2",
     "mirrorchyan_multiplatform": true,

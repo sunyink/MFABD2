@@ -1,0 +1,434 @@
+{
+    "Equip_Daily_Switch": {
+        "desc": "[PC覆盖·2026-09-14] 上游 #462 把 Equip_HomePage 改成 timeout:1 的直通节点,调度腿(Equip_Skill_Call/[JumpBack]Global_ToSandBox)挪进本节点 next。原 PC 覆盖仍整字段替换 HomePage.next 挂真识别腿,继承 1ms 超时→必然瞬时超时→on_error 兜 Global_Null→装备日常 1.15 秒假成功零动作(09-14 05:44 实录)。修=PC 腿跟着挪到这里:保留 base 两腿,前置 PC 专用的 [JumpBack]Daily_End_CassetteHome_PC(与原 PC HomePage 覆盖语义一致)。",
+        "next": [
+            "[JumpBack]Daily_End_CassetteHome_PC",
+            "Equip_Skill_Call",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "Equip_Skill": {
+        "roi": [
+            76,
+            601,
+            1138,
+            34
+        ]
+    },
+    "Equip_EquipMakeGui": {
+        "desc": "确认制作装备界面",
+        "roi": [
+            1054,
+            652,
+            129,
+            38
+        ],
+        "target": [
+            836,
+            22,
+            21,
+            21
+        ]
+    },
+    "Equip_EquipSelect": {
+        "roi": [
+            473,
+            414,
+            355,
+            120
+        ]
+    },
+    "Equip_EquipMake": {
+        "roi": [
+            894,
+            636,
+            150,
+            71
+        ]
+    },
+    "Equip_EquipMakeClose": {
+        "roi": [
+            910,
+            153,
+            78,
+            78
+        ]
+    },
+    "Equip_EquipMakeBack": {
+        "target": [
+            102,
+            21,
+            14,
+            16
+        ]
+    },
+    "Equip_EquipGui": {
+        "roi": [
+            955,
+            656,
+            79,
+            27
+        ]
+    },
+    "Equip_EquipUp": {
+        "roi": [
+            1061,
+            653,
+            37,
+            35
+        ],
+        "template": [
+            "Equip_more.png"
+        ]
+    },
+    "Equip_EquipUp_CK": {
+        "roi": [
+            741,
+            351,
+            64,
+            57
+        ]
+    },
+    "Equip_EquipUpSelectN": {
+        "roi": [
+            856,
+            352,
+            106,
+            57
+        ],
+        "template": [
+            "Equip_N.png"
+        ]
+    },
+    "Equip_EquipUpSelectN_Confirm": {
+        "roi": [
+            856,
+            352,
+            106,
+            57
+        ]
+    },
+    "Equip_EquipUpSelect": {
+        "roi": [
+            1175,
+            661,
+            23,
+            18
+        ]
+    },
+    "Equip_EquipUp_EnterLV": {
+        "roi": [
+            395,
+            234,
+            24,
+            26
+        ]
+    },
+    "Equip_EquipUp_AndDec": {
+        "roi": [
+            847,
+            460,
+            40,
+            21
+        ]
+    },
+    "Equip_EquipUp_SetLv_Entry": {
+        "roi": [
+            771,
+            186,
+            145,
+            120
+        ]
+    },
+    "Equip_EquipUp_SetLv_SetLv_-1": {
+        "target": [
+            543,
+            227,
+            5,
+            6
+        ]
+    },
+    "Equip_Processing": {
+        "roi": [
+            564,
+            298,
+            147,
+            169
+        ]
+    },
+    "Equip_EquipUp_Action": {
+        "roi": [
+            653,
+            490,
+            96,
+            128
+        ]
+    },
+    "Equip_EquipUpResult": {
+        "roi": [
+            575,
+            491,
+            133,
+            88
+        ]
+    },
+    "Equip_Refine_filter": {
+        "roi": [
+            1125,
+            51,
+            33,
+            32
+        ],
+        "green_mask": true
+    },
+    "Equip_filterSR": {
+        "threshold": [
+            0.7
+        ]
+    },
+    "Equip_filterUR": {
+        "roi": [
+            559,
+            388,
+            56,
+            35
+        ],
+        "threshold": [
+            0.7
+        ]
+    },
+    "Equip_SRColorCk": {
+        "roi": [
+            474,
+            386,
+            68,
+            40
+        ]
+    },
+    "Equip_URColorCk": {
+        "roi": [
+            568,
+            392,
+            39,
+            27
+        ]
+    },
+    "Equip_filter+9": {
+        "roi": [
+            891,
+            234,
+            51,
+            26
+        ]
+    },
+    "Equip_+9ColorCk": {
+        "roi": [
+            889,
+            234,
+            51,
+            26
+        ]
+    },
+    "Equip_filter<C17": {
+        "roi": [
+            795,
+            316,
+            34,
+            14
+        ]
+    },
+    "Equip_filter<C17Ck": {
+        "roi": [
+            787,
+            308,
+            54,
+            29
+        ]
+    },
+    "Equip_filter<C10": {
+        "target": [
+            689,
+            312,
+            41,
+            20
+        ]
+    },
+    "Equip_filter<C10Ck": {
+        "roi": [
+            689,
+            312,
+            41,
+            20
+        ]
+    },
+    "Equip_filterON": {
+        "roi": [
+            872,
+            523,
+            95,
+            36
+        ]
+    },
+    "Equip_Sequen_Menu": {
+        "roi": [
+            1165,
+            49,
+            44,
+            37
+        ]
+    },
+    "Equip_Sequen_MenuOpenCk": {
+        "roi": [
+            956,
+            73,
+            208,
+            207
+        ]
+    },
+    "Equip_Sequen_MenuSwipDown": {
+        "begin": [
+            986,
+            269,
+            3,
+            3
+        ],
+        "end": [
+            986,
+            68,
+            3,
+            3
+        ]
+    },
+    "Equip_Sequen_MenuFind": {
+        "roi": [
+            904,
+            174,
+            294,
+            117
+        ]
+    },
+    "Equip_Sequen_CKAndExt": {
+        "roi": [
+            1100,
+            189,
+            41,
+            94
+        ]
+    },
+    "Equip_FindRefining": {
+        "target": [
+            513,
+            131,
+            10,
+            10
+        ]
+    },
+    "Equip_Refining_Menu=24": {
+        "roi": [
+            920,
+            419,
+            24,
+            18
+        ]
+    },
+    "Equip_filter_SubMenu_Mamono": {
+        "roi": [
+            443,
+            313,
+            55,
+            32
+        ]
+    },
+    "Rec_<Equip_Overdrive_RefLvMax_Second_Clr>_Clr_01": {
+        "roi": [
+            341,
+            312,
+            54,
+            32
+        ]
+    },
+    "Rec_<Equip_Overdrive_RefLvMax_Second_Clr>_Clr_02": {
+        "roi": [
+            544,
+            315,
+            66,
+            27
+        ]
+    },
+    "Equip_Overdrive_RefLvMax_OCR": {
+        "roi": [
+            324,
+            309,
+            293,
+            38
+        ]
+    },
+    "Equip_Refining": {
+        "roi": [
+            880,
+            439,
+            58,
+            92
+        ],
+        "only_rec": false
+    },
+    "Equip_TouchRefining": {
+        "roi": [
+            997,
+            654,
+            138,
+            38
+        ]
+    },
+    "Rec_<Equip_Backpack_Full>_Ocr_01": {
+        "roi": [
+            1112,
+            11,
+            33,
+            16
+        ]
+    },
+    "Rec_<Equip_Backpack_Full>_Ocr_02": {
+        "roi": [
+            226,
+            621,
+            41,
+            22
+        ]
+    },
+    "Equip_Backpack_Full_Enter": {
+        "roi": [
+            75,
+            60,
+            85,
+            296
+        ],
+        "green_mask": true
+    },
+    "Equip_Backpack_Equip_Enter": {
+        "roi": [
+            186,
+            15,
+            51,
+            36
+        ]
+    },
+    "Equip_Skill3_5_Nothing": {
+        "recognition": "DirectHit",
+        "roi": [
+            1164,
+            496,
+            69,
+            60
+        ]
+    },
+    "Equip_Skill3_5": {
+        "recognition": "DirectHit",
+        "roi": [
+            1164,
+            496,
+            69,
+            60
+        ]
+    }
+}

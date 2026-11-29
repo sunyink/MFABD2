@@ -74,12 +74,14 @@ class PurchaseSupplyTests(unittest.TestCase):
     def setUp(self):
         self.context = Reader()
         self.argv = NS(task_detail=NS(task_id=99), node_name="Arbitrage_Buy_Select_End",
-                       custom_action_param={})
+                       custom_action_param={"result": "bought"})
+        self.invalidate = Mock(return_value=True)
         for p in (patch.dict(lists._RUNS, clear=True),
                   patch.object(PersistentStore, "_current_account_id", "test"),
                   patch.object(buy, "sync_from_context", return_value=True),
                   patch.object(buy.store, "get_purchase_alignments", return_value={}),
                   patch.object(buy.store, "market_day", return_value=DAY),
+                  patch.object(buy.store, "invalidate_inventory_quantities", self.invalidate),
                   patch.object(buy.mfaalog, "info")):
             p.start()
             self.addCleanup(p.stop)
@@ -102,7 +104,7 @@ class PurchaseSupplyTests(unittest.TestCase):
     def test_default_confirmed_salt_shops_are_not_replenished(self):
         self.prepare()
         purchased = lists.completed_purchase_items(99, DAY)
-        sold = {"三国同盟", "被遗忘的战争", "试炼之路"}
+        sold = {"三国同盟", "被遗忘的战争", "试炼之路", "霍尔蒙克斯", "神圣审判", "美丽无望", "海滨天使"}
         self.assertTrue({(shop, "盐") for shop in sold} <= purchased)
         baseline = {row["shop_name"] for row in salt_plan()["requests"]}
         remaining = {row["shop_name"] for row in salt_plan(purchased)["requests"]}
@@ -197,6 +199,81 @@ class PurchaseSupplyTests(unittest.TestCase):
             self.assertTrue(buy.ArbitrageBuyComplete().run(self.context, self.argv))
         self.assertEqual(lists.completed_purchase_items(99, DAY), set())
 
+    def complete(self, result):
+        argv = NS(task_detail=NS(task_id=99), node_name="test", custom_action_param={"result": result})
+        self.assertTrue(buy.ArbitrageBuyComplete().run(self.context, argv))
+
+    def invalidated(self):
+        self.invalidate.assert_called_once()
+        return set(self.invalidate.call_args.args[0])
+
+    def test_bought_or_unconfirmed_invalidate_every_listed_item(self):
+        """U63：不管收藏勾没勾成，名单上的全部作废；扣款没核上不登记成交。"""
+        for outcome, recorded in (("bought", True), ("unconfirmed", False)):
+            with self.subTest(outcome=outcome):
+                self.invalidate.reset_mock()
+                run = self.prepare(complete=False)
+                self.complete(outcome)
+                self.assertEqual(self.invalidated(), {item for items in run["table"].values() for item in items})
+                self.assertIn("盐", self.invalidated())
+                self.assertEqual(self.invalidate.call_args.args[1], f"purchase_{outcome}")
+                self.assertEqual(bool(lists.completed_purchase_items(99, DAY)), recorded)
+
+    def test_empty_shop_records_day_but_keeps_stock(self):
+        self.prepare(complete=False)
+        self.complete("empty")
+        self.invalidate.assert_not_called()
+        self.assertIn(("三国同盟", "盐"), lists.completed_purchase_items(99, DAY))
+
+    def test_unverified_or_unreadable_cards_invalidate_their_whole_shelf(self):
+        catalog = lists.load_purchase_catalog()
+        self.custom("S16:三国同盟", set())
+        run = self.prepare(complete=False)
+        run["pending"].add("S16:三国同盟")                       # 收藏没核上：游戏里可能还留着旧星
+        run["failed_cards"]["S5:沙漠之花"] = "unreadable"        # 名单读不出：沿用游戏里现有的收藏
+        self.complete("bought")
+        for card in ("S16:三国同盟", "S5:沙漠之花"):
+            self.assertTrue({buy.canon(name) for name in catalog[card]["items"]} <= self.invalidated())
+
+    def test_missing_list_invalidates_whole_catalog_and_bad_param_is_treated_as_bought(self):
+        self.complete("bought")                                 # 名单准备失败后走了容错购买
+        catalog = {buy.canon(name) for row in lists.load_purchase_catalog().values() for name in row["items"]}
+        self.assertEqual(self.invalidated(), catalog)
+        self.assertEqual(lists.completed_purchase_items(99, DAY), set())
+        self.prepare(complete=False)
+        self.invalidate.reset_mock()
+        self.complete("typo")
+        self.invalidated()
+        self.assertEqual(lists.completed_purchase_items(99, DAY), set())
+
+    def test_unsynced_store_is_not_written_and_write_failure_still_records(self):
+        self.prepare(complete=False)
+        with patch.object(buy, "sync_from_context", return_value=False):
+            self.complete("bought")
+        self.invalidate.assert_not_called()
+        self.invalidate.return_value = False
+        self.prepare(complete=False)
+        self.complete("bought")
+        self.assertIn(("三国同盟", "盐"), lists.completed_purchase_items(99, DAY))
+
+    def test_pipeline_outcomes_and_only_gold_confirm_reaches_bought(self):
+        nodes = {"Arbitrage_Buy_Select_End": "bought", "Arbitrage_Favorit_Buy_Empty": "empty",
+                 "Arbitrage_Favorit_Buy_WRN": "unconfirmed"}
+        for name, outcome in nodes.items():
+            node = PIPE[name]
+            self.assertEqual((node["custom_action"], node["custom_action_param"], node["next"]),
+                             ("ArbitrageBuyComplete", {"result": outcome}, ["Arbitrage_Buy_Cleanup"]), name)
+        self.assertEqual(sorted(name for name, node in PIPE.items()
+                                if node.get("custom_action") == "ArbitrageBuyComplete"), sorted(nodes))
+        callers = [name for name, node in PIPE.items()
+                   if "Arbitrage_Buy_Select_End" in node.get("next", []) + node.get("on_error", [])]
+        self.assertEqual(callers, ["Arbitrage_Favorit_Buy_GlodConfirm"])
+        self.assertEqual(PIPE[callers[0]]["custom_recognition_param"]["direction"], "decrease")
+        self.assertIn("Arbitrage_Favorit_Buy_WRN", PIPE["Arbitrage_Favorit_Buy_SubMenu_BuyAction"]["next"])
+        pc = json.loads((ROOT / "assets/resource/pc/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
+        for name in nodes:
+            self.assertFalse({"next", "action", "custom_action", "custom_action_param"} & set(pc.get(name, {})))
+
     def test_ready_exception_reports_unverified_for_pipeline(self):
         with patch.object(buy, "get_purchase_run", side_effect=ValueError("bad state")):
             self.assertFalse(buy.ArbitrageBuyReady().run(self.context, self.argv))
@@ -212,7 +289,8 @@ class PurchaseSupplyTests(unittest.TestCase):
         self.prepare()
         purchased = lists.completed_purchase_items(99, DAY)
         plan = salt_plan(purchased)
-        self.context.run_task = lambda name: NS(status=NS(succeeded=True))
+        ran = []
+        self.context.run_task = lambda name: ran.append(name) or NS(status=NS(succeeded=True))
         with patch.object(replenish, "sync_from_context", return_value=True), \
              patch.object(replenish, "completed_purchase_items", return_value=purchased,
                           side_effect=ValueError("purchase context lost") if unavailable else None), \
@@ -226,6 +304,8 @@ class PurchaseSupplyTests(unittest.TestCase):
              patch.object(replenish, "execute_replenish_purchases", return_value={"status": "prepared"}):
             result = replenish.run_replenishment(self.context, 99, {"dry_run": True})
         self.assertEqual(result["status"], "prepared")
+        # 确有要买的、进店之前过一次换日切点（U82-2）
+        self.assertEqual(ran, ["Arbitrage_GlobalMarket_Ensure", "Ledger_Cutoff_Shop"])
         self.assertEqual(self.context.get_anchor("Replenish_ShopEntry"), "Arbitrage_Merchant_Entry")
         self.assertEqual(build.call_count, 2)
         ceiling = sum(discounted_purchase_price(item["price_reference"]) * min(item["daily_limit_reference"], 99999)
@@ -314,7 +394,8 @@ class DiscountPurchaseTests(unittest.TestCase):
                     adjuster.action.assert_called_once_with("min_node")
                     adjuster.adjust.assert_not_called()
 
-    def test_discounted_chili_unlocks_profitable_recipe(self):
+    def test_four_star_tonic_makes_sweet_chili_shrimp_unprofitable(self):
+        # 四星每份 7 瓶：786 − 材料 496 − 315 = −25，按「星级＝瓶数」时会误判为可补买。
         name = "甜辣鲜虾"
         entry = NS(name=name, enabled=True, reason="", entry="test_recipe")
         market = {"day": DAY, "complete": True, "items": [
@@ -324,11 +405,28 @@ class DiscountPurchaseTests(unittest.TestCase):
         inventory = {"虾": 5259, "小麦": 16553, "料酒": 516, "甜辣酱": 0}
         plan = build_replenish_plan([entry], inventory, market, supply, day=DAY, budget=10800, sell_names={name},
                                     profit_surrender_percent=100)
-        self.assertEqual(plan["cook_today_candidates"], [name])
-        self.assertEqual((plan["requests"][0]["target"], plan["requests"][0]["max_unit_price"]), (100, 108))
-        self.assertEqual((plan["estimated_spend"], plan["allocations"][0]["portions"],
-                          plan["allocations"][0]["estimated_gain"]), (10800, 50, 1300))
+        self.assertEqual((plan["cook_today_candidates"], plan["requests"]), ([], []))
+        self.assertEqual([row["reason"] for row in plan["skipped"] if row["recipe"] == name],
+                         ["cooking_not_better_than_raw_sale"])
         self.assertEqual(DATA["tonic_unit_price"], 45)
+
+    def test_three_star_replenish_counts_five_tonic_bottles(self):
+        name = "鱼子酱蛋包饭"
+        entry = NS(name=name, enabled=True, reason="", entry="test_recipe")
+        market = {"day": DAY, "complete": True, "items": [
+            {"name": item, "peak_price": price} for item, price in
+            {name: 494, "鱼子酱罐头": 72, "鸡蛋": 12, "黄油": 30}.items()]}
+        supply = {**DATA, "shops": {"美丽无望": DATA["shops"]["美丽无望"]}}
+        inventory = {"鱼子酱罐头": 0, "鸡蛋": 1000, "黄油": 1000}
+        plan = build_replenish_plan([entry], inventory, market, supply, day=DAY, budget=9000, sell_names={name},
+                                    profit_surrender_percent=100)
+        allocation = plan["allocations"][0]
+        self.assertEqual(plan["cook_today_candidates"], [name])
+        self.assertEqual((plan["requests"][0]["target"], plan["requests"][0]["max_unit_price"]), (100, 90))
+        # 494 − 材料 228 − 5 瓶×45 = 41；买价高于直卖 (90−72)×2 = 36 后每份剩 5。
+        self.assertEqual(allocation["profit_basis"]["base_gain_per_portion"], 41)
+        self.assertEqual((allocation["portions"], allocation["estimated_gain"]), (50, 250))
+        self.assertEqual((allocation["estimated_tonic_count"], allocation["estimated_tonic_cost"]), (250, 11250))
 
     def test_regular_purchase_navigation_keeps_discount_entry(self):
         for name in ("Arbitrage_Buy_Open", "Arbitrage_Buy_CurrentFavorites"):
@@ -431,7 +529,7 @@ class ShopAnchorLifetimeTests(unittest.TestCase):
         return NS(custom_action_param=json.dumps({"mode": mode, "sale_scope": scope}))
 
     def test_each_sale_stage_overwrites_at_start_and_clears_after_whole_run(self):
-        for mode, scope in (("preview_possess", "recipes"), ("sell", "recipes"), ("sell", "materials")):
+        for mode, scope in (("sell", "recipes"), ("sell", "materials")):
             with self.subTest(mode=mode, scope=scope):
                 self.context.set_anchor(self.anchor, "Arbitrage_Merchant_Entry")
 

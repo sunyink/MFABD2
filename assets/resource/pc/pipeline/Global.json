@@ -1,0 +1,608 @@
+{
+    "Global_HomeButton_Once": {
+        "desc": "点击一次主页面图标。|[PC覆盖·2026-07-19] 追加竞技场准备界面右上Home药丸图标模板(Or语义,base两张保留):复位链被'返回战场'挂起块劫持进竞技场后,base安卓模板在该界面仅0.435/0.555<0.7全miss→逃生链断裂,20s超时任务死。MainHome_ArenaPrep_PC.png 26x26从07-18 19:51:53尸检帧裁,自匹配1.000/次日竞技场帧交叉0.847@(1184,27)/主页负样本0.366/图鉴负样本-0.044。与气泡守卫构成自愈组合:误入竞技场→无人抢答→本节点认出Home→点击回箱庭→链条重试。|[PC覆盖·2026-10-18] MainHomeRIceGE 两张都列:base 40x40 与 pc 版(改名 MainHomeRIceGE_PC.png,32x32)各认一部分画面(47份PC日志回放,进小屋18次命中里 base 独占4、pc 独占2)。MaaFw 5.14.3 起同名模板只取后加载的包,不改名 pc 版会顶掉 base 版。",
+        "template": [
+            "MainHomeIceGE.png",
+            "MainHomeRIceGE.png",
+            "MainHomeRIceGE_PC.png",
+            "MainHome_ArenaPrep_PC.png"
+        ]
+    },
+    "Global_BackPageHub_Once": {
+        "desc": "其他页面,返回按钮(一次性)。|[PC覆盖] 【2026-07-03实机】PC抽卡商店页(服装抽抽乐)左上返回箭头为暗色胶囊条细线'<'样式,base三张安卓模板实跑分仅0.14~0.25<阈0.7全miss→一键速抽后Global_ToHomePage回主页8s超时Exception,AREA2#装备池永远轮不到(装备免费抽漏抽根因)。从PC 720实帧裁BackBut_DarkCapsule_PC.png(36x32,自匹配0.0)追加进列表(Or语义,不影响其他页);base三张保留兼容其余页面。green_mask沿用(新模板无绿区不受影响)。|【2026-07-14实录】复发变体:PC点击后鼠标光标停驻在按钮正中,Win32截图带光标→模板区被光标箭头污染,干净模板0.98骤降0.654~0.686<0.7连miss(08:56:52~08:57:00逐秒实测)→回家链再死→装备池再漏。从当日on_error帧(08.57.00.307)裁同框'按钮+停驻光标'态BackBut_DarkCapsule_PC2.png(36x32,污染帧自匹配1.0)再追加;光标由点击落点决定,位置确定性强。",
+        "template": [
+            "BackButGe.png",
+            "BackButGe2.png",
+            "UI_qsback.png",
+            "BackBut_DarkCapsule_PC.png",
+            "BackBut_DarkCapsule_PC2.png"
+        ]
+    },
+    "Global_QuickCart_MenuReset": {
+        "template": [
+            "QuickCartGeadai.png"
+        ]
+    },
+    "Global_ToHomePage_Crash": {
+        "desc": "[PC新增] 餐馆场景退出:OCR'格鲁菲餐厅'标题(roi同pc Daily_Busin_Entered已校准)命中则点右上Home按钮(720实测中心(1197,39))回箱庭,后续HomeButton分支接手回主页.|[PC覆盖·2026-10-18] MainHomeRIceGE 两张都列:base 40x40 与 pc 版(改名 MainHomeRIceGE_PC.png,32x32)各认一部分画面(47份PC日志回放,进小屋18次命中里 base 独占4、pc 独占2)。MaaFw 5.14.3 起同名模板只取后加载的包,不改名 pc 版会顶掉 base 版。",
+        "template": [
+            "MainHomeRIceGE.png",
+            "MainHomeRIceGE_PC.png"
+        ],
+        "next": [
+            "Global_ToHomePage_Enter",
+            "Global_ToHomePage_HomeButton",
+            "[JumpBack]Global_WaitingForLoading"
+        ],
+        "focus": "G=1.餐馆场景,点Home退出"
+    },
+    "Global_ToHomePage": {
+        "desc": "[PC覆盖] base 原列表在 Reset 前插入「点击画面」结算提示的处理;base 改这里的 next 时要同步",
+        "next": [
+            "Global_ToHomePage_Enter",
+            "Global_ToHomePage_HomeButton",
+            "[JumpBack]StartGame_7dAD_Check",
+            "[JumpBack]Global_ToHomePage_TapScreen_PC",
+            "Global_ToHomePage_Reset"
+        ]
+    },
+    "Global_ToHomePage_TapScreen_PC": {
+        "desc": "[PC新增] 回主界面途中遇到「点击画面…」结算提示就点掉(如救赎之塔快速战斗的二次结算);PC 关了 Panic 重启兜底,卡在这种提示上就回不去。roi 与文字同 Redemption_Evil_Redemption_Result",
+        "max_hit": 5,
+        "recognition": "OCR",
+        "roi": [
+            360,
+            415,
+            870,
+            290
+        ],
+        "expected": [
+            "点击画面",
+            "點擊畫面"
+        ],
+        "action": "Click",
+        "post_delay": 2500,
+        "focus": "GO.点掉结算提示「点击画面」"
+    },
+    "Global_BackToPve_Anc": {
+        "desc": "【传统卡带识别链-标准入口】|[PC覆盖·2026-07-21] next前插段位结算弹窗确认(见Global_RankSettleModal_Confirm)。Anc是DirectHit纯路由节点,每轮复位必经→弹窗在则先OCR命中点确认、JumpBack回起点重走复位;弹窗不在则miss,照常走ToCardMenu。只前插一个识别分支,不碰锚点BackToPack逻辑。",
+        "next": [
+            "[JumpBack]Global_RankSettleModal_Confirm",
+            "Global_BackToPve_ToCardMenu",
+            "[JumpBack]Global_HomeButton_Once",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "Global_BackToPve_ToCardMenu": {
+        "desc": "[PC覆盖·2026-07-23] 防双击轮盘赌:base无post_delay,点击(1111,650)后~0.5s即复查Tp1,开卡集动画~1.2s实测必miss→~0.8s后二次点击。07-23 08:36实锤:首击已开卡集(Tp1隔帧0.951命中),次击压中右下挂起会话块→关卡集转进黄金竞技场。post_delay 2000让首击结果渲染完再复查;next整组重写=base两项+弹窗接手+竞技场逃生(它自己在异常场景超时也不再漏进Null假成功,on_error挂重试垫)。",
+        "target": [
+            1174,
+            650,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "target": [
+                364,
+                13,
+                587,
+                59
+            ]
+        },
+        "next": [
+            "Global_BackToPve_CardMenu_Tp1",
+            "[JumpBack]StartGame_Special",
+            "[JumpBack]Global_RankSettleModal_Confirm",
+            "Global_BackToPve_ToCardMenu"
+        ],
+        "on_error": [
+            "Global_ArenaEscape_PC",
+            "Global_ResetChain_Retry_PC"
+        ]
+    },
+    "Global_BackToPve_CardMenu_Tp1": {
+        "desc": "判断在传统卡带界面。|[PC覆盖·2026-07-22] next 首位前插 Global_ArenaEscape_PC(误入竞技场逃生),base 原有三项原样保留在后。|[07-23] 再前插[JumpBack]StartGame_Special:竞技场里可叠赛季结算弹窗(黄金竞技场体验赛季奖励,#393场景,08:36 on_error帧实拍),全屏模态盖住Home药丸→ArenaEscape 21秒全miss是遮挡所致非模板问题;StartGame_Special(base已适配该弹窗,点(39,444)左缘安全区消除)先消弹窗,JumpBack回本循环后ArenaEscape接手。RankSettleModal_Confirm同插:劫持后若弹的是段位弹窗(带居中'确认',今晨08:26 PVP段实弹过)则由它接——该识别器原只挂Anc层,进Tp1子循环后不可达。on_error挂重试垫堵死默认Null假成功出口。",
+        "roi": [
+            150,
+            4,
+            178,
+            64
+        ],
+        "next": [
+            "[JumpBack]StartGame_Special",
+            "[JumpBack]Global_RankSettleModal_Confirm",
+            "Global_ArenaEscape_PC",
+            "[JumpBack]Global_CardMenu_RewardBubble_TurnOFF",
+            "Global_BackToPve_CardMenu_Tp2",
+            "[JumpBack]Global_BackToPve_PVEBookSwipe"
+        ],
+        "on_error": [
+            "Global_ResetChain_Retry_PC"
+        ]
+    },
+    "Global_BackToPve_CardMenu_Tp2": {
+        "roi": [
+            98,
+            81,
+            92,
+            30
+        ]
+    },
+    "Global_BackToPve_CardMenu_Tp3": {
+        "roi": [
+            71,
+            290,
+            227,
+            165
+        ]
+    },
+    "Global_BackToPve_PVEBookSwipe": {
+        "desc": "卡带菜单竖划回顶。|[PC覆盖·2026-07-13预防] base begin/end x=30在PC布局是列表外死区(sunyink 2#链2026-07-03实录:连划5轮页面纹丝不动),拖拽点移进货架区x150,方向长度沿用base。",
+        "begin": [
+            150,
+            300,
+            1,
+            1
+        ],
+        "end": [
+            150,
+            700,
+            1,
+            1
+        ]
+    },
+    "Global_BackToPve_PVEBookSwipe_Lift": {
+        "desc": "剧情行横向复位swipe(回滚到PACK1)。|[PC覆盖·2026-07-13实录] base begin/end y445在PC珍藏集布局落在剧情行(y300-430)与角色行(y490+)之间的货架缝,拖了个寂寞→行不归位→Tp3(pack1固定位)恒0.46→Lift无限循环(23:30实录)。y下移到剧情行内370(同sunyink 2#链2026-07-03同坑修法)。",
+        "begin": [
+            150,
+            370,
+            1,
+            1
+        ],
+        "end": [
+            1264,
+            370,
+            1,
+            1
+        ]
+    },
+    "Global_BackToPve_TouchPVE2#Pack": {
+        "roi": [
+            264,
+            254,
+            377,
+            214
+        ]
+    },
+    "Global_BackToQC_RewardBubble_TurnOFF": {
+        "desc": "[PC覆盖] base 的 roi 在 PC 快速卡带「战斗玩法」页签会误中背景黄像素、反复空点;改成白钮、黄轨、「查看战场奖励」文字三项都成立才点",
+        "all_of": [
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1177,
+                    575,
+                    13,
+                    7
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        0,
+                        0,
+                        170
+                    ]
+                ],
+                "upper": [
+                    [
+                        180,
+                        70,
+                        255
+                    ]
+                ],
+                "count": 30
+            },
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1154,
+                    575,
+                    16,
+                    17
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        15,
+                        80,
+                        120
+                    ]
+                ],
+                "upper": [
+                    [
+                        35,
+                        255,
+                        255
+                    ]
+                ],
+                "count": 80
+            },
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    1050,
+                    564,
+                    102,
+                    37
+                ],
+                "expected": [
+                    "查看战场奖励",
+                    "查看戰場獎勵"
+                ]
+            }
+        ],
+        "target": [
+            1169,
+            582,
+            3,
+            3
+        ],
+        "focus": "GO.QC.PC关闭战场奖励气泡"
+    },
+    "Global_CardMenu_RewardBubble_TurnOFF": {
+        "desc": "检查QC,卡带奖励气泡,若黄则点击关闭。|[PC覆盖·2026-07-19] And追加'游戏卡珍藏集'标题OCR守卫(第三成员,尾插不改And box=首子项即点击落点):base裸判定=[1098,35,44,10]数黄像素>=10,竞技场准备界面右上阵形/补充次数面板实测53黄px假阳性(07-18 19:51实录)→复位链误入竞技场后本节点每轮抢答点(1122,42)空点25s,压制链条自带的HomeButton逃生,套利整任务静默零执行。守卫roi/expected与Tp1同源,气泡开关在右上与左上标题互不遮挡。",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1098,
+                    35,
+                    44,
+                    10
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Sub_SieveExpand_Yew_Clr",
+            "Global_BackToPve_CardMenu_Tp1"
+        ]
+    },
+    "Global_BackToQC_StoryCor": {
+        "desc": "剧情页签色核。|[PC覆盖·2026-07-12日志实测] PC高亮白像素214~295(本节点色下限203较严故基数小),base count:200贴地飞行(最低仅高出14px,任意抗锯齿/动画抖动就翻车)。count降150留~30%余量。",
+        "count": 150
+    },
+    "Global_BackToQC_EventCor": {
+        "desc": "活动页签色核。|[PC覆盖·2026-07-12] 无PC实测样本,但与玩法页签同字数(5字)同色下限[167,167,165],高亮像素预期同为~380量级,base count:500必挂。随玩法页签同步降300。",
+        "count": 300
+    },
+    "Global_BackToQC_ManagerCor": {
+        "desc": "店长页签色核。|[PC覆盖·2026-07-12] 同EventCor:与玩法页签同字数同色下限,base count:500在PC预期必挂,随组降300。(CharacterCor base本为300≈实测安全线,不动)",
+        "count": 300
+    },
+    "Global_BackToQC_BattleplayCor": {
+        "desc": "战斗玩法页签色核。|[PC覆盖·2026-07-11/12实录·原Gameplay覆写] base count:500在PC够不到——高亮白像素实测376~446(主峰380)→SelectBattleplay反复点tab死循环;count降300留~20%余量,非高亮灰字远低于此不误判。|官方拆分后PC繁中标签为'戰鬥遊戲卡'(5字),与拆分前'玩法游戏卡'同字数,像素量级不变,实测值继续适用。",
+        "count": 300
+    },
+    "Global_BackToQC_LifeplayCor": {
+        "desc": "生活玩法页签色核。|[PC覆盖] 同BattleplayCor:繁中'生活遊戲卡'(5字)同色下限[167,167,165],高亮像素同为~380量级,base count:500必挂,随组降300。",
+        "count": 300
+    },
+    "Anc_SliderSwitch_YewOn_Clr": {
+        "lower": [
+            [
+                16,
+                175,
+                148
+            ]
+        ],
+        "upper": [
+            [
+                24,
+                205,
+                185
+            ]
+        ]
+    },
+    "Anc_SliderSwitch_GryOff_Clr": {
+        "lower": [
+            [
+                98,
+                56,
+                33
+            ]
+        ],
+        "upper": [
+            [
+                115,
+                80,
+                45
+            ]
+        ]
+    },
+    "Global_ERR_AtFish": {
+        "roi": [
+            1161,
+            12,
+            70,
+            47
+        ],
+        "template": [
+            "UI_BoatToDock.png"
+        ]
+    },
+    "Global_ERR_AtFish_SubMenu": {
+        "roi": [
+            665,
+            376,
+            96,
+            91
+        ],
+        "only_rec": false
+    },
+    "Rec_HomePage_GA_Ocr": {
+        "desc": "[识别]主页,抽卡文字。[PC覆盖]MFA实测(720空间):头像黄圈底~y654,'抽抽乐'文字y659~683/x98~156;533bcf4加only_rec(仅识别提速)要求roi紧贴字,而bf4769f收紧[83,668,60,26]又裁字顶~9px→读'抽乐'→精确匹配恒false→Global_ToHomePage(inverse)误判离家点走bot→死循环。改:roi[79,660,82,30]避黄圈罩全字+expected'抽抽?乐'容裁字;并关only_rec(放宽roi与仅识别冲突会读空,回退检测模式,检测自行定位字框,仅+~12ms)",
+        "roi": [
+            79,
+            660,
+            82,
+            30
+        ]
+    },
+    "Rec_HomePage_GA_Clr": {
+        "desc": "[识别]主页,抽卡文字背后颜色.roi硬编码。[PC覆盖]同步GA_Ocr新框[79,660,82,30];PC 720'抽抽乐'白字像素实测149,base count:150差1像素恒失败拖垮And→降count到100留余量。安全:And里GA_Ocr(抽抽乐)才是主闸,非主页读不到,GA_Clr松不会误判",
+        "roi": [
+            79,
+            660,
+            82,
+            30
+        ],
+        "count": 50
+    },
+    "Rec_SandBox_Pin_Tpl": {
+        "desc": "[PC覆盖·07-23追加] 商队城镇(PACK5)PC快捷栏重排:安卓pin.png在城镇箱庭实测0.604<0.7恒miss→Arbitrage_OperationsMain_Sandplay(Or pin/Run)双腿全断→Card5#_Goin超时走默认Null假成功,套利在正确卡带里'找不到商人'静默停(07-23 09:06/09:14两轮实录)。pin_PC_town.png从09:06 on_error帧(1199,660,30,28)裁,离线验:自match 1.000/09:14交叉1.000/主页负样0.307/竞技场负样0.448。Or语义追加,故事箱庭里原pin.png继续工作。",
+        "roi": [
+            1090,
+            646,
+            148,
+            55
+        ],
+        "template": [
+            "pin.png",
+            "pin_PC_town.png"
+        ],
+        "green_mask": true
+    },
+    "Rec_SandBox_Run_Tpl": {
+        "roi": [
+            1067,
+            539,
+            108,
+            111
+        ]
+    },
+    "Rec_SandBox_Pin3_Tpl": {
+        "desc": "[识别]箱庭,'pin 第3组'按钮的UI。|[PC覆盖·2026-06-30修] 与Rec_SandBox_Pin_Tpl同用pin.png,但PC覆盖只给Pin_Tpl加了green_mask漏了本节点→同按钮同模板不带green_mask仅0.459<0.7→Equip_Skill_Tap3卡死。证据:Global_ToSandBox_Enter里带green_mask的Pin_Tpl在第3pin[1198,655]打0.860。修:补green_mask:true;roi[1195,655,41,39]右缘1236裁掉第3pin(1198+40=1238)→放宽到[1188,646,56,52]罩全(x1188避开第2pin≤1187)",
+        "roi": [
+            1188,
+            646,
+            56,
+            52
+        ],
+        "template": [
+            "pin.png",
+            "pin_PC.png"
+        ],
+        "green_mask": true
+    },
+    "Rec_Pack_FantasiaSquare": {
+        "roi": [
+            623,
+            632,
+            134,
+            67
+        ]
+    },
+    "Rec_Pack_GoldenColosseum": {
+        "roi": [
+            79,
+            613,
+            96,
+            56
+        ]
+    },
+    "Rec_Pack_GlupyDiner": {
+        "roi": [
+            72,
+            11,
+            145,
+            67
+        ]
+    },
+    "Agt_Currency_Gold_Icon_Tpl": {
+        "template": [
+            "Currency/Gold_PC.png"
+        ]
+    },
+    "Agt_Currency_Tonic_Icon_Tpl": {
+        "template": [
+            "Currency/Tonic_PC.png"
+        ]
+    },
+    "Agt_Currency_Number_Ocr": {
+        "attach": {
+            "half_height": 14,
+            "tail_width": 100
+        }
+    },
+    "Agt_Currency_Diamond_Free_Ocr": {
+        "roi": [
+            440,
+            314,
+            150,
+            22
+        ]
+    },
+    "Agt_Currency_Diamond_Paid_Ocr": {
+        "roi": [
+            440,
+            335,
+            150,
+            24
+        ]
+    },
+    "Global_DiamondDetail_Open": {
+        "template": [
+            "Currency/Diamond_PC.png"
+        ]
+    },
+    "Rec_DiamondPopup_Title_Ocr": {
+        "roi": [
+            318,
+            212,
+            90,
+            46
+        ]
+    },
+    "Rec_DiamondPopup_Expand_Tpl": {
+        "roi": [
+            380,
+            256,
+            200,
+            32
+        ],
+        "template": [
+            "Currency/Expand_PC.png"
+        ]
+    },
+    "Global_DiamondDetail_Shown": {
+        "roi": [
+            334,
+            280,
+            100,
+            34
+        ]
+    },
+    "Global_DiamondDetail_Close": {
+        "target": [
+            933,
+            203,
+            25,
+            25
+        ]
+    },
+    "Global_ArenaEscape_PC": {
+        "desc": "[PC新增·2026-07-22] 复位链误入竞技场准备界面的逃生口。触发路径:主页右下QC区在竞技场会话挂起时会多出'返回战场'与'游戏中'两块(#394),base Global_BackToPve_ToCardMenu 的固定 target(1111,650)正落在'游戏中'卡带块上→点下去回到竞技场准备界面(07-18 19:51 / 07-22 10:14 两次实录),此后复位链所有识别在该界面全 miss 空转至超时,套利整任务静默 SUCCEEDED。|挂点说明:PR#396 曾把 Home 逃生挂在 Global_BackToPve_Anc.next,但链条一旦进入 CardMenu_Tp1 的 JumpBack 子循环,候选集就固定为{Tp1,RewardBubble,Tp2,PVEBookSwipe}再不回 Anc 层——07-22 实录 23 秒内 HomeButton_Once 一次都没被评估。故本节点改挂 Tp1.next 首位,进入真正在轮询的候选集。|模板 MainHome_ArenaPrep_PC.png 为竞技场准备界面右上 Home 药丸(07-18 尸检帧裁,自匹配1.000/次日竞技场帧0.847/主页负样本0.366/图鉴页-0.04),阈0.75 两侧余量充足,珍藏集正常态不误伤。max_hit:3 防止挂起会话未清导致'逃生→再误入'无限循环。",
+        "max_hit": 3,
+        "recognition": "TemplateMatch",
+        "roi": [
+            1132,
+            4,
+            122,
+            77
+        ],
+        "template": [
+            "MainHome_ArenaPrep_PC.png"
+        ],
+        "threshold": [
+            0.75
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "[JumpBack]Global_WaitingForLoading",
+            "Global_BackToPve_Anc"
+        ],
+        "focus": "G=1.误入竞技场,点Home逃生"
+    },
+    "Global_ResetChain_Retry_PC": {
+        "desc": "[PC新增·2026-07-23] 复位链超时救援垫。08:36实锤:Tp1的next耗尽20s超时后无自定义on_error→MFA默认Global_Null兜底恒命中且next空→流程以SUCCEEDED结束——竞技场劫持被翻译成'任务完成',买货零执行仍报成功。本节点DirectHit恒中,整链重回Anc再试;max_hit 2耗尽后不再命中→on_error全miss→流程以失败终止,GUI可见,绝不再假成功(自定义on_error覆盖默认Null兜底,MFA #1219语义)。",
+        "max_hit": 2,
+        "post_delay": 1000,
+        "next": [
+            "Global_BackToPve_Anc"
+        ],
+        "focus": "G=1.复位链超时!重回Anc整链重试"
+    },
+    "Global_BackToPve2#_CardMenu": {
+        "recognition": "DirectHit",
+        "roi": [
+            150,
+            4,
+            178,
+            64
+        ]
+    },
+    "Global_BackToPve2#_PVEBookSwipe": {
+        "desc": "识别活动游戏卡→下拖回滚。|[PC覆盖·2026-07-03] 珍藏集记忆上次滚动位,重进仍停深处;base竖划begin/end x=30在PC新布局落在列表外死区:19:38实录连划5轮识别box恒(103,549)页面纹丝不动→卡带复位滚动态自救失效。拖拽点移进货架区x150,方向长度沿用base(下拖=回滚向上)。roi不变(活动游戏卡标签仍命中)。",
+        "recognition": "DirectHit",
+        "roi": [
+            88,
+            536,
+            110,
+            44
+        ]
+    },
+    "Global_BackToPve2#_PVEBookSwipe_Lift": {
+        "desc": "剧情行横向复位swipe。|[PC覆盖·2026-07-03版本更新重校] 珍藏集顶部新增'店长游戏卡 1/1'区,把'剧情游戏卡'标签从y~95挤到y~272、剧情卡行挤到y315-430;旧roi[95,79,106,38]读到'店长游戏卡'恒miss。roi→[95,262,120,40];base横swipe y215在新布局是空货架,begin/end下移到剧情行y370。",
+        "recognition": "DirectHit",
+        "roi": [
+            95,
+            262,
+            120,
+            40
+        ]
+    },
+    "Global_BackToPve2#_TouchPVEBook": {
+        "desc": "点击PVE本子2(剧情PACK2卡)。|[PC覆盖·2026-07-03版本更新重校] 新布局剧情卡行y315-430,pve2.png实测命中(339,323)分0.882;旧roi[278,112,187,108]在新布局罩着店长区旁空货架(实测0.365),滚动态下别的卡漂进roi误匹配→点卡缝无效→无max_hit死循环(卡带复位永动,2026-07-03实录)。roi→[280,295,200,130]。实机验证:点击卡身(353,362)成功插卡进加载。",
+        "recognition": "DirectHit",
+        "roi": [
+            280,
+            295,
+            200,
+            130
+        ]
+    },
+    "Global_BackToQC1_Menu_Cor": {
+        "recognition": "DirectHit",
+        "roi": [
+            166,
+            566,
+            112,
+            34
+        ]
+    },
+    "Global_RankSettleModal_Confirm": {
+        "desc": "[PC新增·2026-07-21] 竞技场段位结算弹窗(段位下滑/晋升)确认。竞技场打完只要段位有变动即弹,非赛季一次性事件(07-20蓝宝石I/07-21蓝宝石II连日实录)。base StartGame_SeasonSet(挂在ToHomePage的on_error兜底)OCR roi[781,520,325,84]只罩赛季更新弹窗右下'开始游戏'按钮,而段位弹窗的'确认'在正中央下方(约640,670)完全在其roi之外→漏接→复位链在此全屏modal上所有识别(Tp1游戏卡珍藏集标题/Tp2店长游戏卡/PVEBookSwipe翻书)全miss空转至超时,套利进图失败、整任务静默SUCCEEDED(07-18/07-20/07-21连三次29秒速通,商人/购买/出售全没跑)。本节点OCR居中确认按钮并点命中框中心;roi[500,640,280,60]经蓝宝石I/II两帧渲染验证稳罩'确认'两字,正常主页/珍藏集该位置无按钮故不误伤。",
+        "recognition": "OCR",
+        "roi": [
+            500,
+            640,
+            280,
+            60
+        ],
+        "expected": [
+            "确认",
+            "確認"
+        ],
+        "action": "Click"
+    },
+    "Rec_「Global_WaitingForLoading」_05": {
+        "desc": "[识别]转场等待03,大色块-黑"
+    }
+}

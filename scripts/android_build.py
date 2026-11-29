@@ -10,6 +10,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+import release_interface
 import version_rules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,18 +143,27 @@ def replace_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
-def apply_identity_to_profile(profile: Path, segment: str, identity: str) -> None:
-    """Carve the CI package name out of the PI profile.
+def apply_identity_to_profile(profile: Path, segment: str, identity: str,
+                              mirrorchyan_rid: str = "") -> None:
+    """Carve the CI package name out of the PI profile, and give the RID to release only.
 
     Upstream composes applicationId as BASE_APPLICATION_ID + '.' + the profile's
     app.id and offers no applicationIdSuffix, so this segment is the only lever.
     Release rewrites it to itself, which still asserts that the anchor exists.
+
+    MirrorChyan only ever receives the released APK; a CI build asking it for updates
+    would be offered a package it cannot install over. Upstream prefers the profile's
+    update.mirrorchyanRid to the PI field, which install.py drops for Android.
     """
-    text = profile.read_text(encoding="utf-8")
-    profile.write_text(
-        replace_once(text, f"  id: {segment}", f"  id: {id_segment(segment, identity)}"),
-        encoding="utf-8",
-    )
+    text = replace_once(profile.read_text(encoding="utf-8"),
+                        f"  id: {segment}", f"  id: {id_segment(segment, identity)}")
+    if identity == RELEASE:
+        if not mirrorchyan_rid:
+            raise ValueError("The released identity needs a MirrorChyan RID")
+        if re.search(r"^update:", text, re.MULTILINE):
+            raise ValueError("PI profile already declares an update section")
+        text = text.rstrip("\n") + f"\nupdate:\n  mirrorchyanRid: {mirrorchyan_rid}\n"
+    profile.write_text(text, encoding="utf-8")
 
 
 def prepare_ui(upstream: Path, settings: dict, code: int, identity: str = RELEASE,
@@ -161,14 +171,23 @@ def prepare_ui(upstream: Path, settings: dict, code: int, identity: str = RELEAS
     prefix, segment = settings["application_id"].rsplit('.', 1)
     if segment != "mfabd2" or not re.fullmatch(r"[a-z][a-z0-9_.]*", prefix):
         raise ValueError("Application ID must match the mfabd2 profile")
-    apply_identity_to_profile(profile or ROOT / "android/pi-profile.yaml", segment, identity)
+    # The RID comes from the source: release_interface.narrow_to_android drops it from the APK's
+    # interface.json, and this profile entry is where the released identity gets it back.
+    interface = release_interface.load_source(ROOT / "assets/interface.json")
+    apply_identity_to_profile(profile or ROOT / "android/pi-profile.yaml", segment, identity,
+                              interface.get("mirrorchyan_rid", ""))
     gradle = upstream / "build-logic/convention/src/main/kotlin/com/aliothmoon/maafw/gradle"
     app_path = gradle / "AndroidApplicationConventionPlugin.kt"
     app = app_path.read_text(encoding="utf-8")
     app = replace_once(app, 'private const val BASE_APPLICATION_ID = "com.aliothmoon.maafw"',
                        f'private const val BASE_APPLICATION_ID = "{prefix}"')
-    app = replace_once(app, 'private val SHIPPED_ABIS = listOf("arm64-v8a", "x86_64")',
-                       'private val SHIPPED_ABIS = listOf("arm64-v8a")')
+    # v0.2.2 reads this setting from local.properties, not Gradle -P arguments.
+    properties_path = upstream / "local.properties"
+    properties = properties_path.read_text(encoding="utf-8") if properties_path.is_file() else ""
+    lines = [line for line in properties.splitlines()
+             if not re.match(r"^\s*build\.releaseAbi\s*[=:]", line)]
+    lines.append("build.releaseAbi=arm64-v8a")
+    properties_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     version_path = gradle / "GitVersion.kt"
     version = version_path.read_text(encoding="utf-8")
     marker = "internal fun Project.gitVersionCode(): Int {"
@@ -184,7 +203,7 @@ def prepare_ui(upstream: Path, settings: dict, code: int, identity: str = RELEAS
     source = module.read_text(encoding="utf-8")
     source = replace_once(source, "import com.aliothmoon.maafw.update.GitHubUpdateClient",
                           "import com.aliothmoon.maafw.update.Mfabd2GitHubUpdateClient")
-    source = replace_once(source, "single { GitHubUpdateClient(get()) }",
+    source = replace_once(source, "single { GitHubUpdateClient(get(), get<MirrorChyanUpdateClient>()::latestRelease) }",
                           "single { Mfabd2GitHubUpdateClient(get(), get()) }")
     source = replace_once(source, "get<GitHubUpdateClient>()", "get<Mfabd2GitHubUpdateClient>()")
     module.write_text(source, encoding="utf-8")

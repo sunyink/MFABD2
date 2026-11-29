@@ -1,0 +1,687 @@
+{
+    "Rec_<Collect_TeleportRecall_Skill>_Tpl": {
+        "roi": [
+            1091,
+            459,
+            64,
+            65
+        ]
+    },
+    "Collect_ForceTeleporCircle": {
+        "roi": [
+            1117,
+            476,
+            11,
+            3
+        ]
+    },
+    "Collect_ForceTelepor_SelectNormal": {
+        "desc": "PC技能卡等级到名称的反向点击偏移，沿用砍价练习的35像素纵向间距。",
+        "target_offset": [
+            0,
+            -35,
+            0,
+            0
+        ]
+    },
+    "Rec_<Collect_ForceTelepor_SelectNormal>_Name": {
+        "roi": [
+            80,
+            604,
+            1120,
+            30
+        ]
+    },
+    "Rec_<Collect_ForceTelepor_SelectNormal>_Rank": {
+        "roi_offset": [
+            -10,
+            35,
+            21,
+            27
+        ]
+    },
+    "Collect_ForceTeleporCircle_Ico": {
+        "recognition": "Or",
+        "any_of": [
+            "Collect_ClickTeleporCircleIco"
+        ]
+    },
+    "Collect_ForceTeleporCircle_ClickMSB": {
+        "roi": [
+            672,
+            389,
+            61,
+            64
+        ]
+    },
+    "Collect_ForceTelepor_CheckMap1_Name": {
+        "roi": [
+            452,
+            638,
+            378,
+            40
+        ]
+    },
+    "Collect_ForceTeleporCircle_No": {
+        "roi": [
+            1117,
+            476,
+            11,
+            3
+        ]
+    },
+    "Collect_Skill3_4": {
+        "roi": [
+            1086,
+            455,
+            72,
+            68
+        ],
+        "template": [
+            "Skill3.png"
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_GoinNviMap": {
+        "target": [
+            132,
+            103,
+            10,
+            10
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_NviMap": {
+        "roi": [
+            467,
+            600,
+            727,
+            105
+        ]
+    },
+    "Collect_TeleporCircle_OnlyFoot_Entry": {
+        "any_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    305,
+                    146,
+                    85,
+                    74
+                ],
+                "expected": [
+                    "自动狩猎",
+                    "自動狩獵",
+                    "离开",
+                    "離開"
+                ]
+            }
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_ToNavMap": {
+        "target": [
+            132,
+            103,
+            10,
+            10
+        ]
+    },
+    "Collect_InitiatingManual_Onfoot_Start": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E01_A1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E01_B1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E01_A2_Move": {
+        "target": [
+            465,
+            248,
+            3,
+            5
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E01_A2_Move_Sub": {
+        "desc": "[PC覆盖] 点「戰鬥區域」后等移动开始的窗口缩到 3 秒：成功时確認框约 1.2 秒出现（11-01 实测）；点不动（游戏 bug）时少等 5 秒再重开地图。",
+        "roi": [
+            276,
+            247,
+            110,
+            124
+        ],
+        "timeout": 3000
+    },
+    "Collect_IM_OnFoot_NviMap_E01_B2_Move": {
+        "target": [
+            318,
+            508,
+            3,
+            4
+        ]
+    },
+    "Collect_IM_Move_MGS": {
+        "expected": [
+            "确认",
+            "確認"
+        ]
+    },
+    "Collect_IM_GoinNviMap": {
+        "target": [
+            132,
+            103,
+            10,
+            10
+        ]
+    },
+    "Collect_IM_Locate": {
+        "target": [
+            132,
+            103,
+            10,
+            10
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E03_A1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E03_B1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E03_A2_Move": {
+        "target": [
+            471,
+            494,
+            3,
+            4
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E03_A2_Move_Sub": {
+        "desc": "[PC覆盖] 点完选项后等移动开始的窗口缩到 3 秒：本节点先等 post_delay 3 秒，成功时確認框此时已出现（11-06 实测约 3.5 秒）；点不动时少等 5 秒再重开地图。",
+        "roi": [
+            303,
+            395,
+            103,
+            88
+        ],
+        "target": [
+            336,
+            457,
+            5,
+            5
+        ],
+        "timeout": 3000
+    },
+    "Collect_IM_OnFoot_NviMap_E03_B2_Move": {
+        "target": [
+            199,
+            268,
+            3,
+            3
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E04_A1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E04_B1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E04_A2_Move": {
+        "target": [
+            325,
+            171,
+            3,
+            2
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E04_B2_Move": {
+        "target": [
+            242,
+            380,
+            3,
+            3
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E05_A1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E05_B1": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_M14": {
+        "roi": [
+            149,
+            10,
+            372,
+            53
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_M14_A1_Move": {
+        "target": [
+            183,
+            464,
+            2,
+            2
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E05_A2_Move": {
+        "target": [
+            504,
+            394,
+            5,
+            4
+        ]
+    },
+    "Collect_IM_OnFoot_NviMap_E05_B2_Move": {
+        "target": [
+            258,
+            249,
+            2,
+            2
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_NviMap_GoHotel": {
+        "roi": [
+            151,
+            15,
+            575,
+            48
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_NviMap_IsSafeArea": {
+        "roi": [
+            151,
+            15,
+            575,
+            48
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_NviMap_IsSafeArea_NotHotel": {
+        "roi": [
+            151,
+            15,
+            575,
+            48
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_NviMap_IsBattleArea": {
+        "roi": [
+            151,
+            15,
+            575,
+            48
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_NviMap_IsBattleArea_FakeSecurity": {
+        "roi": [
+            151,
+            15,
+            575,
+            48
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_TPIco": {
+        "roi": [
+            128,
+            76,
+            484,
+            535
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_TPIcoCk_IntSubMenu": {
+        "roi": [
+            134,
+            88,
+            437,
+            494
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_LoopFoot": {
+        "roi": [
+            619,
+            636,
+            42,
+            42
+        ]
+    },
+    "Collect_Skirmish_Escape": {
+        "roi": [
+            144,
+            69,
+            51,
+            307
+        ]
+    },
+    "Collect_Skirmish_Escape_Pause": {
+        "target": [
+            1189,
+            29,
+            11,
+            11
+        ]
+    },
+    "Collect_Skirmish_Escape_Run": {
+        "roi": [
+            488,
+            654,
+            86,
+            33
+        ]
+    },
+    "Collect_Skirmish_Escape_Confirm": {
+        "roi": [
+            665,
+            419,
+            82,
+            32
+        ]
+    },
+    "Rec_NavMap_Lift": {
+        "roi": [
+            123,
+            323,
+            63,
+            58
+        ]
+    },
+    "Rec_NavMap_Right": {
+        "roi": [
+            523,
+            325,
+            58,
+            54
+        ]
+    },
+    "Rec_SandBox_Moveing_Tpl": {
+        "roi": [
+            618,
+            634,
+            42,
+            42
+        ]
+    },
+    "Rec_SandBox_Moveing_Ocr": {
+        "roi": [
+            552,
+            581,
+            185,
+            50
+        ]
+    },
+    "Rec_<WayPoint_Csm>_Tpl": {
+        "roi": [
+            165,
+            50,
+            160,
+            45
+        ]
+    },
+    "Collect_WayPoint_Open_Tpl": {
+        "desc": "[PC] 小地图旁的寻路按钮。roi 与 base 逐字相同(端间通用,取自 #466 已删的 PC 实测值),仅换 PC 素材。",
+        "roi": [
+            165,
+            50,
+            160,
+            45
+        ],
+        "template": [
+            "Nvi_SandGuideButt_PC.png"
+        ],
+        "green_mask": true
+    },
+    "Collect_WayPoint_Hunt": {
+        "desc": "[PC] 同 Collect_WayPoint_Board 的下拉列表,base 三者共用同一 roi。",
+        "roi": [
+            205,
+            25,
+            180,
+            600
+        ]
+    },
+    "Collect_WayPoint_Board": {
+        "desc": "[PC] 寻路下拉列表在 PC 上更长且更靠上。roi 取自 #466 已删节点的 PC 实测值。繁体名「任務布告欄」已写进 base，这里不再覆盖 expected。",
+        "roi": [
+            205,
+            25,
+            180,
+            600
+        ]
+    },
+    "Collect_WayPoint_Eileen": {
+        "desc": "[PC] 同 Collect_WayPoint_Board 的下拉列表,与旅馆、告示板共用同一 roi。",
+        "roi": [
+            205,
+            25,
+            180,
+            600
+        ]
+    },
+    "Collect_WayPoint_Inn": {
+        "desc": "[PC] 同 Collect_WayPoint_Board 的下拉列表,base 三者共用同一 roi。",
+        "roi": [
+            205,
+            25,
+            180,
+            600
+        ]
+    },
+    "Collect_WayPoint_Arrived_Verify": {
+        "custom_action_param": {
+            "detect_roi": [
+                907,
+                561,
+                70,
+                63
+            ],
+            "loop_exhausted": "error",
+            "loop_limit": 5,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Collect_TeleporCircle_Ico_Enter",
+            "settle_delay": 1500,
+            "threshold": 3.0
+        }
+    },
+    "Collect_WayPoint_ExplorationBoard_Arrived": {
+        "target": [
+            132,
+            103,
+            10,
+            10
+        ]
+    },
+    "Collect_WayPoint_Arrived_SkillReset": {
+        "all_of": [
+            {
+                "sub_name": "TemplateMatch",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    1091,
+                    457,
+                    64,
+                    65
+                ],
+                "template": [
+                    "Skill3-4GE.png"
+                ],
+                "green_mask": true
+            },
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1117,
+                    476,
+                    11,
+                    3
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        0,
+                        0,
+                        200
+                    ]
+                ],
+                "upper": [
+                    [
+                        180,
+                        20,
+                        255
+                    ]
+                ],
+                "count": 10
+            }
+        ],
+        "target": [
+            1121,
+            490,
+            2,
+            2
+        ]
+    },
+    "Rec_QuickMove_Menu": {
+        "roi": [
+            210,
+            49,
+            171,
+            300
+        ]
+    },
+    "Collect_QuickMove_ToEileen": {
+        "roi": [
+            210,
+            49,
+            171,
+            300
+        ]
+    },
+    "Collect_QuickMove_ToTavern": {
+        "roi": [
+            210,
+            49,
+            171,
+            300
+        ]
+    },
+    "Collect_QuickMove_AtTavern": {
+        "all_of": [
+            "Rec_QuickMove_Ready",
+            {
+                "sub_name": "Or",
+                "recognition": "Or",
+                "any_of": [
+                    {
+                        "sub_name": "OCR",
+                        "recognition": "OCR",
+                        "expected": [
+                            "酒[馆館]"
+                        ]
+                    },
+                    {
+                        "sub_name": "OCR",
+                        "recognition": "OCR",
+                        "roi": [
+                            497,
+                            153,
+                            420,
+                            237
+                        ],
+                        "expected": [
+                            "[疗療][师師]",
+                            "治癒師",
+                            "主人"
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "Collect_QuickMove_ToInn": {
+        "roi": [
+            210,
+            49,
+            171,
+            300
+        ]
+    },
+    "Collect_QuickMove_ToBoard": {
+        "roi": [
+            210,
+            49,
+            171,
+            300
+        ]
+    },
+    "Collect_QuickMove_ToHunt": {
+        "roi": [
+            210,
+            49,
+            171,
+            300
+        ]
+    },
+    "Rec_Ico_ReClock": {
+        "roi": [
+            906,
+            557,
+            78,
+            78
+        ]
+    },
+    "Collect_TeleporCircle_OnFoot_TPIcoCk": {},
+    "Collect_OperationsMain_ToAreaMap": {
+        "desc": "判断在区域地图(移动魔法阵)界面。|[PC覆盖·2026-07-13实录] base roi[183,11,249,53]左缘正好切'移'字左边条,OCR以0.989读成'多动魔法阵'→expected恒miss→传送阵界面死等(23:24实录)。roi左扩[150,11,280,53]罩全标题。注:节点属 Collect_Navigation,跑商链途经(节点命名空间全局合并)。",
+        "roi": [
+            164,
+            11,
+            153,
+            50
+        ]
+    }
+}

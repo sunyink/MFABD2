@@ -1,0 +1,87 @@
+{
+    "Rec_<AutoBattle_Is_Auto>_Ocr_01": {
+        "roi": [
+            1125,
+            651,
+            110,
+            32
+        ]
+    },
+    "Rec_<AutoBattle_TabTo_Auto>_Ocr_01": {
+        "roi": [
+            1066,
+            631,
+            157,
+            49
+        ]
+    },
+    "Rec_<AutoBattle_TabTo_Auto>_Ocr_02": {
+        "roi": [
+            53,
+            617,
+            290,
+            79
+        ]
+    },
+    "AutoBattle_ClickAutoButt_Tpl": {
+        "roi": [
+            813,
+            2,
+            444,
+            81
+        ]
+    },
+    "Rec_<AutoButt_Csm>_Tpl": {
+        "roi": [
+            813,
+            2,
+            444,
+            81
+        ]
+    },
+    "AutoBattle_Settlement_Victory": {
+        "roi": [
+            903,
+            15,
+            135,
+            64
+        ]
+    },
+    "AutoBattle_Settlement_Defeat": {
+        "roi": [
+            460,
+            8,
+            614,
+            403
+        ]
+    },
+    "AutoBattle_Egress_Next": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    778,
+                    615,
+                    478,
+                    91
+                ],
+                "expected": [
+                    "前往下一个战斗",
+                    "前往下個戰鬥",
+                    "挑战下一级",
+                    "挑戰下一難度"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "AutoBattle_Egress_TurnBack_SkipTalk": {
+        "desc": "场景转换/抽卡展示跳过按钮。|[PC覆盖·2026-07-03实机,2026-07-09补green_mask] PC服装池一键抽后有逐件展示页,右上'>>|'跳过按钮(720约(1169,28)-(1194,48)),base安卓模板在PC恒miss→Gacha_Quick_Skip永不点跳过→抽后链路全断→装备池被跳过。修:从MFA on_error帧裁Chaga_ProductNext_PC.png(36x30,图标笔画外涂纯绿背景无关化)追加进template(Or语义)。⚠绿蒙版模板必须配green_mask:true——#333首版漏了,无mask时绿底被当真像素参与CCOEFF,匹配分随展示页背景摇摆(暗背景侥幸0.7+,亮白背景实测0.362,2026-07-09复发实锤;带mask同帧1.000)。base安卓模板无绿像素,green_mask对其无副作用。",
+        "template": [
+            "Chaga_ProductNext.png",
+            "Chaga_ProductNext_PC.png"
+        ],
+        "green_mask": true
+    }
+}

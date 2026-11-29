@@ -25,15 +25,18 @@ from action import arbitrage_buy_precise as buy
 class QuantityUI(quantity.SaleQuantityAdjuster):
     """独立保存总库存、当前堆叠与选量，供生产算法操作。"""
 
-    def __init__(self, inventory, stack, *, selected=1, reserve=0, target=None, request=None):
+    def __init__(self, inventory, stack, *, selected=1, reserve=0, target=None, request=None,
+                 slider_range=(325, 589), slider=None):
         context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
         config = {"timeout_seconds": 90, "max_adjustments": 80, "read_attempts": 3,
-                  "read_interval_ms": 0, "slider_range": [325, 589]}
+                  "read_interval_ms": 0, "slider_range": list(slider_range)}
         super().__init__(context, config, request or {
             "item_name": "香草", "reserve": reserve, "target": target})
         self.inventory = inventory
         self.stack = stack
         self.selected = selected
+        # 默认是一条偏离线性的曲线，验证粗调不依赖线性。
+        self.slider = slider or (lambda x, stack: 1 + round((stack - 1) * ((x - 325) / 264) ** 1.2))
         self.actions = []
         self.ineffective = set()
         self.change_inventory = False
@@ -57,8 +60,7 @@ class QuantityUI(quantity.SaleQuantityAdjuster):
             elif key == "min_node":
                 self.selected = 1
             elif key == "slider_node":
-                fraction = (x - 325) / 264
-                self.selected = 1 + round((self.stack - 1) * fraction ** 1.2)
+                self.selected = max(1, min(self.stack, self.slider(x, self.stack)))
             else:
                 direction, step, _ = key.split("_")
                 delta = (1 if step == "one" else 10) * (1 if direction == "plus" else -1)
@@ -357,6 +359,93 @@ class QuantityRetryTests(unittest.TestCase):
         self.assertEqual(self.now, 0)
 
 
+def pc_slider(x, stack):
+    """issue #611 的两份 PC 实读拟合：滑轨从 377.66 像素起、220 像素走满（苹果 44349、米 54583 各 8 个点，偏差 ≤0.2%）。"""
+    return round((x - 377.66) * stack / 220.0)
+
+
+class SliderTests(unittest.TestCase):
+    def test_pc_slider_reaches_the_tail_in_a_few_probes(self):
+        # 原先从中点二分，这两批各点了 10 下滑块，加上逐格微调超过 90 秒时限。
+        for inventory, reserve in [(44349, 200), (54583, 5400)]:
+            with self.subTest(inventory=inventory):
+                ui = QuantityUI(inventory, inventory, reserve=reserve, slider_range=(376, 598), slider=pc_slider)
+                self.assertEqual(ui.prepare()["selected"], inventory - reserve)
+                self.assertLessEqual(ui.actions.count("slider_node"), 3)
+
+    def test_skewed_sliders_still_reach_the_exact_target(self):
+        # 「陡起」第一格就到 1.3 万，1～1.3 万之间哪种找法都够不着（只剩 MIN 后逐格加），不测。
+        curves = {
+            "缓起": (lambda x, stack: 1 + round((stack - 1) * ((x - 325) / 264) ** 3), (150, 3333, 50000, 70900)),
+            "陡起": (lambda x, stack: 1 + round((stack - 1) * ((x - 325) / 264) ** 0.3), (150, 20000, 50000, 70900)),
+        }
+        for name, (curve, targets) in curves.items():
+            for target in targets:
+                with self.subTest(curve=name, target=target):
+                    ui = QuantityUI(171120, 71121, target=target, slider=curve)
+                    self.assertEqual(ui.prepare()["selected"], target)
+                    # 插值 4 下之后改二分：最坏是 4 + log2(264) 下，再加一次回到最好的那一格。
+                    self.assertLessEqual(ui.actions.count("slider_node"), 4 + 9 + 1)
+
+    def test_steep_end_falls_back_to_min_instead_of_crawling_down(self):
+        # 第一格就跳到 1.3 万：与其从那里减，不如点 MIN 再加。
+        ui = QuantityUI(171120, 71121, target=150,
+                        slider=lambda x, stack: 1 + round((stack - 1) * ((x - 325) / 264) ** 0.3))
+        self.assertEqual(ui.prepare()["selected"], 150)
+        self.assertEqual(ui.actions[:3], ["max_node", "slider_node", "min_node"])
+        self.assertEqual(len(ui.actions), 3 + 14 + 9)
+
+    def test_slider_returns_to_the_best_cell_only_when_it_saves_clicks(self):
+        self.assertEqual(quantity._fine_clicks(66), 12)
+        self.assertEqual(quantity._fine_clicks(-203), 23)
+        # 苹果那一批：597 读 44215（差 66），596 读 43946（差 203），最后落在 596 时要回到 597。
+        readings = {597: 44215, 596: 43946}
+        ui = QuantityUI(44349, 44349, reserve=200, slider_range=(376, 598),
+                        slider=lambda x, stack: readings.get(x, pc_slider(x, stack)))
+        self.assertEqual(ui.prepare()["selected"], 44149)
+        self.assertEqual(ui.actions[:4], ["max_node", "slider_node", "slider_node", "slider_node"])
+        self.assertEqual(ui.actions[4:], ["minus_ten_node"] * 6 + ["minus_one_node"] * 6)
+
+
+class ReadUI(quantity.QuantityAdjuster):
+    """真实的 read()；截图与识别换成假的，记下每一帧识别了哪些节点。"""
+
+    def __init__(self, selected_texts, menu=True):
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False))
+        config = {"timeout_seconds": 90, "max_adjustments": 80, "read_attempts": 3, "read_interval_ms": 0,
+                  "menu_node": "menu_node", "selected_node": "selected_node"}
+        super().__init__(context, config, {"item_name": "苹果", "reserve": 200})
+        self.selected_texts = selected_texts
+        self.menu = menu
+        self.recognized = []
+
+    def capture(self):
+        self.check_running()
+        return SimpleNamespace(size=1)
+
+    def recognize(self, key, image):
+        self.recognized.append(key)
+        if key == "menu_node":
+            return SimpleNamespace(hit=self.menu)
+        texts = self.selected_texts
+        return SimpleNamespace(hit=bool(texts), filtered_results=[{"text": text} for text in texts])
+
+
+class AdjustmentReadTests(unittest.TestCase):
+    def test_reads_during_adjustment_skip_the_menu_check(self):
+        ui = ReadUI(["44215个 8843001,061,160  120% +"])
+        self.assertEqual(ui.read(), 44215)
+        self.assertEqual(ui.recognized, ["selected_node", "selected_node"])
+
+    def test_unreadable_quantity_still_reports_a_closed_menu(self):
+        for menu, message in [(False, "子页消失"), (True, "没有唯一完整读数")]:
+            with self.subTest(menu=menu):
+                ui = ReadUI(["拥有44,349个"], menu=menu)
+                with self.assertRaisesRegex(RuntimeError, message):
+                    ui.read()
+                self.assertEqual(ui.recognized, ["selected_node", "menu_node"] * 3)
+
+
 class BatchUI:
     def __init__(self, stacks, *, fail_at=None):
         self.stacks = list(stacks)
@@ -450,6 +539,30 @@ class StackDispatchTests(unittest.TestCase):
         self.assertEqual(result["actual_quantity"], 71121)
         self.assertEqual(len(ui.requests), 2)
         self.invalidated.assert_called_once()
+
+
+class SaleBatchProofTests(unittest.TestCase):
+    """金币没核上、回读库存确认的那一段，凭证要带上这一批的选量与报价，做账才能按报价记金币（U64，11-16 试跑7）。"""
+
+    def test_stock_recheck_keeps_the_quote_of_that_batch(self):
+        from utils.arbitrage_sale_state import SaleBatch
+        batch = SaleBatch({"request_id": "r", "item_name": "甜辣鲜虾"}, "10", "2026-11-16")
+        batch.arm({"inventory": 1960, "selected": 1960, "quoted_total": 1_540_560})
+        self.assertTrue(batch.retry())
+        self.assertEqual(batch.reconcile(0), 0)
+        result = batch.result()
+        self.assertEqual((result["status"], result["actual_quantity"], result["inventory_after"]), ("confirmed", 1960, 0))
+        self.assertEqual(result["proofs"], [{"basis": "inventory_delta", "before": 1960, "after": 0, "quantity": 1960,
+                                             "selected": 1960, "quoted_total": 1_540_560}])
+
+    def test_partial_recheck_keeps_the_quote_for_the_whole_selection(self):
+        from utils.arbitrage_sale_state import SaleBatch
+        batch = SaleBatch({"request_id": "r", "item_name": "包饭"}, "10", "2026-11-16")
+        batch.arm({"inventory": 40, "selected": 10, "quoted_total": 70_000})
+        batch.retry()
+        self.assertEqual(batch.reconcile(35), 5)                  # 只成交 5 个：报价是 10 个的，做账记金币未知
+        proof = batch.result()["proofs"][0]
+        self.assertEqual((proof["quantity"], proof["selected"], proof["quoted_total"]), (5, 10, 70_000))
 
 
 if __name__ == "__main__":

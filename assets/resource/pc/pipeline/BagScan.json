@@ -1,0 +1,294 @@
+{
+    "BagScan_Open_Home": {
+        "roi": [
+            201,
+            619,
+            92,
+            86
+        ]
+    },
+    "BagScan_Sort_Menu": {
+        "roi": [
+            938,
+            54,
+            246,
+            235
+        ]
+    },
+    "BagScan_Sort_Menu_Swipe": {
+        "begin": [
+            1053,
+            254,
+            1,
+            1
+        ],
+        "end": [
+            1053,
+            69,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "target": [
+                1019,
+                61,
+                85,
+                215
+            ]
+        }
+    },
+    "BagScan_Sort_Menu_Set": {
+        "roi": [
+            938,
+            54,
+            246,
+            235
+        ]
+    },
+    "BagScan_Sort_Egress": {
+        "roi": [
+            938,
+            54,
+            246,
+            235
+        ],
+        "target": [
+            384,
+            83,
+            18,
+            17
+        ]
+    },
+    "BagScan_TabReset_Coll": {
+        "all_of": [
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    113,
+                    297,
+                    8,
+                    7
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        0,
+                        0,
+                        230
+                    ]
+                ],
+                "upper": [
+                    [
+                        180,
+                        30,
+                        255
+                    ]
+                ]
+            },
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    155,
+                    8,
+                    217,
+                    51
+                ],
+                "expected": [
+                    "收集品$",
+                    "收藏品$"
+                ]
+            }
+        ]
+    },
+    "BagScan_TabReset_Coll_Act": {
+        "target": [
+            110,
+            289,
+            13,
+            14
+        ]
+    },
+    "BagScan_TabReset_Cons": {
+        "all_of": [
+            "Rec_BagScan_ConsTab_Lit_Clr",
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    183,
+                    10,
+                    179,
+                    51
+                ],
+                "expected": [
+                    "^消耗品"
+                ]
+            }
+        ]
+    },
+    "BagScan_TabReset_Cons_Act": {
+        "target": [
+            109,
+            99,
+            14,
+            16
+        ]
+    },
+    "Agt_BagScan_Page_Swipe": {
+        "post_wait_freezes": {
+            "target": [
+                992,
+                61,
+                60,
+                238
+            ]
+        }
+    },
+    "Agt_BagScan_Ingredients_Ready": {
+        "all_of": [
+            "BagScan_TabReset_Cons",
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    929,
+                    8,
+                    224,
+                    41
+                ],
+                "expected": [
+                    "^料理食材[优優]先$"
+                ]
+            }
+        ]
+    },
+    "Rec_BagScan_Name_Ocr": {
+        "roi": [
+            318,
+            213,
+            340,
+            43
+        ]
+    },
+    "Rec_BagScan_Quantity_Ocr": {
+        "roi": [
+            322,
+            272,
+            281,
+            34
+        ]
+    },
+    "Agt_BagScan_Detail": {
+        "attach": {
+            "name": [
+                318,
+                213,
+                340,
+                43
+            ],
+            "name_lit": [
+                318,
+                213,
+                157,
+                43
+            ],
+            "quantity": [
+                322,
+                268,
+                281,
+                80
+            ],
+            "close_icon": [
+                932,
+                202,
+                30,
+                30
+            ],
+            "still": 1.0,
+            "anchor_diff": 2.5,
+            "open_timeout": 2000,
+            "timeout": 5000,
+            "interval": 30
+        }
+    },
+    "Rec_BagScan_ConsTab_Lit_Clr": {
+        "recognition": "ColorMatch",
+        "roi": [
+            114,
+            104,
+            5,
+            7
+        ],
+        "method": 40,
+        "lower": [
+            [
+                0,
+                0,
+                230
+            ]
+        ],
+        "upper": [
+            [
+                180,
+                30,
+                255
+            ]
+        ]
+    },
+    "BagScan_Detail_Close": {
+        "target": [
+            384,
+            83,
+            18,
+            17
+        ]
+    },
+    "BagScan_Page_Next": {
+        "custom_action_param": {
+            "proxy_node": "Agt_BagScan_Page_Swipe",
+            "detect_roi": [
+                475,
+                50,
+                676,
+                600
+            ],
+            "threshold": 3.0,
+            "settle_delay": 0,
+            "on_changed": "next",
+            "on_unchanged": "error",
+            "unchanged_streak": 2
+        }
+    },
+    "Agt_BagScan_Grid": {
+        "attach": {
+            "icons": "pc",
+            "area": [
+                475,
+                50,
+                676,
+                600
+            ],
+            "columns": 8,
+            "left": 481,
+            "pitch": [
+                84,
+                84
+            ],
+            "footer": 0,
+            "row_offset": 5,
+            "known": 0.8,
+            "margin": 0.05,
+            "corner": {
+                "band": 0.74,
+                "white_min": 150,
+                "white_spread": 40,
+                "gap": 8,
+                "guard": 16,
+                "edge": 16,
+                "pad": 3
+            }
+        }
+    }
+}

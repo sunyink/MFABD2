@@ -52,6 +52,7 @@
         ]
     },
     "Collect_TeleportRecall_Skill": {
+        "desc": " ★2026-10-02 本地:next 首位插 [JumpBack]Global_WaitingForLoading —— 命中(识别到传送技能)后先判'是否在载入':载入中先等载入(等完 JumpBack 回本节点重判),载入完成(箱庭稳定)才判亮/灰;这样亮/灰两颗 ColorMatch（roi 1086,428,10,2）不会在载入/黑屏帧上误判(黑屏 S=0、V<200 双双不中,此前 13:45:24~32 因此白走\"快捷移动→告示板→导航地图→点地面传送阵\"约 1.5 分钟)。只有画面正常但仍不亮不灰才走步行兜底 ⇒ 保留原兜底、消除误判。",
         "recognition": "Or",
         "any_of": [
             {
@@ -93,6 +94,7 @@
         "timeout": 8000,
         "rate_limit": 2000,
         "next": [
+            "[JumpBack]Global_WaitingForLoading",
             "Collect_ForceTeleporCircle",
             "Collect_ForceTeleporCircle_No"
         ],
@@ -151,13 +153,231 @@
         "focus": "CFB.传送技能亮-尝试"
     },
     "Collect_ForceTelepor_MapCk": {
-        "desc": "潜在大漏洞,当塔柱传送满级,可以去任何地方,就不是单独回主城了,以后适配",
+        "desc": "传送技能打开移动魔法阵面板后，清零本轮补传送、左翻和传说右翻次数 | 标题为传说且本轮还没改选过时，经技能列表改用其他角色的非传说传送；本轮已改选过的传说面板由LegendaryLift翻到最左页再选阵，最左页没有阵交LegendaryScan往右找。非传说面板只有一张图，直接点阵、不左翻（左箭头模板在非传说面板上恒命中，10-25实机无限左翻）。等不到传送阵候选时关面板转步行；点阵后等不到「生成」由后续节点按自身失败路径处理。",
         "recognition": "Or",
         "any_of": [
             "Collect_OperationsMain_ToAreaMap"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_ForceTelepor_ToMap1_LiftOnlyOnce",
+                "Collect_ForceTelepor_ToMap1",
+                "Collect_ForceTelepor_LegendaryLift",
+                "Collect_ForceTelepor_LegendaryNextPage"
+            ]
+        },
         "next": [
-            "Collect_ForceTeleporCircle_Ico"
+            "Collect_ForceTelepor_Legendary",
+            "[JumpBack]Collect_ForceTelepor_LegendaryLift",
+            "Collect_ForceTeleporCircle_Ico",
+            "Collect_ForceTelepor_LegendaryScan"
+        ],
+        "on_error": [
+            "Collect_ForceTelepor_ToFoot"
+        ]
+    },
+    "Collect_ForceTelepor_Legendary": {
+        "desc": "传说级传送面板改从技能列表选其他角色的非传说传送，本轮只试一次 | 命中后清零选择与右翻次数，设Setup菜单出口：SetSkill交ScanList查找和右翻，SkillList_Right留空；先退回箱庭再开技能列表，不改快捷栏配置。换角色成功由NormalMap补回本节点次数；走不通时UseLegendary重新放传送技能，此时本节点已用完，MapCk改走翻页点阵，本轮后续卡带也不再改选。",
+        "max_hit": 1,
+        "recognition": "OCR",
+        "roi": [
+            128,
+            13,
+            329,
+            55
+        ],
+        "expected": [
+            "传说",
+            "傳說"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_ForceTelepor_SelectNormal",
+                "Collect_ForceTelepor_SkillList_Reset",
+                "Setup_SetSkill_4to5_Swip"
+            ]
+        },
+        "anchor": {
+            "SetSkill": "Collect_ForceTelepor_ScanList",
+            "SkillList_ReLift": "Collect_ForceTelepor_SkillList_Reset",
+            "SkillList_Right": ""
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_ForceTelepor_SelectNormal",
+            "Setup_SetSkill_Per",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "focus": "CTB.传说级传送：改选其他角色的非传说传送"
+    },
+    "Collect_ForceTelepor_SkillList_Reset": {
+        "desc": "每次改选传送角色前向左复位技能列表一次 | 借用Setup的识别和滑动位置，命中次数由Legendary入口清零；回跳后不再复位，随后由ScanList查找并右翻。",
+        "max_hit": 1,
+        "recognition": "Or",
+        "any_of": [
+            "Setup_SetSkill_ReLift"
+        ],
+        "action": "Swipe",
+        "begin": [
+            115,
+            590,
+            1,
+            1
+        ],
+        "end": [
+            1134,
+            592,
+            1,
+            1
+        ],
+        "end_hold": 500,
+        "duration": 500,
+        "post_delay": 1500
+    },
+    "Collect_ForceTelepor_ScanList": {
+        "desc": "技能列表里找非传说传送，当页没有就右翻，翻完仍没有就改用传说传送 | 由Setup_SetSkill_tab3_Ck经SetSkill锚点进入，接管原菜单的右翻，Setup共用节点不改。右翻借Setup_SetSkill_4to5_Swip，最多2次，由Legendary入口清零。",
+        "recognition": "Or",
+        "any_of": [
+            "Setup_SetSkill_ReLift"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Collect_ForceTelepor_SelectNormal",
+            "[JumpBack]Setup_SetSkill_4to5_Swip",
+            "Collect_ForceTelepor_UseLegendary"
+        ]
+    },
+    "Collect_ForceTelepor_SelectNormal": {
+        "desc": "从所有传送技能中选择等级为初级（繁体新手）、进阶、高手或达人的角色 | 先找名称，再在每个名称下方筛等级，返回通过筛选的等级框；按砍价练习已用的名称到等级纵向偏移反向点击同一张技能卡，避免借后项等级却点击首项传说。点击最多4次，由Legendary入口清零；点完仍未确认非传说面板（面板没开或仍是传说）时，超时后改用传说传送。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            "Rec_<Collect_ForceTelepor_SelectNormal>_Name",
+            "Rec_<Collect_ForceTelepor_SelectNormal>_Rank"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "target_offset": [
+            0,
+            -49,
+            0,
+            0
+        ],
+        "post_delay": 1000,
+        "timeout": 5000,
+        "next": [
+            "Collect_ForceTelepor_NormalMap",
+            "Collect_ForceTelepor_SelectNormal"
+        ],
+        "on_error": [
+            "Collect_ForceTelepor_UseLegendary"
+        ],
+        "focus": "CTB.使用其他角色的非传说传送"
+    },
+    "Rec_<Collect_ForceTelepor_SelectNormal>_Name": {
+        "desc": "技能列表内所有传送名称 | 搜索区域沿用料理技能入口，PC单独覆盖。",
+        "recognition": "OCR",
+        "roi": [
+            110,
+            580,
+            1053,
+            33
+        ],
+        "expected": [
+            "生成魔法阵",
+            "創建魔法陣"
+        ]
+    },
+    "Rec_<Collect_ForceTelepor_SelectNormal>_Rank": {
+        "desc": "只接受传送名称下方明确识别出的非传说等级 | 偏移沿用砍价练习的等级识别；找不到等级不作非传说处理。PC单独覆盖偏移。",
+        "recognition": "OCR",
+        "roi": "Rec_<Collect_ForceTelepor_SelectNormal>_Name",
+        "roi_offset": [
+            -10,
+            49,
+            21,
+            15
+        ],
+        "expected": [
+            "初级",
+            "新手",
+            "进阶",
+            "進階",
+            "高手",
+            "达人",
+            "達人"
+        ]
+    },
+    "Collect_ForceTelepor_NormalMap": {
+        "desc": "确认其他角色打开的是非传说传送面板，再交通用传送流程 | 同时核对移动魔法阵与非传说等级；成功才清理Setup菜单锚点，并补回Legendary的本轮次数。未确认时由SelectNormal超时转UseLegendary。",
+        "recognition": "And",
+        "all_of": [
+            "Collect_OperationsMain_ToAreaMap",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    128,
+                    13,
+                    329,
+                    55
+                ],
+                "expected": [
+                    "初级",
+                    "新手",
+                    "进阶",
+                    "進階",
+                    "高手",
+                    "达人",
+                    "達人"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_ForceTelepor_Legendary"
+            ]
+        },
+        "anchor": {
+            "SetSkill": "",
+            "SkillList_ReLift": "",
+            "SkillList_Right": ""
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_ForceTelepor_MapCk"
+        ]
+    },
+    "Collect_ForceTelepor_UseLegendary": {
+        "desc": "换角色走不通时改用传说传送 | 先退出技能菜单或面板回箱庭，再借WayPoint_Arrived_SkillReset重新放快捷栏的传送技能；Legendary本轮已用完，MapCk直接翻页点阵。技能灰了借ForceTeleporCircle_No步行，5秒内都认不到也转步行。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "[JumpBack]Global_ToSandBox",
+            "Collect_WayPoint_Arrived_SkillReset",
+            "Collect_ForceTeleporCircle_No"
+        ],
+        "on_error": [
+            "Collect_ForceTelepor_ToFoot"
+        ],
+        "focus": "CTB.没有可用的非传说传送，改用传说传送"
+    },
+    "Collect_ForceTelepor_ToFoot": {
+        "desc": "关掉传送面板或技能菜单回箱庭后步行回阵 | 面板会挡住箱庭HUD，直接进步行入口认不到小地图；先回箱庭再交Collect_TeleporCircle_OnFoot_Start。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Global_ToSandBox",
+            "Collect_TeleporCircle_OnFoot_Start"
         ]
     },
     "Collect_ForceTeleporCircle_Ico": {
@@ -178,6 +398,53 @@
             "Collect_ForceTeleporCircle_ClickMSB"
         ]
     },
+    "Collect_ForceTelepor_LegendaryLift": {
+        "desc": "传说面板翻到最左页的闸，每次面板最多2轮 | 同时认到传说标题和左箭头才借Collect_MapLift连点左翻；非传说面板只有一张图，左箭头模板在那里恒命中，不能左翻。次数由MapCk清零，左箭头误认时用完让位给点阵。写法同ToMap1_LiftOnlyOnce。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Collect_ForceTelepor_Legendary",
+            "Collect_MapLift"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "Collect_MapLift"
+        ]
+    },
+    "Collect_ForceTelepor_LegendaryScan": {
+        "desc": "传说面板最左页没有传送阵时，往右找第一张有阵的图 | 只在传说面板右翻，非传说面板维持原样。MapCk经LegendaryLift翻到最左页且当页认不到阵后进入；不放回MapCk的列表，免得左翻把页面翻回最左。每次右翻经LegendaryNextPage计次，翻到头仍没有阵就关面板步行。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_ForceTelepor_Legendary"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "Collect_ForceTeleporCircle_Ico",
+            "[JumpBack]Collect_ForceTelepor_LegendaryNextPage"
+        ],
+        "on_error": [
+            "Collect_ForceTelepor_ToFoot"
+        ],
+        "focus": "CTB.传说面板最左页没有传送阵，往右查找"
+    },
+    "Collect_ForceTelepor_LegendaryNextPage": {
+        "desc": "传说面板右翻一页的计次闸，每次面板最多4页 | 借Collect_MapRight点右箭头并核对页面已变；次数由MapCk清零。写法同ToMap1_LiftOnlyOnce。",
+        "max_hit": 4,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_MapRight"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "Collect_MapRight"
+        ]
+    },
     "Collect_ForceTeleporCircle_ClickMSB": {
         "recognition": "OCR",
         "roi": [
@@ -187,7 +454,8 @@
             33
         ],
         "expected": [
-            "生成"
+            "生成",
+            "創建"
         ],
         "action": "Click",
         "post_delay": 5000,
@@ -205,16 +473,79 @@
         ],
         "post_delay": 5000,
         "next": [
-            "Collect_ForceTeleporCircle_Succeed"
+            "Collect_ForceTelepor_CheckMap1"
         ],
         "focus": "CTB.已回到箱庭"
     },
     "Collect_ForceTeleporCircle_Succeed": {
         "desc": "传送阵,通过技能传送出口,完成,",
-        "anchor": {
-            "OnFoot_SkillCircle_Try": ""
-        },
         "focus": "CTB.通过传送阵归位结束"
+    },
+    "Collect_ForceTelepor_CheckMap1": {
+        "desc": "传送后点击传送阵手标打开区域地图，核对是否已到地图1。传说技能默认显示当前图，非传说满级技能自动切到安全图，不能仅凭回到箱庭就认定已到地图1。命中安全区名条才关闭面板并进入成功出口；名条未命中且补传送次数未耗尽时尝试补传送，后继候选均无法命中而超时则走默认退栈，不进入成功出口。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_TeleporCircle_Ico_Enter"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "Collect_ForceTelepor_CheckMap1_Name",
+            "Collect_ForceTelepor_ToMap1"
+        ],
+        "focus": "CTB.检查是否已在地图1"
+    },
+    "Collect_ForceTelepor_CheckMap1_Name": {
+        "desc": "名条=安全区(达雷普镇/雷瓦汀基地等)=已在地图1,复位成功。★2026-10-07:next 首位插 [JumpBack]Global_BackPageHub_Once —— **名条=安全意味着'没传送就判成功'，面板不会随转场自动关闭**（传送成功的路径面板会随载入关掉，所以上游链没这一步）；不关掉的话后续所有候选(寻路按钮/箱庭HUD/OCR)都被面板挡住 ⇒ 在 Collect_TeleporCircle_OnFoot_Entry 的 next 列表上永久空转(10:16:47~10:19 实测卡死,截图确认面板停在屏上)。JumpBack 点一下返回、回本列表继续 Succeed；面板已关(传送后)时 BackPageHub 不命中自动跳过,跑路中途场景零打扰。",
+        "recognition": "OCR",
+        "roi": [
+            408,
+            622,
+            466,
+            47
+        ],
+        "expected": [
+            "达雷普镇",
+            "達雷普鎮",
+            "雷瓦汀基地",
+            "拉勒凯镇",
+            "拉勒凱鎮",
+            "罗戴夫镇",
+            "羅戴夫鎮",
+            "科库托斯圣域",
+            "科庫托斯聖域",
+            "安全"
+        ],
+        "next": [
+            "[JumpBack]Global_BackPageHub_Once",
+            "Collect_ForceTeleporCircle_Succeed"
+        ],
+        "focus": "CTB.已在地图1-复位成功"
+    },
+    "Collect_ForceTelepor_ToMap1": {
+        "desc": "不在地图1:翻到最左页(安全地图/地图1)点传送阵传过去",
+        "max_hit": 2,
+        "recognition": "DirectHit",
+        "next": [
+            "[JumpBack]Collect_ForceTelepor_ToMap1_LiftOnlyOnce",
+            "Collect_ForceTeleporCircle_Ico"
+        ],
+        "on_error": [
+            "[JumpBack]Collect_MapRight",
+            "Global_Null"
+        ],
+        "focus": "CTB.不在地图1-翻页点传送阵传地图1"
+    },
+    "Collect_ForceTelepor_ToMap1_LiftOnlyOnce": {
+        "max_hit": 1,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_MapLift"
+        ],
+        "timeout": 2000,
+        "next": [
+            "Collect_MapLift"
+        ]
     },
     "Collect_ForceTeleporCircle_No": {
         "recognition": "ColorMatch",
@@ -274,7 +605,9 @@
         ],
         "expected": [
             "^(?=.*[无法在])(?=.*[魔法阵附近])(?=.*[天赋技能]).{8,}$",
-            "^(?=.*[无法在])(?=.*[该地点])(?=.*[天赋技能]).{8,}$"
+            "^(?=.*[无法在])(?=.*[该地点])(?=.*[天赋技能]).{8,}$",
+            "^(?=.*[無法在])(?=.*[魔法陣附近])(?=.*[天賦技能]).{8,}$",
+            "^(?=.*[此地點])(?=.*[無法使用])(?=.*[天賦技能]).{8,}$"
         ],
         "action": "DoNothing",
         "next": [
@@ -294,8 +627,8 @@
         "action": "DoNothing",
         "anchor": {
             "IntSubMenu_ErrReturn": "Collect_TeleporCircle_OnFoot_Start",
-            "OnFoot_SkillCircle_Try": "Collect_OnFoot_Skill3_4",
-            "Return_Type": "Collect_TeleporCircle_OnlyFoot_Entry"
+            "Return_Type": "Collect_TeleporCircle_OnlyFoot_Entry",
+            "Skill_Overpower": "Collect_OnFoot_Skill3_5_Again"
         },
         "next": [
             "Collect_TeleporCircle_OnFoot_GoinNviMap"
@@ -324,6 +657,7 @@
         "focus": "CTOB.打开导航地图"
     },
     "Collect_TeleporCircle_OnFoot_NviMap": {
+        "desc": "导航地图已打开（读底栏按钮），步行回阵在当前页找阵 | 也被各处借作「地图已打开」判据。活动卡与 M14 的步行吸取入口不挂在这里：活动卡进卡走 Collect_IM_Entry，M14 走 Collect_Special_M14_NviMap_Enter。",
         "recognition": "OCR",
         "roi": [
             538,
@@ -333,13 +667,15 @@
         ],
         "expected": [
             "在战场中查看",
+            "在場域中查看",
             "探索",
-            "世界地图"
+            "任務",
+            "世界地图",
+            "世界地圖"
         ],
         "action": "DoNothing",
         "next": [
             "Collect_TeleporCircle_OnFoot_TPIco",
-            "Collect_InitiatingManual_Onfoot_Start",
             "Collect_TeleporCircle_OnFoot_Sandbox",
             "[JumpBack]Global_ToSandBox"
         ],
@@ -377,7 +713,9 @@
                 ],
                 "expected": [
                     "自动狩猎",
-                    "离开"
+                    "自動狩獵",
+                    "离开",
+                    "離開"
                 ]
             }
         ],
@@ -400,6 +738,7 @@
         ],
         "post_delay": 2500,
         "next": [
+            "[JumpBack][Anchor]Skill_Overpower",
             "Collect_TeleporCircle_OnFoot_ToNavMap_CK",
             "Collect_TeleporCircle_OnFoot_ToNavMap"
         ]
@@ -414,8 +753,116 @@
             "Collect_TeleporCircle_OnFoot_StateResolGroup_Step1_Right"
         ]
     },
+    "Collect_IM_Rejoin": {
+        "desc": "活动卡逃跑后接回活动入口 | 由 Collect_Pack_Event_1/3/4/5 进卡时设的锚点 Skirmish_Resume 指向，供普通卡的逃跑薄壳（Collect_Pack_Skirmish、Collect_OperationsMain_Skirmish）在逃完后优先走：本节点必定命中，所以活动卡永远落不到后面的步行回阵、开传送阵面板（活动图没有传送阵）。随后等活动入口认到箱庭，重新清计次、开地图按标题分发；等不到就超时退栈回选卡列表，不写完成。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 10000,
+        "next": [
+            "Collect_IM_Entry"
+        ],
+        "focus": "IM.遭遇战后接回活动步行"
+    },
+    "Collect_IM_Entry": {
+        "desc": "活动卡（地图没有传送阵）进卡入口 | 由 Collect_Pack_Event_1/3/4/5 的 Pack_Bypass 进入，不走通用箱庭入口，也不回传送阵。确认箱庭后清零本模块带 max_hit 的节点，再清步行标签、开导航地图按标题分发。同轮重进从首次状态开始。本模块新增带 max_hit 的节点时要补进这份清单；逃跑薄壳 Collect_IM_Skirmish 与脱战链按卡计次，由进卡前的 Collect_Pack_ResetSkirmish 清零，不在此列（遇敌接回本入口时不重置，次数才限得住）。失败一律默认退栈回选卡列表，不写完成。",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_IM_Locate",
+                "Collect_IM_OnFoot_NviMap_E01_A2_Move",
+                "Collect_IM_OnFoot_NviMap_E01_B2_Move",
+                "Collect_IM_OnFoot_NviMap_E03_A2_Move",
+                "Collect_IM_OnFoot_NviMap_E03_B2_Move",
+                "Collect_IM_OnFoot_NviMap_E04_A2_Move",
+                "Collect_IM_OnFoot_NviMap_E04_B2_Move",
+                "Collect_IM_OnFoot_NviMap_E05_A2_Move",
+                "Collect_IM_OnFoot_NviMap_E05_B2_Move"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_IM_Entry_ResetTag"
+        ],
+        "focus": "IM.活动卡进卡-开导航地图步行吸取"
+    },
+    "Collect_IM_Entry_ResetTag": {
+        "desc": "清掉上次没走完留下的步行阶段标签与子菜单重开计数，让本次从第一次放技能开始 | 入口与遭遇战逃跑后（Collect_IM_Skirmish）共用。进卡刚落地就被怪撞上时，开地图前先逃跑（11-06 ADB 海滨天使实例）。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ResetTag",
+        "custom_action_param": {
+            "tags": [
+                "IM_Skill_1",
+                "IM_Skill_End",
+                "NviMap_Sub_Err"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_IM_Locate",
+            "Collect_IM_Skirmish"
+        ]
+    },
+    "Collect_IM_Locate": {
+        "desc": "在箱庭点左上小地图打开导航地图 | 活动卡入口与子菜单点不动后的重开（Collect_IM_OnFoot_NviMap_Sub_Err_Out）共用。max_hit 4 由 Collect_IM_Entry 与 Collect_IM_M14_Prepare 清零；点了没打开就重点，用完或超时即退栈。",
+        "max_hit": 4,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin_Tpl",
+            "Rec_SandBox_Run_Tpl"
+        ],
+        "action": "Click",
+        "target": [
+            148,
+            119,
+            34,
+            38
+        ],
+        "post_delay": 2500,
+        "timeout": 5000,
+        "next": [
+            "Collect_IM_Locate_Ready",
+            "Collect_IM_Skirmish",
+            "Collect_IM_Locate"
+        ],
+        "focus": "IM.打开导航地图"
+    },
+    "Collect_IM_Locate_Ready": {
+        "desc": "确认导航地图已打开再读标题分发 | 标题不在活动/M14 名单里时超时退栈，不写完成。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_TeleporCircle_OnFoot_NviMap"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "Collect_InitiatingManual_Onfoot_Start"
+        ]
+    },
+    "Collect_IM_Skirmish": {
+        "desc": "步行吸取中撞上遭遇战：调通用脱战链逃跑，回到箱庭后从清标签重来 | 逃跑后人可能在出发图、半路或目的图，不接回原流程，交 Collect_IM_Entry_ResetTag 清步行标签、重开地图按标题重新分发。逃不掉时脱战链超时退栈，回到这里会马上再进脱战链，重试次数由 Collect_Skirmish_Escape 的 max_hit 限住。本节点 max_hit 8 限的是额度用完后的重进：按节点名借识别不看对方的 max_hit，脱战链用完后本节点照样认得出战斗画面，没有它就会与 _ResetTag 零延迟互跳。两者都由进卡前的 Collect_Pack_ResetSkirmish 清零；用完后不再命中，调用方按各自超时退栈。",
+        "max_hit": 8,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_Skirmish_Escape"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Collect_Skirmish_Escape",
+            "Collect_IM_Entry_ResetTag"
+        ],
+        "focus": "IM.遭遇战-逃跑后重新分发"
+    },
     "Collect_InitiatingManual_Onfoot_Start": {
-        "desc": "[入口]IM=特殊步行.吸取地图",
+        "desc": "[入口]IM 步行吸取：按导航地图标题分发到各图的步行路线 | 调用方：活动卡经 Collect_IM_Locate_Ready，M14 经 Collect_Special_M14_NviMap_Enter；都已确认地图打开。",
         "recognition": "OCR",
         "roi": [
             175,
@@ -425,14 +872,23 @@
         ],
         "expected": [
             "剑之神殿右侧回廊",
+            "劍之神殿右側迴廊",
             "泳池派对场",
+            "泳池派對",
             "派对会场角落",
+            "派對會場角落",
             "海岸沙滩",
+            "濱海沙灘",
             "海岸椰林",
+            "海岸椰子樹林",
             "底层居住区",
+            "底層階級居住區",
             "第4区",
+            "第4區",
             "水上乐园室内泳池",
-            "泼水音乐节活动"
+            "水上樂園室內泳池",
+            "泼水音乐节活动",
+            "潑水音樂節活動會場"
         ],
         "next": [
             "Collect_IM_OnFoot_NviMap_M14",
@@ -457,32 +913,15 @@
             64
         ],
         "expected": [
-            "泳池派对场"
+            "泳池派对场",
+            "泳池派對"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_1_夏日骑士",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E01_A2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-夏日骑士-01"
     },
@@ -496,32 +935,15 @@
             64
         ],
         "expected": [
-            "派对会场角落"
+            "派对会场角落",
+            "派對會場角落"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_1_夏日骑士",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E01_B2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-夏日骑士-01"
     },
@@ -573,7 +995,8 @@
             496
         ],
         "expected": [
-            "战斗区"
+            "战斗区",
+            "戰鬥區域"
         ],
         "action": "Click",
         "target_offset": [
@@ -586,6 +1009,7 @@
         "timeout": 8000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading"
@@ -597,7 +1021,7 @@
         "focus": "小地图图标子菜单"
     },
     "Collect_IM_OnFoot_NviMap_Sub_Err": {
-        "desc": "ui子菜单无法点击回退后,从此重开",
+        "desc": "折叠子菜单点了没反应：退出地图后重开 | 游戏 bug，进卡后第一次弹出的折叠子菜单能识别但点不动，退出地图重开才点得动（见 priv 公共返程计划 §17.2）。计 NviMap_Sub_Err，最多 5 次；先回箱庭，再由 Sub_Err_Out 交 Collect_IM_Locate 重开地图、按标题重新分发。",
         "recognition": "Custom",
         "custom_recognition": "CheckTag",
         "custom_recognition_param": {
@@ -616,12 +1040,13 @@
         ]
     },
     "Collect_IM_OnFoot_NviMap_Sub_Err_Out": {
+        "desc": "已回箱庭，重开导航地图 | 不经回阵步行模块：活动地图没有传送阵，M14 也只需重开地图。",
         "recognition": "Or",
         "any_of": [
             "Global_ToSandBox_Enter"
         ],
         "next": [
-            "Collect_TeleporCircle_OnFoot_Start"
+            "Collect_IM_Locate"
         ]
     },
     "Collect_IM_OnFoot_NviMap_E01_B2_Move": {
@@ -640,6 +1065,7 @@
         "post_delay": 1000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading"
@@ -655,18 +1081,11 @@
         "post_delay": 5000
     },
     "Collect_IM_OnFoot_NviMap_2_Move_End": {
+        "desc": "自动移动结束判定。★2026-10-03 本地修复：删掉 any_of 里的 CheckTag(IM_Skill_End,max=1)——它当前值 0<1 恒命中，导致「点战斗区没触发寻路」时也被误判成『已到地图2』，于是采第二次地图1 + 假打完成标。现在只认沙盒图钉/奔跑模板（真到沙盒才命中）。",
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
-            "Rec_SandBox_Run_Tpl",
-            {
-                "recognition": "Custom",
-                "custom_recognition": "CheckTag",
-                "custom_recognition_param": {
-                    "tag": "IM_Skill_End",
-                    "max": 1
-                }
-            }
+            "Rec_SandBox_Run_Tpl"
         ],
         "action": "Custom",
         "custom_action": "UpdateTag",
@@ -713,7 +1132,9 @@
         ],
         "expected": [
             "生成",
-            "确认"
+            "創建",
+            "确认",
+            "確認"
         ],
         "action": "Click",
         "post_delay": 5000,
@@ -776,7 +1197,7 @@
         "focus": "最后一次(根据地图使用)技能调用,结束后出口锚定到模块收尾"
     },
     "Collect_IM_Closure": {
-        "desc": "复位到卡带菜单,结束-【占用active】用于打标记完成卡带",
+        "desc": "步行吸取正常完成出口；清技能出口锚并复位临时状态，随后恢复列表，统一执行本卡完成写档与禁用。",
         "recognition": "Or",
         "any_of": [
             "Global_QuickCart_MenuReset_Ocr",
@@ -792,7 +1213,7 @@
         "focus": "[特殊地图]-步行吸取模块完成"
     },
     "Collect_IM_Reset": {
-        "desc": "复位环境",
+        "desc": "步行吸取成功后复位临时覆盖及本轮技能标签，再恢复快速卡带列表。",
         "action": "Custom",
         "custom_action": "RestorePipeline",
         "custom_action_param": {
@@ -805,6 +1226,9 @@
                 "NviMap_Sub_Err"
             ]
         },
+        "next": [
+            "Collect_PackFinish"
+        ],
         "focus": "步行吸取环境复位"
     },
     "Collect_IM_GoinNviMap": {
@@ -858,32 +1282,15 @@
             64
         ],
         "expected": [
-            "海岸沙滩"
+            "海岸沙滩",
+            "濱海沙灘"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_3_海滨天使",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E03_A2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-海滨天使-01"
     },
@@ -897,32 +1304,15 @@
             64
         ],
         "expected": [
-            "海岸椰林"
+            "海岸椰林",
+            "海岸椰子樹林"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_3_海滨天使",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E03_B2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-海滨天使-01"
     },
@@ -937,6 +1327,7 @@
         "focus": "CTB.特殊地图-海滨天使-02"
     },
     "Collect_IM_OnFoot_NviMap_E03_A2_Move": {
+        "desc": "点导航地图上的'战斗区'标记 → 弹出「选哪个战斗区」确认弹窗（由 _Sub 处理）。★2026-10-03 用户标定：标记在 1920×1080 相对左上角 (843,785)（早先给的 831,767 会被人物挡住点不中）＝1280×720 系 (562,523)，与上游原值 (562,524) 基本一致——原坐标本来没错，坏在 2_Move_End 恒命中与弹窗时机。点击偶尔无反应靠 next 末位自重试（max_hit 5）兜。",
         "max_hit": 5,
         "recognition": "And",
         "all_of": [
@@ -944,17 +1335,19 @@
         ],
         "action": "Click",
         "target": [
-            562,
-            524,
+            560,
+            521,
             4,
             4
         ],
+        "post_delay": 1000,
         "next": [
             "Collect_IM_OnFoot_NviMap_E03_A2_Move_Sub",
             "Collect_IM_OnFoot_NviMap_E03_A2_Move"
         ]
     },
     "Collect_IM_OnFoot_NviMap_E03_A2_Move_Sub": {
+        "desc": "确认弹窗「选哪个战斗区」（上下两个选项）。★2026-10-03 澄清：这一步不是点地图文字标签，而是处理标记点击后的选择弹窗——OCR「战斗区」兼做'弹窗已开'判据（弹窗未出现时由父节点 E03_A2_Move 自重试再点标记；roi 里上下两个选项都会被 OCR 到，取分高的＝下方选项）；点击用固定 target＝**下方选项** (405,495)（用户实测 1920 系 (608,743)，＝要去的地图2 战斗1）。post_delay 3000：点完选项导航地图收起+起步有 ~1-2s 空窗，先等过去再判 Moveing，避免在弹窗/收起动画帧上空判、被 2_Move_End 误收。timeout 8000 限的是点完选项后等 next（移动中/到达/载入）的窗口，不是等弹窗。",
         "recognition": "OCR",
         "roi": [
             347,
@@ -963,13 +1356,21 @@
             87
         ],
         "expected": [
-            "战斗区"
+            "战斗区",
+            "戰鬥區域"
         ],
         "action": "Click",
-        "post_delay": 1000,
+        "target": [
+            403,
+            493,
+            4,
+            4
+        ],
+        "post_delay": 3000,
         "timeout": 8000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading"
@@ -1006,6 +1407,7 @@
         "post_delay": 1000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading",
@@ -1022,32 +1424,15 @@
             64
         ],
         "expected": [
-            "底层居住区"
+            "底层居住区",
+            "底層階級居住區"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_4_记忆边缘",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E04_A2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-记忆边缘-01"
     },
@@ -1061,32 +1446,15 @@
             64
         ],
         "expected": [
-            "第4区"
+            "第4区",
+            "第4區"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_4_记忆边缘",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E04_B2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-记忆边缘-01"
     },
@@ -1116,6 +1484,7 @@
         "post_delay": 1000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading",
@@ -1148,6 +1517,7 @@
         "post_delay": 1000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading",
@@ -1164,32 +1534,15 @@
             64
         ],
         "expected": [
-            "水上乐园室内泳池"
+            "水上乐园室内泳池",
+            "水上樂園室內泳池"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_5_戏水女王",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E05_A2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-戏水女王-01"
     },
@@ -1203,32 +1556,15 @@
             64
         ],
         "expected": [
-            "泼水音乐节活动"
+            "泼水音乐节活动",
+            "潑水音樂節活動會場"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Event_5_戏水女王",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_NviMap_Skill01",
             "Collect_IM_OnFoot_NviMap_E05_B2",
             "[JumpBack]Collect_IM_DouMap_Tab"
-        ],
-        "on_error": [
-            "Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
         ],
         "focus": "CTB.特殊地图-戏水女王-01"
     },
@@ -1242,21 +1578,10 @@
             64
         ],
         "expected": [
-            "剑之神殿右侧回廊"
+            "剑之神殿右侧回廊",
+            "劍之神殿右側迴廊"
         ],
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Collect_IM_Closure",
-            "patch": {
-                "action": "Custom",
-                "custom_action": "MarkComplete",
-                "custom_action_param": {
-                    "card_name": "Story_14_神圣审判",
-                    "cycle_type": "g_weekly"
-                }
-            }
-        },
+        "action": "DoNothing",
         "timeout": 5000,
         "next": [
             "Collect_IM_M14_Prepare"
@@ -1270,14 +1595,15 @@
         "focus": "CTB.特殊地图-神圣审判"
     },
     "Collect_IM_M14_Prepare": {
-        "desc": "每次进入M14步行采集时清零专用返程和拉卡带调用次数，避免上次中断影响本次收尾。",
+        "desc": "每次进入M14步行采集时清零专用返程、拉卡带与重开地图的调用次数，避免上次中断或此前的活动卡影响本次。子菜单重开也会回到这里，重开总数由 NviMap_Sub_Err 限制。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": [
                 "Collect_IM_M14_ReturnOnce",
-                "Collect_IM_M14_OpenMenuOnce"
+                "Collect_IM_M14_OpenMenuOnce",
+                "Collect_IM_Locate"
             ]
         },
         "post_delay": 0,
@@ -1286,6 +1612,7 @@
         ]
     },
     "Collect_IM_OnFoot_NviMap_M14_A1_Move": {
+        "desc": "M14步行到采集点后调用技能；仅由技能正常出口锚进入M14收尾，不能在技能失败退栈后直接判完成。",
         "max_hit": 5,
         "recognition": "And",
         "all_of": [
@@ -1307,8 +1634,7 @@
             "[JumpBack]Collect_IM_OnFoot_Moveing",
             "Collect_IM_OnFoot_Skill_OnlyOnec",
             "[JumpBack]Collect_IM_Move_MGS",
-            "[JumpBack]Global_WaitingForLoading",
-            "Collect_IM_OnFoot_NviMap_M14_Egress"
+            "[JumpBack]Global_WaitingForLoading"
         ],
         "on_error": [
             "Collect_IM_OnFoot_NviMap_Sub_Err",
@@ -1386,7 +1712,6 @@
         },
         "anchor": {
             "IntSubMenu_ErrReturn": "",
-            "OnFoot_SkillCircle_Try": "",
             "Skill_Overpower": "",
             "ExplorationBoard_Arrived": ""
         },
@@ -1422,6 +1747,7 @@
         "post_delay": 1000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading",
@@ -1454,6 +1780,7 @@
         "post_delay": 1000,
         "next": [
             "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "Collect_IM_Skirmish",
             "Collect_IM_OnFoot_NviMap_2_Move_End",
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Global_WaitingForLoading",
@@ -1509,11 +1836,16 @@
         ],
         "expected": [
             "达雷普旅馆",
+            "達雷普旅館",
             "雷瓦汀基地救护站",
+            "雷瓦汀基地救護站",
             "拉勒凯旅馆",
             "罗戴夫旅馆",
+            "羅戴夫旅館",
             "旅馆",
-            "救护站"
+            "旅館",
+            "救护站",
+            "救護站"
         ],
         "action": "DoNothing",
         "next": [
@@ -1530,11 +1862,15 @@
             48
         ],
         "expected": [
-            "达普雷镇",
+            "达雷普镇",
+            "達雷普鎮",
             "雷瓦汀基地",
             "拉勒凯镇",
+            "拉勒凱鎮",
             "罗戴夫镇",
+            "羅戴夫鎮",
             "科库托斯圣域",
+            "科庫托斯聖域",
             "安全"
         ],
         "action": "DoNothing",
@@ -1553,11 +1889,15 @@
             48
         ],
         "expected": [
-            "达普雷镇",
+            "达雷普镇",
+            "達雷普鎮",
             "雷瓦汀基地",
             "拉勒凯镇",
+            "拉勒凱鎮",
             "罗戴夫镇",
+            "羅戴夫鎮",
             "科库托斯圣域",
+            "科庫托斯聖域",
             "安全"
         ],
         "action": "DoNothing",
@@ -1583,7 +1923,8 @@
             48
         ],
         "expected": [
-            "^战斗"
+            "^战斗",
+            "^戰鬥"
         ],
         "action": "DoNothing",
         "next": [
@@ -1663,7 +2004,6 @@
         "post_delay": 2000,
         "next": [
             "Collect_ForceTelepor_FindTeleporCircle",
-            "[Anchor]OnFoot_SkillCircle_Try",
             "Collect_TeleporCircle_OnFoot_Skirmish",
             "[JumpBack]Collect_TeleporCircle_OnFoot_LoopFoot",
             "Collect_TeleporCircle_OnFoot_TPIcoCk_IntSubMenu",
@@ -1695,7 +2035,8 @@
             494
         ],
         "expected": [
-            "魔法阵"
+            "魔法阵",
+            "魔法陣"
         ],
         "action": "Click",
         "post_delay": 800,
@@ -1703,7 +2044,6 @@
         "next": [
             "[JumpBack]Collect_IM_Move_MGS",
             "Collect_ForceTelepor_FindTeleporCircle",
-            "[Anchor]OnFoot_SkillCircle_Try",
             "Collect_TeleporCircle_OnFoot_Skirmish",
             "[JumpBack]Collect_TeleporCircle_OnFoot_LoopFoot",
             "[JumpBack]Collect_TeleporCircle_OnFoot_TPIcoCk_IntSubMenu_TryAgain"
@@ -1764,53 +2104,6 @@
             "[Anchor]IntSubMenu_ErrReturn"
         ]
     },
-    "Collect_OnFoot_Skill3_4": {
-        "desc": "跑路过程中不断尝试能否使用传送阵提前结束过程,可以设置IF开关启停",
-        "recognition": "And",
-        "all_of": [
-            {
-                "recognition": "TemplateMatch",
-                "roi": [
-                    1051,
-                    400,
-                    81,
-                    86
-                ],
-                "template": [
-                    "Skill3-1.png"
-                ]
-            },
-            {
-                "recognition": "ColorMatch",
-                "roi": [
-                    1086,
-                    428,
-                    10,
-                    2
-                ],
-                "method": 40,
-                "lower": [
-                    0,
-                    0,
-                    200
-                ],
-                "upper": [
-                    180,
-                    20,
-                    255
-                ],
-                "count": 10
-            }
-        ],
-        "action": "Click",
-        "target": [
-            1088,
-            444
-        ],
-        "next": [
-            "Collect_ForceTelepor_IsEffect"
-        ]
-    },
     "Collect_TeleporCircle_OnFoot_LoopFoot": {
         "recognition": "TemplateMatch",
         "roi": [
@@ -1834,7 +2127,34 @@
         },
         "focus": "COTB.行路中..."
     },
+    "Collect_OnFoot_Skill3_5_Again": {
+        "desc": "行路途前尝试施放'压制',降低撞怪。一次性无cd，不可用变灰。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_Skill3_5"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "focus": "CTOB.行路中施放'压制'"
+    },
     "Collect_TeleporCircle_OnFoot_Skirmish": {
+        "desc": "步行回阵途中撞上遭遇战：调通用脱战链逃跑，回到箱庭后重开导航地图继续往传送阵走 | 逃跑步骤在 Collect_Skirmish_Escape；本节点只决定逃完之后做什么。max_hit 8 限脱战链额度用完后的重进（按节点名借识别不看对方的 max_hit），由进卡前的 Collect_Pack_ResetSkirmish 清零。",
+        "max_hit": 8,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_Skirmish_Escape"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Collect_Skirmish_Escape",
+            "Collect_TeleporCircle_OnFoot_GoinNviMap"
+        ],
+        "focus": "CTOB.进入战斗界面"
+    },
+    "Collect_Skirmish_Escape": {
+        "desc": "[通用脱战][JumpBack 子程序] 撞上遭遇战时点暂停 → 逃跑 → 确认逃跑，回到箱庭后退栈，逃完做什么由调用方决定 | 调用方（各留一个薄壳决定逃完做什么）：卡带进卡 Collect_Pack_Skirmish、通用箱庭入口 Collect_OperationsMain_Skirmish、步行回阵 Collect_TeleporCircle_OnFoot_Skirmish、活动步行 Collect_IM_Skirmish。认战斗界面左上的换位图标（Onfight.png，ADB/PC 实测都中）。入口清零链内计次。本节点 max_hit 8 是一张卡内的逃跑总次数：链退栈后薄壳会从头重查 next，战斗画面还在就马上再进本节点，重试只靠这个数限住；进卡前由 Collect_Pack_ResetSkirmish 清零。用完后薄壳照样认得出战斗画面（按节点名借识别不看本节点的 max_hit），所以每个薄壳另有自己的 max_hit 8 限重进，同处清零。额度用完仍困在战斗里时只退栈，不重启：重启后进箱庭还在原位，照样挂（用户 11-07）。逃完马上用左上寻路列表快速移动离开原地（原地的怪约 3 秒内会再撞上），列表打不开或没有可选地点时直接退栈。逃不掉时超时退栈交还调用方。",
+        "max_hit": 8,
         "recognition": "TemplateMatch",
         "roi": [
             172,
@@ -1848,12 +2168,26 @@
         "threshold": [
             0.9
         ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_Skirmish_Escape_Pause",
+                "Collect_Skirmish_Escape_Run",
+                "Collect_Skirmish_Escape_Away",
+                "Collect_Skirmish_Escape_Pick"
+            ]
+        },
+        "post_delay": 0,
         "next": [
-            "Collect_TeleporCircle_OnFoot_Skirmish_Tpause"
+            "Collect_Skirmish_Escape_Pause"
         ],
-        "focus": "CTOB.进入战斗界面"
+        "focus": "CSE.遭遇战-准备逃跑"
     },
-    "Collect_TeleporCircle_OnFoot_Skirmish_Tpause": {
+    "Collect_Skirmish_Escape_Pause": {
+        "desc": "点右上暂停键，直到暂停菜单出现「逃跑」 | 坐标沿用原回阵链 _Tpause；max_hit 由 Collect_Skirmish_Escape 清零。",
+        "max_hit": 5,
         "action": "Click",
         "target": [
             1178,
@@ -1864,11 +2198,13 @@
         "post_wait_freezes": 600,
         "post_delay": 1000,
         "next": [
-            "Collect_TeleporCircle_OnFoot_Skirmish_TRun",
-            "Collect_TeleporCircle_OnFoot_Skirmish_Tpause"
+            "Collect_Skirmish_Escape_Run",
+            "Collect_Skirmish_Escape_Pause"
         ]
     },
-    "Collect_TeleporCircle_OnFoot_Skirmish_TRun": {
+    "Collect_Skirmish_Escape_Run": {
+        "desc": "暂停菜单点「逃跑」，等确认框 | 区域沿用原回阵链 _TRun；max_hit 由 Collect_Skirmish_Escape 清零。",
+        "max_hit": 4,
         "recognition": "OCR",
         "roi": [
             471,
@@ -1882,11 +2218,12 @@
         "action": "Click",
         "post_delay": 2000,
         "next": [
-            "Collect_TeleporCircle_OnFoot_Skirmish_TRun_Ty2",
-            "Collect_TeleporCircle_OnFoot_Skirmish_TRun"
+            "Collect_Skirmish_Escape_Confirm",
+            "Collect_Skirmish_Escape_Run"
         ]
     },
-    "Collect_TeleporCircle_OnFoot_Skirmish_TRun_Ty2": {
+    "Collect_Skirmish_Escape_Confirm": {
+        "desc": "确认框点「逃跑」，等过场回到箱庭 | 区域沿用原回阵链 _TRun_Ty2。",
         "recognition": "OCR",
         "roi": [
             682,
@@ -1900,32 +2237,127 @@
         "action": "Click",
         "post_wait_freezes": 800,
         "next": [
-            "Collect_TeleporCircle_OnFoot_GoinNviMap"
+            "Collect_Skirmish_Escape_Away",
+            "Collect_Skirmish_Escape_Done"
         ],
-        "focus": "CTOB.逃离战斗"
+        "focus": "CSE.遭遇战-已逃跑"
     },
-    "Collect_ForceTelepor_IsEffect": {
+    "Collect_Skirmish_Escape_Away": {
+        "desc": "逃回箱庭后立刻点开左上寻路列表，准备快速移动离开 | 原地的怪约 3 秒内会再撞上，所以不等箱庭稳定、前后不加延时。按钮识别借 Collect_WayPoint_Open_Tpl / _Csm（PC 覆盖同用），并要求列表还没展开（借 Rec_QuickMove_Menu 取反）：过场刚结束时点按钮可能没反应（11-06 23:43 ADB），列表没开就重点，已展开就不再点，免得把列表点收回去。max_hit 由 Collect_Skirmish_Escape 清零；等不到可选地点就默认退栈。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "Collect_WayPoint_Open_Tpl",
+                    "Collect_WayPoint_Csm"
+                ]
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_QuickMove_Menu"
+                }
+            }
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "timeout": 10000,
+        "next": [
+            "Collect_Skirmish_Escape_Pick",
+            "Collect_Skirmish_Escape_Away"
+        ],
+        "focus": "CSE.遭遇战-快速移动离开"
+    },
+    "Collect_Skirmish_Escape_Pick": {
+        "desc": "在寻路列表里按狩猎场 → 艾琳 → 探索告示板 → 旅馆点第一个亮着的地点（与寻路回阵同序），确认后等快速移动结束 | 地点 OCR 借 Collect_WayPoint_Hunt / _Eileen / _Board / _Inn，再用 Sub_Ocr_Enable_Clr 校验文字亮起：点下后確認框淡入时列表文字立刻变暗，但 OCR 仍读得到，不校验就可能再点一次文字、把確認框取消（ADB 实测亮 165–426 / 暗 0，阈值 40）。点完等 0.5 秒，再依次认確認框（勾了「不再显示」的配置没有）、过场；文字仍亮才重点（max_hit 由入口清零）；到达判据用 Rec_QuickMove_Ready（列表、確認框、过场都不在），不会在確認框出来前提前退栈。",
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
-            "Collect_OperationsMain_ToAreaMap"
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "sub_name": "OCR",
+                        "recognition": "Or",
+                        "any_of": [
+                            "Collect_WayPoint_Hunt"
+                        ]
+                    },
+                    "Sub_Ocr_Enable_Clr"
+                ]
+            },
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "sub_name": "OCR",
+                        "recognition": "Or",
+                        "any_of": [
+                            "Collect_WayPoint_Eileen"
+                        ]
+                    },
+                    "Sub_Ocr_Enable_Clr"
+                ]
+            },
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "sub_name": "OCR",
+                        "recognition": "Or",
+                        "any_of": [
+                            "Collect_WayPoint_Board"
+                        ]
+                    },
+                    "Sub_Ocr_Enable_Clr"
+                ]
+            },
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "sub_name": "OCR",
+                        "recognition": "Or",
+                        "any_of": [
+                            "Collect_WayPoint_Inn"
+                        ]
+                    },
+                    "Sub_Ocr_Enable_Clr"
+                ]
+            }
         ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "timeout": 8000,
         "next": [
-            "Collect_ForceTelepor_IsEffect_ResetFoot",
-            "[JumpBack]Global_BackPageHub_Once"
+            "[JumpBack]Collect_IM_Move_MGS",
+            "[JumpBack]Global_WaitingForLoading",
+            "Collect_Skirmish_Escape_Pick",
+            "Collect_Skirmish_Escape_Done"
         ]
     },
-    "Collect_ForceTelepor_IsEffect_ResetFoot": {
+    "Collect_Skirmish_Escape_Done": {
+        "desc": "已回到可操作箱庭，退栈交还调用方 | 判据借 Rec_QuickMove_Ready（箱庭且不在自动移动、载入、寻路列表中）。正常是快速移动到达后；寻路按钮不在时由 Confirm 直接到这里。人可能已不在原地，调用方要重新判断位置。",
         "recognition": "Or",
         "any_of": [
-            "Arbitrage_NviGuide_Onfoot_Loop"
+            "Rec_QuickMove_Ready"
         ],
-        "action": "Click",
-        "post_delay": 5000,
-        "next": [
-            "Collect_ForceTelepor_IsEffect_ResetFoot",
-            "Collect_Skill3_4"
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Collect_Skirmish_OnCircle": {
+        "desc": "逃跑并快速移动后已站在传送阵上（到狩猎场会直接落在阵上），退栈交回调用方继续 | 认传送阵手标，借 Collect_TeleporCircle_Ico_Enter（PC 覆盖同用），只识别不点。不在阵上（快速移动回了主城）时，调用方接着用步行 Collect_TeleporCircle_OnFoot_Start 走回阵，不用传送技能（用户 11-06：没阵或禁用技能的图会挂）。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_TeleporCircle_Ico_Enter"
         ],
-        "focus": "CTOB.停止自动寻路,施放传送技能"
+        "pre_delay": 0,
+        "post_delay": 0
     },
     "Collect_ForceTelepor_FindTeleporCircle": {
         "desc": "发现传送按钮标,（步行到终点）模块出口",
@@ -1934,7 +2366,8 @@
             "Collect_FindTeleporCircle0.9"
         ],
         "anchor": {
-            "IntSubMenu_ErrReturn": ""
+            "IntSubMenu_ErrReturn": "",
+            "Skill_Overpower": ""
         },
         "focus": "CTOB.到达传送阵-按钮标,End"
     },
@@ -1985,11 +2418,28 @@
             72
         ],
         "expected": [
-            "自动移动中"
+            "自动移动中",
+            "自動移動中"
         ]
     },
+    "Collect_WayPoint_Try": {
+        "desc": "通用箱庭入口优先尝试寻路归位 | 寻路按钮可见时调用WayPoint，最多进入4次，命中次数由Collect_OperationsMain_Sandplay清零。结束后退回通用入口重新核验传送阵，次数用完后让位原传送技能链。",
+        "max_hit": 4,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_WayPoint_Entry"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "Collect_WayPoint_Entry"
+        ],
+        "focus": "CTB.优先通过寻路列表返回传送阵"
+    },
     "Collect_WayPoint_Entry": {
-        "desc": "从任意采集箱庭打开左上寻路列表并返回探索告示板；目标项由文字定位，不依赖列表长度。",
+        "desc": "打开左上寻路列表，按狩猎场、艾琳、探索告示板、旅馆的顺序选择目的地返回传送阵 | max_hit 4限制恢复重入；通用箱庭入口与C3返程调用前会清零本节点、两个寻路按钮及Board、Arrived、Arrived_OnFoot的计数。S18/M14仍由OnFoot_Entry调用，普通卡带成功收尾不经这里。后续识别超时先尝试纯步行，纯步行入口也不命中时退回调用方。",
+        "max_hit": 4,
         "recognition": "Or",
         "any_of": [
             "Collect_WayPoint_Open_Tpl",
@@ -1997,10 +2447,11 @@
         ],
         "anchor": {
             "IntSubMenu_ErrReturn": "Collect_WayPoint_Entry",
-            "OnFoot_SkillCircle_Try": ""
+            "Skill_Overpower": ""
         },
         "next": [
             "Collect_WayPoint_Hunt",
+            "Collect_WayPoint_Eileen",
             "Collect_WayPoint_Board",
             "Collect_WayPoint_Inn",
             "[JumpBack]Collect_WayPoint_Open_Tpl",
@@ -2008,12 +2459,14 @@
             "[JumpBack]QuickHunt_MIniMap_locErr"
         ],
         "on_error": [
-            "Collect_TeleporCircle_OnlyFoot_Entry"
+            "Collect_TeleporCircle_OnlyFoot_Entry",
+            "Global_Null"
         ],
         "focus": "CTB.回到探索告示板"
     },
     "Collect_WayPoint_Csm": {
-        "desc": "首选Csm.识别点击小地图旁的寻路按钮，展开可前往地点列表。",
+        "desc": "按形状识别并点击小地图旁的寻路按钮，展开可前往地点列表 | 最多点击4次，通用箱庭入口与C3返程调用前清零，避免按钮点击无效时反复回跳。",
+        "max_hit": 4,
         "recognition": "Custom",
         "custom_recognition": "HSVShapeMatching",
         "custom_recognition_param": {
@@ -2049,7 +2502,8 @@
         ]
     },
     "Collect_WayPoint_Open_Tpl": {
-        "desc": "首选.点击小地图旁的寻路按钮，展开可前往地点列表。",
+        "desc": "首选模板识别并点击小地图旁的寻路按钮，展开可前往地点列表 | 最多点击4次，通用箱庭入口与C3返程调用前清零，避免按钮点击无效时反复回跳。",
+        "max_hit": 4,
         "recognition": "TemplateMatch",
         "roi": [
             165,
@@ -2087,6 +2541,31 @@
         ],
         "focus": "CTB.选择狩猎场"
     },
+    "Collect_WayPoint_Eileen": {
+        "desc": "快速移动到艾琳后，从导航地图步行返回传送阵 | 排在探索告示板前（用户 11-06）：告示板分支到达后放传送技能，没阵或禁用技能的图会挂；艾琳与旅馆一样到达后开导航地图步行。识别区与旅馆、告示板共用（PC 另有覆盖），艾琳简繁同字。到达交 Collect_WayPoint_Arrived_OnFoot，不经 Arrived 的点开核验；子菜单失效时退出地图，回到 Arrived_OnFoot 同层重开。",
+        "recognition": "OCR",
+        "roi": [
+            247,
+            59,
+            201,
+            440
+        ],
+        "expected": [
+            "艾琳"
+        ],
+        "action": "Click",
+        "anchor": {
+            "IntSubMenu_ErrReturn": "Collect_WayPoint_Arrived_OnFoot"
+        },
+        "post_delay": 1000,
+        "next": [
+            "[JumpBack]Collect_IM_Move_MGS",
+            "[JumpBack]Collect_IM_OnFoot_Moveing",
+            "[JumpBack]Global_WaitingForLoading",
+            "Collect_WayPoint_Arrived_OnFoot"
+        ],
+        "focus": "CTB.选择艾琳"
+    },
     "Collect_WayPoint_Board": {
         "desc": "在整个可变长度下拉列表内 OCR 定位并点击探索告示板。",
         "max_hit": 4,
@@ -2099,11 +2578,11 @@
         ],
         "expected": [
             "探索告示板",
-            "探索佈告欄"
+            "任務布告欄"
         ],
         "action": "Click",
         "anchor": {
-            "ExplorationBoard_Arrived": "Collect_WayPoint_ExplorationBoard_Arrived"
+            "ExplorationBoard_Arrived": "Collect_WayPoint_Arrived_SkillReset"
         },
         "post_delay": 1000,
         "next": [
@@ -2115,7 +2594,7 @@
         "focus": "CTB.选择探索告示板"
     },
     "Collect_WayPoint_Inn": {
-        "desc": "首选.在整个可变长度下拉列表内 OCR 定位-旅馆.",
+        "desc": "快速移动到旅馆后，从导航地图步行返回传送阵 | 到达交 Collect_WayPoint_Arrived_OnFoot；子菜单失效时退出地图，回到 Arrived_OnFoot 同层重开，沿用其3次上限，不重新快速移动到旅馆。",
         "recognition": "OCR",
         "roi": [
             247,
@@ -2129,23 +2608,51 @@
         ],
         "action": "Click",
         "anchor": {
-            "ExplorationBoard_Arrived": "Collect_WayPoint_ExplorationBoard_Arrived"
+            "IntSubMenu_ErrReturn": "Collect_WayPoint_Arrived_OnFoot"
         },
         "post_delay": 1000,
         "next": [
             "[JumpBack]Collect_IM_Move_MGS",
             "[JumpBack]Collect_IM_OnFoot_Moveing",
             "[JumpBack]Global_WaitingForLoading",
-            "Collect_WayPoint_Arrived"
+            "Collect_WayPoint_Arrived_OnFoot"
         ],
         "focus": "CTB.选择旅馆"
     },
+    "Collect_WayPoint_Arrived_OnFoot": {
+        "desc": "艾琳、旅馆分支确认快速移动已结束，开导航地图步行回阵 | 判据同 Collect_WayPoint_Arrived（箱庭静止或旅馆休息图标）。以普通 next 交 Collect_WayPoint_ExplorationBoard_Arrived，不压回跳、不做点开核验：走到阵上由 Collect_ForceTelepor_FindTeleporCircle 空 next 直接退回寻路调用方，调用方自己用 Collect_FindTeleporCircle0.9 点手标开面板，点不开有各自的 on_error（11-15 复盘：原先经 Arrived 的 Verify 开一次面板再关上，调用方又开一次）。 | 子菜单失效时经 IntSubMenu_ErrReturn 回到本节点同层重开，不叠层；max_hit 3 即到达一次加重开两次，与 Arrived 一起由通用箱庭入口和 C3 返程清零。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "And",
+                "all_of": [
+                    "Rec_SandBox_Pin3_Tpl",
+                    "Sub_SandBox_Pin3_Bright_Clr"
+                ]
+            },
+            "Rec_Ico_ReClock"
+        ],
+        "pre_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_WayPoint_ExplorationBoard_Arrived"
+        ],
+        "focus": "CTB.快速移动已到达，步行回传送阵"
+    },
     "Collect_WayPoint_Arrived": {
-        "desc": "自动移动结束并回到探索告示板；调用方可设置 ExplorationBoard_Arrived 锚点继续。",
-        "recognition": "And",
-        "all_of": [
-            "Rec_SandBox_Pin3_Tpl",
-            "Sub_SandBox_Pin3_Bright_Clr"
+        "desc": "确认快速移动已结束，执行目的地安排的返程步骤 | 狩猎场、探索告示板分支用（艾琳、旅馆走 Collect_WayPoint_Arrived_OnFoot）。原箱庭静止判据或旅馆休息图标均可进入；这只表示已到目的地，不表示已经站上传送阵。沿用本任务3次上限，并为本次到达重置TryFix和Fail_1。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "And",
+                "all_of": [
+                    "Rec_SandBox_Pin3_Tpl",
+                    "Sub_SandBox_Pin3_Bright_Clr"
+                ]
+            },
+            "Rec_Ico_ReClock"
         ],
         "pre_delay": 1500,
         "action": "Custom",
@@ -2161,7 +2668,7 @@
             "[JumpBack]Collect_WayPoint_Arrived_TryFix",
             "Collect_WayPoint_Arrived_Verify"
         ],
-        "focus": "CTB.已回到探索告示板"
+        "focus": "CTB.快速移动已到达，继续返回传送阵"
     },
     "Collect_WayPoint_Arrived_TryFix": {
         "max_hit": 1,
@@ -2234,10 +2741,11 @@
         ]
     },
     "Collect_WayPoint_ExplorationBoard_Arrived": {
-        "desc": "点击左上地图",
+        "desc": "到达艾琳或旅馆后打开导航地图，调用已有步行返程 | 由 Collect_WayPoint_Arrived_OnFoot 以普通 next 进入。首次子菜单点击无效时，由公共错误链退出地图，按艾琳、旅馆设置的IntSubMenu_ErrReturn回Arrived_OnFoot再开；探索告示板分支仍用原技能复位。",
         "recognition": "Or",
         "any_of": [
-            "Collect_TeleporCircle_OnFoot_GoinNviMap"
+            "Collect_TeleporCircle_OnFoot_GoinNviMap",
+            "Rec_Ico_ReClock"
         ],
         "action": "Click",
         "target": [
@@ -2262,5 +2770,620 @@
             "[JumpBack]Collect_TeleporCircle_OnFoot_NviMapChange_Lift"
         ],
         "focus": "CTOB.确认导航地图界面打开"
+    },
+    "Collect_WayPoint_Arrived_SkillReset": {
+        "desc": "到达告示板后放快捷栏的传送技能复位，也供UseLegendary换角色失败后重新放技能 | Board的ExplorationBoard_Arrived锚点指向本节点（艾琳、旅馆已不设这个锚点，到达后走Collect_WayPoint_Arrived_OnFoot）。判据为Skill3-1.png加亮色核，灰态不命中；面板打开后交Collect_ForceTelepor_MapCk。不用Collect_Skill3_4：它没有亮灰色核判据，灰态也会空点，且next自引用无max_hit。第三项用灰态判据Collect_ForceTeleporCircle_No而非恒命中的OnFoot_Start：复位成功退栈后再评估候选时，恒命中项会重入整条步行兜底链（2026-10-07实测卡死的一环）；只有技能真的灰着才步行。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    1051,
+                    400,
+                    81,
+                    86
+                ],
+                "template": [
+                    "Skill3-1.png"
+                ]
+            },
+            {
+                "recognition": "ColorMatch",
+                "roi": [
+                    1086,
+                    428,
+                    10,
+                    2
+                ],
+                "method": 40,
+                "lower": [
+                    0,
+                    0,
+                    200
+                ],
+                "upper": [
+                    180,
+                    20,
+                    255
+                ],
+                "count": 10
+            }
+        ],
+        "action": "Click",
+        "target": [
+            1088,
+            444
+        ],
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_ForceTelepor_MapCk",
+            "Collect_Skill3_1_ERR_TooClose",
+            "Collect_ForceTeleporCircle_No"
+        ],
+        "focus": "CTB.到达-放传送技能复位"
+    },
+    "Rec_QuickMove_Busy": {
+        "recognition": "Or",
+        "any_of": [
+            "Collect_IM_OnFoot_Moveing",
+            "Global_WaitingForLoading"
+        ]
+    },
+    "Rec_QuickMove_Menu": {
+        "desc": "识别快速移动列表中的已支持目的地，用于阻止菜单仍开时误判到达。",
+        "recognition": "OCR",
+        "roi": [
+            247,
+            59,
+            201,
+            440
+        ],
+        "expected": [
+            "艾琳",
+            "酒[馆館]",
+            "旅[馆館]",
+            "探索告示板",
+            "任務布告欄",
+            "狩[猎獵][场場]"
+        ]
+    },
+    "Rec_QuickMove_Ready": {
+        "desc": "快速移动后的可操作箱庭；不在自动移动、载入或目的地列表中。",
+        "recognition": "And",
+        "all_of": [
+            "Global_ToSandBox_Enter",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_QuickMove_Busy"
+                }
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_QuickMove_Menu"
+                }
+            }
+        ]
+    },
+    "Collect_QuickMove_Entry": {
+        "desc": "快速移动到指定地点，确认到达并回到箱庭后交还调用方。 | 五个锚点：\n1. QuickMove_Target【调用方必传】：本次目的地方案，指向 Collect_QuickMove_ToEileen / ToTavern / ToInn / ToBoard / ToHunt 之一；目标不命中时不改选其他地点。\n2. QuickMove_Success【调用方必传】：确认移动完成后的业务去向，例如开始吸取或继续返程。\n3. QuickMove_Failure【调用方必传】：本次未确认完成时的业务去向；模块会尝试恢复箱庭，但失败返回不保证复位成功。\n4. QuickMove_Exit_Result【模块内部】：由各 To* 节点指向对应 At*；以目的地文字与 Rec_QuickMove_Ready 共同确认结果，不要求先观察到载入。\n5. QuickMove_Exit_Process【模块内部】：本次点击目标后识别到载入，由 Loading 指向 Arrived；随后仍须 Rec_QuickMove_Ready 确认载入结束并回到箱庭，过程出现本身不算成功，此路不核对目的地名称。\n调用与清理：普通 next 进入本入口，调用方每次完整设置前三个锚点；后两个在入口清空、由内部流程设置。目的地节点依次处理确认和载入两个 JumpBack，再检查结果与过程出口，最后才自环重试。成功或失败分发前清理目标及两个内部出口锚；成功/失败返回锚保留至交还，由返回接收方清理或覆盖。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_QuickMove_ResetSandbox",
+                "Collect_QuickMove_Open",
+                "Collect_QuickMove_Loading",
+                "Collect_QuickMove_Confirm",
+                "Collect_QuickMove_FailureReset",
+                "Collect_QuickMove_ToEileen",
+                "Collect_QuickMove_ToTavern",
+                "Collect_QuickMove_ToInn",
+                "Collect_QuickMove_ToBoard",
+                "Collect_QuickMove_ToHunt"
+            ]
+        },
+        "anchor": {
+            "QuickMove_Exit_Process": "",
+            "QuickMove_Exit_Result": ""
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_QuickMove_Sandbox"
+        ],
+        "focus": "QM.准备快速移动"
+    },
+    "Collect_QuickMove_Sandbox": {
+        "desc": "先确认箱庭，再打开寻路菜单；界面复位不代表移动成功。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 10000,
+        "next": [
+            "Collect_QuickMove_Dispatch",
+            "[JumpBack]Collect_QuickMove_ResetSandbox"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_Dispatch": {
+        "desc": "在箱庭分发唯一指定目的地 | 找不到目标不改选其他地点。",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 8000,
+        "next": [
+            "[Anchor]QuickMove_Target",
+            "[JumpBack]Collect_QuickMove_Open"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_ResetSandbox": {
+        "desc": "本次移动的箱庭复位调用；内部返回后仍由调用点确认箱庭。",
+        "max_hit": 2,
+        "recognition": "Custom",
+        "custom_recognition": "NotRecognition",
+        "custom_recognition_param": {
+            "node": "Global_ToSandBox_Enter"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Global_ToSandBox"
+        ]
+    },
+    "Collect_QuickMove_Open": {
+        "desc": "展开左上快速移动列表 | 借用现有按钮识别，避免重写模板参数。",
+        "max_hit": 2,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_WayPoint_Open_Tpl",
+            "Collect_WayPoint_Csm"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "Collect_QuickMove_Loading": {
+        "desc": "已观察到本次点击后的转场；结束后允许箱庭到达检查。",
+        "max_hit": 24,
+        "recognition": "Or",
+        "any_of": [
+            "Global_WaitingForLoading"
+        ],
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Exit_Process": "Collect_QuickMove_Arrived"
+        },
+        "post_delay": 1000
+    },
+    "Collect_QuickMove_Confirm": {
+        "desc": "快速移动中的生成或确认弹框；处理后继续等待，不单独证明已到达。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_IM_Move_MGS"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target": "Collect_IM_Move_MGS",
+        "post_delay": 800
+    },
+    "Collect_QuickMove_Arrived": {
+        "desc": "本次已观察到载入，且已回到可操作箱庭；该入口本身不核对目的地名称。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_QuickMove_Ready"
+        ],
+        "pre_delay": 0,
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_QuickMove_Succeed"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_Succeed": {
+        "desc": "确认移动成功后交还调用方 | 保留成功返回锚至分发完成。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_QuickMove_Ready"
+        ],
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Target": "",
+            "QuickMove_Exit_Process": "",
+            "QuickMove_Exit_Result": ""
+        },
+        "post_delay": 0,
+        "timeout": 1,
+        "next": [
+            "[Anchor]QuickMove_Success"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Failure",
+            "Global_Null"
+        ],
+        "focus": "QM.快速移动完成，已回到箱庭"
+    },
+    "Collect_QuickMove_Fail": {
+        "desc": "快速移动失败后先尝试恢复箱庭；恢复不了也只走失败返回。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 8000,
+        "next": [
+            "Collect_QuickMove_FailureReady",
+            "[JumpBack]Collect_QuickMove_FailureReset"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Failure",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_FailureReset": {
+        "desc": "本次失败收尾最多调用一次箱庭复位。",
+        "max_hit": 1,
+        "recognition": "Custom",
+        "custom_recognition": "NotRecognition",
+        "custom_recognition_param": {
+            "node": "Global_ToSandBox_Enter"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Global_ToSandBox"
+        ]
+    },
+    "Collect_QuickMove_FailureReady": {
+        "desc": "失败收尾确认已回箱庭，不把复位成功当作移动成功。",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Collect_QuickMove_Failure"
+        ]
+    },
+    "Collect_QuickMove_Failure": {
+        "desc": "快速移动未确认到达，交还调用方失败出口；不触发成功返回。",
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Target": "",
+            "QuickMove_Exit_Process": "",
+            "QuickMove_Exit_Result": ""
+        },
+        "post_delay": 0,
+        "timeout": 1,
+        "next": [
+            "[Anchor]QuickMove_Failure"
+        ],
+        "focus": "QM.[WRN]快速移动未确认完成；调用方需按失败处理"
+    },
+    "Collect_QuickMove_ToEileen": {
+        "desc": "快速移动到指定地点 | 点击后先处理确认和载入，再检查到达；菜单项仍在才重试点击，本次最多点击3次。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            247,
+            59,
+            201,
+            440
+        ],
+        "expected": [
+            "艾琳"
+        ],
+        "action": "Click",
+        "anchor": {
+            "QuickMove_Exit_Result": "Collect_QuickMove_AtEileen"
+        },
+        "post_delay": 1500,
+        "next": [
+            "[JumpBack]Collect_QuickMove_Confirm",
+            "[JumpBack]Collect_QuickMove_Loading",
+            "[Anchor]QuickMove_Exit_Result",
+            "[Anchor]QuickMove_Exit_Process",
+            "Collect_QuickMove_ToEileen"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_AtEileen": {
+        "desc": "本来就在目标附近或移动太快时，以目标文字及可操作箱庭确认；菜单内文字不能充当到达证据。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_QuickMove_Ready",
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "艾琳"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_QuickMove_Succeed"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_ToTavern": {
+        "desc": "快速移动到指定地点 | 点击后先处理确认和载入，再检查到达；菜单项仍在才重试点击，本次最多点击3次。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            247,
+            59,
+            201,
+            440
+        ],
+        "expected": [
+            "酒[馆館]"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "anchor": {
+            "QuickMove_Exit_Result": "Collect_QuickMove_AtTavern"
+        },
+        "post_delay": 1500,
+        "next": [
+            "[JumpBack]Collect_QuickMove_Confirm",
+            "[JumpBack]Collect_QuickMove_Loading",
+            "[Anchor]QuickMove_Exit_Result",
+            "[Anchor]QuickMove_Exit_Process",
+            "Collect_QuickMove_ToTavern"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_AtTavern": {
+        "desc": "本来就在目标附近或移动太快时，以目标文字及可操作箱庭确认；菜单内文字不能充当到达证据。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_QuickMove_Ready",
+            {
+                "recognition": "Or",
+                "any_of": [
+                    {
+                        "recognition": "OCR",
+                        "expected": [
+                            "酒[馆館]"
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            497,
+                            153,
+                            307,
+                            154
+                        ],
+                        "expected": [
+                            "[疗療][师師]",
+                            "治癒師",
+                            "主人"
+                        ]
+                    }
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_QuickMove_Succeed"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_ToInn": {
+        "desc": "快速移动到指定地点 | 点击后先处理确认和载入，再检查到达；菜单项仍在才重试点击，本次最多点击3次。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            247,
+            59,
+            201,
+            440
+        ],
+        "expected": [
+            "旅[馆館]"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "anchor": {
+            "QuickMove_Exit_Result": "Collect_QuickMove_AtInn"
+        },
+        "post_delay": 1500,
+        "next": [
+            "[JumpBack]Collect_QuickMove_Confirm",
+            "[JumpBack]Collect_QuickMove_Loading",
+            "[Anchor]QuickMove_Exit_Result",
+            "[Anchor]QuickMove_Exit_Process",
+            "Collect_QuickMove_ToInn"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_AtInn": {
+        "desc": "本来就在目标附近或移动太快时，以目标文字及可操作箱庭确认；菜单内文字不能充当到达证据。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_QuickMove_Ready",
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "旅[馆館]"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_QuickMove_Succeed"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_ToBoard": {
+        "desc": "快速移动到指定地点 | 点击后先处理确认和载入，再检查到达；菜单项仍在才重试点击，本次最多点击3次。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            247,
+            59,
+            201,
+            440
+        ],
+        "expected": [
+            "探索告示板",
+            "任務布告欄"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "anchor": {
+            "QuickMove_Exit_Result": "Collect_QuickMove_AtBoard"
+        },
+        "post_delay": 1500,
+        "next": [
+            "[JumpBack]Collect_QuickMove_Confirm",
+            "[JumpBack]Collect_QuickMove_Loading",
+            "[Anchor]QuickMove_Exit_Result",
+            "[Anchor]QuickMove_Exit_Process",
+            "Collect_QuickMove_ToBoard"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_AtBoard": {
+        "desc": "本来就在目标附近或移动太快时，以目标文字及可操作箱庭确认；菜单内文字不能充当到达证据。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_QuickMove_Ready",
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "探索告示板",
+                    "任務布告欄"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_QuickMove_Succeed"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_ToHunt": {
+        "desc": "快速移动到指定地点 | 点击后先处理确认和载入，再检查到达；菜单项仍在才重试点击，本次最多点击3次。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            247,
+            59,
+            201,
+            440
+        ],
+        "expected": [
+            "狩[猎獵][场場]"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target_offset": [
+            5,
+            5,
+            0,
+            -5
+        ],
+        "anchor": {
+            "QuickMove_Exit_Result": "Collect_QuickMove_AtHunt"
+        },
+        "post_delay": 1500,
+        "next": [
+            "[JumpBack]Collect_QuickMove_Confirm",
+            "[JumpBack]Collect_QuickMove_Loading",
+            "[Anchor]QuickMove_Exit_Result",
+            "[Anchor]QuickMove_Exit_Process",
+            "Collect_QuickMove_ToHunt"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Collect_QuickMove_AtHunt": {
+        "desc": "本来就在目标附近或移动太快时，以目标文字及可操作箱庭确认；菜单内文字不能充当到达证据。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_QuickMove_Ready",
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "狩[猎獵][场場]"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "Collect_QuickMove_Succeed"
+        ],
+        "on_error": [
+            "Collect_QuickMove_Fail",
+            "Global_Null"
+        ]
+    },
+    "Rec_Ico_ReClock": {
+        "desc": "交互标记-旅馆睡眠休息",
+        "recognition": "TemplateMatch",
+        "roi": [
+            828,
+            519,
+            91,
+            90
+        ],
+        "template": [
+            "IcoReclock.png"
+        ],
+        "green_mask": true
     }
 }

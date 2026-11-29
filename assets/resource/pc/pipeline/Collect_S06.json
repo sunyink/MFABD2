@@ -1,0 +1,116 @@
+{
+    "Collect_S06_1F_To2F": {
+        "custom_action_param": {
+            "detect_roi": [
+                454,
+                175,
+                369,
+                314
+            ],
+            "loop_exhausted": "error",
+            "loop_limit": 3,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Click",
+                "post_delay": 500,
+                "target": [
+                    140,
+                    26,
+                    3,
+                    3
+                ]
+            },
+            "settle_delay": 1000,
+            "threshold": 5.0
+        }
+    },
+    "Collect_S06_Panel_Left": {
+        "custom_action_param": {
+            "detect_roi": [
+                454,
+                175,
+                369,
+                314
+            ],
+            "loop_exhausted": "error",
+            "loop_limit": 3,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Collect_MapLift",
+            "proxy_override": {
+                "post_delay": 500,
+                "repeat": 1,
+                "repeat_delay": 0
+            },
+            "settle_delay": 1000
+        }
+    },
+    "Collect_S06_Panel_Ck_F1": {
+        "roi": [
+            409,
+            634,
+            467,
+            48
+        ]
+    },
+    "Collect_S06_Panel_Ck_F6": {
+        "roi": [
+            409,
+            634,
+            467,
+            48
+        ],
+        "custom_action_param": {
+            "detect_roi": [
+                454,
+                175,
+                369,
+                314
+            ],
+            "loop_exhausted": "error",
+            "loop_limit": 3,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Click",
+                "post_delay": 500,
+                "target": [
+                    703,
+                    344,
+                    19,
+                    7
+                ]
+            },
+            "settle_delay": 1500,
+            "threshold": 5.0
+        }
+    },
+    "Collect_S06_6F_To5F": {
+        "custom_action_param": {
+            "detect_roi": [
+                454,
+                175,
+                369,
+                314
+            ],
+            "loop_exhausted": "error",
+            "loop_limit": 3,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Collect_S06_Mark_F6_Click",
+            "settle_delay": 1000,
+            "threshold": 5.0
+        }
+    },
+    "Collect_S06_Floor_Read": {
+        "target": [
+            127,
+            106,
+            20,
+            20
+        ]
+    }
+}

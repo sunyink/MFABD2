@@ -3,6 +3,9 @@
 from dataclasses import dataclass, field
 
 
+LOCKED_REASON = "目标卡带尚未解锁"
+
+
 def integer(value, label):
     if type(value) is not int or value < 0:
         raise ValueError(f"{label}必须是非负整数")
@@ -69,8 +72,10 @@ class SaleBatch:
         remaining = self.pending["selected"] - sold
         self.actual_quantity += sold
         self.inventory_after = inventory
+        # 带上这一批开窗时核对过的选量与整行报价：做账时库存正好少了选量那么多，就按报价记出售金币（用户 11-16）。
         self.proofs.append({"basis": "inventory_delta", "before": self.pending["inventory"],
-                            "after": inventory, "quantity": sold})
+                            "after": inventory, "quantity": sold, "selected": self.pending["selected"],
+                            "quoted_total": self.pending["quoted_total"]})
         self.pending = None
         self.ready = None
         self.status = "reconciled" if remaining else "confirmed"
@@ -85,6 +90,12 @@ class SaleBatch:
             self.reason = "从柜台列表顶部查至末端，确认物品为0"
         else:
             raise ValueError("当前状态不允许用列表缺失判零")
+
+    def locked(self):
+        if self.status != "new":
+            raise ValueError("当前状态不允许标记卡带未解锁")
+        self.status = "skipped"
+        self.reason = LOCKED_REASON
 
     def fail(self, reason):
         self.reason = str(reason)

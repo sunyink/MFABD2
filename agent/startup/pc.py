@@ -11,6 +11,10 @@ RESIZE_WINDOW = 15.0
 GEOMETRY_STABLE_WINDOW = 0.5
 # 最小化同样只投递一次，再等待系统/框架确认状态。
 MINIMIZE_WINDOW = 6.0
+# 最小化确认之后再盯这么久：框架施加伪最小化时游戏可能被拉到前台，框架自己随即撤销
+# （见 keep_minimized）。只在这段时间里补发，之后用户自己打开游戏不会被抢回。
+REMINIMIZE_WINDOW = 3.0
+MAX_REMINIMIZE = 2
 # 客户区长宽比相对目标的容许偏差。短边 720 上 1px 取整误差是 0.14%，这里留足余量。
 ASPECT_TOLERANCE = 0.02
 # 短边低于这个值时，框架的短边缩放会变成放大，识别精度会掉。此时即使长宽比对得上
@@ -43,6 +47,15 @@ def _fmt(size):
         return repr(size)
 
 
+def _measurable(size):
+    """客户区宽高都大于 0 才算量到了尺寸。"""
+    try:
+        width, height = size
+        return width > 0 and height > 0
+    except (TypeError, ValueError):
+        return False
+
+
 def resize(api, hwnd, budget, target=TARGET):
     until = min(budget.deadline, budget.clock() + RESIZE_WINDOW)
     restore_requested = exit_requested = resize_requested = False
@@ -64,11 +77,21 @@ def resize(api, hwnd, budget, target=TARGET):
                 api.exit_fullscreen(hwnd)
                 exit_requested = True
             stable_since = None
+        elif not _measurable(size := api.client_size(hwnd)):
+            # 窗口正在还原途中。框架施加伪最小化是「设透明 → 不激活地还原」，还原由游戏线程
+            # 异步处理，中间有几十毫秒窗口已不是 iconic、客户区却还是 0×0。占位任务让上个
+            # 任务的最小化跨过边界，下个任务开头就可能撞上；resize_client 按 0×0 推算边框
+            # 会把窗口调成乱尺寸（实机 2380×1374），而请求只投一次、无从纠正。等它量得出再说。
+            stable_since = None
         else:
-            size = api.client_size(hwnd)
             if original_size is None:
                 original_size = size
             if size == target:
+                # 一开始就是目标尺寸、本轮也没投递过任何窗口操作：没有待落地的请求，
+                # 稳定等待防的东西不存在。任务边界上框架刚用 post_inactive 撤销了伪最小化，
+                # 窗口正亮着，这 0.5 秒就是用户看到窗口弹出来的时间。
+                if not (restore_requested or exit_requested or resize_requested):
+                    return original_size
                 if stable_since is None:
                     stable_since = budget.clock()
                 if budget.clock() - stable_since >= GEOMETRY_STABLE_WINDOW:
@@ -102,9 +125,9 @@ def align_window(api, hwnd, budget, options):
         pass
     actual = api.client_size(hwnd)
     geometry_ready = geometry_ready and actual == options.target
-    if was_minimized:
-        # Iconic windows can report 0x0. Measure after restoring instead of
-        # treating the iconic size as a real resolution or an optimization hint.
+    if was_minimized or not _measurable(before):
+        # Iconic or still-restoring windows can report 0x0. Measure after restoring instead of
+        # treating that size as a real resolution or an optimization hint.
         before = restored_size if restored_size is not None else actual
     note = ""
     if actual != options.target:
@@ -131,9 +154,9 @@ def align_window(api, hwnd, budget, options):
     if not options.minimize and api.pseudo_minimized(hwnd):
         # 伪最小化是 MaaFramework 自己的后台截图机制：FramePool / PrintWindow 在窗口被
         # 最小化时把它设为透明并开启点击穿透，以不激活的方式恢复，从而继续截图；框架的
-        # monitor 线程会持续 apply/revert。它对截图与输入都完全正常，既不是故障，也没有
-        # 任何公开 API 能令其回退（post_inactive 只管取消置顶与解除输入阻断）。
-        # 所以这里只报告状态，绝不报错——把它当故障曾让整个任务队列全灭。
+        # monitor 线程在用户激活窗口时恢复属性，post_inactive 也会恢复当前控制器的状态。
+        # 多控制器可能保存到 alpha=0 的错误原始状态，导致恢复后仍透明；不能仅凭这里
+        # 的透明标志区分正常后台截图和该故障。保持任务可用，连接层应共用截图控制器。
         mode = (
             "窗口当前处于框架的后台截图模式（透明并点击穿透，这是 MaaFramework 自身机制，"
             "不影响识别）；点任务栏中的游戏即可恢复查看"
@@ -184,6 +207,36 @@ def align_window(api, hwnd, budget, options):
     (budget.warn if note or not geometry_ready else budget.report)(line)
 
 
+def keep_minimized(api, hwnd, *, clock, pause, stopped, report):
+    """sink 最小化之后的短时间里，把被框架自己撤销的伪最小化补回去；返回补发次数。
+
+    框架的后台点击每次都先给游戏发 WM_ACTIVATE，游戏线程于是把自己当活动窗口。这时
+    sink 再最小化，系统不会替它取消激活（它不在前台）；框架施加伪最小化、以不激活方式
+    还原窗口时，游戏随即成了前台，框架的监视线程把这当成「用户点开了游戏」而撤销，
+    窗口整个任务都亮着（2026-10-18 两轮探针 10/10）。被抢之后游戏就在前台，此时再最小化
+    会被系统当场取消激活，伪最小化就能保持住。
+
+    只在「窗口露出来、且游戏是前台」时补发；窗口露出来但前台不是游戏（例如任务结束时
+    框架的 post_inactive）不碰。stopped() 为真立即退出：任务一结束就不该再动窗口。
+    """
+    until = clock() + REMINIMIZE_WINDOW
+    retries = 0
+    while not stopped() and clock() < until:
+        if not api.is_game(hwnd):
+            break
+        if not (api.minimized(hwnd) or api.pseudo_minimized(hwnd)) and api.foreground(hwnd):
+            if retries >= MAX_REMINIMIZE:
+                report(f"[PC窗口] 最小化后游戏又被拉回前台，补发 {retries} 次仍未保持；本任务窗口保持可见")
+                break
+            api.minimize(hwnd)
+            retries += 1
+            report(f"[PC窗口] 最小化后游戏被拉回前台，已补发最小化（第 {retries} 次）")
+        remaining = until - clock()
+        if remaining > 0:
+            pause(min(0.1, remaining))
+    return retries
+
+
 def settle_after_launch(api, hwnd, budget):
     """给亲手拉起的游戏一段界面线程就绪时间，期间持续确认窗口没有消失。
 
@@ -202,6 +255,27 @@ def settle_after_launch(api, hwnd, budget):
         if not api.is_game(hwnd):
             return False
     return True
+
+
+def clear_residue(api, windows, budget):
+    """连接前清除上次会话遗留的伪最小化（透明 + 点击穿透）。
+
+    框架在截图控制器创建时保存窗口的「原始状态」，此后每次恢复都写回它。窗口若
+    带着遗留连接，透明就被存成原始状态：窗口不是 iconic，框架不会再施加伪最小化，
+    也就永远不会恢复，用户点激活也无效。pretask 跑在控制器创建之前（MFAA 的
+    InitializeMaaTasker 先执行 pretask 再建控制器），是唯一能让它存下干净状态的时机。
+
+    尽力而为：失败只报告，窗口照常交给软件连接。
+    """
+    for hwnd in windows:
+        try:
+            if not api.pseudo_minimized(hwnd):
+                continue
+            api.clear_pseudo_minimize(hwnd)
+            budget.report("[启动准备] 游戏窗口带着上次遗留的透明与点击穿透，已在连接前清除")
+        except Exception as exc:
+            reason = str(exc) or type(exc).__name__
+            budget.warn(f"[启动准备] 清除遗留的透明与点击穿透失败（{reason}）；继续启动，窗口可能保持透明")
 
 
 def launch_and_confirm(api, budget):
@@ -225,6 +299,7 @@ def launch_and_confirm(api, budget):
             # 多窗口交给软件自己的窗口选择，这里只报数不拦——pretask 没资格替用户决定。
             extra = f"（检测到 {len(windows)} 个，由软件选择连接目标）" if len(windows) > 1 else ""
             budget.report(f"[启动准备] 已确认游戏主窗口{extra}；窗口尺寸与最小化在任务开始时处理")
+            clear_residue(api, windows, budget)
             # 游戏本来就在跑时窗口早已稳定，不花这段等待。
             if not launched:
                 return Prepared(launched)

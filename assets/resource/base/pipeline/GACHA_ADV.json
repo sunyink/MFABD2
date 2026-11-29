@@ -1,7 +1,24 @@
 {
     "GachaADV_Start": {
+        "desc": "task入口,判据交给GachaADV_Daily_Switch。闸不通过时本节点next耗尽,整个task直接结束。timeout必写——next只剩这一项,不写就会空转到默认20秒才肯退",
+        "timeout": 1,
         "next": [
             "Env_AgentLost_Stop",
+            "[JumpBack]Ledger_Begin_Daily",
+            "GachaADV_Daily_Switch"
+        ]
+    },
+    "GachaADV_Daily_Switch": {
+        "desc": "白嫖抽卡存档闸:本游戏日已跑完(免费抽已用或无可抽)则不命中,整个task直接结束",
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "card_name": "Gacha_Daily",
+            "cycle_type": "g_daily"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
             "GachaADV_HomePage_Enter",
             "[JumpBack]Global_ToHomePage"
         ]
@@ -20,12 +37,13 @@
         ]
     },
     "GachaADV_GachaRed_HaveNot": {
+        "desc": "入口未识别到抽卡红点时仅结束本轮,不写当天完成记录,下次仍可检查。",
         "recognition": "And",
         "all_of": [
             "GachaADV_GachaRed_Have"
         ],
         "inverse": true,
-        "focus": "GA.[ERR]无可关注抽抽乐"
+        "focus": "GA.无可关注抽抽乐,本轮结束"
     },
     "GachaADV_GachaRed_Have": {
         "desc": "识别左下抽抽乐-红点存在-点击抽卡",
@@ -49,6 +67,7 @@
         "next": [
             "GachaADV_GachaPage",
             "GachaADV_GachaPage2",
+            "GachaADV_GachaPage_SkipPV",
             "GachaADV_GachaRed_Have"
         ]
     },
@@ -70,9 +89,33 @@
             97
         ],
         "expected": [
-            "兑换"
+            "兑换",
+            "兌换",
+            "兌換"
         ],
         "focus": "GA.进入正常抽抽乐页面(偏右的单个'兑换'覆盖)"
+    },
+    "GachaADV_GachaPage_SkipPV": {
+        "desc": "进抽卡页时立绘开场动画还在播,点立绘跳过。判据:左上角'抽抽乐'标题已在(借 GachaADV_Slip),右侧'查看概率/兑换'面板还被动画盖着。必须排在 GachaPage/GachaPage2 之后——面板在时标题必在,排前面会把正常页也点一下。PC 实测动画约8秒(2026-10-29),ADB 点完3秒内已播完、本节点轮不到。点击位置同 GachaADV_SkipPV。",
+        "max_hit": 20,
+        "recognition": "And",
+        "all_of": [
+            "GachaADV_Slip"
+        ],
+        "action": "Click",
+        "target": [
+            536,
+            334,
+            19,
+            28
+        ],
+        "post_delay": 800,
+        "next": [
+            "GachaADV_GachaPage",
+            "GachaADV_GachaPage2",
+            "GachaADV_GachaPage_SkipPV"
+        ],
+        "focus": "GA.跳过抽卡页立绘动画"
     },
     "GachaADV_PageEnter_1#": {
         "desc": "确认已在抽卡页",
@@ -85,9 +128,22 @@
         ],
         "expected": [
             "查看概率",
+            "查看机率",
             "兑换",
+            "兌换",
+            "兌換",
             "必得.*服装",
-            "每个账号限购1次"
+            "必出.*服装",
+            "必出.*服裝",
+            "保證獲得.*服裝",
+            "每个账号限购1次",
+            "每個帳號可購買1次"
+        ],
+        "replace": [
+            [
+                "機",
+                "机"
+            ]
         ],
         "next": [
             "GachaADV_AREA1#",
@@ -171,7 +227,7 @@
         ],
         "next": [
             "GachaADV_PageEnter_2#",
-            "GachaADV_GachaRed_HaveNot",
+            "GachaADV_Daily_MarkComplete",
             "[JumpBack]GachaADV_GachaRed_Have"
         ]
     },
@@ -262,14 +318,127 @@
             "Sub_HomePage_GA_Bright_Clr"
         ],
         "next": [
+            "[JumpBack]GachaADV_Daily_MarkComplete",
+            "GachaADV_Recheck",
+            "GachaADV_Recheck_Quick",
             "Global_ToSandBox"
         ]
     },
+    "GachaADV_Recheck": {
+        "desc": "两类走完回到首页，抽抽乐图标还有红点：再进去，只走页签还有红点的那一类，整个任务最多补查 2 次。按固定格位顺序走时列表一滚就会漏池（11-19 PC 实机服装第 2 池），靠这里补。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "GachaADV_GachaRed_Have"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "GachaADV_Recheck_Page",
+            "[JumpBack]GachaADV_GachaRed_Have"
+        ],
+        "focus": "GA.[WRN]抽抽乐还有红点,按大类补查一遍"
+    },
+    "GachaADV_Recheck_Page": {
+        "desc": "补查进到抽卡页后按页签红点分派：服装有红点走服装，否则装备有红点走装备；走完各自回首页，再由 GachaADV_AREA2#_Post 判要不要下一次。",
+        "recognition": "And",
+        "all_of": [
+            "GachaADV_PageEnter_1#"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "GachaADV_AREA1#",
+            "GachaADV_AREA2#",
+            "GachaADV_Recheck_NoArea"
+        ]
+    },
+    "GachaADV_Recheck_NoArea": {
+        "desc": "抽抽乐图标有红点，两个页签却都没有：不是免费抽的事，退出抽卡页收尾，不再补查。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]GachaADV_FinGacha",
+            "Global_ToSandBox"
+        ],
+        "focus": "GA.[WRN]抽抽乐有红点但两类页签都没有,不再补查"
+    },
+    "GachaADV_Recheck_Quick": {
+        "desc": "补查 2 次后抽抽乐仍有红点：用页面上的「全部免费抽取」兜底一次。一键本是默认做法，逐池读红点是为了「5星必出保留」；逐池走漏了就回到一键。",
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            "GachaADV_GachaRed_Have"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "GachaADV_Recheck_QuickPage",
+            "[JumpBack]GachaADV_GachaRed_Have"
+        ],
+        "focus": "GA.[WRN]补查2次后抽抽乐仍有红点,改用一键速抽"
+    },
+    "GachaADV_Recheck_QuickPage": {
+        "desc": "兜底进到抽卡页：点一键速抽，走完回首页后红点没了就记当天完成，再回箱庭。",
+        "recognition": "And",
+        "all_of": [
+            "GachaADV_PageEnter_1#"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]GachaADV_Recheck_QuickAll",
+            "[JumpBack]GachaADV_FinGacha",
+            "[JumpBack]GachaADV_Daily_MarkComplete",
+            "Global_ToSandBox"
+        ]
+    },
+    "GachaADV_Recheck_QuickAll": {
+        "desc": "借 Gacha_Quick_All 的识别点「全部免费抽取」，之后接它的确认与结果页。不用它本身：用户关掉「一键速抽」时它是 enabled:false，进不了 next。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Gacha_Quick_All"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "Gacha_Quick_All_SubMsg",
+            "GachaADV_Recheck_QuickAll"
+        ],
+        "focus": "GA.F.一键抽卡启动(兜底)"
+    },
+    "GachaADV_Daily_MarkComplete": {
+        "desc": "抽卡正常收尾后,同图确认主界面、抽卡入口亮态且无红点才记录当天完成。仅由两阶段收尾调用;每轮最多打标一次,回跳后继续原收尾。",
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            "Sub_HomePage_GA_Bright_Clr",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "GachaADV_GachaRed_Have"
+                }
+            }
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Gacha_Daily",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
+        "focus": "GA.抽卡收尾确认首页无红点,当天完成已记录"
+    },
     "GachaADV_Location1": {
+        "desc": "卡池列第1格有红点就点进去。用分层救援档:这一格进页时默认选中、卡面全亮,右侧预览立绘又会动,红点常同时连上几种背景。",
         "recognition": "Custom",
         "custom_recognition": "RedDotDetector",
         "custom_recognition_param": {
-            "preset": "Agt_RedDot_Preset"
+            "preset": "Agt_RedDot_Preset_Layered"
         },
         "roi": [
             315,
@@ -397,7 +566,7 @@
         "recognition": "Custom",
         "custom_recognition": "RedDotDetector",
         "custom_recognition_param": {
-            "preset": "Agt_RedDot_Preset"
+            "preset": "Agt_RedDot_Preset_Layered"
         },
         "roi": [
             315,
@@ -508,7 +677,7 @@
         "recognition": "Custom",
         "custom_recognition": "RedDotDetector",
         "custom_recognition_param": {
-            "preset": "Agt_RedDot_Preset"
+            "preset": "Agt_RedDot_Preset_Layered"
         },
         "roi": [
             315,
@@ -614,7 +783,7 @@
         "recognition": "Custom",
         "custom_recognition": "RedDotDetector",
         "custom_recognition_param": {
-            "preset": "Agt_RedDot_Preset"
+            "preset": "Agt_RedDot_Preset_Layered"
         },
         "roi": [
             315,
@@ -716,7 +885,7 @@
         "recognition": "Custom",
         "custom_recognition": "RedDotDetector",
         "custom_recognition_param": {
-            "preset": "Agt_RedDot_Preset"
+            "preset": "Agt_RedDot_Preset_Layered"
         },
         "roi": [
             315,
@@ -1065,7 +1234,8 @@
             40
         ],
         "expected": [
-            "抽抽乐"
+            "抽抽乐",
+            "抽抽樂"
         ],
         "next": [
             "GachaADV_Slip_Action"
@@ -1129,7 +1299,9 @@
             147
         ],
         "expected": [
-            "兑换"
+            "兑换",
+            "兌换",
+            "兌換"
         ],
         "inverse": true,
         "action": "Click",
@@ -1197,7 +1369,9 @@
             107
         ],
         "expected": [
-            "付费抽抽乐"
+            "付费抽抽乐",
+            "付费抽抽樂",
+            "付費抽抽樂"
         ],
         "action": "Click",
         "post_delay": 1000,
@@ -1208,7 +1382,7 @@
         "focus": "GB.90.**[高危-付费抽]**tp3/3-付费抽类型可确认"
     },
     "GachaADV_TouchFreeGacha": {
-        "desc": "免费抽流程开始:点击右下免费1抽",
+        "desc": "免费抽流程开始:点击右下免费1抽。「1」可缺：11-19 PC 实机把按钮读成「免费次」，整池免费抽被跳过。",
         "recognition": "OCR",
         "roi": [
             393,
@@ -1217,7 +1391,7 @@
             293
         ],
         "expected": [
-            "免费1次"
+            "免[费費].?次"
         ],
         "action": "Click",
         "post_delay": 1500,
@@ -1237,7 +1411,8 @@
             129
         ],
         "expected": [
-            "确认抽抽乐"
+            "确认抽抽乐",
+            "確認抽抽樂"
         ],
         "next": [
             "GachaADV_TouchFreeGachaBuy",
@@ -1255,7 +1430,8 @@
             135
         ],
         "expected": [
-            "购买"
+            "购买",
+            "購買"
         ],
         "action": "Click",
         "post_delay": 5000,
@@ -1283,7 +1459,7 @@
         "post_delay": 500
     },
     "GachaADV_5X": {
-        "desc": "五星卡",
+        "desc": "五星卡 | 繁体沿用 PC 原文，有待实测。",
         "recognition": "OCR",
         "roi": [
             519,
@@ -1292,7 +1468,9 @@
             167
         ],
         "expected": [
-            "艾莉诺"
+            "艾莉诺",
+            "艾莉諾",
+            "這是不用多說的巨作"
         ],
         "action": "Click",
         "target": [
@@ -1388,7 +1566,9 @@
             66
         ],
         "expected": [
-            "抽抽乐点数"
+            "抽抽乐点数",
+            "抽抽樂點数",
+            "抽抽樂點數"
         ],
         "action": "Click",
         "target": [
@@ -1431,12 +1611,15 @@
         "focus": "GA.退出抽卡"
     },
     "GachaADV_EndToHomePage": {
-        "desc": "识别左下抽抽乐-返回地图页",
+        "desc": "确认已返回主界面后退栈,不在此写当天完成记录。",
         "recognition": "And",
         "all_of": [
             "Rec_HomePage_GA_Ocr",
             "Sub_HomePage_GA_Bright_Clr"
-        ]
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "GA.已返回主界面"
     },
     "Gacha_Quick_All": {
         "desc": "点击页面一键抽抽乐",
@@ -1447,7 +1630,11 @@
             183,
             76
         ],
-        "expected": "所有免费抽抽乐",
+        "expected": [
+            "所有免费抽抽乐",
+            "全部免費抽取",
+            "全部免费抽取"
+        ],
         "action": "Click",
         "post_delay": 2000,
         "next": [
@@ -1473,7 +1660,10 @@
             105,
             99
         ],
-        "expected": "确认",
+        "expected": [
+            "确认",
+            "確認"
+        ],
         "action": "Click",
         "post_delay": 3000,
         "next": [

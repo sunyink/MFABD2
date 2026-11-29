@@ -3,12 +3,72 @@
         "desc": "《卡带内导航模块》>>●开始>>【主流程】从进入箱庭开始，Collect_TargetMap系列主流程，每一个地图节点都包含大量子流程。通过下方地图名称通用前缀控制系列进度与退出（另一种思路是录入全部小地图名称）（另：起始包含一个图标点击托举异物Collect_FindPickupCat 不完善）。注意主流程子节点顺序。●>>找传送门>>【子流程1】初始节点_OperationsMain_Sandplay特殊卡带恢复。 | 【子流程2 FTC】找不到传送门。初始节点的error为进入强制传送门恢复模块。●>>进入传送地图后>>【子流程3】区域图强制进入白名单。Collect_TargetMap_Special_ClickTpCircleIco可复用的、无视地图前缀强制进入传送门（【重要】必须置于后面黑名单出口前。TargetMap系列主流程也要加上地图名）。 | 【子流程4】区域图越过黑名单，Collect_ClickTelepor_ButNotActive温和正则地图提示无传送阵、Collect_TeleporNotFind激进越过inverse判定故日常不应该触发（考虑删掉）。●>>命中出口>>● Collect_ClickTeleporCircleIco进入【技能模组】，技能模组结束会复位到下一站区域地图 ●>>非命中出口>>●【子流程5】拥有一套退出正则：Collect_QuickCart_TargetMapEnd温和识别关键词、Collect_Architecture_Underlying_Logic_Protection激进全局退出、Collect_OperationsEnd_NORight区域图到底、Collect_MapRight_NoFind区域图到底。"
     },
     "Collect_OperationsMain_Sandplay": {
-        "desc": "中断：章节内主要操作开始。找到图钉，确认进入箱庭",
+        "desc": "章节内主要操作开始；确认进入箱庭后清零本次寻路归位的命中次数，再沿通用流程采集。无法打开传送阵面板时，先尝试寻路列表归位，最多4次，随后交原传送技能链。回跳只重查next，不重复清零。S18补采由正常收尾出口调用。",
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
             "Rec_SandBox_Run_Tpl"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_OperationsMain_ResetTag",
+                "Collect_WayPoint_Try",
+                "Collect_WayPoint_Entry",
+                "Collect_WayPoint_Open_Tpl",
+                "Collect_WayPoint_Csm",
+                "Collect_WayPoint_Board",
+                "Collect_WayPoint_Arrived",
+                "Collect_WayPoint_Arrived_OnFoot"
+            ]
+        },
+        "anchor": {
+            "Pack_Click": ""
+        },
+        "post_delay": 1000,
+        "timeout": 5000,
+        "next": [
+            "[JumpBack]Collect_OperationsMain_ResetTag",
+            "[JumpBack]Collect_OperationsMain_Skirmish",
+            "Collect_OperationsMain_ToAreaMap",
+            "[JumpBack]Collect_Special_QR7-CW",
+            "[JumpBack]Collect_FindPickupCat",
+            "[JumpBack]StartGame_PerPetTask",
+            "[JumpBack]Collect_FindTeleporCircle0.9",
+            "[JumpBack]Collect_FindTeleporCircle"
+        ],
+        "on_error": [
+            "[JumpBack]Collect_WayPoint_Try",
+            "[JumpBack]Collect_Tab3",
+            "[JumpBack]Global_ToSandBox",
+            "Global_QuickCart_MenuReset",
+            "Global_Null_Exception",
+            "Global_Null_Panic"
+        ],
+        "focus": "CM.N.箱庭模块启动"
+    },
+    "Collect_OperationsMain_Skirmish": {
+        "desc": "普通卡箱庭里撞上遭遇战：调通用脱战链逃跑并快速移动离开，之后回到传送阵再交回箱庭入口 | 活动卡（Skirmish_Resume 已设）接回活动入口，不走后面的回阵；落在阵上（狩猎场）直接退栈；回了主城就步行走回阵（Collect_TeleporCircle_OnFoot_Start，到阵后其出口退栈），不用传送技能。max_hit 8 限脱战链额度用完后的重进（按节点名借识别不看对方的 max_hit），由进卡前的 Collect_Pack_ResetSkirmish 清零。",
+        "max_hit": 8,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_Skirmish_Escape"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Collect_Skirmish_Escape",
+            "[Anchor]Skirmish_Resume",
+            "Collect_Skirmish_OnCircle",
+            "Collect_TeleporCircle_OnFoot_Start"
+        ],
+        "focus": "CM.遭遇战-逃跑后步行回阵"
+    },
+    "Collect_OperationsMain_ResetTag": {
+        "desc": "每次进入通用箱庭流程时清理原有运行标签 | max_hit由Collect_OperationsMain_Sandplay清零，只执行一次；归位子流程回跳时不再清理，保留Tab3_OnFoot对原传送链的次数限制。",
+        "max_hit": 1,
+        "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ResetTag",
         "custom_action_param": {
@@ -18,27 +78,7 @@
                 "NviMap_Sub_Err"
             ]
         },
-        "anchor": {
-            "Pack_Click": ""
-        },
-        "post_delay": 1000,
-        "timeout": 5000,
-        "next": [
-            "Collect_OperationsMain_ToAreaMap",
-            "[JumpBack]Collect_Special_QR7-CW",
-            "[JumpBack]Collect_FindPickupCat",
-            "[JumpBack]StartGame_PerPetTask",
-            "[JumpBack]Collect_FindTeleporCircle0.9",
-            "[JumpBack]Collect_FindTeleporCircle"
-        ],
-        "on_error": [
-            "[JumpBack]Collect_Tab3",
-            "[JumpBack]Global_ToSandBox",
-            "Global_QuickCart_MenuReset",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
-        ],
-        "focus": "CM.N.箱庭模块启动"
+        "post_delay": 0
     },
     "Collect_FindPickupCat": {
         "desc": "猫咪已被拿起图标，",
@@ -79,7 +119,8 @@
             307
         ],
         "expected": [
-            "酒馆"
+            "酒馆",
+            "酒館"
         ],
         "action": "Click",
         "post_delay": 800,
@@ -122,7 +163,7 @@
         "post_delay": 4000
     },
     "Collect_OperationsMain_ToAreaMap": {
-        "desc": "判断是否为区域地图界面",
+        "desc": "普通卡带确认移动魔法阵面板后，从最左页进入通用采集。异教塔由具名卡入口的 Pack_Bypass 整卡接管；美丽无望的禁闭室在第3页由 Collect_C3_Jail 接走。",
         "recognition": "OCR",
         "roi": [
             128,
@@ -131,7 +172,8 @@
             55
         ],
         "expected": [
-            "移动魔法阵"
+            "移动魔法阵",
+            "移動魔法陣"
         ],
         "post_wait_freezes": {
             "time": 50,
@@ -150,7 +192,7 @@
         ]
     },
     "Collect_TargetMap1-1": {
-        "desc": "色核详细地图内左图标位置，暗色足量为白图标消失，即为最左。【依赖ROI】",
+        "desc": "色核判断区域地图最左页；暗色足量表示左侧白色箭头消失。",
         "recognition": "ColorMatch",
         "roi": [
             269,
@@ -176,7 +218,7 @@
         ]
     },
     "Collect_TargetMap1-2": {
-        "desc": "详细地图确定位置",
+        "desc": "详细地图确定位置 | 单图回跳采完由 Collect_MapRight 退栈回到这里再认下一页。借这条链传送的业务（套利寻路到商人）在箱庭里交回、走到空 next 时也退栈落到这里，由锚点 AreaMap_Return 接回业务方再退一层；采集不设此锚点，该候选跳过。 | 锚点排在各单图回跳之后、FastUI 与 TeleporNotFind 之前：首次到第 1 页先点阵传送；退栈回来时画面在箱庭，前面的区域地图识别都不中。",
         "recognition": "OCR",
         "roi": [
             408,
@@ -185,13 +227,24 @@
             47
         ],
         "expected": [
-            "达普雷镇",
+            "达雷普镇",
+            "達雷普鎮",
             "雷瓦汀基地",
             "拉勒凯镇",
+            "拉勒凱鎮",
             "罗戴夫镇",
+            "羅戴夫鎮",
             "科库托斯圣域",
+            "科庫托斯聖域",
             "学校1楼",
+            "学校I楼",
+            "學校1樓",
+            "學校I樓",
+            "學院1樓",
+            "學院I樓",
             "恶梦之城1",
+            "惡夢城市1",
+            "惡夢城市I",
             "恶梦之城I",
             "安全"
         ],
@@ -231,6 +284,7 @@
             "[JumpBack]Collect_ClickTeleporCircleIco",
             "[JumpBack]Collect_ClickBackOnSecureMap",
             "[JumpBack]Collect_ClickTelepor_Abnormal_Overlap",
+            "[Anchor]AreaMap_Return",
             "Collect_QuickCart_FastUI",
             "[JumpBack]Collect_TeleporNotFind"
         ],
@@ -271,23 +325,40 @@
             47
         ],
         "expected": [
-            "卢戈森林",
+            "卢戈森林$",
+            "盧戈森林$",
             "封锁矿山",
+            "封閉的礦山",
             "加尔顿山前段",
+            "加爾頓山前段",
             "洞穴神殿",
             "贫民区",
+            "貧民區",
             "剑之神殿左侧回廊",
+            "劍之神殿左側迴廊",
             "童话镇旅馆",
+            "童話小鎮旅館",
             "第一记忆空间",
+            "第一個記憶空間",
             "官邸地",
             "卡勒塔市",
+            "卡爾塔市",
             "恶梦之城2",
+            "惡夢城市2",
             "战斗I",
             "战斗 I",
             "战斗\\s*[1IⅠ!！](?!I)(?!Ⅰ)(?!！)(?!!)",
             "战斗[1IⅠ](?!I)(?!Ⅰ)"
         ],
         "replace": [
+            [
+                "戰",
+                "战"
+            ],
+            [
+                "鬥",
+                "斗"
+            ],
             [
                 "1",
                 "I"
@@ -330,7 +401,7 @@
         "focus": "确认区域地图tp2"
     },
     "Collect_TargetMap3": {
-        "desc": "详细地图确定位置3",
+        "desc": "详细地图确定位置3 | S18名条为第四记忆空间且本轮未采暗黑神殿时转去艾琳补采，该页只作入口；美丽无望名条为战斗Ⅱ禁闭室且本轮未采时转去禁闭室采集。两者已采时都由结束名单收尾。",
         "recognition": "OCR",
         "roi": [
             408,
@@ -340,12 +411,23 @@
         ],
         "expected": [
             "卢戈森林深处",
+            "盧戈森林深處",
             "禁地矿山",
+            "禁止的礦山",
             "加尔顿山后段",
+            "加爾頓山後段",
             "隐藏神殿",
+            "隱藏的神殿",
             "盗贼据点",
+            "盜賊的祕密基地",
             "剑之神殿右侧回廊",
+            "劍之神殿右側迴廊",
             "雷瓦汀据点",
+            "雷瓦汀祕密基地",
+            "第四[记記][忆憶]空[间間]",
+            "第四個記憶空間",
+            "禁闭室",
+            "禁閉室",
             "战斗II",
             "战斗Ⅱ",
             "战斗 II",
@@ -354,6 +436,14 @@
             "战斗([1Il|Ⅰ!！][1Il|Ⅰ!！]|Ⅱ|II)(?!\\d)(?![a-zA-Z])"
         ],
         "replace": [
+            [
+                "戰",
+                "战"
+            ],
+            [
+                "鬥",
+                "斗"
+            ],
             [
                 "1",
                 "I"
@@ -383,6 +473,8 @@
         "timeout": 3000,
         "next": [
             "Collect_TargetMap_Special_M14",
+            "Collect_TargetMap_Special_S18",
+            "Collect_C3_Jail",
             "Collect_TargetMap4",
             "[JumpBack]Collect_TargetMap_Special_ClickTpCircleIco",
             "Collect_QuickCart_TargetMapEnd",
@@ -402,7 +494,7 @@
         "focus": "确认区域地图tp3"
     },
     "Collect_TargetMap4": {
-        "desc": "详细地图额外位置4。白名单制,每一张图名称都要手动指定.",
+        "desc": "详细地图额外位置4。白名单制,每一张图名称都要手动指定.★2026-10-10 本地:next 里把 Collect_QuickCart_TargetMapEnd(卡带结束判定)提到 Collect_TargetMap4_Special **之前**。原因:END 白名单(Cpt_Collect_TargetMapEnd_Ocr)里本来就含『夜世界入口』,而 Collect_TargetMap4_Special 认的是『通往暗夜世界入口之路』——**同一张图被同时登记成 结束标记 与 返回tp3继续采的路由**,原顺序让 Special 抢先命中,它的 next 只指向 Collect_TargetMap3(只认 战斗II/战斗Ⅱ),遇到名条『战斗V通往暗夜世界入口之路』必然不命中 ⇒ 死路 ⇒ 整链超时退栈到定位链 ⇒ 在还开着的区域地图上滑动翻卡带(卡带19 实测 2026-10-10 16:23:28~16:23:32)。『卡带该结束』的判定优先级本就应高于『返回 tp3 继续采』的路由,故对调。★2026-11-15：Collect_QuickCart_FastUI 挪到 Collect_MapRight_NoFind 之后，与 Collect_TargetMap3 一致。10-12 起 FastUI 改接失败出口；末页采完没有右箭头时经 Collect_OperationsEnd_NORight 先 Abort、退栈回本节点（画面已是快速卡带列表），要先由 NoFind 走成功收尾，原顺序 FastUI 先中、整卡判失败被重选（大逃脱 11-15 实测重进到 max_hit 用完）。NoFind 不能提到 [JumpBack]Collect_ClickTeleporCircleIco 之前：首次翻到末页时它同样命中，会不采末图就收尾。",
         "recognition": "OCR",
         "roi": [
             408,
@@ -411,22 +503,23 @@
             47
         ],
         "expected": [
-            "被遗忘的神殿",
             "商场1楼",
-            "妖怪镇"
+            "商場1樓",
+            "妖怪镇",
+            "妖怪小鎮"
         ],
         "timeout": 3000,
         "next": [
             "[JumpBack]Collect_TargetMap_Special_ClickTpCircleIco",
             "Collect_TargetMap4_Special",
             "Collect_QuickCart_TargetMapEnd",
-            "Collect_QuickCart_FastUI",
             "Collect_Architecture_Underlying_Logic_Protection",
             "[JumpBack]Collect_ClickTelepor_ButNotActive",
             "[JumpBack]Collect_ClickTeleporCircleIco",
             "[JumpBack]Collect_Protection_ReturnToAreaMap",
             "[JumpBack]Collect_ClickTelepor_Abnormal_Overlap",
             "Collect_MapRight_NoFind",
+            "Collect_QuickCart_FastUI",
             "[JumpBack]Collect_TeleporNotFind"
         ],
         "on_error": [
@@ -434,6 +527,322 @@
             "Global_Null_Panic"
         ],
         "focus": "确认区域地图tp4"
+    },
+    "Collect_RunTags_Reset": {
+        "desc": "每轮任务开始清零采集阶段标签 | 保留S06分层、C3禁闭室、S18暗黑神殿和IM技能阶段的本轮记录；不影响其他业务标签。",
+        "max_hit": 1,
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "ResetTag",
+        "custom_action_param": {
+            "tags": [
+                "S06_F1",
+                "S06_F2",
+                "S06_F5",
+                "S06_F6",
+                "C3_Jail",
+                "S18_Temple",
+                "IM_Skill_1",
+                "IM_Skill_End"
+            ]
+        },
+        "focus": "每轮开始-清零卡带标签"
+    },
+    "Collect_TargetMap_Special_S18": {
+        "desc": "第四记忆空间触发S18暗黑神殿补采 | 名条为第四记忆空间且本轮未采暗黑神殿才命中：设好快速移动去艾琳与技能出口，此页只作入口，不传送进去。 | 进卡时已当场采过则不命中，由同一列表后面的 Collect_QuickCart_TargetMapEnd 收尾。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    408,
+                    622,
+                    466,
+                    47
+                ],
+                "expected": [
+                    "第四[记記][忆憶]空[间間]",
+                    "第四個記憶空間"
+                ]
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "CheckTag",
+                "custom_recognition_param": {
+                    "tag": "S18_Temple",
+                    "max": 1
+                }
+            }
+        ],
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Target": "Collect_QuickMove_ToEileen",
+            "QuickMove_Success": "Collect_S18_Skill",
+            "QuickMove_Failure": "Collect_S18_Abort",
+            "QuickSkill_Egress": "Collect_S18_End_Done"
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_QuickMove_Entry"
+        ],
+        "focus": "S18.常规地图采集结束，快速移动到艾琳补采"
+    },
+    "Collect_S18_Skill": {
+        "desc": "暗黑神殿采集，进卡当场采与末尾去艾琳采共用 | 本轮未采且在箱庭时调用技能模块，技能出口由 InTemple / Special_S18 预先设好。 | 不在箱庭时先 [JumpBack]Global_ToSandBox 复位再认；超时交 S18_Abort 回列表，不写完成。",
+        "recognition": "And",
+        "all_of": [
+            "Global_ToSandBox_Enter",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "CheckTag",
+                "custom_recognition_param": {
+                    "tag": "S18_Temple",
+                    "max": 1
+                }
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "Collect_Skill_Start",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "on_error": [
+            "Collect_S18_Abort",
+            "Global_Null"
+        ],
+        "focus": "S18.暗黑神殿采集"
+    },
+    "Collect_S18_End_Done": {
+        "desc": "末尾去艾琳采完暗黑神殿 | 置位 S18_Temple、清快速移动返回锚与技能出口，不回传送阵，直接交公共成功收尾。 | 人留在暗黑神殿，下次进卡由 Collect_S18_Entry 当场采集。",
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "S18_Temple",
+            "value": 1
+        },
+        "anchor": {
+            "QuickMove_Success": "",
+            "QuickMove_Failure": "",
+            "QuickSkill_Egress": ""
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_PackFinish"
+        ],
+        "focus": "S18.暗黑神殿已采完"
+    },
+    "Collect_S18_Entry": {
+        "desc": "救赎进卡入口 | 确认箱庭后清零本模块带 max_hit 的节点，再开导航地图看人在不在暗黑神殿。 | 由 Collect_Pack_Story_18 的 Pack_Bypass 进入；同轮补采再次进卡时清零后从首次状态开始。本模块新增带 max_hit 的节点时要补进这份清单。",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_S18_Locate",
+                "Collect_S18_ReturnOnce",
+                "Collect_S18_Return_OpenMap",
+                "Collect_S18_Return_PageRight"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_S18_Locate"
+        ],
+        "focus": "S18.进卡-查看是否在暗黑神殿"
+    },
+    "Collect_S18_Locate": {
+        "desc": "打开导航地图看当前位置 | 在箱庭或地图已开时都点左上小地图，标题含暗黑神殿交 InTemple，是别处交 NotTemple，没打开重点自身。 | 开图点击位与判据同 Collect_C3_Locate。max_hit 3 用完或超时都不命中即退栈。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin_Tpl",
+            "Rec_SandBox_Run_Tpl",
+            "Collect_TeleporCircle_OnFoot_NviMap"
+        ],
+        "action": "Click",
+        "target": [
+            148,
+            119,
+            34,
+            38
+        ],
+        "post_delay": 2000,
+        "next": [
+            "Collect_S18_InTemple",
+            "Collect_S18_NotTemple",
+            "Collect_S18_Locate"
+        ]
+    },
+    "Collect_S18_InTemple": {
+        "desc": "进卡时人在暗黑神殿 | 关地图并把技能出口设为 Entry_Done，本轮未采先当场采集，已采直接回传送阵。 | 导航地图标题是「名条+说明」（C3 实测为「战斗Ⅱ禁闭室出现火属性怪物」），所以只认子串。",
+        "recognition": "OCR",
+        "roi": [
+            171,
+            15,
+            555,
+            48
+        ],
+        "expected": [
+            "暗黑神殿"
+        ],
+        "action": "Click",
+        "target": [
+            120,
+            35
+        ],
+        "anchor": {
+            "QuickSkill_Egress": "Collect_S18_Entry_Done"
+        },
+        "post_delay": 1500,
+        "next": [
+            "Collect_S18_Skill",
+            "[JumpBack]Collect_S18_ReturnOnce",
+            "Collect_S18_Rehome_Ck"
+        ],
+        "focus": "S18.人在暗黑神殿"
+    },
+    "Collect_S18_NotTemple": {
+        "desc": "进卡时人不在暗黑神殿 | 关地图后交通用箱庭入口，暗黑神殿留到第四记忆空间页再去艾琳补采。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_TeleporCircle_OnFoot_NviMap"
+        ],
+        "action": "Click",
+        "target": [
+            120,
+            30
+        ],
+        "post_delay": 1500,
+        "next": [
+            "Collect_OperationsMain_Sandplay"
+        ]
+    },
+    "Collect_S18_Entry_Done": {
+        "desc": "进卡当场采完暗黑神殿 | 置位 S18_Temple、清技能出口，然后回传送阵交通用流程。",
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "S18_Temple",
+            "value": 1
+        },
+        "anchor": {
+            "QuickSkill_Egress": ""
+        },
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Collect_S18_ReturnOnce",
+            "Collect_S18_Rehome_Ck"
+        ]
+    },
+    "Collect_S18_ReturnOnce": {
+        "desc": "从暗黑神殿回到传送阵，每次进卡只调用一次 | 走本卡专用回程：导航地图往右翻到儿童房，点那一页的传送阵快速移动过去。不借通用步行回阵——暗黑神殿是本卡最左一张图、这一页没有阵，通用回阵只会往左翻，在这里两头落空（2026-11-21 PC 实机两次各等 40 秒后整体复位，本卡常规图没采）。 | 本节点 max_hit 1 由 Collect_S18_Entry 清零。",
+        "max_hit": 1,
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Collect_S18_Return_OpenMap"
+        ],
+        "focus": "S18.回到传送阵"
+    },
+    "Collect_S18_Return_OpenMap": {
+        "desc": "暗黑神殿回程：点左上小地图打开导航地图 | 开图点击位与判据同 Collect_S18_Locate；地图开了就看当前页是不是儿童房，不是就往右翻。max_hit 3 由 Collect_S18_Entry 清零。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin_Tpl",
+            "Rec_SandBox_Run_Tpl"
+        ],
+        "action": "Click",
+        "target": [
+            148,
+            119,
+            34,
+            38
+        ],
+        "post_delay": 2000,
+        "timeout": 5000,
+        "next": [
+            "Collect_S18_Return_Nursery",
+            "Collect_S18_Return_PageRight",
+            "Collect_S18_Return_OpenMap"
+        ],
+        "focus": "S18.回阵-打开导航地图"
+    },
+    "Collect_S18_Return_PageRight": {
+        "desc": "导航地图往右翻一页 | 当前页不是儿童房时点右侧「>」，识别借 Rec_NavMap_Right。本卡面板页序为暗黑神殿、记忆岔路口、科库托斯圣域、儿童房，导航地图上要翻几页未实测，max_hit 4 封顶，由 Collect_S18_Entry 清零。",
+        "max_hit": 4,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_NavMap_Right"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 5000,
+        "next": [
+            "Collect_S18_Return_Nursery",
+            "Collect_S18_Return_PageRight"
+        ],
+        "focus": "S18.回阵-导航地图往右翻"
+    },
+    "Collect_S18_Return_Nursery": {
+        "desc": "翻到儿童房：点这一页的传送阵快速移动回阵 | 标题只认子串「儿童房」，roi 同 Collect_S18_InTemple。找阵、点阵、确认弹框、行路与到阵判据都借通用的 Collect_TeleporCircle_OnFoot_TPIco 一串；到阵后退栈回 InTemple / Entry_Done，由 Collect_S18_Rehome_Ck 认手标后交通用流程。",
+        "recognition": "OCR",
+        "roi": [
+            171,
+            15,
+            555,
+            48
+        ],
+        "expected": [
+            "[儿兒]童房"
+        ],
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "Collect_TeleporCircle_OnFoot_TPIco"
+        ],
+        "focus": "S18.回阵-儿童房，点传送阵快速移动"
+    },
+    "Collect_S18_Rehome_Ck": {
+        "desc": "确认已站上传送阵再交通用流程 | 看得到传送阵手标才进通用箱庭入口；复位没成功时不命中，调用方超时退栈，本卡不写完成。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_TeleporCircle_Ico_Enter"
+        ],
+        "action": "DoNothing",
+        "post_delay": 0,
+        "next": [
+            "Collect_OperationsMain_Sandplay"
+        ]
+    },
+    "Collect_S18_Abort": {
+        "desc": "S18暗黑神殿采集未确认成功时返回卡带列表 | 快速移动失败或技能调用超时走这里；不写完成记录，清理本次快速移动和技能出口参数。",
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Target": "",
+            "QuickMove_Success": "",
+            "QuickMove_Failure": "",
+            "QuickMove_Exit_Result": "",
+            "QuickMove_Exit_Process": "",
+            "QuickSkill_Egress": ""
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_PackAbort"
+        ],
+        "focus": "S18.[WRN]补采或返程未确认成功，返回列表"
     },
     "Collect_TargetMap1_Special_PerRight": {
         "desc": "[维护点C05]复位到箱庭1图时需要特殊跳过的图,用来跳过图1非目标图,(EP18)需要持续维护!",
@@ -446,9 +855,15 @@
         ],
         "expected": [
             "科库托斯暗黑神殿",
+            "科庫托斯暗黑神殿",
             "记忆岔路口",
+            "記憶岔路",
             "学校2楼",
-            "学校3楼"
+            "學校2樓",
+            "學院2樓",
+            "学校3楼",
+            "學校3樓",
+            "學院3樓"
         ],
         "action": "Click",
         "target": [
@@ -473,7 +888,9 @@
         ],
         "expected": [
             "凯那尔工业2楼",
-            "儿童房"
+            "凱那爾工業2樓",
+            "儿童房",
+            "孩子們的房間"
         ],
         "action": "Click",
         "target": [
@@ -501,7 +918,8 @@
             "施塔因之塔第8层",
             "施塔因之塔第8層",
             "施塔因之塔宿舍",
-            "儿童房"
+            "儿童房",
+            "孩子們的房間"
         ],
         "action": "Click",
         "target": [
@@ -517,7 +935,7 @@
         ]
     },
     "Collect_TargetMap4_Special": {
-        "desc": "[维护点C??]当能吸的图超过4个时候,在4→End之间插入特殊路由，让状态机返回4开头。无需操作，只改状态机。这里是定向识别,需要持续维护!",
+        "desc": "[维护点C??]当能吸的图超过4个时候,在4→End之间插入特殊路由，让状态机返回4开头。无需操作，只改状态机。这里是定向识别,需要持续维护!★2026-10-10 补 timeout 3000:它是**定向识别的纯路由节点**(只改状态机、next 仅指向 Collect_TargetMap3)。timeout 限的是本节点命中后等 Collect_TargetMap3 的时长;本节点不命中时等多久归父节点 Collect_TargetMap4(其自身 timeout 3000)。原先没写 ⇒ 命中后 TargetMap3 迟迟不出现时吃满框架默认 20 秒才退栈 —— 实测卡带19(2026-10-10 16:08:08→16:08:28 正好 20 秒)因此退栈到定位链 Collect_LocatePackFrame_Loc8,而那时**区域地图还开着**,定位链第一候选 SmartSwipe 就在区域地图上滑动、画面静止 4 次判『触底』,用户看到的就是『打开了地图却在翻卡带』。取值 3000 与上游 Collect_TargetMap_Special_M14 同款。",
         "recognition": "OCR",
         "roi": [
             408,
@@ -526,8 +944,10 @@
             47
         ],
         "expected": [
-            "通往暗夜世界入口之路"
+            "通往暗夜世界入口之路",
+            "通往夜世界入口的路"
         ],
+        "timeout": 3000,
         "next": [
             "Collect_TargetMap3"
         ]
@@ -540,9 +960,7 @@
         ],
         "inverse": true,
         "next": [
-            "Collect_QuickCart_FastUI",
-            "[JumpBack]Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox"
+            "Collect_PackFinish"
         ],
         "focus": "QBC.[INF]特殊地图.类EP6区域地图到底"
     },
@@ -569,12 +987,17 @@
         ],
         "expected": [
             "达雷普旅馆",
+            "達雷普旅館",
             "雷瓦汀基地救护站",
+            "雷瓦汀基地救護站",
             "拉勒凯旅馆",
             "罗戴夫旅馆",
+            "羅戴夫旅館",
             "施塔因之塔宿舍",
             "旅馆",
-            "救护站"
+            "旅館",
+            "救护站",
+            "救護站"
         ],
         "replace": [
             [
@@ -591,9 +1014,7 @@
             35
         ],
         "next": [
-            "Collect_QuickCart_FastUI",
-            "[JumpBack]Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox"
+            "Collect_PackAbort"
         ],
         "focus": "CM-P.[WRN]状态机底层逻辑防护被触发\n直接结束卡带"
     },
@@ -608,7 +1029,10 @@
         ],
         "expected": [
             "学校1楼",
-            "雷瓦汀据点"
+            "學校1樓",
+            "學院1樓",
+            "雷瓦汀据点",
+            "雷瓦汀祕密基地"
         ],
         "next": [
             "Collect_ClickTeleporCircleIco"
@@ -692,7 +1116,7 @@
         "focus": "CQB.[INF]检测到QR6,进行合约之战特殊操作"
     },
     "Collect_ClickTeleporCircleIco": {
-        "desc": "详细地图内传送阵选择",
+        "desc": "[区域地图·点传送阵①]本页有传送阵图标 ⇒ 清零各点阵节点的命中次数,再先点白阵、没有白阵才点紫阵;灰阵(未激活)不点。3 秒内一个可点的都没有 ⇒ Collect_ClickTelepor_GiveUp 放弃本页。|模板 TpCircleMap 对白阵、灰阵都命中,本节点只当入口门和白阵候选来源,分类全靠下游色核。S06、PC 回阵借它的识别,不经过这里的动作。",
         "recognition": "TemplateMatch",
         "roi": [
             209,
@@ -703,75 +1127,243 @@
         "template": [
             "TpCircleMap.png"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_ClickTelepor_TargetClass_White",
+                "Collect_ClickTelepor_TargetClass_White2",
+                "Collect_ClickTelepor_TargetClass_White3",
+                "Collect_ClickTelepor_TargetClass_Purple"
+            ]
+        },
+        "timeout": 3000,
         "next": [
-            "Collect_ClickTelepor_TargetClass_Purple",
-            "Collect_ClickTelepor_TargetClass_White"
+            "Collect_ClickTelepor_TargetClass_White",
+            "Collect_ClickTelepor_TargetClass_Purple"
+        ],
+        "on_error": [
+            "Collect_ClickTelepor_GiveUp",
+            "Global_Null"
         ],
         "focus": "CM.N.区域地图.tp1.找到传送阵图标"
     },
-    "Collect_ClickTelepor_TargetClass_Purple": {
-        "desc": "紫色传送阵,点一次就消失了,留下一个位置异常.应该去点白色",
-        "recognition": "ColorMatch",
-        "roi": "Collect_ClickTeleporCircleIco",
-        "lower": [
-            119,
-            90,
-            145
+    "Collect_ClickTelepor_TargetClass_White": {
+        "desc": "[区域地图·点传送阵②]点本页左起第 1 个白阵(已激活)。候选是 Collect_ClickTeleporCircleIco 的全部模板框,白色核(HSV 低饱和高亮,框内至少 40 像素)筛掉灰阵和串进来的紫阵;再要求区域地图面板仍开着。点了没传送 ⇒ 再点自己,max_hit 用完依次让给 White2 → White3 → Purple → GiveUp。|面板守卫:TpCircleMap 在场景里也命中地面传送阵,没有守卫时到达后会再点一次(10-02 实测多传送一次)。And 里候选在前、守卫在后,box_index 0 才是图标框(10-02 守卫排前时点到了标题)。载入等待排在自我重试之前,转场中先等载入。|2026-10-26 重构(#566):原先不分灰白只点模板最左的那个,count=1 的 RGB 紫色判定又会把图标边缘的 [144,144,145] 灰像素当紫,灰阵点了不传送就无限自环。现在点击前按颜色分类,点击后靠 max_hit 封顶,命中次数由 Collect_ClickTeleporCircleIco 每次选阵清零。色核标定(无损 PNG,框内像素):白阵 base 233–262、PC 105–116,灰阵两端 0,紫阵 0。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "And",
+                "all_of": [
+                    "Collect_ClickTeleporCircleIco",
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": "Collect_ClickTeleporCircleIco",
+                        "method": 40,
+                        "lower": [
+                            0,
+                            0,
+                            200
+                        ],
+                        "upper": [
+                            180,
+                            50,
+                            255
+                        ],
+                        "count": 40,
+                        "order_by": "Horizontal",
+                        "index": 0
+                    }
+                ],
+                "box_index": 1
+            },
+            "Cpt_Collect_AreaMapOpen_Ocr"
         ],
-        "upper": [
-            210,
-            144,
-            255
-        ],
-        "count": 1,
-        "timeout": 3000,
+        "box_index": 0,
+        "action": "Click",
+        "post_delay": 5000,
         "next": [
-            "Collect_ClickTelepor_TargetClass_PurpleProcess"
-        ],
-        "on_error": [
+            "[Anchor]SandBox_Bypass",
+            "Collect_Skill_Entry",
+            "[JumpBack]Global_WaitingForLoading",
             "Collect_ClickTelepor_TargetClass_White",
-            "Global_Null_Exception",
-            "Global_Null_Panic"
+            "Collect_ClickTelepor_TargetClass_White2",
+            "Collect_ClickTelepor_TargetClass_White3",
+            "Collect_ClickTelepor_TargetClass_Purple",
+            "Collect_ClickTelepor_GiveUp"
         ],
-        "focus": "CTB.[WRN]识别首选为紫色技能传送阵,尝试规避"
+        "focus": "CM.N.区域地图.tp1.点第1个白阵"
     },
-    "Collect_ClickTelepor_TargetClass_PurpleProcess": {
+    "Collect_ClickTelepor_TargetClass_White2": {
+        "desc": "[区域地图·点传送阵②]左起第 1 个白阵点满 max_hit 仍不传送 ⇒ 点第 2 个白阵。识别与 White 相同,只差色核的 index。本页只有 1 个白阵时识别不中,直接让给下一项。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "And",
+                "all_of": [
+                    "Collect_ClickTeleporCircleIco",
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": "Collect_ClickTeleporCircleIco",
+                        "method": 40,
+                        "lower": [
+                            0,
+                            0,
+                            200
+                        ],
+                        "upper": [
+                            180,
+                            50,
+                            255
+                        ],
+                        "count": 40,
+                        "order_by": "Horizontal",
+                        "index": 1
+                    }
+                ],
+                "box_index": 1
+            },
+            "Cpt_Collect_AreaMapOpen_Ocr"
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "post_delay": 5000,
+        "next": [
+            "[Anchor]SandBox_Bypass",
+            "Collect_Skill_Entry",
+            "[JumpBack]Global_WaitingForLoading",
+            "Collect_ClickTelepor_TargetClass_White2",
+            "Collect_ClickTelepor_TargetClass_White3",
+            "Collect_ClickTelepor_TargetClass_Purple",
+            "Collect_ClickTelepor_GiveUp"
+        ],
+        "focus": "CM.N.[WRN]第1个白阵点了不传送,改点第2个白阵"
+    },
+    "Collect_ClickTelepor_TargetClass_White3": {
+        "desc": "[区域地图·点传送阵②]第 2 个白阵也点满 max_hit ⇒ 点第 3 个白阵。识别与 White 相同,只差色核的 index。一页一般最多 2 个白阵,这一项是保险。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "And",
+                "all_of": [
+                    "Collect_ClickTeleporCircleIco",
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": "Collect_ClickTeleporCircleIco",
+                        "method": 40,
+                        "lower": [
+                            0,
+                            0,
+                            200
+                        ],
+                        "upper": [
+                            180,
+                            50,
+                            255
+                        ],
+                        "count": 40,
+                        "order_by": "Horizontal",
+                        "index": 2
+                    }
+                ],
+                "box_index": 1
+            },
+            "Cpt_Collect_AreaMapOpen_Ocr"
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "post_delay": 5000,
+        "next": [
+            "[Anchor]SandBox_Bypass",
+            "Collect_Skill_Entry",
+            "[JumpBack]Global_WaitingForLoading",
+            "Collect_ClickTelepor_TargetClass_White3",
+            "Collect_ClickTelepor_TargetClass_Purple",
+            "Collect_ClickTelepor_GiveUp"
+        ],
+        "focus": "CM.N.[WRN]第2个白阵点了不传送,改点第3个白阵"
+    },
+    "Collect_ClickTelepor_TargetClass_Purple": {
+        "desc": "[区域地图·点传送阵②]本页没有能用的白阵 ⇒ 点紫阵(传送技能放的临时阵)凑数。候选是 Rec_<Collect_ClickTelepor_TargetClass_Purple>_Tpl 的全部模板框,紫色核(HSV 紫色,框内至少 80 像素)确认,面板守卫同 White。max_hit 用完 ⇒ GiveUp。|紫模板与白阵、灰阵互相串匹配(实测 0.65),只能靠色核分。色核标定(无损 PNG,框内像素):紫阵 base 545、PC 243–245,白阵与灰阵 0。紫阵一般没有,一页最多一个。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "And",
+                "all_of": [
+                    "Rec_<Collect_ClickTelepor_TargetClass_Purple>_Tpl",
+                    {
+                        "recognition": "ColorMatch",
+                        "roi": "Rec_<Collect_ClickTelepor_TargetClass_Purple>_Tpl",
+                        "method": 40,
+                        "lower": [
+                            120,
+                            60,
+                            110
+                        ],
+                        "upper": [
+                            165,
+                            255,
+                            255
+                        ],
+                        "count": 80,
+                        "order_by": "Horizontal"
+                    }
+                ],
+                "box_index": 1
+            },
+            "Cpt_Collect_AreaMapOpen_Ocr"
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "post_delay": 5000,
+        "next": [
+            "[Anchor]SandBox_Bypass",
+            "Collect_Skill_Entry",
+            "[JumpBack]Global_WaitingForLoading",
+            "Collect_ClickTelepor_TargetClass_Purple",
+            "Collect_ClickTelepor_GiveUp"
+        ],
+        "focus": "CM.N.[WRN]区域地图没有可用白阵,改点紫阵"
+    },
+    "Rec_<Collect_ClickTelepor_TargetClass_Purple>_Tpl": {
+        "desc": "[识别]区域地图上的紫阵图标候选。与 TpCircleMap 互相串匹配,单用不可靠,必须接紫色核。",
         "recognition": "TemplateMatch",
         "roi": [
-            100,
-            71,
-            1133,
-            534
+            209,
+            82,
+            912,
+            487
         ],
         "template": [
-            "TpCircleMap.png"
+            "TpCircleMapPurple.png"
         ],
-        "index": 1,
-        "action": "Click",
-        "post_delay": 5000,
-        "next": [
-            "[Anchor]SandBox_Bypass",
-            "Collect_Skill_Entry",
-            "Collect_ClickTelepor_TargetClass_PurpleProcess",
-            "[JumpBack]Global_WaitingForLoading"
-        ],
-        "focus": "CM.N.选择次选传送阵"
+        "order_by": "Horizontal"
     },
-    "Collect_ClickTelepor_TargetClass_White": {
-        "desc": "详细地图内传送阵选择",
+    "Cpt_Collect_AreaMapOpen_Ocr": {
+        "desc": "[运算]区域地图面板仍开着:标题、右箭头、或没有右箭头时的左箭头任一可见。点阵节点靠它防止面板关闭后点到场景里的地面传送阵。",
         "recognition": "Or",
         "any_of": [
-            "Collect_ClickTeleporCircleIco"
+            "Collect_OperationsMain_ToAreaMap",
+            "Collect_MapRight",
+            "Collect_OperationsEnd_NORight"
+        ]
+    },
+    "Collect_ClickTelepor_GiveUp": {
+        "desc": "[区域地图·点传送阵③]本页没有可点的传送阵,或白阵、紫阵都点满 max_hit 仍不传送 ⇒ 放弃本页,交 Collect_OperationsMain_OperationsEnd 往右翻。识别与 OperationsEnd 相同(面板标题),保证命中后下家接得住;传送途中面板已关,不会误触。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_OperationsMain_ToAreaMap"
         ],
-        "action": "Click",
-        "post_delay": 5000,
+        "pre_delay": 0,
+        "post_delay": 0,
         "next": [
-            "[Anchor]SandBox_Bypass",
-            "Collect_Skill_Entry",
-            "Collect_ClickTelepor_TargetClass_White",
-            "[JumpBack]Global_WaitingForLoading"
+            "Collect_OperationsMain_OperationsEnd"
         ],
-        "focus": "CM.N.区域地图.tp1.选择首选传送阵图标"
+        "focus": "CM.N.[WRN]本页传送阵都不可用(未激活或点了不传送),放弃本页"
     },
     "Collect_Skill_Entry": {
         "desc": "[入口]调用快捷技能模块,传入状态参数。当前只传出口锚QuickSkill_Egress→Collect_Skill_Egress,清锚由Egress自己做。【识别不可改成DirectHit】它同时兼任'确实已进箱庭'的门禁,必中会让上游调用点的自引用重试永远轮不到。",
@@ -834,7 +1426,10 @@
             262,
             47
         ],
-        "expected": "^(?=.*[没有])(?=.*[已激活的])(?=.*[魔法阵]).{6,}$",
+        "expected": [
+            "^(?=.*[没有])(?=.*[已激活的])(?=.*[魔法阵]).{6,}$",
+            "^(?=.*[沒有])(?=.*[已啟用的])(?=.*[魔法陣]).{6,}$"
+        ],
         "next": [
             "Collect_OperationsMain_OperationsEnd"
         ],
@@ -884,10 +1479,13 @@
             47
         ],
         "expected": [
-            "达普雷镇",
+            "达雷普镇",
+            "達雷普鎮",
             "雷瓦汀基地",
             "拉勒凯镇",
+            "拉勒凱鎮",
             "罗戴夫镇",
+            "羅戴夫鎮",
             "安全"
         ],
         "action": "Click",
@@ -932,9 +1530,7 @@
         "threshold": 0.85,
         "post_delay": 1000,
         "next": [
-            "Collect_QuickCart_FastUI",
-            "[JumpBack]Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox"
+            "Collect_PackAbort"
         ],
         "focus": "CBB.[WRN]中继特殊结束-不存在右换页"
     },
@@ -1051,29 +1647,44 @@
         "post_delay": 2000
     },
     "Collect_QuickCart_FastUI": {
+        "desc": "快速卡带列表已打开，但当前返回未确认整卡采集成功；仅退回选卡，不打完成标记。",
         "recognition": "Or",
         "any_of": [
             "Global_QuickCart_MenuReset_Ocr"
         ],
         "next": [
-            "Collect_PackEnd_Ck"
+            "Collect_PackEnd_Failed"
         ],
         "focus": "QCB.确认快速卡带"
     },
     "Collect_PackEnd_Ck": {
-        "desc": "预留节点,禁止删除,远端传入action打完成卡带标记。",
+        "desc": "整卡正常完成的写档入口；具名卡注入 MarkComplete，成功后禁用本轮当前卡，再退回选卡。失败返回不得接入。",
+        "next": [
+            "Collect_PackEnd_FeedCard"
+        ],
         "focus": "CM.卡带内流程结束-执行完成打标记"
     },
+    "Collect_PackEnd_FeedCard": {
+        "desc": "[读掉落·按卡落盘]整卡正常完成：这一张的掉落落盘 | 跟在完成写档 Collect_PackEnd_Ck 后面、禁用当前卡（会清锚 CurrentCollectPack）之前，动作 LootFeedCard 还读得到卡名。没开「记录吸取掉落」时什么都不写。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "LootFeedCard",
+        "custom_action_param": {
+            "event": "complete"
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_PackEnd_Disable"
+        ]
+    },
     "Collect_QuickCart_TargetMapEnd": {
-        "desc": "维护点C02开端",
+        "desc": "通用卡带结束判定 | 恢复列表并进入统一成功收尾。",
         "recognition": "Or",
         "any_of": [
             "Cpt_Collect_TargetMapEnd_Ocr"
         ],
         "next": [
-            "Collect_QuickCart_FastUI",
-            "[JumpBack]Global_QuickCart_MenuReset",
-            "[JumpBack]Global_ToSandBox"
+            "Collect_PackFinish"
         ],
         "focus": "CCB.快速卡带-卡带内流程进入END环节"
     },
@@ -1143,7 +1754,7 @@
         "green_mask": true
     },
     "Cpt_Collect_TargetMapEnd_Ocr": {
-        "desc": "[判定]识别区域地图名称,卡带应该结束",
+        "desc": "[判定]识别区域地图名称,卡带应该结束。★2026-10-10 本地追加 `^战斗Ⅲ被遗忘的神殿`(卡带19=被遗忘的战争的第4张图):用户口径该卡带按通用序列只采 3 张(地图1=安全 / 战斗1 / 战斗2),采完第3张『战斗Ⅱ通往神殿之路』后翻页看到的就是这张图,应判卡带结束、不再往后采。★为什么用带前缀的锚定正则而不是裸的『被遗忘的神殿』:END 白名单对所有卡带生效,裸串会误伤任何名字含该词的图(全库里『神殿』系图名很多:洞穴神殿/剑之神殿左右回廊/隐藏神殿/科库托斯暗黑神殿…);带 `^战斗Ⅲ` 前缀只匹配 19 这一张(实测 OCR 输出正是『战斗Ⅲ被遗忘的神殿』)。★降级行为:若 OCR 没认出前缀导致本项不命中,会回退到原来的行为(Collect_TargetMap4 白名单仍含『被遗忘的神殿』⇒ 多采一张),属『宁可多采不可漏采』,可接受。★2026-10-15『禁闭室』去掉 ^：美丽无望第3页名条实测为『战斗Ⅱ禁闭室』，先命中 Collect_TargetMap3；本轮禁闭室已采时要靠本项在 TargetMap3.next 里收尾。★2026-10-16 加『第四记忆空间』：S18 进卡当场采过暗黑神殿时 Collect_TargetMap_Special_S18 不命中，同样靠本项收尾，不传送进第四记忆空间。",
         "recognition": "OCR",
         "roi": [
             408,
@@ -1153,15 +1764,23 @@
         ],
         "expected": [
             "达雷普旅馆",
+            "達雷普旅館",
             "雷瓦汀基地救护站",
+            "雷瓦汀基地救護站",
             "拉勒凯旅馆",
             "罗戴夫旅馆",
+            "羅戴夫旅館",
             "封印指定室",
-            "第四记忆空间",
-            "夜世界入口",
+            "被遗忘的神殿",
+            "被遺忘的神殿",
             "学校操场",
-            "^禁闭室",
+            "學校操場",
+            "禁闭室",
+            "禁閉室",
+            "第四[记記][忆憶]空[间間]",
+            "第四個記憶空間",
             "旅馆$",
+            "旅館$",
             "安全"
         ],
         "focus": "CM.N.卡带内流程进入END环节"
@@ -1176,7 +1795,8 @@
             47
         ],
         "expected": [
-            "剑之神殿右侧回廊"
+            "剑之神殿右侧回廊",
+            "劍之神殿右側迴廊"
         ],
         "replace": [
             [
@@ -1262,5 +1882,80 @@
             "Collect_InitiatingManual_Onfoot_Start"
         ],
         "focus": "C14.步行前往剑之神殿左侧回廊"
+    },
+    "Collect_PackFinish": {
+        "desc": "整卡已确认完成的公共收尾 | 先确认快速卡带列表，否则调出列表或复位箱庭；只有列表确认后才写完成并禁用当前卡，等待失败交失败收尾。 | next 首位按锚点 Steal_Merchant 回跳偷商人（Collect_Steal.json，S1/S3/S5/S6 选卡时设）：移动魔法阵面板开着时它认不到寻路按钮，先由 Global_ToSandBox 回箱庭，下一轮才进；进去即清锚点，只进一次。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ResetTag",
+        "custom_action_param": {
+            "tags": [
+                "LocPage_SmartSwip"
+            ]
+        },
+        "post_delay": 0,
+        "timeout": 20000,
+        "next": [
+            "[JumpBack][Anchor]Steal_Merchant",
+            "Collect_QuickCart_SuccessUI",
+            "[JumpBack]Global_QuickCart_MenuReset",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "on_error": [
+            "Collect_PackAbort"
+        ]
+    },
+    "Collect_PackAbort": {
+        "desc": "整卡失败或未确认完成的公共收尾 | 尝试恢复快速卡带列表后交失败出口；不写完成记录、不禁用当前卡，复位本身也失败则按默认规则退栈。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ResetTag",
+        "custom_action_param": {
+            "tags": [
+                "LocPage_SmartSwip"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_QuickCart_FastUI",
+            "[JumpBack]Global_QuickCart_MenuReset",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "Collect_QuickCart_SuccessUI": {
+        "desc": "整卡正常完成后确认快速卡带列表已打开，再执行完成写档与本轮禁用。仅由明确成功出口调用。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_QuickCart_FastUI"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Collect_PackEnd_Ck"
+        ],
+        "focus": "CM.卡带采集成功，确认列表并收尾"
+    },
+    "Collect_PackEnd_Disable": {
+        "desc": "完成写档成功后禁用本轮当前具名卡；动作执行后清当前卡锚，正常退栈。每周一次入口可覆写本节点 next 接任务收尾。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "PatchPipeline",
+        "custom_action_param": {
+            "target": "[Anchor]CurrentCollectPack",
+            "patch": {
+                "enabled": false
+            }
+        },
+        "anchor": {
+            "CurrentCollectPack": ""
+        },
+        "post_delay": 0
+    },
+    "Collect_PackEnd_Failed": {
+        "desc": "卡内失败、放弃或未确认完成的退栈出口；不写完成存档、不禁用具名卡，重进由该卡 max_hit 限制。 | 不清 CurrentCollectPack：末页没有右箭头时先经 Collect_OperationsEnd_NORight 走到这里，退栈后又由 Collect_MapRight_NoFind 走成功收尾，那时 Collect_PackEnd_Disable 还要靠它禁用当前卡（11-06 ADB 实跑：锚被清空后恶梦之冬没禁用，同轮被重选到 max_hit 用完）。下一张卡进卡会覆盖它，每类扫描开始时 Collect_FirstBootPack 会清空。",
+        "pre_delay": 0,
+        "action": "DoNothing",
+        "post_delay": 0,
+        "focus": "CM.[WRN]卡带未确认完成，返回列表继续处理"
     }
 }

@@ -79,16 +79,28 @@
         "focus": "GO.调出快速卡带"
     },
     "Global_QuickCart_MenuReset_Ocr": {
-        "desc": "[识别]快速卡带-最近OCR.调出快速卡带2/2,核对",
+        "desc": "[识别]快速卡带列表已打开：页签行认到「最近」或任一类别名即算。调出快速卡带2/2,核对。选中活动等第二页类别时页签行左滑，「最近」会移出画面，所以整行都认。",
         "recognition": "OCR",
         "roi": [
-            32,
+            15,
             506,
-            306,
+            1125,
             125
         ],
         "expected": [
-            "最近"
+            "最近",
+            "店长游戏卡",
+            "剧情游戏卡",
+            "角色游戏卡",
+            "战斗玩法游戏卡",
+            "生活玩法游戏卡",
+            "活动游戏卡",
+            "店長遊戲卡",
+            "故事遊戲卡",
+            "角色遊戲卡",
+            "戰鬥遊戲卡",
+            "生活遊戲卡",
+            "活動遊戲卡"
         ],
         "focus": "GO.快速卡带调出成功"
     },
@@ -129,7 +141,21 @@
             "Rec_HomePage_GA_Clr"
         ],
         "inverse": true,
-        "timeout": 8000,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Global_ToSandBox_AllNot",
+                "Global_ToHomePage_HomeButton",
+                "StartGame_7dAD_Check",
+                "Global_ToHomePage_Reset",
+                "Global_ToHomePage_Crash"
+            ]
+        },
+        "post_delay": 0,
+        "timeout": 10000,
+        "rate_limit": 0,
         "next": [
             "Global_ToHomePage_Enter",
             "Global_ToHomePage_HomeButton",
@@ -146,6 +172,7 @@
             "[JumpBack]Dummy_Err_GetProductsFail",
             "[JumpBack]StartGame_Error_API",
             "[JumpBack]Global_HomeButton_Once",
+            "[JumpBack]Global_ToSandBox_AllNot",
             "Global_Null_Exception",
             "Global_Null_Panic"
         ],
@@ -153,6 +180,7 @@
     },
     "Global_ToHomePage_HomeButton": {
         "desc": "找到run-点击返回主页",
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
@@ -164,21 +192,28 @@
             46
         ],
         "post_delay": 3000,
+        "timeout": 10000,
         "next": [
             "Global_ToHomePage_Enter",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]Global_BackPageHub_Once"
         ],
+        "on_error": [
+            "[JumpBack]Global_ToSandBox_AllNot",
+            "Global_Null"
+        ],
         "focus": "G.箱庭地图已确认"
     },
     "Global_ToHomePage_Reset": {
         "desc": "其他页面，返回按钮",
+        "max_hit": 10,
         "recognition": "And",
         "all_of": [
             "Global_BackPageHub_Once"
         ],
         "action": "Click",
         "post_delay": 3000,
+        "timeout": 10000,
         "next": [
             "Global_ToHomePage_Enter",
             "Global_ToHomePage_HomeButton",
@@ -188,10 +223,15 @@
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]Global_BackPageHub_Once"
         ],
+        "on_error": [
+            "[JumpBack]Global_ToSandBox_AllNot",
+            "Global_Null"
+        ],
         "focus": "G=1.页面非预期，点击返回按钮"
     },
     "Global_ToHomePage_Crash": {
         "desc": "返回箱庭兜底策略,点主页图标-调传统卡带复位",
+        "max_hit": 10,
         "recognition": "TemplateMatch",
         "roi": [
             1135,
@@ -204,8 +244,13 @@
         ],
         "action": "Click",
         "post_delay": 3000,
+        "timeout": 10000,
         "next": [
             "Global_BackToPve_1#"
+        ],
+        "on_error": [
+            "[JumpBack]Global_ToSandBox_AllNot",
+            "Global_Null"
         ],
         "focus": "G=1.点Home退出"
     },
@@ -219,7 +264,8 @@
             453
         ],
         "expected": [
-            "关闭商店"
+            "关闭商店",
+            "關閉商店"
         ],
         "action": "Click",
         "post_delay": 1500
@@ -240,8 +286,21 @@
             "Global_ToSandBox_Enter"
         ],
         "inverse": true,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Global_ToSandBox_AllNot",
+                "Global_ToSandBox_Reset",
+                "Global_ToHomePage_Crash"
+            ]
+        },
+        "post_delay": 0,
         "timeout": 10000,
+        "rate_limit": 0,
         "next": [
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
             "Global_ToSandBox_Enter",
             "Global_ToSandBox_Reset",
             "[JumpBack]Global_WaitingForLoading"
@@ -258,6 +317,7 @@
             "[JumpBack]StartGame_Error_API",
             "Global_BackToQC1",
             "[JumpBack]Global_ToHomePage_Crash",
+            "[JumpBack]Global_ToSandBox_AllNot",
             "Global_Null_Exception",
             "Global_Null_Panic"
         ],
@@ -265,6 +325,7 @@
     },
     "Global_ToSandBox_Reset": {
         "desc": "其他页面，返回按钮",
+        "max_hit": 10,
         "recognition": "And",
         "all_of": [
             "Global_BackPageHub_Once"
@@ -273,6 +334,7 @@
         "post_delay": 4000,
         "next": [
             "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
             "Global_ToSandBox_Enter",
             "Global_ToSandBox_Reset"
         ],
@@ -288,18 +350,62 @@
             "[JumpBack]StartGame_Error_API",
             "Global_BackToQC1",
             "[JumpBack]Global_ToHomePage_Crash",
+            "[JumpBack]Global_ToSandBox_AllNot",
             "Global_Null_Exception",
             "Global_Null_Panic"
         ],
         "focus": "G=1.页面非预期，点击返回按钮"
     },
     "Global_ToSandBox_Enter": {
-        "recognition": "Or",
-        "any_of": [
-            "Rec_SandBox_Pin_Tpl",
-            "Rec_SandBox_Run_Tpl"
+        "desc": "箱庭标记可见且没有剧情跳过按钮才算恢复完成，避免对话覆盖层穿透入口判断。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "Rec_SandBox_Pin_Tpl",
+                    "Rec_SandBox_Run_Tpl"
+                ]
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "AutoBattle_Egress_TurnBack_SkipTalk"
+                }
+            }
         ],
         "focus": "GO.复位到箱庭-已确认"
+    },
+    "Global_ToSandBox_AllNot": {
+        "desc": "特征均无,可能为立绘展示",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Global_ToSandBox_Enter"
+                }
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Global_ToSandBox_Reset"
+                }
+            }
+        ],
+        "action": "Click",
+        "target": [
+            133,
+            36,
+            5,
+            5
+        ],
+        "post_delay": 2000,
+        "focus": "疑似立绘界面,有界处理."
     },
     "Global_BackToPve_1#": {
         "desc": "【传统卡带识别链-预设入口.预设pve1#】",
@@ -373,7 +479,8 @@
             62
         ],
         "expected": [
-            "游戏卡珍藏集"
+            "游戏卡珍藏集",
+            "^遊戲卡.收藏集"
         ],
         "next": [
             "[JumpBack]Global_CardMenu_RewardBubble_TurnOFF",
@@ -391,7 +498,8 @@
             38
         ],
         "expected": [
-            "店长游戏卡"
+            "店长游戏卡",
+            "店長遊戲卡"
         ],
         "next": [
             "Global_BackToPve_CardMenu_Tp3",
@@ -831,7 +939,7 @@
             255,
             255
         ],
-        "count": 300,
+        "count": 200,
         "next": [
             "[Anchor]QCPack_Regress",
             "[Anchor]QCPack"
@@ -1224,7 +1332,8 @@
             26
         ],
         "expected": [
-            "确认"
+            "确认",
+            "確認"
         ],
         "only_rec": true,
         "action": "Click",
@@ -1360,7 +1469,8 @@
             32
         ],
         "expected": [
-            "抽抽乐"
+            "抽抽?乐",
+            "抽抽?樂"
         ]
     },
     "Rec_HomePage_GA_Clr": {
@@ -1383,7 +1493,7 @@
             5,
             255
         ],
-        "count": 150
+        "count": 120
     },
     "Sub_HomePage_GA_Bright_Clr": {
         "desc": "[检测]主页,抽卡文字；是否高亮",
@@ -1492,7 +1602,8 @@
             284
         ],
         "expected": [
-            "^(?=.*[点击画面])(?=.*[即可])(?=.*[返回]).{4,12}$"
+            "^(?=.*[点击画面])(?=.*[即可])(?=.*[返回]).{4,12}$",
+            "^(?=.*[點擊畫面])(?=.*[將回到])(?=.*[個畫面]).{4,15}$"
         ]
     },
     "Rec_Pack_FantasiaSquare": {
@@ -1518,7 +1629,8 @@
             55
         ],
         "expected": [
-            "阵形"
+            "阵形",
+            "陣形"
         ]
     },
     "Rec_Pack_GlupyDiner": {
@@ -1531,7 +1643,222 @@
             66
         ],
         "expected": [
-            "格鲁菲餐厅"
+            "格鲁菲餐厅",
+            "格魯菲餐廳"
+        ]
+    },
+    "Agt_Currency_Gold_Icon_Tpl": {
+        "desc": "py 独占，勿挂进管路。顶栏金币图标；主界面与箱庭通用，roi 与 Global_DiamondDetail_Open 同宽（箱庭那排居中、会整排挪）。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            300,
+            8,
+            720,
+            64
+        ],
+        "template": [
+            "Currency/Gold.png"
+        ],
+        "threshold": 0.9
+    },
+    "Agt_Currency_Tonic_Icon_Tpl": {
+        "desc": "py 独占，勿挂进管路。顶栏天赋神药图标；主界面与箱庭通用，roi 与 Global_DiamondDetail_Open 同宽（箱庭那排居中、会整排挪）。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            300,
+            8,
+            720,
+            64
+        ],
+        "template": [
+            "Currency/Tonic.png"
+        ],
+        "threshold": 0.9
+    },
+    "Agt_Currency_Number_Ocr": {
+        "desc": "py 独占，勿挂进管路。顶栏图标右侧的数字；roi 由 py 按认出的图标现算（这里的只是占位），attach 给数字区的宽度与起点容差。",
+        "recognition": "OCR",
+        "roi": [
+            300,
+            8,
+            720,
+            64
+        ],
+        "attach": {
+            "tail_width": 110,
+            "max_lead": 20,
+            "half_height": 16
+        }
+    },
+    "Agt_Currency_Diamond_Free_Ocr": {
+        "desc": "py 独占，勿挂进管路。免费钻石一行的「拥有 N 个」，右对齐，位数多了往左长。",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            302,
+            170,
+            30
+        ]
+    },
+    "Agt_Currency_Diamond_Paid_Ocr": {
+        "desc": "py 独占，勿挂进管路。付费钻石一行的「拥有 N 个」，右对齐。",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            330,
+            170,
+            30
+        ]
+    },
+    "Global_DiamondDetail_Entry": {
+        "desc": "钻石免费 / 付费读数链入口，由 agent/action/currency_read.py 调起：弹窗已开直接点 ⊕，否则点顶栏钻石图标。读数由 py 在链结束后读，关闭另调 Global_DiamondDetail_Close。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3000,
+        "rate_limit": 0,
+        "next": [
+            "Global_DiamondDetail_Expand",
+            "Global_DiamondDetail_Open"
+        ]
+    },
+    "Global_DiamondDetail_Open": {
+        "desc": "点顶栏钻石图标打开钻石弹窗；主界面与箱庭通用，按图标认。py 读顶栏时也借它认钻石图标。箱庭那排货币以屏幕中线居中：有的地点多显示一种货币时整排左移约 60 像素（模拟器钻石到过 x=391），数字多一位也挪几像素，所以 roi 从 x=300 起，左边新增的这段实测没有过 0.85 的杂峰。点完盯弹窗区域静止 1.5 秒：模拟器上弹窗约 1–2 秒才出来，太早重试会把刚出来的弹窗点掉。没出弹窗最多再点三次：实机见过刚回主页连点两下都没出来（主页还在加载时不收点击），停稳的等待每轮最多 4 秒，全都没出来约 20 秒收场。",
+        "max_hit": 4,
+        "recognition": "TemplateMatch",
+        "roi": [
+            300,
+            8,
+            720,
+            64
+        ],
+        "template": [
+            "Currency/Diamond.png"
+        ],
+        "threshold": 0.9,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_wait_freezes": {
+            "time": 1500,
+            "target": [
+                330,
+                200,
+                620,
+                300
+            ],
+            "rate_limit": 300,
+            "timeout": 4000
+        },
+        "post_delay": 0,
+        "timeout": 4000,
+        "rate_limit": 300,
+        "next": [
+            "Global_DiamondDetail_Expand",
+            "Global_DiamondDetail_Open"
+        ]
+    },
+    "Rec_DiamondPopup_Title_Ocr": {
+        "desc": "[识别]钻石弹窗标题，弹窗开着的判据；主界面与箱庭弹出的是同一个弹窗。点 ⊕、点 X 与 py 都借它。",
+        "recognition": "OCR",
+        "roi": [
+            255,
+            182,
+            110,
+            52
+        ],
+        "expected": [
+            "^[钻鑽]石$"
+        ]
+    },
+    "Rec_DiamondPopup_Expand_Tpl": {
+        "desc": "[识别]弹窗「拥有 N 个」右边的 ⊕；位置随数字位数左右移，roi 罩住整行。抽出来是为了让 pc 包换模板与 roi。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            330,
+            234,
+            200,
+            36
+        ],
+        "template": [
+            "Currency/Expand.png"
+        ],
+        "threshold": 0.9
+    },
+    "Global_DiamondDetail_Expand": {
+        "desc": "弹窗开着时点 ⊕ 展开免费 / 付费。点完盯小框区域静止再认；没展开最多再点一次。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DiamondPopup_Title_Ocr",
+            "Rec_DiamondPopup_Expand_Tpl"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                270,
+                258,
+                320,
+                112
+            ],
+            "rate_limit": 300,
+            "timeout": 4000
+        },
+        "post_delay": 0,
+        "timeout": 4000,
+        "rate_limit": 300,
+        "next": [
+            "Global_DiamondDetail_Shown",
+            "Global_DiamondDetail_Expand"
+        ]
+    },
+    "Global_DiamondDetail_Shown": {
+        "desc": "「详细拥有量」小框已展开，链到此结束；py 随后读免费 / 付费（Agt_Currency_Diamond_Free_Ocr / _Paid_Ocr）。",
+        "recognition": "OCR",
+        "roi": [
+            272,
+            262,
+            120,
+            40
+        ],
+        "expected": [
+            "[详詳][细細]"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Global_DiamondDetail_Close": {
+        "desc": "弹窗还开着才点右上角 X；点完盯弹窗区域静止，没关上最多再点一次，关上了就认不到、超时退出。弹窗里还有「前往商店」，别点。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DiamondPopup_Title_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            995,
+            175,
+            25,
+            25
+        ],
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                330,
+                200,
+                620,
+                300
+            ],
+            "rate_limit": 300,
+            "timeout": 4000
+        },
+        "post_delay": 0,
+        "timeout": 1500,
+        "rate_limit": 300,
+        "next": [
+            "Global_DiamondDetail_Close"
         ]
     }
 }

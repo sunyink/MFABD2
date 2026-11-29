@@ -10,12 +10,14 @@ from utils import mfaalog
 @AgentServer.custom_action("StartupCheckApp")
 class StartupCheckApp(CustomAction):
     def run(self, context, argv):
+        if context.tasker.controller.info.get("type") == "adb":
+            result = context.run_action("StartGame_ADB_Check_App_Alive")
+            return result is not None and result.success
         result = guard.ensure(context)
         if result is None:
             return False
         kind = context.tasker.controller.info.get("type")
-        # A new/resumed game needs the existing Logo/Loading branch.
-        # Other platforms retain their controller's StartApp path.
+        # 非 ADB 平台继续进入原有加载分支；ADB 已在上方执行旧版探测。
         # PC may have launched in the separate pretask process, so enter the
         # loading branch (which also recognizes an already-ready home screen).
         return kind == "adb" and not result.changed
@@ -24,6 +26,17 @@ class StartupCheckApp(CustomAction):
 @AgentServer.custom_action("StartupRunApp")
 class StartupRunApp(CustomAction):
     def run(self, context, argv):
+        if context.tasker.controller.info.get("type") == "adb":
+            if argv.node_name == "StartGame_RunApp_Shell":
+                node = "StartGame_ADB_RunApp_Shell"
+            else:
+                # 商店先于游戏启动。
+                store = context.run_action("StartGame_ADB_RunPlayStore")
+                if store is None or not store.success:
+                    mfaalog.debug("[启动准备] Play 商店未能拉起，照常启动游戏")
+                node = "StartGame_ADB_RunApp"
+            result = context.run_action(node)
+            return result is not None and result.success
         result = guard.ensure(context)
         if result is None:
             return False

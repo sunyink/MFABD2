@@ -1,0 +1,689 @@
+{
+    "Rec_<Setup_Entry1_Swich>_Tpl": {
+        "roi": [
+            95,
+            492,
+            203,
+            189
+        ]
+    },
+    "Setup_SkillScan_wasd_Bin": {
+        "roi": [
+            95,
+            492,
+            203,
+            189
+        ]
+    },
+    "Setup_Entry2": {
+        "roi": [
+            1135,
+            23,
+            8,
+            8
+        ]
+    },
+    "Setup_Entry3": {
+        "roi": [
+            1016,
+            18,
+            11,
+            13
+        ]
+    },
+    "Setup_Skill_Swich": {
+        "custom_recognition_param": {
+            "card_name": "SetSkill_PC",
+            "cycle_type": "g_daily"
+        }
+    },
+    "Setup_EquipUp_Swich": {
+        "custom_recognition_param": {
+            "card_name": "EquipUpSet_PC",
+            "cycle_type": "g_daily"
+        },
+        "custom_action_param": {
+            "card_name": "EquipUpSet_PC",
+            "cycle_type": "g_daily"
+        }
+    },
+    "Setup_EquipDec_Swich": {
+        "custom_recognition_param": {
+            "card_name": "EquipDecSet_PC",
+            "cycle_type": "g_daily"
+        },
+        "custom_action_param": {
+            "card_name": "EquipDecSet_PC",
+            "cycle_type": "g_daily"
+        }
+    },
+    "Rec_<Setup_SkillScan_Skill1>_Tpl": {
+        "roi": [
+            1017,
+            629,
+            67,
+            68
+        ]
+    },
+    "Setup_SkillScan_Skill1_Bin": {
+        "roi": [
+            1017,
+            629,
+            67,
+            68
+        ]
+    },
+    "Rec_<Setup_SkillScan_Skill2>_Tpl": {
+        "roi": [
+            987,
+            555,
+            67,
+            69
+        ]
+    },
+    "Setup_SkillScan_Skill2_Bin": {
+        "roi": [
+            987,
+            555,
+            67,
+            69
+        ]
+    },
+    "Rec_<Setup_SkillScan_Skill3>_Tpl": {
+        "roi": [
+            1018,
+            491,
+            67,
+            64
+        ]
+    },
+    "Setup_SkillScan_Skill3_Bin": {
+        "roi": [
+            1018,
+            491,
+            67,
+            64
+        ]
+    },
+    "Rec_<Setup_SkillScan_Skill5>_Tpl": {
+        "roi": [
+            1163,
+            494,
+            65,
+            64
+        ]
+    },
+    "Setup_SkillScan_Skill5_Bin": {
+        "roi": [
+            1163,
+            494,
+            65,
+            64
+        ]
+    },
+    "Setup_SkillScan_Skill4_Bin": {
+        "roi": [
+            1091,
+            459,
+            64,
+            65
+        ]
+    },
+    "Setup_SkillScan_Success": {
+        "custom_action_param": {
+            "card_name": "SetSkill_PC",
+            "cycle_type": "g_daily"
+        }
+    },
+    "Setup_ResetLoc_JumpBackUse_Mod": {
+        "roi": [
+            452,
+            638,
+            378,
+            40
+        ],
+        "target": [
+            1026,
+            345,
+            3,
+            3
+        ]
+    },
+    "Setup_Main_Into": {
+        "target": [
+            1172,
+            30,
+            16,
+            15
+        ]
+    },
+    "Setup_Main": {
+        "roi": [
+            183,
+            15,
+            74,
+            39
+        ]
+    },
+    "Setup_MainSetup_Into": {
+        "roi": [
+            535,
+            62,
+            188,
+            609
+        ]
+    },
+    "Setup_Main_Tab_2": {
+        "roi": [
+            141,
+            82,
+            95,
+            364
+        ]
+    },
+    "Setup_Main_StartUI_Ck": {
+        "next": [
+            "Setup_Main_Tab_4"
+        ]
+    },
+    "Setup_Main_Tab_4": {
+        "roi": [
+            141,
+            82,
+            95,
+            364
+        ]
+    },
+    "Setup_Equip_Into": {
+        "target": [
+            245,
+            653,
+            1,
+            1
+        ]
+    },
+    "Setup_Equip_Per": {
+        "roi": [
+            183,
+            13,
+            74,
+            39
+        ],
+        "target": [
+            116,
+            163,
+            1,
+            1
+        ]
+    },
+    "Setup_Equip": {
+        "roi": [
+            184,
+            16,
+            54,
+            36
+        ]
+    },
+    "Setup_EquipUp": {
+        "roi": [
+            741,
+            344,
+            57,
+            70
+        ]
+    },
+    "Setup_EquipUp_MJ": {
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1167,
+                    433,
+                    11,
+                    18
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Rec_SliderSwitch_YewOn_Clr"
+        ]
+    },
+    "Setup_EquipUp_CheckBox_L1": {
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    865,
+                    487,
+                    17,
+                    14
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ]
+    },
+    "Setup_EquipUp_CheckBox_L2": {
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1038,
+                    484,
+                    18,
+                    17
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ]
+    },
+    "Setup_EquipUp_CheckBox_L3": {
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    866,
+                    519,
+                    18,
+                    17
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ]
+    },
+    "Setup_EquipUp_CheckBox_L4": {
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1051,
+                    519,
+                    18,
+                    17
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ]
+    },
+    "Setup_EquipUp_MenuQuit": {
+        "roi": [
+            1110,
+            648,
+            45,
+            43
+        ],
+        "next": [
+            "Setup_EquipUp_MenuQuit",
+            "Global_ToSandBox"
+        ]
+    },
+    "Setup_SetSkill_OpenSklMenu": {
+        "desc": "打开技能菜单(底栏星形Q按钮)。|[PC覆盖·2026-07-14实录] base UI_SetSkill安卓模板PC仅0.18→料理链每轮在此无声死掉(23:11/23:23/00:00/00:06四轮on_error尸检)。MFA帧重裁40x40圆蒙版:箱庭常态1.000/镜战0.935(商人交互态低分不影响,料理链在交互前开菜单)。roi微扩[690,625,100,60]。注:节点属 Setup.json,料理链借道。",
+        "roi": [
+            570,
+            598,
+            214,
+            107
+        ],
+        "template": [
+            "UI_SetSkill.png",
+            "UI_SetSkill_PC.png"
+        ],
+        "focus": "Arb.PC.料理:打开技能菜单"
+    },
+    "Setup_SetSkill_tab3": {
+        "desc": "切到技能页签3(图钉3)。|[PC覆盖·2026-07-14帧校准] base固定target[380,411]为安卓tab3位;PC三图钉页签实测720 (190,460)/(260,460)/(321,461),点错致tab3永不选中→Ck恒败(01:17实录)。target改[313,452,18,18]。|[07-14二修·竖切病] base识别roi[87,371,97,99]底边y470把'天赋技能'标签(实测y448-482)拦腰切断→OCR间歇读出'售/福/王'碎片(09:28实录逐秒miss 21s,01:17同roi却蒙过=边缘非确定性)。roi改[70,438,110,52]罩全标签,x右缘185避开图钉1。",
+        "roi": [
+            70,
+            438,
+            110,
+            52
+        ],
+        "target": [
+            313,
+            452,
+            18,
+            18
+        ]
+    },
+    "Setup_SetSkill_tab3_Ck": {
+        "desc": "tab3选中态金色色核。|[PC覆盖·2026-07-14帧采样] PC选中金钉实测bbox(310,452)-(334,469)(金像素213个),base roi[366,405,36,22]错位。roi改[305,448,34,26],色带沿base。",
+        "roi": [
+            305,
+            448,
+            34,
+            26
+        ]
+    },
+    "Setup_SetSkill_ReLift": {
+        "roi": [
+            66,
+            410,
+            98,
+            100
+        ]
+    },
+    "Setup_SetSkill_tab3_Reset5": {
+        "target": [
+            1154,
+            448,
+            14,
+            30
+        ]
+    },
+    "Setup_SetSkill_tab3_Reset4": {
+        "target": [
+            1087,
+            455,
+            9,
+            12
+        ]
+    },
+    "Setup_SetSkill_tab3_Reset3": {
+        "target": [
+            1021,
+            460,
+            8,
+            7
+        ]
+    },
+    "Setup_SetSkill_tab3_Reset2": {
+        "target": [
+            951,
+            460,
+            5,
+            4
+        ]
+    },
+    "Setup_SetSkill_tab3_Reset1": {
+        "target": [
+            880,
+            460,
+            11,
+            4
+        ]
+    },
+    "Setup_SetSkill_tab3_Resort1": {
+        "target": [
+            255,
+            459,
+            9,
+            9
+        ]
+    },
+    "Setup_SetSkill_tab3_Resort2": {
+        "target": [
+            314,
+            459,
+            12,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-1_Ready": {
+        "roi": [
+            68,
+            601,
+            572,
+            34
+        ]
+    },
+    "Setup_SetSkill_3-1": {
+        "roi": [
+            68,
+            601,
+            1146,
+            34
+        ],
+        "end": [
+            204,
+            614,
+            10,
+            10
+        ]
+    },
+    "Setup_SetSkill_3-1_Pick": {
+        "target_offset": [
+            0,
+            -118,
+            0,
+            0
+        ]
+    },
+    "Rec_<Setup_SetSkill_3-1_Pick>_Rank": {
+        "roi_offset": [
+            -10,
+            35,
+            20,
+            18
+        ]
+    },
+    "Setup_SetSkill_3-1_Shake1": {
+        "target": [
+            255,
+            459,
+            9,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-1_Shake2": {
+        "target": [
+            314,
+            459,
+            12,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-2": {
+        "roi": [
+            68,
+            601,
+            1146,
+            34
+        ]
+    },
+    "Setup_SetSkill_3-2_Shake1": {
+        "target": [
+            255,
+            459,
+            9,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-2_Shake2": {
+        "target": [
+            314,
+            459,
+            12,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-3": {
+        "roi": [
+            68,
+            601,
+            1146,
+            34
+        ]
+    },
+    "Setup_SetSkill_3-3_Shake1": {
+        "target": [
+            255,
+            459,
+            9,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-3_Shake2": {
+        "target": [
+            314,
+            459,
+            12,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-4_Ready": {
+        "roi": [
+            68,
+            601,
+            572,
+            34
+        ]
+    },
+    "Setup_SetSkill_3-4": {
+        "roi": [
+            68,
+            601,
+            1146,
+            34
+        ],
+        "end": [
+            204,
+            614,
+            10,
+            10
+        ]
+    },
+    "Setup_SetSkill_3-4_Pick": {
+        "target_offset": [
+            0,
+            -118,
+            0,
+            0
+        ]
+    },
+    "Rec_<Setup_SetSkill_3-4_Pick>_Rank": {
+        "roi_offset": [
+            -10,
+            35,
+            20,
+            18
+        ]
+    },
+    "Setup_SetSkill_3-4_Shake1": {
+        "target": [
+            255,
+            459,
+            9,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-4_Shake2": {
+        "target": [
+            314,
+            459,
+            12,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-5": {
+        "roi": [
+            68,
+            601,
+            1146,
+            34
+        ]
+    },
+    "Setup_SetSkill_3-5_Shake1": {
+        "target": [
+            255,
+            459,
+            9,
+            9
+        ]
+    },
+    "Setup_SetSkill_3-5_Shake2": {
+        "target": [
+            314,
+            459,
+            12,
+            9
+        ]
+    },
+    "Setup_End": {
+        "custom_action_param": {
+            "card_name": "SetSkill_PC",
+            "cycle_type": "g_daily"
+        }
+    },
+    "Setup_SetSkill_LiftYew_ReLiftEnd": {
+        "roi": [
+            89,
+            539,
+            24,
+            10
+        ],
+        "count": 30
+    }
+}

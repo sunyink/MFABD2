@@ -1,5 +1,148 @@
 {
-    "Weekly_Flishing_Hub": {
-        "enabled": false
+    "Weekly_Fishing_Back": {
+        "roi": [
+            1167,
+            14,
+            65,
+            57
+        ]
+    },
+    "Weekly_Fishing_Back_Msg": {
+        "roi": [
+            665,
+            370,
+            124,
+            179
+        ]
+    },
+    "Weekly_LastNight_Pack": {
+        "roi": [
+            0,
+            580,
+            1280,
+            114
+        ]
+    },
+    "Weekly_LastNight_Ind": {
+        "roi": [
+            190,
+            31,
+            213,
+            101
+        ]
+    },
+    "Weekly_LastNight_GoBattle": {
+        "roi": [
+            1012,
+            640,
+            151,
+            45
+        ]
+    },
+    "Weekly_LastNight_InBattle": {
+        "desc": "[PC覆盖·2026-07-24] 战斗中监视。base expected含硬编码'20次中'(写死数字,版本改次数即失效),去除之,保留稳定片段+繁体。盲点target[1017,40]待下周一战斗段实测重标。",
+        "expected": [
+            "还剩",
+            "還剩",
+            "剩餘",
+            "次攻击中",
+            "次攻擊中"
+        ],
+        "target": [
+            1060,
+            33,
+            1,
+            1
+        ]
+    },
+    "Weekly_LastNight_LeavButt": {
+        "roi": [
+            1078,
+            653,
+            123,
+            39
+        ]
+    },
+    "Rec_<Weekly_VisitCabin_GoIn>_Tpl": {
+        "desc": "[识别]主页,我的小屋。|[PC覆盖·2026-10-18] MainHomeRIceGE 两张都列:base 40x40 与 pc 版(改名 MainHomeRIceGE_PC.png,32x32)各认一部分画面(47份PC日志回放,进小屋18次命中里 base 独占4、pc 独占2)。MaaFw 5.14.3 起同名模板只取后加载的包,不改名 pc 版会顶掉 base 版。",
+        "roi": [
+            16,
+            57,
+            343,
+            242
+        ],
+        "template": [
+            "MainHomeRIceGE.png",
+            "MainHomeRIceGE_PC.png"
+        ]
+    },
+    "Rec_<Weekly_VisitCabin_GoIn>_Ocr": {
+        "roi": [
+            16,
+            57,
+            343,
+            242
+        ]
+    },
+    "Weekly_VisitCabin_TabChg": {
+        "target": [
+            116,
+            165,
+            2,
+            2
+        ]
+    },
+    "Weekly_VisitCabin_ModChg": {
+        "target": [
+            188,
+            144,
+            4,
+            4
+        ]
+    },
+    "Weekly_VisitCabin_Like1": {
+        "target": [
+            1166,
+            79,
+            3,
+            3
+        ]
+    },
+    "Weekly_VisitCabin_Like1Chg": {
+        "target": [
+            814,
+            666,
+            3,
+            3
+        ]
+    },
+    "Weekly_Arcade_GoIn": {
+        "desc": "[PC覆盖·2026-07-24实测] 街机图标盲点重标:base[360,188,24,28]按安卓布局,PC主页图标实测在720(309,181)(标签'街机游戏'物理[431,300]→720中心(309,203),图标居标签上方~22px),偏差~55px点空。MaaMCP实测(309,181)一击进入街机页。",
+        "target": [
+            303,
+            175,
+            12,
+            12
+        ]
+    },
+    "Weekly_Arcade_InCk": {
+        "desc": "[PC覆盖·2026-07-24实测] 街机页标题'街机游戏'(PC简体)实测720(197-277,27-43),base roi[171,12,222,68]原生罩住零改动;expected补繁体防御。"
+    },
+    "Weekly_LastNight_HomePageSwipe": {
+        "desc": "[PC覆盖·2026-07-24] 卡集内滚动找角色游戏卡区。base swipe begin/end x=70在PC落在列表外死区(07-03珍藏集滑动x30同款病,实录连划页面纹丝不动),先验移进货架列x150;expected补繁体。待Phase B实测微调。",
+        "next": [
+            "Weekly_LastNight_Pack",
+            "Weekly_LastNight_HomePageSwipe"
+        ]
+    },
+    "Weekly_Chain_Retry_PC": {
+        "desc": "[PC新增·2026-07-24] 周常链超时救援垫。同复位链Global_ResetChain_Retry_PC哲学:无自定义on_error的节点超时走MFA默认Global_Null兜底=流程SUCCEEDED假成功;本节点DirectHit恒中,回主页重试入口;max_hit 2耗尽后不再命中→流程以失败终止(自定义on_error覆盖默认Null,MFA #1219语义)。自包含不依赖PR#396节点,保证本PR独立可加载。",
+        "max_hit": 2,
+        "post_delay": 1000,
+        "next": [
+            "[JumpBack]Global_ToHomePage",
+            "Weekly_LastNight_GoTo"
+        ],
+        "focus": "W.周常链超时!回主页重试"
     }
 }

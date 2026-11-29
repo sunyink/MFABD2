@@ -1,0 +1,413 @@
+{
+    "QuickHunt_TouchCollect": {
+        "desc": "找到run-点击左上扫荡",
+        "max_hit": 5,
+        "roi": [
+            77,
+            131,
+            46,
+            45
+        ],
+        "target_offset": [
+            8,
+            10,
+            0,
+            0
+        ],
+        "next": [
+            "[JumpBack]Global_WaitingForLoading",
+            "QuickHunt_UIEnter",
+            "QuickHunt_TouchCollect"
+        ]
+    },
+    "QuickHunt_MIniMap_locErr": {
+        "roi": [
+            278,
+            243,
+            49,
+            42
+        ]
+    },
+    "QuickHunt_UIEnter": {
+        "roi": [
+            88,
+            113,
+            62,
+            26
+        ]
+    },
+    "QuickHunt_CollectMapHuntingGrounds_1": {
+        "roi": [
+            700,
+            191,
+            81,
+            24
+        ]
+    },
+    "QuickHunt_CollectMapHuntingGrounds_7": {
+        "roi": [
+            245,
+            444,
+            135,
+            89
+        ]
+    },
+    "QuickHunt_CollectMapHuntingGrounds_9": {
+        "roi": [
+            576,
+            468,
+            168,
+            75
+        ]
+    },
+    "QuickHunt_NoRiceAP_Skip": {
+        "roi": [
+            1058,
+            26,
+            104,
+            26
+        ]
+    },
+    "QuickHunt_CollectMapAdventureRoute_Select_Glod": {
+        "target": [
+            114,
+            163,
+            2,
+            2
+        ]
+    },
+    "QuickHunt_CollectMapAdventureRoute_Select_Exp": {
+        "target": [
+            115,
+            234,
+            2,
+            2
+        ]
+    },
+    "QuickHunt_DoubleScan_GoldSelect": {
+        "target": [
+            114,
+            163,
+            2,
+            2
+        ]
+    },
+    "QuickHunt_DoubleScan_ExpSelect": {
+        "target": [
+            115,
+            234,
+            2,
+            2
+        ]
+    },
+    "QuickHunt_CollectMapAdventureRouteDoubleCk1": {
+        "roi": [
+            348,
+            608,
+            229,
+            91
+        ],
+        "threshold": [
+            0.7
+        ]
+    },
+    "QuickHunt_CollectMapAdventureRouteDoubleCk1No": {
+        "roi": [
+            339,
+            629,
+            233,
+            73
+        ]
+    },
+    "Rec_GoldGoblin_Clr": {
+        "roi": [
+            99,
+            150,
+            39,
+            50
+        ]
+    },
+    "Rec_ExpSlime_Clr": {
+        "roi": [
+            90,
+            214,
+            58,
+            50
+        ]
+    },
+    "QuickHunt_NoAP_Rice": {
+        "desc": "付费火把用尽情况",
+        "recognition": "OCR",
+        "roi": [
+            461,
+            404,
+            163,
+            110
+        ],
+        "expected": [
+            "取消"
+        ],
+        "action": "Click",
+        "next": [],
+        "focus": "BB.付费火把无AP弹窗"
+    },
+    "QuickHunt_CollectMapCrystalCave": {
+        "target": [
+            114,
+            295,
+            2,
+            2
+        ]
+    },
+    "QuickHunt_CollectMapCrystalCaveCK": {
+        "roi": [
+            535,
+            369,
+            72,
+            26
+        ]
+    },
+    "QuickHunt_NoTorchesAP_Skip": {
+        "roi": [
+            1058,
+            26,
+            104,
+            26
+        ]
+    },
+    "QuickHunt_ListExpand": {
+        "roi": [
+            1126,
+            54,
+            48,
+            50
+        ]
+    },
+    "QuickHunt_FastBattleTouch_StoneSelect_SmartSelect": {
+        "roi": [
+            1122,
+            49,
+            74,
+            142
+        ],
+        "custom_action_param": {
+            "filter_regex": "(\\d+)",
+            "number_mode": "int",
+            "pick_index": 1,
+            "replacement_list": [
+                [
+                    190,
+                    100
+                ],
+                [
+                    190,
+                    145
+                ],
+                [
+                    190,
+                    190
+                ],
+                [
+                    190,
+                    240
+                ],
+                [
+                    190,
+                    285
+                ]
+            ],
+            "sort_mode": "asc",
+            "target_node": "QuickHunt_FastBattleTouch_StoneSelect_SmartClick",
+            "target_param": "target"
+        }
+    },
+    "QuickHunt_FastBattleTouch_StoneSelect": {
+        "roi": [
+            158,
+            87,
+            70,
+            27
+        ]
+    },
+    "QuickHunt_StoneSelect_Fire": {
+        "roi": [
+            147,
+            79,
+            96,
+            43
+        ],
+        "only_rec": false
+    },
+    "QuickHunt_StoneSelect_Water": {
+        "roi": [
+            146,
+            75,
+            94,
+            245
+        ]
+    },
+    "QuickHunt_StoneSelect_Wind": {
+        "roi": [
+            146,
+            75,
+            94,
+            245
+        ]
+    },
+    "QuickHunt_StoneSelect_Light": {
+        "roi": [
+            146,
+            75,
+            94,
+            245
+        ]
+    },
+    "QuickHunt_StoneSelect_Duck": {
+        "roi": [
+            146,
+            75,
+            94,
+            245
+        ]
+    },
+    "QuickHunt_NoAP_Torch": {
+        "recognition": "And",
+        "all_of": [
+            "QuickHunt_NoAP_Rice"
+        ]
+    },
+    "QuickHunt_QuickBattleButton": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    1069,
+                    647,
+                    81,
+                    27
+                ],
+                "expected": [
+                    "快速狩猎",
+                    "快速狩獵"
+                ],
+                "only_rec": true
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "QuickHunt_NoFreeAP": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    657,
+                    502,
+                    79,
+                    40
+                ],
+                "expected": [
+                    "\\d"
+                ]
+            },
+            "Sub_Ocr_Red_Clr"
+        ]
+    },
+    "QuickHunt_CollectMap_Initialize": {
+        "target": [
+            114,
+            163,
+            2,
+            2
+        ]
+    },
+    "QuickHunt_CollectMap_Initialize_Out_Ty1": {
+        "roi": [
+            148,
+            14,
+            193,
+            56
+        ]
+    },
+    "QuickHunt_CollectMap_Initialize_Out_Ty2": {
+        "roi": [
+            448,
+            371,
+            94,
+            28
+        ]
+    },
+    "QuickHunt_MapLocReset_once": {
+        "roi": [
+            112,
+            159,
+            9,
+            7
+        ],
+        "target": [
+            112,
+            165,
+            6,
+            5
+        ]
+    },
+    "QuickHunt_TurnCharact_QuickBattleButton": {
+        "recognition": "And",
+        "all_of": [
+            "QuickHunt_QuickBattleButton"
+        ]
+    },
+    "QuickHunt_TurnCharact_TurnDuo": {
+        "roi": [
+            634,
+            503,
+            148,
+            39
+        ]
+    },
+    "QuickHunt_TurnCharact": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    153,
+                    81,
+                    82,
+                    224
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ],
+        "target_offset": [
+            0,
+            48,
+            0,
+            0
+        ]
+    },
+    "QuickHunt_TurnCharact_End": {
+        "roi": [
+            338,
+            617,
+            96,
+            89
+        ]
+    }
+}

@@ -1,0 +1,2464 @@
+{
+    "Arbitrage_Card5#_Goin": {
+        "desc": "点击PVE本子5=珍藏集剧情PACK5卡(TemplateMatch门卫)。|[PC覆盖·2026-07-13二修] 一修DirectHit踩坑:本节点在HomePageOldCardMenu_Goin的next里兼任门卫(模板命中=菜单已开)与点击者,DirectHit拆门后在主页直接'成功'乱点空白、永不走BackToPve_Anc开菜单(23:19实录)。二修恢复门卫:从MFA帧裁PACK5卡面pve5_PC.png(100x80,自匹1.000/集内次高0.389/负样本≤0.365),追加template;roi罩PACK5位[830,280,190,170];阈0.95→0.7(base安卓书模板0.48不achievable,PC卡面模板0.7充分区分);点击=命中框+base offset落卡身。|[07-16实录] 上游a02a7be为图钉模板把base偏移调至(-45,30),PC卡面模板继承后偏移框左伸出卡缘45px,随机取点落卡外(实测点(839,386)<卡左缘871)→插卡点空/误插邻卡→流程漂进未适配传送阵分支死循环。pc显式偏移[20,15,-40,-30]=收缩到卡面内区,与base图钉语义解耦。",
+        "roi": [
+            830,
+            280,
+            190,
+            170
+        ],
+        "template": [
+            "pve5_PC.png"
+        ],
+        "threshold": [
+            0.7
+        ],
+        "target_offset": [
+            20,
+            15,
+            -40,
+            -30
+        ],
+        "on_error": [
+            "Arbitrage_Chain_Retry_PC"
+        ],
+        "focus": "Arb.PC.插入PACK5卡带进箱庭"
+    },
+    "Arbitrage_OperationsMain_Sandplay": {
+        "desc": "箱庭内寻路与定位出口沿用base；PC暂保留整链重试异常出口，后续专项复核。",
+        "on_error": [
+            "Arbitrage_Chain_Retry_PC",
+            "Global_Null"
+        ]
+    },
+    "Arbitrage_NviGuide_Butt": {
+        "desc": "点小地图旁寻路按钮(↱≡)打开路线列表。|[PC覆盖·2026-07-13实录] PC按钮实测720(181-204,66-82),base roi[208,72,138,43]左缘整个排除它(帧内仅噪声0.25~0.30)→SeeMerchant命中钱袋后此处断链任务结束(23:48实录)。从MFA帧重裁PC版28x20(白描边字形亮度蒙版,背景无关),跨箱庭同位验0.817~1.000;roi左扩[165,50,190,60]。|[07-26复核] 曾议「活帧0.65需把threshold降0.55」,单点调试实测继承base阈即可稳定命中,故不加覆盖,原议作废。",
+        "roi": [
+            165,
+            50,
+            190,
+            60
+        ],
+        "template": [
+            "Nvi_SandGuideButt_PC.png"
+        ],
+        "focus": "Arb.PC.打开寻路列表"
+    },
+    "Arbitrage_NviGuide_Merchant_Ocr": {
+        "desc": "寻路列表OCR找商店。|[PC覆盖·2026-07-29] 补on_error:防的是「已点中商店后」next三候选(CKMsgBox确认框/行路循环/商人图标)全丢的断头——该场景原走MFA默认Null兜底=假成功,现挂重试垫整链重试、耗尽则响亮FAILED。注意on_error只在本节点已命中后触发,防不了「列表里无商店条目」(那时本节点恒miss不会成为当前节点,裸奔的是NviGuide_Butt自引用循环);该场景未加固=跑商固定进PACK5图必有商店+2026-07-29实证未探明态列表仍列商店,实际不可达,不为理论口子引入未实测覆盖。roi为07-13实测PC值。",
+        "roi": [
+            232,
+            54,
+            292,
+            301
+        ],
+        "on_error": [
+            "Arbitrage_Chain_Retry_PC"
+        ]
+    },
+    "Arbitrage_NviGuide_CKMsgBox_Ocr": {
+        "roi": [
+            690,
+            385,
+            93,
+            186
+        ]
+    },
+    "Arbitrage_NviGuide_Onfoot_Loop": {
+        "roi": [
+            619,
+            635,
+            42,
+            42
+        ]
+    },
+    "Rec_<Arbitrage_Merchant_Ico>_Tpl": {
+        "desc": "[识别]右下交互按钮是钱袋。|[PC覆盖·2026-07-14实录] PC交互按钮实测720中心(941,591),base roi[838,534,71,69]右缘罩不到(边缘按钮右移病,同PVP自动战斗)→寻路到位后此处断链(00:01实录)。从MFA帧重裁PC版32x30(圆外绿蒙版),自匹1.000/他场景≤0.607;roi[900,555,110,80]。",
+        "roi": [
+            900,
+            555,
+            110,
+            80
+        ],
+        "template": [
+            "Merchant_IcoGE_PC.png"
+        ]
+    },
+    "Arbitrage_Merchant_Dialog": {
+        "desc": "确认已在商人交互态。|PC 覆盖:base 认右上'天赋药图标',PC 该位置只有货币栏、无此图标→门卫恒关致技能列表永不评估,故 PC 改用 OCR 认左下'天赋技能'面板标签。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_<Arbitrage_Merchant_Dialog>_Ocr"
+        ],
+        "focus": "Arb.PC.商人交互态确认"
+    },
+    "Arbitrage_Merchant_NoSkill": {
+        "target": [
+            1139,
+            545,
+            9,
+            16
+        ]
+    },
+    "Arbitrage_Bargaining_SkillList": {
+        "desc": "技能面板点'砍价'卡。|[PC覆盖·2026-07-14帧校准] PC砍价字实测720(98-127,616-634),base roi[108,582,857,51]左缘x108切'砍'字。roi扩[60,590,905,60]。",
+        "roi": [
+            60,
+            590,
+            905,
+            60
+        ]
+    },
+    "Arbitrage_Bargaining_SkipAm": {
+        "desc": "跳过砍价动画(加速点击)。|[PC覆盖·2026-07-14实录·] 终止条件=右上'天赋药图标',PC无此图标.|N.使用Not逻辑工具,既没有天赋字也没有商店字,就是中间阶段.",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Custom",
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Arbitrage_Merchant_Dialog"
+                }
+            },
+            {
+                "sub_name": "Custom",
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Arbitrage_Merchant_Egress"
+                }
+            }
+        ],
+        "inverse": false,
+        "target": [
+            1,
+            1,
+            1,
+            1
+        ]
+    },
+    "Arbitrage_Bargaining_Msgbox_NoMedicine": {
+        "roi": [
+            646,
+            433,
+            123,
+            30
+        ]
+    },
+    "Arbitrage_Merchant_Egress": {
+        "desc": "确认商店已开(认左栏'购买/出售'页签)。|PC 覆盖:base roi 左缘切掉了'购'字左侧,PC 按实帧重新框定页签区。注:本节点被 Arbitrage_Select_Swip 以 any_of 复用作滑动门卫,改 roi 会一并影响该处。",
+        "roi": [
+            85,
+            85,
+            66,
+            120
+        ],
+        "focus": "Arb.PC.商店已开(砍价后)"
+    },
+    "Arbitrage_Merchant_Close_Ck": {
+        "post_wait_freezes": {
+            "target": [
+                745,
+                396,
+                78,
+                77
+            ]
+        }
+    },
+    "Arbitrage_Buy_Button_Chg": {
+        "roi": [
+            88,
+            70,
+            52,
+            135
+        ]
+    },
+    "Arbitrage_PackList_ResetEnter": {
+        "desc": "确认列表已复位到顶(血骑士可见)。|PC 覆盖:base 用的是安卓坐标,在 PC 上永不满足→复位无限滑,故按 PC 名字列位置重框 roi。",
+        "roi": [
+            207,
+            85,
+            105,
+            49
+        ]
+    },
+    "Arbitrage_Buy_Select_QC1": {
+        "desc": "选卡梯(31节点同修)。|PC 覆盖:base roi 是安卓坐标,在 PC 上错位致全梯无一命中;PC 商店卡带列表在左侧栏,31 个 QC/QR/QE 节点按此重框,各 _Clr 色核 roi 按名引用自动跟随。|例外:Arbitrage_Buy_Select_QE5 高度补至 632(其余 30 个为 610)——该项原框漏了目标,单独补高,非笔误,勿按'统一'回改。",
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC1_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC2": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC2_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC3": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC3_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC4": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC4_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC5": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC5_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC6": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC6_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC7": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC7_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC8": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC8_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC9": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC9_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC10": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC10_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC11": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC11_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC12": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC12_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC13": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC13_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC14": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC14_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC15": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC15_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC16": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC16_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC17": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC17_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC18": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC18_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QC19": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QC19_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QR1": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QR1_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QR2": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QR2_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QR3": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QR3_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QR4": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QR4_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QR5": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QR5_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QR6": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QR6_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QR7": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QR7_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QE1": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QE1_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QE2": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QE2_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QE3": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QE3_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QE4": {
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_Buy_Select_QE4_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Buy_Select_QE5": {
+        "roi": [
+            140,
+            85,
+            170,
+            632
+        ]
+    },
+    "Arbitrage_Buy_Select_QE5_Clr": {
+        "count": 50
+    },
+    "Arbitrage_Favorit_Buy": {
+        "desc": "点'一键购买全部收藏'。|[PC覆盖·2026-07-14帧校准] PC按钮文字实测720(900-1015,662-680),base子OCR roi[809,624,186,70]右缘x995切'藏'字。子OCR roi改[875,648,190,45];Enable_Clr色核沿用。",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    875,
+                    648,
+                    190,
+                    45
+                ],
+                "expected": [
+                    "[购購][买買]全部收藏",
+                    "[键鍵][购購][买買]全部收藏"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ],
+        "focus": "Arb.PC.执行一键购买全部收藏"
+    },
+    "Arbitrage_Favorit_Buy_Empty": {
+        "roi": [
+            546,
+            85,
+            200,
+            89
+        ]
+    },
+    "Arbitrage_Favorit_Buy_SubMenu": {
+        "roi": [
+            534,
+            218,
+            221,
+            100
+        ]
+    },
+    "Arbitrage_Favorit_Buy_SubMenu_BuyAction": {
+        "post_wait_freezes": {
+            "target": [
+                618,
+                291,
+                46,
+                45
+            ]
+        }
+    },
+    "Arbitrage_Select_Swip": {
+        "desc": "PC商店卡带侧栏滑动，复用Arbitrage_Merchant_Egress识别。保留PC滑动起止点和变化检测区，其余行为参数对齐base。滑动后在卡带列表区域[157,81,129,42]等待画面稳定500ms。",
+        "custom_action_param": {
+            "detect_roi": [
+                150,
+                104,
+                60,
+                120
+            ],
+            "on_changed": "next",
+            "on_unchanged": "error",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Swipe",
+                "begin": [
+                    200,
+                    660
+                ],
+                "duration": 600,
+                "end": [
+                    200,
+                    135
+                ],
+                "end_hold": 1000,
+                "post_wait_freezes": {
+                    "target": [
+                        157,
+                        81,
+                        129,
+                        42
+                    ],
+                    "time": 500
+                }
+            },
+            "settle_delay": 500,
+            "threshold": 3.0,
+            "unchanged_streak": 3
+        }
+    },
+    "Arbitrage_Merchant_BuyMsg": {
+        "roi": [
+            571,
+            466,
+            63,
+            33
+        ]
+    },
+    "Arbitrage_Merchant_BuyMsg_Clr": {
+        "roi": [
+            584,
+            434,
+            3,
+            19
+        ]
+    },
+    "Arbitrage_Merchant_BuyMsg_Button": {
+        "roi": [
+            838,
+            464,
+            82,
+            49
+        ]
+    },
+    "Arbitrage_Sell_Type_Clr": {
+        "roi": [
+            96,
+            140,
+            37,
+            60
+        ]
+    },
+    "Arbitrage_PriceList_Open_Entry": {
+        "post_wait_freezes": {
+            "target": [
+                456,
+                248,
+                400,
+                211
+            ]
+        }
+    },
+    "Arbitrage_PriceList_Open_Egress": {
+        "roi": [
+            271,
+            150,
+            170,
+            63
+        ]
+    },
+    "Arbitrage_PriceList_Sort_Entry": {
+        "desc": "|[PC覆盖·07-17] 未排序守卫(首行非120%触发重排)。base roi[894,210,72,93]安卓坐标,PC首行%实测x851-905/y243-262(07-16帧),安卓roi仅擦到12px右缘→未排序日守卫失明,截断会漏。roi改罩PC首行%区。",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    854,
+                    235,
+                    54,
+                    40
+                ],
+                "expected": [
+                    "^(?!120%$)\\d+(?:\\.\\d+)?%?$"
+                ]
+            },
+            "Arbitrage_PriceList_Open_Egress"
+        ]
+    },
+    "Arbitrage_PriceList_Sort_Open": {
+        "target": [
+            933,
+            176,
+            16,
+            20
+        ]
+    },
+    "Arbitrage_PriceList_Sort_Check": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    732,
+                    213,
+                    191,
+                    46
+                ],
+                "expected": [
+                    "[从從]高到低",
+                    "降序"
+                ]
+            },
+            "Sub_SieveExpand_Yew_Clr"
+        ]
+    },
+    "Arbitrage_PriceList_Sort_Select": {
+        "roi": [
+            706,
+            209,
+            234,
+            235
+        ]
+    },
+    "Arbitrage_PriceList_Sort_Egress": {
+        "target": [
+            508,
+            161,
+            110,
+            44
+        ]
+    },
+    "Arbitrage_PriceList_Owned_Disable": {
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    971,
+                    535,
+                    17,
+                    16
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Rec_SliderSwitch_YewOn_Clr",
+            "Arbitrage_PriceList_Open_Egress"
+        ]
+    },
+    "Arbitrage_Sell_Col_Name": {
+        "roi": [
+            505,
+            234,
+            205,
+            288
+        ]
+    },
+    "Arbitrage_Sell_Col_Label": {
+        "desc": "PC当前／每月标签列；右缘避开金额前的金币，纵向排除表头和底部开关。",
+        "roi": [
+            714,
+            234,
+            70,
+            288
+        ]
+    },
+    "Arbitrage_Sell_Col_Amount": {
+        "roi": [
+            790,
+            235,
+            64,
+            284
+        ]
+    },
+    "Arbitrage_Sell_Col_Price": {
+        "roi": [
+            850,
+            236,
+            60,
+            291
+        ]
+    },
+    "Arbitrage_Sell_Col_Cart": {
+        "roi": [
+            908,
+            234,
+            82,
+            289
+        ]
+    },
+    "Arbitrage_Sell_Cart_RescueNum": {
+        "desc": "PC价目表卡带救援几何；类型、规范名称和简繁匹配均继承base。",
+        "roi": [
+            908,
+            234,
+            82,
+            289
+        ],
+        "attach": {
+            "number_height": 12,
+            "number_right_pad": 9,
+            "type_height": 12,
+            "type_height_range": [
+                8,
+                22
+            ]
+        }
+    },
+    "Agt_PriceList_Swip": {
+        "custom_action_param": {
+            "detect_roi": [
+                505,
+                234,
+                105,
+                288
+            ],
+            "loop_exhausted": "next",
+            "loop_limit": 3,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Swipe",
+                "begin": [
+                    653,
+                    500,
+                    1,
+                    1
+                ],
+                "duration": 700,
+                "end": [
+                    653,
+                    200,
+                    1,
+                    1
+                ],
+                "end_hold": 500
+            },
+            "settle_delay": 300,
+            "threshold": 3.0
+        }
+    },
+    "Arbitrage_Swip_Calibration_Down": {
+        "roi": [
+            509,
+            236,
+            59,
+            10
+        ],
+        "begin": [
+            635,
+            248,
+            1,
+            1
+        ],
+        "end": [
+            635,
+            266,
+            1,
+            1
+        ]
+    },
+    "Arbitrage_Swip_Calibration_Up": {
+        "roi": [
+            510,
+            270,
+            15,
+            32
+        ],
+        "begin": [
+            635,
+            254,
+            1,
+            1
+        ],
+        "end": [
+            635,
+            248,
+            1,
+            1
+        ]
+    },
+    "Arbitrage_Swip_Calibration_Up_FineTuning": {
+        "roi": [
+            510,
+            262,
+            15,
+            8
+        ],
+        "begin": [
+            635,
+            252,
+            1,
+            1
+        ],
+        "end": [
+            635,
+            249,
+            1,
+            1
+        ]
+    },
+    "Arbitrage_Sell_PackShopSwich_Locked": {
+        "desc": "PC 未解锁卡带识别。LockIcon 使用 base 的 17×24 锁图按 PC 商店控件约 5/6 比例缩成 14×20 的 PackLocked_PC.png，锁区随选卡命中框推算为 [-43,-21,0,42]；顶部提示区按相同比例估计高度并居中留宽。简体词保留实测值，另补繁体提示词。模板和 ROI 为推算适配，2026-11-01 在 PC 繁体客户端实机核对通过（#569 评论）：锁图得分 0.976–0.982，锁区只含本行；繁体提示 OCR 得分 0.997，落在提示区内。PC 简体提示未实机核对；阈值沿用 0.8。any_of 整段覆盖，保留锁图、提示两路，流程与出口继承 base。",
+        "any_of": [
+            {
+                "sub_name": "LockIcon",
+                "recognition": "TemplateMatch",
+                "roi": "Arbitrage_Sell_PackShopSwich",
+                "roi_offset": [
+                    -43,
+                    -21,
+                    0,
+                    42
+                ],
+                "template": [
+                    "Shop/PackLocked_PC.png"
+                ],
+                "threshold": 0.8
+            },
+            {
+                "sub_name": "LockedToast",
+                "recognition": "OCR",
+                "roi": [
+                    320,
+                    105,
+                    640,
+                    80
+                ],
+                "expected": [
+                    "游戏卡尚未解锁.*无法使用商店功能",
+                    "遊戲卡帶為鎖定狀態.*無法使用商店"
+                ]
+            }
+        ]
+    },
+    "Arbitrage_Sell_PackShopSwich": {
+        "desc": "出售卡带选择。|[PC覆盖·2026-07-22] base roi[236,90,142,594]是安卓名字列坐标,PC卡带名字列实测x140-310——与买货梯31个Buy_Select_QC*/QR*/QE*同款病灶(那批已于07-14全部改为[140,85,170,610]),唯独出售链这个漏改。后果:实卖派发后选目标卡带OCR恒miss,只能靠Select_Swip一路向下翻,翻到底仍找不到→SmartSwipe判触底JumpOut→py收到run_task=True假报'售卖成功',实际一件没卖(07-22实录:桑格利亚酒)。roi对齐买货梯实测值。",
+        "roi": [
+            140,
+            85,
+            170,
+            610
+        ]
+    },
+    "Arbitrage_ItemList_Sorting_Type_Not": {
+        "target": [
+            1172,
+            38,
+            10,
+            6
+        ]
+    },
+    "Arbitrage_ItemList_Sorting_Type_Not_Change": {
+        "roi": [
+            947,
+            64,
+            240,
+            237
+        ]
+    },
+    "Arbitrage_ItemList_Sorting_Reverse": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    958,
+                    70,
+                    211,
+                    45
+                ],
+                "expected": [
+                    "[从從]高到低",
+                    "降序"
+                ]
+            },
+            "Sub_SieveExpand_Yew_Clr"
+        ]
+    },
+    "Arbitrage_ItemList_Swip": {
+        "custom_action_param": {
+            "detect_roi": [
+                329,
+                123,
+                56,
+                202
+            ],
+            "loop_exhausted": "error",
+            "loop_limit": 3,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Swipe",
+                "begin": [
+                    569,
+                    606,
+                    1,
+                    1
+                ],
+                "duration": 800,
+                "end": [
+                    569,
+                    105,
+                    1,
+                    1
+                ],
+                "end_hold": 800,
+                "post_wait_freezes": {
+                    "target": [
+                        344,
+                        142,
+                        26,
+                        97
+                    ],
+                    "time": 500
+                }
+            },
+            "settle_delay": 500,
+            "threshold": 3.0
+        }
+    },
+    "Agt_SellList_Swip_Shifted": {
+        "desc": "PC 版换点重试：起手点比本包 Arbitrage_ItemList_Swip 上移 44 像素，其余照抄。PC 上那条拖不动的空隙没实测过，坐标按 base 的做法推出来，未实机。",
+        "custom_action_param": {
+            "detect_roi": [
+                329,
+                123,
+                56,
+                202
+            ],
+            "loop_exhausted": "error",
+            "loop_limit": 3,
+            "on_changed": "next",
+            "on_unchanged": "loop",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Swipe",
+                "begin": [
+                    569,
+                    562,
+                    1,
+                    1
+                ],
+                "duration": 800,
+                "end": [
+                    569,
+                    61,
+                    1,
+                    1
+                ],
+                "end_hold": 800,
+                "post_wait_freezes": {
+                    "target": [
+                        344,
+                        142,
+                        26,
+                        97
+                    ],
+                    "time": 500
+                }
+            },
+            "settle_delay": 500,
+            "threshold": 3.0
+        }
+    },
+    "Agt_<Sell_Item>_Ocr": {
+        "roi": [
+            392,
+            94,
+            789,
+            540
+        ]
+    },
+    "Agt_<Sell_Item>_Tmp": {
+        "roi": [
+            319,
+            94,
+            779,
+            540
+        ],
+        "threshold": [
+            0.83
+        ]
+    },
+    "Agt_SellList_NameSlot": {
+        "desc": "PC四列版面（10-03实测11屏270卡）：名字框宽145，再宽会碰到同一行下一张卡的角标；价格行在标签下约20px，band_start取40。其余键沿用base。",
+        "attach": {
+            "band_start": 40,
+            "columns": [
+                397,
+                618,
+                839,
+                1060
+            ],
+            "slot": [
+                -6,
+                -26,
+                145,
+                24
+            ]
+        }
+    },
+    "Arbitrage_Sell_Item_ListTraverse_End": {
+        "roi": [
+            321,
+            84,
+            187,
+            553
+        ]
+    },
+    "Arbitrage_Sell_Item_ListTraverse_End_Recipes": {
+        "roi": [
+            321,
+            84,
+            187,
+            553
+        ]
+    },
+    "Rec_<Arbitrage_Sell_Item_SellMenu>_Ocr_02": {
+        "roi": [
+            312,
+            445,
+            350,
+            109
+        ]
+    },
+    "Arbitrage_Sell_Item_Price_MaxCheck": {
+        "roi": [
+            322,
+            355,
+            328,
+            102
+        ]
+    },
+    "Arbitrage_Sell_Item_Quantity": {
+        "attach": {
+            "slider_range": [
+                376,
+                598
+            ]
+        }
+    },
+    "Agt_SellQuantity_Name_Ocr": {
+        "roi": [
+            322,
+            212,
+            281,
+            43
+        ]
+    },
+    "Agt_SellQuantity_Inventory_Ocr": {
+        "roi": [
+            330,
+            269,
+            151,
+            35
+        ]
+    },
+    "Agt_SellQuantity_Selected_Ocr": {
+        "roi": [
+            331,
+            392,
+            315,
+            36
+        ]
+    },
+    "Agt_SellQuantity_Max": {
+        "target": [
+            599,
+            480,
+            1,
+            1
+        ]
+    },
+    "Agt_SellQuantity_Min": {
+        "target": [
+            367,
+            480,
+            1,
+            1
+        ]
+    },
+    "Agt_SellQuantity_PlusOne": {
+        "target": [
+            625,
+            443,
+            2,
+            2
+        ]
+    },
+    "Agt_SellQuantity_MinusOne": {
+        "target": [
+            349,
+            444,
+            2,
+            2
+        ]
+    },
+    "Agt_SellQuantity_PlusTen": {
+        "target": [
+            521,
+            479,
+            2,
+            2
+        ]
+    },
+    "Agt_SellQuantity_MinusTen": {
+        "target": [
+            443,
+            481,
+            2,
+            2
+        ]
+    },
+    "Agt_SellQuantity_Slider": {
+        "target": [
+            487,
+            444,
+            1,
+            1
+        ]
+    },
+    "Arbitrage_Sell_Item_Selling": {
+        "roi": [
+            796,
+            466,
+            168,
+            57
+        ],
+        "post_wait_freezes": {
+            "target": [
+                728,
+                333,
+                252,
+                202
+            ]
+        }
+    },
+    "Arbitrage_Sell_Item_Exit_ResetSwip": {
+        "begin": [
+            200,
+            135,
+            1,
+            1
+        ],
+        "end": [
+            200,
+            660,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "target": [
+                157,
+                81,
+                129,
+                42
+            ]
+        }
+    },
+    "Arbitrage_PackList_ResetSwip": {
+        "desc": "卡带列表复位下滑。|[PC覆盖·2026-07-14实录] base x285在PC落商品格区滑错面板;移侧栏x200(同Select_Swip)。",
+        "begin": [
+            200,
+            135,
+            1,
+            1
+        ],
+        "end": [
+            200,
+            660,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "target": [
+                157,
+                81,
+                129,
+                42
+            ]
+        }
+    },
+    "Arbitrage_Sell_GoldRead": {
+        "desc": "[PC新增·2026-07-22]【Py引用·被动数据节点,不入任何流程】读右上角金币数,供出售主脑做卖出验证。背景:主脑原先只看 run_task(\"Arbitrage_Sell_HUB\") 的返回值判成败,而该返回值只表示链条\"正常结束\",链条在选卡带找不到目标、SmartSwipe 判触底 JumpOut 时同样返回 True→假报'售卖成功'(07-22实录:桑格利亚酒一件没卖仍报成功)。改为派发前后各读一次金币,增长才算真卖出。roi 自 07-22 出售界面实帧量取(金币串'6,393,080'位于 x1070~1140/y30~45),留宽到130px容纳8位数。读不到时主脑自动跳过验证、退回原行为,不阻断流程。",
+        "roi": [
+            1045,
+            20,
+            177,
+            32
+        ]
+    },
+    "Arbitrage_SellB_Button": {
+        "roi": [
+            1062,
+            650,
+            114,
+            40
+        ]
+    },
+    "Arbitrage_SellB_SubMenu": {
+        "roi": [
+            761,
+            555,
+            98,
+            42
+        ]
+    },
+    "Arbitrage_SellB_SubMenu_Rate": {
+        "roi": [
+            760,
+            587,
+            96,
+            45
+        ]
+    },
+    "Arbitrage_SellB_SubMenu_Rate_ChgMax": {
+        "roi": [
+            1125,
+            579,
+            69,
+            53
+        ]
+    },
+    "Arbitrage_SellB_SubMenu_SetFood": {
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1048,
+                    511,
+                    17,
+                    17
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ]
+    },
+    "Arbitrage_SellB_SubMenu_Send": {
+        "roi": [
+            1166,
+            662,
+            23,
+            18
+        ]
+    },
+    "Arbitrage_Cooking_SetupToSkill": {
+        "desc": "技能列表点'料理'进烹饪菜单。|[PC覆盖·2026-07-14帧校准] PC技能卡名字行实测720 y617-635,base roi[110,580,1053,33](y580-613)整体偏上漏读。roi改[80,600,1120,45]。|[08-07]补 on_error 逃生:借道全哑时按返回收场,防默认 Null 假成功掐死套利任务。",
+        "roi": [
+            80,
+            604,
+            1120,
+            30
+        ],
+        "focus": "Arb.PC.料理:找到'料理'技能,进烹饪菜单"
+    },
+    "Arbitrage_Cooking_MenuEnter": {
+        "desc": "确认进了料理菜单。|[PC覆盖·2026-07-16帧校准] PC标题'料理·传说'实测x158-274/y23-44,base roi[221,7,96,65]只罩到尾巴(读'理传说'碎片)→timeout:1单发必miss→料理链在点入菜单后无声死亡(07-14 01:33/07-15 11:25两帧尸检)。roi改[160,8,130,50]。",
+        "roi": [
+            160,
+            8,
+            106,
+            50
+        ],
+        "next": [
+            "[JumpBack]Arbitrage_Cooking_Err_At_Sandbox",
+            "[JumpBack]Arbitrage_Cooking_MateProtec",
+            "[JumpBack]Arbitrage_Cooking_B10_Entry",
+            "[JumpBack]Arbitrage_Cooking_B9_Entry",
+            "[JumpBack]Arbitrage_Cooking_B8_Entry",
+            "[JumpBack]Arbitrage_Cooking_B7_Entry",
+            "[JumpBack]Arbitrage_Cooking_B6_Entry",
+            "[JumpBack]Arbitrage_Cooking_B21_Entry",
+            "[JumpBack]Arbitrage_Cooking_B11_Entry",
+            "[JumpBack]Arbitrage_Cooking_B14_Entry",
+            "[JumpBack]Arbitrage_Cooking_B20_Entry",
+            "[JumpBack]Arbitrage_Cooking_B15_Entry",
+            "[JumpBack]Arbitrage_Cooking_B12_Entry",
+            "[JumpBack]Arbitrage_Cooking_B19_Entry",
+            "[JumpBack]Arbitrage_Cooking_B17_Entry",
+            "[JumpBack]Arbitrage_Cooking_B18_Entry",
+            "[JumpBack]Arbitrage_Cooking_B16_Entry",
+            "[JumpBack]Arbitrage_Cooking_B13_Entry",
+            "[JumpBack]Arbitrage_Cooking_A2_Entry",
+            "[JumpBack]Arbitrage_Cooking_A1_Entry",
+            "[JumpBack]Arbitrage_Cooking_A7_Entry",
+            "[JumpBack]Arbitrage_Cooking_A4_Entry",
+            "[JumpBack]Arbitrage_Cooking_A8_Entry",
+            "[JumpBack]Arbitrage_Cooking_A3_Entry",
+            "[JumpBack]Arbitrage_Cooking_A9_Entry",
+            "[JumpBack]Arbitrage_Cooking_A5_Entry",
+            "[JumpBack]Arbitrage_Cooking_A10_Entry",
+            "[Anchor]Cooking_Exit"
+        ]
+    },
+    "Arbitrage_Cooking_MateProtec_B17": {
+        "roi": [
+            485,
+            74,
+            694,
+            595
+        ]
+    },
+    "Arbitrage_Cooking_MateProtec_B14": {
+        "any_of": [
+            {
+                "sub_name": "TemplateMatch",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_洛克菲勒生蚝.png"
+                ],
+                "green_mask": true
+            },
+            {
+                "sub_name": "TemplateMatch",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_橄榄油意面.png"
+                ],
+                "green_mask": true
+            },
+            {
+                "sub_name": "TemplateMatch",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_透明沙拉.png"
+                ],
+                "green_mask": true
+            },
+            {
+                "sub_name": "TemplateMatch",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_闪闪铁板虾.png"
+                ],
+                "green_mask": true
+            }
+        ]
+    },
+    "Arbitrage_Cooking_MateProtec_A2": {
+        "roi": [
+            485,
+            74,
+            694,
+            595
+        ]
+    },
+    "Arbitrage_Cooking_Swip_Page2": {
+        "desc": "PC料理翻页滑动区域；是否翻页及料理队列沿用base。",
+        "begin": [
+            820,
+            550,
+            1,
+            1
+        ],
+        "end": [
+            820,
+            90,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "target": [
+                1090,
+                118,
+                57,
+                168
+            ]
+        }
+    },
+    "Arbitrage_Cooking_B8": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_闪闪铁板虾.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B9": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_透明沙拉.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B10": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_地狱火紫菜包饭.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B11": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_洛克菲勒生蚝.png",
+                    "Shop/RecipeList/料理_洛克菲勒生蚝_10.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85,
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B12": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_冰镇甜点.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B13": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_炸猪排盖饭.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B14": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_橄榄油意面.png",
+                    "Shop/RecipeList/料理_橄榄油意面_10.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85,
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B15": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_汉堡排便当.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B6": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_卢戈山参烤串.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B7": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_煤炭饼干.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A2": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_蜂蜜黄油杏仁.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A3": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_三角美乃滋饭团.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A4": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_鱼子酱蛋包饭.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A5": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_炸三文鱼便当.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A1": {
+        "desc": "菜品选择器。|[PC覆盖·2026-07-16离线校准] 菜品图标PC=安卓0.82~0.84倍(多尺度扫描,缩放后0.94~0.99),追加缩放版_PC模板(Or);菜格PC实测x480-1160/y80-580,base roi[592,103,596,598]漏掉左1~2列,改罩全格。色核Sub跨端存活(有色1652~2371px/置灰0px)不动。",
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_烤蜂蜜苹果.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B16": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_泰瑞丝派.png",
+                    "Shop/RecipeList/料理_泰瑞丝派_10.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85,
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B17": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_三明治便当.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B18": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_手工蛋糕.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B19": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_香甜马卡龙.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B20": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_街头烤鸡肉串.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_B21": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_香草牛排.png",
+                    "Shop/RecipeList/料理_香草牛排_10.png"
+                ],
+                "green_mask": true,
+                "threshold": [
+                    0.85,
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A7": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_火烤鱼板棒.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A8": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_甜辣鲜虾.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A9": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_三文鱼芥末寿司.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_A10": {
+        "all_of": [
+            {
+                "sub_name": "Templateroi",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    485,
+                    74,
+                    694,
+                    595
+                ],
+                "template": [
+                    "Shop/RecipeList/料理_巧克力鸡尾酒.png"
+                ],
+                "threshold": [
+                    0.85
+                ]
+            },
+            "Sub_<Arbitrage_Cooking>_Clr"
+        ]
+    },
+    "Arbitrage_Cooking_Menu_Reset": {
+        "desc": "PC料理页内复位点击区域；复位判断与流程沿用base。",
+        "target": [
+            520,
+            110,
+            250,
+            120
+        ]
+    },
+    "Arbitrage_Cooking_Menu_Reset_SubOut": {
+        "desc": "|[PC覆盖·2026-07-16帧校准] '所需材料'标签PC实测x491-543/y55-72,base roi[566,46,116,56]整体偏右漏读。roi改[470,45,140,45]。",
+        "roi": [
+            470,
+            45,
+            140,
+            45
+        ]
+    },
+    "Arbitrage_Cooking_Menu_Residue": {
+        "roi": [
+            816,
+            644,
+            129,
+            47
+        ]
+    },
+    "Rec_Cooking_Menu_Reset_True": {
+        "roi": [
+            490,
+            80,
+            675,
+            87
+        ]
+    },
+    "Arbitrage_Cooking_SubMenu": {
+        "roi": [
+            136,
+            89,
+            173,
+            66
+        ]
+    },
+    "Arbitrage_Cooking_NubMenu_Max": {
+        "roi": [
+            340,
+            536,
+            221,
+            101
+        ]
+    },
+    "Arbitrage_Cooking_NubMenu_Doing": {
+        "roi": [
+            830,
+            615,
+            93,
+            97
+        ]
+    },
+    "Arbitrage_Cooking_ExMax": {
+        "roi": [
+            322,
+            617,
+            45,
+            32
+        ]
+    },
+    "Arbitrage_Cooking_MaterialInsufficient": {
+        "roi": [
+            322,
+            617,
+            45,
+            32
+        ]
+    },
+    "Agt_Cooking_Name_Ocr": {
+        "roi": [
+            144,
+            55,
+            371,
+            41
+        ]
+    },
+    "Agt_Cooking_Quantity_Ocr": {
+        "roi": [
+            282,
+            617,
+            129,
+            32
+        ]
+    },
+    "Agt_Cooking_Materials_Tpl": {
+        "roi": [
+            143,
+            463,
+            370,
+            83
+        ],
+        "threshold": [
+            0.83
+        ]
+    },
+    "Agt_Cooking_Material1_Ocr": {
+        "roi": [
+            153,
+            519,
+            63,
+            16
+        ]
+    },
+    "Agt_Cooking_Slot1_Clr": {
+        "roi": [
+            155,
+            476,
+            5,
+            5
+        ]
+    },
+    "Agt_Cooking_Material2_Ocr": {
+        "roi": [
+            223,
+            520,
+            63,
+            15
+        ]
+    },
+    "Agt_Cooking_Slot2_Clr": {
+        "roi": [
+            226,
+            476,
+            5,
+            5
+        ]
+    },
+    "Agt_Cooking_Material3_Ocr": {
+        "roi": [
+            293,
+            519,
+            64,
+            16
+        ]
+    },
+    "Agt_Cooking_Slot3_Clr": {
+        "roi": [
+            298,
+            476,
+            5,
+            5
+        ]
+    },
+    "Agt_Cooking_Material4_Ocr": {
+        "roi": [
+            364,
+            520,
+            64,
+            16
+        ]
+    },
+    "Agt_Cooking_Slot4_Clr": {
+        "roi": [
+            369,
+            477,
+            5,
+            5
+        ]
+    },
+    "Agt_Cooking_Material5_Ocr": {
+        "roi": [
+            434,
+            518,
+            65,
+            17
+        ]
+    },
+    "Agt_Cooking_Slot5_Clr": {
+        "roi": [
+            439,
+            477,
+            5,
+            5
+        ]
+    },
+    "Arbitrage_Cooking_Menu_ReBack": {
+        "desc": "|[PC覆盖·2026-07-16帧校准] '所需材料'标签PC实测x491-543/y55-72,base roi[566,46,116,56]整体偏右漏读。roi改[470,45,140,45]。",
+        "roi": [
+            470,
+            45,
+            140,
+            45
+        ]
+    },
+    "Arbitrage_ShopBuy_Tuning_Csm": {
+        "attach": {
+            "name_roi_offset": [
+                25,
+                -6,
+                120,
+                12
+            ]
+        }
+    },
+    "Arbitrage_ShopBuy_ReadNames_Csm": {
+        "desc": "【Py引用】商品名OCR。|[PC覆盖·2026-07-14] 商品格实测x335-1190起于y85,base roi[390,93]切首列星标区,扩[330,85,810,545]。",
+        "roi": [
+            330,
+            85,
+            839,
+            545
+        ]
+    },
+    "Arbitrage_ShopBuy_FindStars_Csm": {
+        "desc": "【Py引用】收藏星定位。PC 覆盖内容:重裁 star_gray_PC.png 模板 + roi 适配;阈值与判色参数(attach)均继承 base,不作覆盖。",
+        "roi": [
+            330,
+            85,
+            810,
+            545
+        ],
+        "template": [
+            "Shop/star_gray_PC.png"
+        ]
+    },
+    "Agt_BuyQuantity_Available_Ocr": {
+        "roi": [
+            783,
+            444,
+            180,
+            77
+        ]
+    },
+    "Agt_BuyQuantity_Cost_White": {
+        "roi": [
+            320,
+            392,
+            324,
+            38
+        ]
+    },
+    "Agt_BuyQuantity_Cost_Ocr": {
+        "roi": [
+            320,
+            392,
+            324,
+            38
+        ]
+    },
+    "Agt_BuyConfirm_Ocr": {
+        "roi": [
+            783,
+            444,
+            180,
+            77
+        ]
+    },
+    "Agt_BuyQuantity_Gold_Ocr": {
+        "roi": [
+            1061,
+            26,
+            139,
+            26
+        ]
+    },
+    "Arbitrage_Replenish_ShopReady": {
+        "all_of": [
+            "Arbitrage_Merchant_Egress",
+            {
+                "sub_name": "ActiveTab",
+                "recognition": "ColorMatch",
+                "roi": [
+                    95,
+                    78,
+                    37,
+                    118
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        0,
+                        0,
+                        188
+                    ]
+                ],
+                "upper": [
+                    [
+                        30,
+                        2,
+                        255
+                    ]
+                ],
+                "count": 30
+            }
+        ]
+    },
+    "Agt_SellList_BuyTab": {
+        "roi": [
+            68,
+            73,
+            93,
+            61
+        ]
+    },
+    "Agt_SellList_BuyReady": {
+        "desc": "PC购买页签选中亮色区域；补买与柜台回顶复用，避免只截到图标右缘。",
+        "roi": [
+            96,
+            80,
+            37,
+            60
+        ]
+    },
+    "Arbitrage_Sell_Item_ListReset_Sell_Chg": {
+        "roi": [
+            79,
+            137,
+            65,
+            63
+        ]
+    },
+    "Arbitrage_Sell_Item_ListReset_PostOcr": {
+        "roi": [
+            322,
+            79,
+            101,
+            44
+        ],
+        "post_wait_freezes": {
+            "target": [
+                551,
+                127,
+                55,
+                338
+            ]
+        }
+    },
+    "Arbitrage_Sale_Shop_PostOcr": {
+        "post_wait_freezes": {
+            "target": [
+                551,
+                127,
+                55,
+                338
+            ]
+        }
+    },
+    "Arbitrage_Sale_Shop_Reset": {
+        "begin": [
+            200,
+            135,
+            1,
+            1
+        ],
+        "end": [
+            200,
+            660,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "target": [
+                157,
+                81,
+                129,
+                42
+            ]
+        }
+    },
+    "Rec_<Arbitrage_Merchant_Dialog>_Ocr": {
+        "roi": [
+            40,
+            440,
+            140,
+            55
+        ]
+    },
+    "Arbitrage_Chain_Retry_PC": {
+        "desc": "[PC新增·2026-07-23] 套利进图链超时救援垫。07-23 09:06/09:14两轮实录:插卡成功进商队城镇后Sandplay识别断腿(安卓pin模板PC城镇0.604<0.7),Card5#_Goin的next全miss超时→无自定义on_error→MFA默认Global_Null兜底恒命中→流程SUCCEEDED,'找不到商人'被翻译成任务完成。本节点DirectHit恒中,回Global_BackToPve_Anc整链重试;max_hit 2耗尽后不再命中→流程以失败终止(自定义on_error覆盖默认Null,MFA #1219语义)。",
+        "max_hit": 2,
+        "anchor": {
+            "BackToPack": "Arbitrage_Card5#_Goin"
+        },
+        "post_delay": 1000,
+        "next": [
+            "Global_BackToPve_Anc"
+        ],
+        "focus": "Arb.PC.进图链超时!重回复位整链重试"
+    },
+    "Agt_Cooking_Owned_Ocr": {
+        "roi": [
+            136,
+            89,
+            173,
+            66
+        ]
+    }
+}

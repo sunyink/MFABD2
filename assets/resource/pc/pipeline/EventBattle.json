@@ -1,0 +1,480 @@
+{
+    "Event_GoinEvent": {
+        "desc": "|[PC覆盖·2026-08-10实录] base盲点[1118,387]在主页横幅栈被促销横幅插队时正中皮肤购买页(D-24 Prestige Skin压在D-3魔兽追踪者上,17圈入场循环8.5分钟零战斗实录)。改瞄赛季横幅现位y517:促销在场=正中赛季;促销下架横幅上移后517=空位无害,由OcrCk救援腿真点。",
+        "action": "DoNothing",
+        "post_delay": 200,
+        "timeout": 4000,
+        "next": [
+            "Event_GoinEvent_OcrCk"
+        ],
+        "on_error": [
+            "Event_GoinEvent_TarDit"
+        ]
+    },
+    "Rec_<Event_Event_Main>_Ocr_01": {
+        "roi": [
+            896,
+            13,
+            110,
+            48
+        ]
+    },
+    "SeasonEvent_Battle_Recon_AP_Full": {
+        "roi": [
+            1160,
+            22,
+            38,
+            25
+        ]
+    },
+    "SeasonEvent_Battle_Recon_AP_Empty": {
+        "roi": [
+            1160,
+            22,
+            38,
+            25
+        ]
+    },
+    "Event_Battle_IsMenu": {
+        "roi": [
+            515,
+            184,
+            190,
+            73
+        ]
+    },
+    "SeasonEvent_FastBattle_SubMenu": {
+        "roi": [
+            559,
+            149,
+            174,
+            105
+        ]
+    },
+    "SeasonEvent_NormlBattle": {
+        "roi": [
+            802,
+            635,
+            164,
+            52
+        ]
+    },
+    "SeasonEvent_TabTo_Nomarl": {
+        "roi": [
+            154,
+            1,
+            245,
+            66
+        ]
+    },
+    "SeasonEvent_TabTo_Challenge": {
+        "all_of": [
+            "Rec_EnterlBattle_IsNomarl",
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    143,
+                    519,
+                    1087,
+                    190
+                ],
+                "expected": [
+                    "快速战斗",
+                    "快速戰鬥"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "SeasonEvent_FreeAP_Verdict": {
+        "roi": [
+            816,
+            229,
+            32,
+            43
+        ]
+    },
+    "SeasonEvent_FreeAP_Err": {
+        "roi": [
+            508,
+            441,
+            103,
+            151
+        ]
+    },
+    "SeasonEvent_MiniGame_Quiz_Entry": {
+        "roi": [
+            857,
+            362,
+            146,
+            223
+        ],
+        "post_wait_freezes": {
+            "target": [
+                857,
+                362,
+                146,
+                223
+            ]
+        }
+    },
+    "SeasonEvent_MiniGame_Quiz_GoAction": {
+        "post_wait_freezes": {
+            "target": [
+                489,
+                120,
+                338,
+                501
+            ]
+        }
+    },
+    "SeasonEvent_MiniGame_Quiz_SubMenu": {
+        "roi": [
+            467,
+            160,
+            122,
+            58
+        ]
+    },
+    "SeasonEvent_MiniGame_Quiz_Enter": {
+        "roi": [
+            706,
+            176,
+            99,
+            391
+        ]
+    },
+    "SeasonEvent_MiniGame_Quiz_Swipe": {
+        "custom_action_param": {
+            "detect_roi": [
+                484,
+                238,
+                96,
+                296
+            ],
+            "on_changed": "next",
+            "on_unchanged": "error",
+            "proxy_node": "Agt_Proxy_Blank",
+            "proxy_override": {
+                "action": "Swipe",
+                "begin": [
+                    530,
+                    500
+                ],
+                "duration": 500,
+                "end": [
+                    530,
+                    235
+                ],
+                "end_hold": 800,
+                "post_delay": 0,
+                "pre_delay": 0
+            },
+            "settle_delay": 500,
+            "threshold": 2.0,
+            "unchanged_streak": 3
+        }
+    },
+    "Event_NoHaveAPBackEventIndex": {
+        "target": [
+            105,
+            30,
+            5,
+            5
+        ]
+    },
+    "Event_NormalBattleMAX": {
+        "target": true
+    },
+    "Event_NormalBattleMAX_cor": {
+        "roi": [
+            737,
+            417,
+            53,
+            45
+        ]
+    },
+    "Event_TouchNormalBattle": {
+        "roi": [
+            648,
+            519,
+            72,
+            41
+        ]
+    },
+    "Event_NormalBattleIsOver": {
+        "target": [
+            1,
+            1,
+            1,
+            1
+        ]
+    },
+    "Even_MamonoFollowUp_MamonoEnter": {
+        "roi": [
+            182,
+            19,
+            58,
+            31
+        ]
+    },
+    "Rec_<SeasonEvent_MamonoFollow_Practice>_Ocr_01": {
+        "roi": [
+            913,
+            10,
+            208,
+            43
+        ],
+        "only_rec": false
+    },
+    "Rec_<SeasonEvent_MamonoFollow_Practice>_Ocr_02": {
+        "roi": [
+            747,
+            225,
+            213,
+            74
+        ]
+    },
+    "Even_MamonoFollow_lv1_Ck": {
+        "roi": [
+            630,
+            109,
+            88,
+            33
+        ]
+    },
+    "SeasonEvent_MamonoFollow_ChallengePassed": {
+        "roi": [
+            681,
+            168,
+            175,
+            37
+        ]
+    },
+    "SeasonEvent_MamonoFollow_UnChallenged": {
+        "roi": [
+            681,
+            168,
+            175,
+            37
+        ]
+    },
+    "Even_MamonoFollowUp_lvdown": {
+        "target": [
+            619,
+            125,
+            2,
+            2
+        ],
+        "repeat": 1,
+        "focus": null
+    },
+    "Even_MamonoFollowUp_MmnHpUp": {
+        "target": [
+            727,
+            125,
+            2,
+            2
+        ],
+        "focus": null
+    },
+    "SeasonEvent_MamonoFollow_QuickBattle_Enable": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    805,
+                    636,
+                    110,
+                    50
+                ],
+                "expected": [
+                    "快速战斗",
+                    "快速戰鬥"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "SeasonEvent_MamonoFollow_QuickBattle_Unable": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    805,
+                    636,
+                    110,
+                    50
+                ],
+                "expected": [
+                    "快速战斗",
+                    "快速戰鬥"
+                ]
+            },
+            "Sub_Ocr_Unable_Clr"
+        ]
+    },
+    "SeasonEvent_MamonoFollow_NormalBattle": {
+        "roi": [
+            950,
+            637,
+            159,
+            43
+        ]
+    },
+    "SeasonEvent_MamonoFollow_Team_Troubleshoot": {
+        "desc": "|[PC覆盖·2026-11-19] ROI只框「? ? ?」一行:连上方TEAM1一起框时OCR只出TEAM1、问号读不到(11-16实录)。只对本赛季版面,回归魔兽旧版面问号偏上约30px不在框内",
+        "roi": [
+            502,
+            252,
+            102,
+            50
+        ]
+    },
+    "SeasonEvent_MamonoFollow_Team_Edit": {
+        "roi": [
+            599,
+            624,
+            142,
+            69
+        ]
+    },
+    "SeasonEvent_MamonoFollow_Team_UsePreset": {
+        "roi": [
+            817,
+            660,
+            100,
+            37
+        ]
+    },
+    "SeasonEvent_MamonoFollow_Team_FindPreset": {
+        "roi": [
+            911,
+            209,
+            102,
+            354
+        ]
+    },
+    "Even_MamonoFollowUp_QuickBattle_ck": {
+        "desc": "|[PC覆盖·2026-08-10] 原pc覆盖把base简体'确认'换成繁体单飞'確認',简体端补刀确认弹窗恒miss→死轮24秒超时(00:35:37~00:36:01实录,Enable/ck两节点各轮665/504次全败,进度条0/13B补刀未执行)→on_error退出。补简体。同批Event_GoinEvent入场雷。",
+        "roi": [
+            676,
+            514,
+            84,
+            34
+        ]
+    },
+    "Even_MamonoFollowUp_onSubMain": {
+        "roi": [
+            622,
+            171,
+            113,
+            37
+        ]
+    },
+    "SeasonEvent_Mamono_HP_Lift_Red": {
+        "roi": [
+            608,
+            142,
+            9,
+            26
+        ]
+    },
+    "SeasonEvent_Mamono_HP_Right_Red": {
+        "roi": [
+            1034,
+            143,
+            7,
+            24
+        ]
+    },
+    "SeasonEvent_Mamono_HP_Right_Gray": {
+        "roi": [
+            1032,
+            147,
+            6,
+            17
+        ]
+    },
+    "SeasonEvent_Mamono_HP_Lift_Gray": {
+        "roi": [
+            610,
+            147,
+            6,
+            17
+        ]
+    },
+    "Rec_Mamono_HP_Hunted_Ocr": {
+        "roi": [
+            612,
+            143,
+            272,
+            22
+        ]
+    },
+    "Rec_Mamono_HP_NoMeetHunt_Ocr": {
+        "roi": [
+            612,
+            143,
+            272,
+            22
+        ]
+    },
+    "Rec_Mamono_HP_Hunting_Ocr": {
+        "roi": [
+            612,
+            143,
+            272,
+            22
+        ]
+    },
+    "SeasonEvent_ReMamono_Enter": {
+        "desc": "",
+        "roi": [
+            880,
+            132,
+            222,
+            148
+        ]
+    },
+    "Event_GoinEvent_OcrCk": {
+        "desc": "|[PC覆盖·2026-08-10] 原expected仅繁体(作者alpha为繁体端),简体端恒miss致救援腿失效。补简体三词。",
+        "recognition": "OCR",
+        "roi": [
+            866,
+            216,
+            346,
+            358
+        ],
+        "expected": [
+            "魔兽追踪者",
+            "开始",
+            "解锁",
+            "魔獸追蹤者",
+            "開始",
+            "解鎖"
+        ],
+        "action": "Click",
+        "target_offset": [
+            0,
+            -15,
+            0,
+            0
+        ],
+        "post_delay": 8000
+    },
+    "Event_GoinEvent_TarDit": {
+        "desc": "",
+        "action": "Click",
+        "target": [
+            1118,
+            517,
+            1,
+            1
+        ],
+        "post_delay": 8000
+    }
+}

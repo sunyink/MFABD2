@@ -6,16 +6,52 @@
 
 from collections import Counter
 from dataclasses import dataclass, replace
-from pathlib import PurePosixPath
+from functools import lru_cache
+import json
+from pathlib import Path, PurePosixPath
 
+from . import mfaalog
 from .name_i18n import canon
 
 
 COOKING_HUBS = ("Arbitrage_Cooking_MenuEnter", "Arbitrage_Cooking_Page1")
+_ITEM_NAMES = Path(__file__).resolve().parents[1] / "data" / "bd2_item_names_i18n.json"
+
+
+def _template_recipe_name(stem):
+    """「料理_<菜名>」或同一道菜的变体图「料理_<菜名>_<数字>」都取<菜名>（PC 包的 _10 变体）。"""
+    name = stem.removeprefix("料理_")
+    base, sep, suffix = name.rpartition("_")
+    if sep and base and suffix.isascii() and suffix.isdigit():
+        name = base
+    return canon(name)
+
+
+@lru_cache(maxsize=1)
+def recipe_item_names() -> frozenset:
+    """物品表里全部料理（成品）的简体名；全项目只有这一处读。读不到时抛错，由调用方决定怎么保守处理。
+
+    读成了才缓存（本进程只读一次、只报一次项数）；读不成不缓存，下次调用重读。
+    """
+    items = json.loads(_ITEM_NAMES.read_text(encoding="utf-8"))
+    names = frozenset(canon(str(item["cn"]).strip()) for item in items
+                      if isinstance(item, dict) and item.get("category") == "Recipe" and item.get("cn"))
+    mfaalog.info(f"[Arbitrage] 📖 料理类别名录加载 {len(names)} 项")
+    return names
 REPLENISH_END = "Arbitrage_Cooking_Replenish_End"
 COOKING_EXIT_ANCHOR = "Cooking_Exit"
 _SUBMENU = "Arbitrage_Cooking_SubMenu"
 _UNLIMITED = 2 ** 32 - 1
+
+
+def inline_recognition(child):
+    """And/Or 内联子识别在 get_node_data 里的识别部分。
+
+    MaaFw 5.14 起导出为 {"sub_name": ..., "recognition": {"type", "param"}}，
+    更早的版本把 type/param 与 sub_name 平铺在同一层。两种都认。
+    """
+    inner = child.get("recognition")
+    return inner if isinstance(inner, dict) else child
 
 
 @dataclass(frozen=True)
@@ -85,7 +121,7 @@ class _Reader:
             for value in paths:
                 path = PurePosixPath(value.replace("\\", "/"))
                 if path.parent.as_posix() == "Shop/RecipeList" and path.stem.startswith("料理_"):
-                    name = canon(path.stem.removeprefix("料理_"))
+                    name = _template_recipe_name(path.stem)
                     if name:
                         names.add(name)
             return names
@@ -101,7 +137,7 @@ class _Reader:
                     raise ValueError(f"菜谱识别引用循环: {child}")
                 names.update(self.recipe_names(self.node(child).get("recognition"), (*visiting, child)))
             elif isinstance(child, dict):
-                names.update(self.recipe_names(child, visiting))
+                names.update(self.recipe_names(inline_recognition(child), visiting))
             else:
                 raise ValueError("菜谱子识别不可解析")
         return names

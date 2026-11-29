@@ -1,0 +1,203 @@
+{
+    "SemiAuto_Evil_SemiautoTower_On": {
+        "roi": [
+            1027,
+            641,
+            126,
+            48
+        ]
+    },
+    "SemiAuto_Evil_SemiautoTower_OnCk": {
+        "desc": "坐标猜的",
+        "roi": [
+            659,
+            384,
+            124,
+            76
+        ]
+    },
+    "SemiAuto_Evil_SemiautoTower_InManual": {
+        "roi": [
+            1071,
+            633,
+            82,
+            46
+        ],
+        "target": [
+            1060,
+            34,
+            2,
+            2
+        ]
+    },
+    "SemiAuto_Evil_SemiautoTower_InAuto": {
+        "roi": [
+            35,
+            600,
+            140,
+            54
+        ]
+    },
+    "SemiAuto_Evil_SemiautoTower_ToNextRound": {
+        "roi": [
+            1013,
+            655,
+            135,
+            38
+        ]
+    },
+    "SemiAuto_Evil_SemiautoTower_Defeat": {
+        "roi": [
+            665,
+            643,
+            94,
+            43
+        ],
+        "target": [
+            574,
+            662,
+            2,
+            2
+        ]
+    },
+    "SemiAuto_LastNight_Ind": {
+        "roi": [
+            182,
+            35,
+            213,
+            101
+        ]
+    },
+    "SemiAuto_LastNight_MenuPage": {
+        "roi": [
+            162,
+            3,
+            207,
+            67
+        ]
+    },
+    "SemiAuto_LastNight_GoBattle": {
+        "roi": [
+            1018,
+            640,
+            151,
+            45
+        ]
+    },
+    "SemiAuto_LastNight_InBattle": {
+        "target": [
+            1060,
+            35,
+            2,
+            2
+        ]
+    },
+    "SemiAuto_LastNight_ReButt": {
+        "roi": [
+            944,
+            655,
+            129,
+            38
+        ]
+    },
+    "SemiAuto_SRef_SequentialRefined": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    816,
+                    654,
+                    102,
+                    36
+                ],
+                "expected": [
+                    "连续精炼",
+                    "連續煉製"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "SemiAuto_SRef_SubMenu": {
+        "roi": [
+            576,
+            159,
+            133,
+            76
+        ]
+    },
+    "SemiAuto_SRef_QuotaIsMax": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    819,
+                    340,
+                    12,
+                    28
+                ],
+                "lower": [
+                    [
+                        0,
+                        0,
+                        0
+                    ]
+                ],
+                "upper": [
+                    [
+                        255,
+                        255,
+                        255
+                    ]
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "SemiAuto_SRef_TabMax": {
+        "roi": [
+            790,
+            279,
+            60,
+            34
+        ]
+    },
+    "SemiAuto_SRef_HaltOnSuccess_TrunOff": {
+        "roi": [
+            853,
+            408,
+            28,
+            14
+        ]
+    },
+    "SemiAuto_SRef_ButtStr": {
+        "roi": [
+            652,
+            514,
+            49,
+            33
+        ]
+    },
+    "SemiAuto_SRef_Skip": {
+        "roi": [
+            1057,
+            630,
+            78,
+            52
+        ],
+        "template": [
+            "UI_TalkSkip.png"
+        ],
+        "green_mask": true
+    },
+    "SemiAuto_SRef_Result": {
+        "roi": [
+            612,
+            491,
+            60,
+            40
+        ]
+    }
+}

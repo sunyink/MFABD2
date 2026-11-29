@@ -1,6 +1,7 @@
 {
     "Setup_Str": {
         "desc": "流程开发说明：_Str为总触发器=强制运行所有。| _Entry为选择性入口=按需 | 节点_Switch为开关，运行一次后续操作 | 可根据入口选择需要的操作开关~",
+        "max_hit": 1,
         "next": [
             "[JumpBack]Setup_Main_Switch",
             "[JumpBack]Setup_Equip_Switch",
@@ -15,6 +16,7 @@
         ]
     },
     "Setup_Entry1_Swich": {
+        "desc": "操作方式闸:箱庭左下出现虚拟方向键=「选择操作方式」为键盘(即方向键操控),需改为「点击地面」。注意「角色移动方向」(360度方向移动/8个方向固定)不是判据,别被文案带偏。点击地面模式下该键不显示,实测模板分0.73 vs 0.00",
         "recognition": "And",
         "all_of": [
             "Sub_<Setup_Entry1_Swich>_M",
@@ -25,7 +27,7 @@
         "next": [
             "Setup_Main_Switch"
         ],
-        "focus": "SMSP.触发设置按需调整,原因:移动方式不应为方向键"
+        "focus": "SMSP.触发设置按需调整,原因:选择操作方式为键盘(箱庭左下有虚拟方向键),应为点击地面"
     },
     "Sub_<Setup_Entry1_Swich>_M": {
         "recognition": "Or",
@@ -83,7 +85,7 @@
         "green_mask": true
     },
     "Rec_<Setup_Entry1_Swich>_Tpl": {
-        "desc": "[识别]方向键存在",
+        "desc": "[识别]虚拟方向键存在(选择操作方式=键盘时显示;点击地面模式无此键)",
         "recognition": "TemplateMatch",
         "roi": [
             134,
@@ -690,7 +692,30 @@
             "card_name": "SetSkill",
             "cycle_type": "g_daily"
         },
+        "next": [
+            "Setup_SkillScan_Success_Patch"
+        ],
         "focus": "Set.全技能检查通过~"
+    },
+    "Setup_SkillScan_Success_Patch": {
+        "desc": "[旁作用]全技能检查通过 ⇒ 本 task 内技能栏位不会是空的，关掉吸取技能组三个「未设置」候选（Collect_Skill3_1/3_2/3_3_Nothing），各栏分流少认一次模板。补丁只在本 task 生效；当天已检查过（Setup_Skill_Swich 不放行）或前置助手关闭时走不到这里，候选保持开启。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "PatchPipeline",
+        "custom_action_param": {
+            "patches": {
+                "Collect_Skill3_1_Nothing": {
+                    "enabled": false
+                },
+                "Collect_Skill3_2_Nothing": {
+                    "enabled": false
+                },
+                "Collect_Skill3_3_Nothing": {
+                    "enabled": false
+                }
+            }
+        },
+        "post_delay": 0
     },
     "Setup_Scan_Error_PreVerdict": {
         "max_hit": 1,
@@ -732,7 +757,8 @@
                 },
                 "Collect_TargetMap1-2": {
                     "expected": [
-                        "卢戈森林"
+                        "卢戈森林",
+                        "盧戈森林"
                     ],
                     "next": [
                         "Collect_ClickTeleporCircleIco",
@@ -742,12 +768,13 @@
                 "Collect_ClickBackOnSecureMap": {
                     "next": [],
                     "expected": [
-                        "卢戈森林"
+                        "卢戈森林",
+                        "盧戈森林"
                     ]
                 },
-                "Collect_ClickTelepor_TargetClass_PurpleProcess": {
+                "Collect_ClickTelepor_TargetClass_Purple": {
                     "next": [
-                        "Collect_ClickTelepor_TargetClass_PurpleProcess"
+                        "Collect_ClickTelepor_TargetClass_Purple"
                     ],
                     "timeout": 5000,
                     "max_hit": 5
@@ -777,7 +804,8 @@
             47
         ],
         "expected": [
-            "卢戈镇"
+            "卢戈镇",
+            "盧戈鎮"
         ],
         "action": "Click",
         "target": [
@@ -810,6 +838,7 @@
         "focus": "Set.技能摆放-复审校验不通过\n\n开始技能复位"
     },
     "Setup_Main_Switch": {
+        "desc": "主设置链总入口,各Entry与Setup_Str共用。链跑完或中途识别失败退栈回到这里后,统一由Setup_Main_Exit回箱庭。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
@@ -817,10 +846,30 @@
             "Rec_SandBox_Run_Tpl"
         ],
         "next": [
+            "[JumpBack]Setup_Main_Begin",
+            "Setup_Main_Exit"
+        ]
+    },
+    "Setup_Main_Begin": {
+        "desc": "主设置链开场,只走一次。退栈回来时已用完,让位给Setup_Main_Exit,不会重跑整条链。",
+        "max_hit": 1,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
             "Setup_Main_Into_Pre"
         ]
     },
+    "Setup_Main_Exit": {
+        "desc": "主设置链收尾复位:仍停在设置页时退回箱庭,已在箱庭则一拍即过。链内各项识别失败不单独写on_error,默认退栈到此处理。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Global_ToSandBox_Enter",
+            "Global_ToSandBox"
+        ]
+    },
     "Setup_Main_Into_Pre": {
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
             "Global_HomeButton_Once"
@@ -835,6 +884,7 @@
         "focus": "Setup.主设置修改开始"
     },
     "Setup_Main_Into": {
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             "Rec_HomePage_GA_Ocr",
@@ -870,6 +920,7 @@
         "focus": "主设置菜单"
     },
     "Setup_MainSetup_Into": {
+        "max_hit": 3,
         "recognition": "OCR",
         "roi": [
             646,
@@ -878,7 +929,8 @@
             609
         ],
         "expected": [
-            "设置"
+            "设置",
+            "設定"
         ],
         "action": "Click",
         "post_wait_freezes": 500,
@@ -888,16 +940,39 @@
         ]
     },
     "Setup_Main_Move": {
-        "recognition": "OCR",
-        "roi": [
-            815,
-            57,
-            375,
-            397
+        "desc": "按选择操作方式标题定位点击地面选项,输出按钮框供状态检查与点击。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^选择操作方式$",
+                    "^選擇操作方式$"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    20,
+                    700,
+                    80
+                ],
+                "expected": [
+                    "^点击地面$",
+                    "^點擊地板$"
+                ]
+            }
         ],
-        "expected": [
-            "点击地面"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_Move_Ck",
             "[JumpBack]Setup_Main_Move_Chg"
@@ -922,11 +997,14 @@
         ]
     },
     "Setup_Main_Move_Chg": {
+        "desc": "max_hit兜底:Ck色核永远不过时(游戏改版换高亮色),否则[JumpBack]无限点击",
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_Move",
         "post_delay": 3000
     },
     "Setup_Main_Tab_2": {
+        "max_hit": 3,
         "recognition": "OCR",
         "roi": [
             172,
@@ -935,7 +1013,8 @@
             363
         ],
         "expected": [
-            "图像"
+            "图像",
+            "圖像"
         ],
         "action": "Click",
         "target_offset": [
@@ -969,17 +1048,38 @@
         ]
     },
     "Setup_Main_Blurry": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            805,
-            97,
-            370,
-            91
+        "desc": "按战场模糊标题定位下方不使用按钮。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^战场模糊$",
+                    "^場域模糊$"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    25,
+                    700,
+                    100
+                ],
+                "expected": [
+                    "^不使用$"
+                ]
+            }
         ],
-        "expected": [
-            "不使用"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_Blurry_Ck",
             "[JumpBack]Setup_Main_Blurry_Chg"
@@ -1004,22 +1104,44 @@
         ]
     },
     "Setup_Main_Blurry_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_Blurry",
         "post_delay": 3000
     },
     "Setup_Main_Resolution": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            448,
-            286,
-            229,
-            39
+        "desc": "按分辨率标题定位下方FHD选项,兼容标题旁帮助图标。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^分辨率",
+                    "^解析度"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    25,
+                    700,
+                    100
+                ],
+                "expected": [
+                    "^FHD$"
+                ]
+            }
         ],
-        "expected": [
-            "FHD"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_Resolution_Ck",
             "[JumpBack]Setup_Main_Resolution_Chg"
@@ -1044,22 +1166,45 @@
         ]
     },
     "Setup_Main_Resolution_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_Resolution",
         "post_delay": 3000
     },
     "Setup_Main_StartUI": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            454,
-            414,
-            349,
-            40
+        "desc": "按游戏开始界面标题定位主界面选项。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^游戏开始界面",
+                    "^開始遊戲畫面"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    15,
+                    700,
+                    90
+                ],
+                "expected": [
+                    "^主界面$",
+                    "^主畫面$"
+                ]
+            }
         ],
-        "expected": [
-            "主界面"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_StartUI_Ck",
             "[JumpBack]Setup_Main_StartUI_Chg"
@@ -1084,22 +1229,44 @@
         ]
     },
     "Setup_Main_StartUI_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_StartUI",
         "post_delay": 3000
     },
     "Setup_Main_freshRate": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            823,
-            567,
-            345,
-            43
+        "desc": "按刷新率标题定位30FPS选项,不依赖固定行高。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^屏幕刷新率",
+                    "^更新率"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    25,
+                    700,
+                    100
+                ],
+                "expected": [
+                    "^60(?:\\s*FPS)?$"
+                ]
+            }
         ],
-        "expected": [
-            "30"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_freshRate_Ck",
             "[JumpBack]Setup_Main_freshRate_Chg"
@@ -1119,17 +1286,21 @@
             83
         ],
         "count": 10,
+        "timeout": 2000,
         "next": [
             "Setup_Main_SkipAv",
             "[JumpBack]Setup_Main_Swip"
         ]
     },
     "Setup_Main_freshRate_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_freshRate",
         "post_delay": 3000
     },
     "Setup_Main_Swip": {
+        "desc": "图像页向下翻找过场动画与剪影设置,两段共用3次滑动预算。画面变化后回到调用方重新识别目标,不要求设置行落在固定高度。",
+        "max_hit": 3,
         "action": "Custom",
         "custom_action": "SmartAction",
         "custom_action_param": {
@@ -1142,7 +1313,7 @@
                 ],
                 "end": [
                     810,
-                    25
+                    100
                 ],
                 "duration": 700,
                 "end_hold": 1000,
@@ -1162,17 +1333,40 @@
         }
     },
     "Setup_Main_SkipAv": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            816,
-            180,
-            355,
-            99
+        "desc": "借同排的仅观看新技能文字框向右定位关闭按钮,标题滚出屏幕时仍可识别。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^仅观看新技能$",
+                    "^僅觀看新技能$"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    250,
+                    -15,
+                    320,
+                    30
+                ],
+                "expected": [
+                    "^关闭$",
+                    "^關閉$"
+                ]
+            }
         ],
-        "expected": [
-            "关闭"
-        ],
+        "box_index": 1,
+        "timeout": 2000,
         "next": [
             "Setup_Main_SkipAv_Ck",
             "[JumpBack]Setup_Main_SkipAv_Chg"
@@ -1192,27 +1386,51 @@
             83
         ],
         "count": 10,
+        "timeout": 2000,
         "next": [
-            "Setup_Main_Silhouette"
+            "Setup_Main_Silhouette",
+            "[JumpBack]Setup_Main_Swip"
         ]
     },
     "Setup_Main_SkipAv_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_SkipAv",
         "post_delay": 3000
     },
     "Setup_Main_Silhouette": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            454,
-            368,
-            344,
-            79
+        "desc": "先定位剪影模式标题,再识别下方的使用按钮,输出按钮框供选中检查与点击。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    400,
+                    55,
+                    790,
+                    580
+                ],
+                "expected": [
+                    "^剪影模式$"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    30,
+                    670,
+                    130
+                ],
+                "expected": [
+                    "^使用$"
+                ]
+            }
         ],
-        "expected": [
-            "使用"
-        ],
+        "box_index": 1,
+        "timeout": 2000,
         "next": [
             "Setup_Main_Silhouette_Ck",
             "[JumpBack]Setup_Main_Silhouette_Chg"
@@ -1237,11 +1455,13 @@
         ]
     },
     "Setup_Main_Silhouette_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_Silhouette",
         "post_delay": 3000
     },
     "Setup_Main_Tab_3": {
+        "max_hit": 3,
         "recognition": "OCR",
         "roi": [
             172,
@@ -1250,7 +1470,8 @@
             363
         ],
         "expected": [
-            "声音"
+            "声音",
+            "聲音"
         ],
         "action": "Click",
         "target_offset": [
@@ -1284,16 +1505,38 @@
         ]
     },
     "Setup_Main_ShoundOff": {
-        "recognition": "OCR",
-        "roi": [
-            931,
-            130,
-            122,
-            37
+        "desc": "按开启声音标题定位不使用按钮,不误选下方其他声音开关。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^开启声音",
+                    "^開啟聲音"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    25,
+                    700,
+                    100
+                ],
+                "expected": [
+                    "^不使用$"
+                ]
+            }
         ],
-        "expected": [
-            "不使用"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_ShoundOff_Ck",
             "[JumpBack]Setup_Main_ShoundOff_Chg"
@@ -1318,12 +1561,14 @@
         ]
     },
     "Setup_Main_ShoundOff_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_ShoundOff",
         "post_delay": 3000,
         "focus": "SM.设定变更关闭声音"
     },
     "Setup_Main_Tab_4": {
+        "max_hit": 3,
         "recognition": "OCR",
         "roi": [
             172,
@@ -1366,17 +1611,38 @@
         ]
     },
     "Setup_Main_YellowPin": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            823,
-            132,
-            344,
-            38
+        "desc": "按黄色圆点标题定位不使用按钮。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^黄色圆点$",
+                    "^黃色圓點$"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    25,
+                    700,
+                    100
+                ],
+                "expected": [
+                    "^不使用$"
+                ]
+            }
         ],
-        "expected": [
-            "不使用"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_YellowPin_Ck",
             "[JumpBack]Setup_Main_YellowPin_Chg"
@@ -1401,22 +1667,44 @@
         ]
     },
     "Setup_Main_YellowPin_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_YellowPin",
         "post_delay": 3000
     },
     "Setup_Main_ClothingChange": {
-        "desc": "小区域,更新位置需要跟进",
-        "recognition": "OCR",
-        "roi": [
-            826,
-            287,
-            343,
-            40
+        "desc": "按新服装更换建议标题定位不使用按钮,与黄色圆点开关分开识别。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    340,
+                    45,
+                    875,
+                    600
+                ],
+                "expected": [
+                    "^新服装更换建议$",
+                    "^新服[装裝]替[换換]建議$"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "Title",
+                "roi_offset": [
+                    0,
+                    25,
+                    700,
+                    100
+                ],
+                "expected": [
+                    "^不使用$"
+                ]
+            }
         ],
-        "expected": [
-            "不使用"
-        ],
+        "box_index": 1,
         "next": [
             "Setup_Main_ClothingChange_Ck",
             "[JumpBack]Setup_Main_ClothingChange_Chg"
@@ -1442,6 +1730,7 @@
         ]
     },
     "Setup_Main_ClothingChange_Chg": {
+        "max_hit": 2,
         "action": "Click",
         "target": "Setup_Main_ClothingChange",
         "post_delay": 3000
@@ -1526,7 +1815,8 @@
             45
         ],
         "expected": [
-            "装备"
+            "装备",
+            "裝備"
         ],
         "anchor": "Setup_EquipUp",
         "next": [
@@ -1544,7 +1834,8 @@
             69
         ],
         "expected": [
-            "级别"
+            "级别",
+            "等級"
         ],
         "next": [
             "[JumpBack]Setup_EquipUp_MJ",
@@ -1724,7 +2015,8 @@
             34
         ],
         "expected": [
-            "键分解"
+            "键分解",
+            "一併分解"
         ],
         "next": [
             "Setup_EquipDec_Hub"
@@ -1747,7 +2039,8 @@
             121
         ],
         "expected": [
-            "键分解"
+            "键分解",
+            "一併分解"
         ],
         "action": "Click",
         "post_delay": 1000,
@@ -1762,7 +2055,8 @@
             56
         ],
         "expected": [
-            "级别"
+            "级别",
+            "等級"
         ],
         "next": [
             "[JumpBack]Setup_EquipDec_UP",
@@ -2011,7 +2305,8 @@
             99
         ],
         "expected": [
-            "天赋技能"
+            "天赋技能",
+            "天賦技能"
         ],
         "action": "Click",
         "target": [
@@ -2059,7 +2354,8 @@
             99
         ],
         "expected": [
-            "天赋技能"
+            "天赋技能",
+            "天賦技能"
         ],
         "action": "Swipe",
         "begin": [
@@ -2165,11 +2461,62 @@
         ],
         "post_delay": 500,
         "next": [
+            "Setup_SetSkill_tab3_Resort1"
+        ]
+    },
+    "Setup_SetSkill_tab3_Resort1": {
+        "desc": "清空快捷栏后切一次图钉组，让刚取消的技能回到原位 | 取消选择后列表不会自己恢复排序，上次选中的卡仍排在最前、与同种技能分开，不切一次就会被3-1再选回来。切换方式同各技能后的Shake。",
+        "action": "Click",
+        "target": [
+            309,
+            412,
+            8,
+            8
+        ],
+        "post_delay": 500,
+        "next": [
+            "Setup_SetSkill_tab3_Resort2"
+        ]
+    },
+    "Setup_SetSkill_tab3_Resort2": {
+        "action": "Click",
+        "target": [
+            379,
+            410,
+            11,
+            8
+        ],
+        "post_delay": 500,
+        "next": [
+            "Setup_SetSkill_3-1_Ready",
             "Setup_SetSkill_3-1",
             "[JumpBack]Setup_SetSkill_3-1_Swip"
         ]
     },
+    "Setup_SetSkill_3-1_Ready": {
+        "desc": "探查组的第一张已在屏幕左半边，整组都在屏内，可以直接比等级 | 同种技能排在一起且一组不超过5张，组头在左半屏时后面几张不会被切出屏外；组头在右半屏时轮到Setup_SetSkill_3-1先拖过来。",
+        "recognition": "OCR",
+        "roi": [
+            110,
+            580,
+            530,
+            33
+        ],
+        "expected": [
+            "探查",
+            "搜索"
+        ],
+        "timeout": 3000,
+        "next": [
+            "Setup_SetSkill_3-1_Pick"
+        ],
+        "on_error": [
+            "Setup_SetSkill_3-1_Fallback",
+            "Global_Null"
+        ]
+    },
     "Setup_SetSkill_3-1": {
+        "desc": "找到探查组，把组头拖到第2格，让整组进入屏幕 | 只在3-1_Ready没认到时轮到本节点，此时最左边的探查就是组头。列表到底拖不动时，这一组本来就在末尾、已经完整，照样往下挑。名称框同时供挑选与兜底节点借用。",
         "recognition": "OCR",
         "roi": [
             110,
@@ -2178,7 +2525,73 @@
             33
         ],
         "expected": [
-            "探查"
+            "探查",
+            "搜索"
+        ],
+        "action": "Swipe",
+        "end": [
+            244,
+            593,
+            10,
+            10
+        ],
+        "end_hold": 800,
+        "duration": 500,
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "Setup_SetSkill_3-1_Pick"
+        ],
+        "on_error": [
+            "Setup_SetSkill_3-1_Fallback",
+            "Global_Null"
+        ]
+    },
+    "Setup_SetSkill_3-1_Pick": {
+        "desc": "在探查组里选等级最高的一张放进快捷栏 | 认出屏内所有探查名称，再读各自下方的等级，按等级节点 expected 的先后取最靠前的一档；输出等级框，向上偏移点到同一张卡的卡面。等级字有两种高度（未满级的带进度条），点击落点随之差约10像素，仍在卡面内。",
+        "recognition": "And",
+        "all_of": [
+            "Setup_SetSkill_3-1",
+            "Rec_<Setup_SetSkill_3-1_Pick>_Rank"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "target_offset": [
+            0,
+            -130,
+            0,
+            0
+        ],
+        "next": [
+            "Setup_SetSkill_3-1_Shake1"
+        ],
+        "focus": "Set.探查：按等级选卡"
+    },
+    "Rec_<Setup_SetSkill_3-1_Pick>_Rank": {
+        "desc": "探查各张卡名称下方的等级，按想要的先后排列 | 传说＞达人＞高手＞进阶＞升星＞初级。可升星时等级被按钮盖住，只能确定不是满级传说，排在已知的初级之前。简繁写进同一项，保证每一档只占一个位置。",
+        "recognition": "OCR",
+        "roi": "Setup_SetSkill_3-1",
+        "roi_offset": [
+            -10,
+            42,
+            20,
+            20
+        ],
+        "expected": [
+            "[传傳][说說]",
+            "[达達]人",
+            "高手",
+            "[进進][阶階]",
+            "升星",
+            "初[级級]|新手"
+        ],
+        "order_by": "Expected"
+    },
+    "Setup_SetSkill_3-1_Fallback": {
+        "desc": "读不出任何等级时退回旧做法，选最左边那张探查 | 挑选超时后经on_error进入；宁可选到低等级，也不让快捷栏缺探查。",
+        "recognition": "Or",
+        "any_of": [
+            "Setup_SetSkill_3-1"
         ],
         "action": "Click",
         "target_offset": [
@@ -2189,7 +2602,8 @@
         ],
         "next": [
             "Setup_SetSkill_3-1_Shake1"
-        ]
+        ],
+        "focus": "Set.探查等级未读出，改选最左一张"
     },
     "Setup_SetSkill_3-1_Swip": {
         "max_hit": 2,
@@ -2416,12 +2830,36 @@
             "Setup_SetSkill_LiftYew_ReLiftEnd"
         ],
         "next": [
+            "Setup_SetSkill_3-4_Ready",
             "Setup_SetSkill_3-4",
             "[JumpBack]Setup_SetSkill_SwipMini",
             "[JumpBack]Setup_SetSkill_3to4_Swip"
         ]
     },
+    "Setup_SetSkill_3-4_Ready": {
+        "desc": "传送组的第一张已在屏幕左半边，整组都在屏内，可以直接比等级 | 判据同Setup_SetSkill_3-1_Ready；前面已选的三张排在最前，不影响传送组的连续。",
+        "recognition": "OCR",
+        "roi": [
+            110,
+            580,
+            530,
+            33
+        ],
+        "expected": [
+            "生成魔法阵",
+            "創建魔法陣"
+        ],
+        "timeout": 3000,
+        "next": [
+            "Setup_SetSkill_3-4_Pick"
+        ],
+        "on_error": [
+            "Setup_SetSkill_3-4_Fallback",
+            "Global_Null"
+        ]
+    },
     "Setup_SetSkill_3-4": {
+        "desc": "找到传送组，把组头拖到第2格，让整组进入屏幕 | 只在3-4_Ready没认到时轮到本节点，其余同Setup_SetSkill_3-1。",
         "recognition": "OCR",
         "roi": [
             110,
@@ -2430,7 +2868,73 @@
             33
         ],
         "expected": [
-            "生成魔法阵"
+            "生成魔法阵",
+            "創建魔法陣"
+        ],
+        "action": "Swipe",
+        "end": [
+            244,
+            593,
+            10,
+            10
+        ],
+        "end_hold": 800,
+        "duration": 500,
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "Setup_SetSkill_3-4_Pick"
+        ],
+        "on_error": [
+            "Setup_SetSkill_3-4_Fallback",
+            "Global_Null"
+        ]
+    },
+    "Setup_SetSkill_3-4_Pick": {
+        "desc": "在传送组里选非传说中等级最高的一张放进快捷栏 | 结构同Setup_SetSkill_3-1_Pick，只是等级先后不同。传说级传送默认停在当前图、不保证有传送阵，所以只在组里全是传说时才选它。",
+        "recognition": "And",
+        "all_of": [
+            "Setup_SetSkill_3-4",
+            "Rec_<Setup_SetSkill_3-4_Pick>_Rank"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "target_offset": [
+            0,
+            -130,
+            0,
+            0
+        ],
+        "next": [
+            "Setup_SetSkill_3-4_Shake1"
+        ],
+        "focus": "Set.传送：按等级选卡"
+    },
+    "Rec_<Setup_SetSkill_3-4_Pick>_Rank": {
+        "desc": "传送各张卡名称下方的等级，按想要的先后排列 | 达人＞高手＞进阶＞初级＞升星＞传说。升星卡可能是没满级的传说，排在所有已知的非传说之后。",
+        "recognition": "OCR",
+        "roi": "Setup_SetSkill_3-4",
+        "roi_offset": [
+            -10,
+            42,
+            20,
+            20
+        ],
+        "expected": [
+            "[达達]人",
+            "高手",
+            "[进進][阶階]",
+            "初[级級]|新手",
+            "升星",
+            "[传傳][说說]"
+        ],
+        "order_by": "Expected"
+    },
+    "Setup_SetSkill_3-4_Fallback": {
+        "desc": "读不出任何等级时退回旧做法，选最左边那张传送 | 挑选超时后经on_error进入；宁可选到传说，也不让快捷栏缺传送。",
+        "recognition": "Or",
+        "any_of": [
+            "Setup_SetSkill_3-4"
         ],
         "action": "Click",
         "target_offset": [
@@ -2441,7 +2945,8 @@
         ],
         "next": [
             "Setup_SetSkill_3-4_Shake1"
-        ]
+        ],
+        "focus": "Set.传送等级未读出，改选最左一张"
     },
     "Setup_SetSkill_4to5_Swip": {
         "max_hit": 2,
@@ -2514,7 +3019,8 @@
             33
         ],
         "expected": [
-            "制伏"
+            "制伏",
+            "壓制"
         ],
         "action": "Click",
         "target_offset": [

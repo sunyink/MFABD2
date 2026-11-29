@@ -1,0 +1,263 @@
+{
+    "Collect_Skill_Tap3": {
+        "target": [
+            1215,
+            672,
+            4,
+            6
+        ]
+    },
+    "Collect_Skill3_1": {
+        "target": [
+            1045,
+            660,
+            11,
+            11
+        ]
+    },
+    "Collect_Skill3_1_Used": {
+        "roi": [
+            1017,
+            629,
+            67,
+            68
+        ]
+    },
+    "Collect_Skill3_1_Nothing": {
+        "desc": "[PC覆盖·2026-08-28] 原 roi 是 [1002,651,10,10],那是 base Collect_Skill3_1 的 target 不是 roi——10x10 装不下 28x29 的 Skill-Nothing_PC.png,本判定从来没命中过。改为与 3-1 栏位本体对齐(取 Collect_Skill3_1_Used 的框)。",
+        "roi": [
+            1017,
+            629,
+            67,
+            68
+        ],
+        "template": [
+            "Skill-Nothing_PC.png"
+        ]
+    },
+    "Collect_Skill3_2": {
+        "all_of": [
+            {
+                "sub_name": "TemplateMatch",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    985,
+                    555,
+                    72,
+                    69
+                ],
+                "template": [
+                    "Skill1-2~5_PC.png"
+                ]
+            },
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1009,
+                    583,
+                    5,
+                    11
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        0,
+                        0,
+                        240
+                    ]
+                ],
+                "upper": [
+                    [
+                        30,
+                        3,
+                        255
+                    ]
+                ],
+                "count": 25
+            }
+        ]
+    },
+    "Collect_Skill3_3": {
+        "all_of": [
+            "Rec_<Collect_Skill3_3>_Tpl",
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1044,
+                    521,
+                    14,
+                    7
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        0,
+                        0,
+                        240
+                    ]
+                ],
+                "upper": [
+                    [
+                        30,
+                        3,
+                        255
+                    ]
+                ],
+                "count": 60
+            }
+        ]
+    },
+    "Rec_<Collect_Skill3_3>_Tpl": {
+        "roi": [
+            1018,
+            489,
+            66,
+            64
+        ],
+        "template": [
+            "Skill3-2_PC.png"
+        ]
+    },
+    "Collect_Skill3_2_Used": {
+        "all_of": [
+            {
+                "sub_name": "TemplateMatch",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    985,
+                    555,
+                    72,
+                    69
+                ],
+                "template": [
+                    "Skill1-2~5_PC.png"
+                ]
+            },
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1007,
+                    583,
+                    7,
+                    11
+                ],
+                "lower": [
+                    [
+                        138,
+                        138,
+                        138
+                    ]
+                ],
+                "upper": [
+                    [
+                        158,
+                        158,
+                        158
+                    ]
+                ],
+                "count": 45
+            }
+        ]
+    },
+    "Collect_Skill3_2_Depleted": {
+        "roi": [
+            995,
+            594,
+            45,
+            21
+        ]
+    },
+    "Collect_Skill3_3_perOcr": {
+        "roi": [
+            1025,
+            526,
+            45,
+            21
+        ]
+    },
+    "Collect_Skill3_2_Nothing": {
+        "roi": [
+            985,
+            555,
+            72,
+            69
+        ],
+        "template": [
+            "Skill-Nothing_PC.png"
+        ]
+    },
+    "Collect_Skill3_3_Nothing": {
+        "roi": [
+            1018,
+            489,
+            66,
+            64
+        ],
+        "template": [
+            "Skill-Nothing_PC.png"
+        ]
+    },
+    "Collect_Skill3_5_perOcr": {
+        "roi": [
+            1169,
+            531,
+            46,
+            20
+        ]
+    },
+    "Collect_Skill3_5": {
+        "all_of": [
+            "Rec_<Collect_Skill3_5>_Tpl",
+            {
+                "sub_name": "ColorMatch",
+                "recognition": "ColorMatch",
+                "roi": [
+                    1195,
+                    524,
+                    8,
+                    10
+                ],
+                "method": 40,
+                "lower": [
+                    [
+                        0,
+                        0,
+                        240
+                    ]
+                ],
+                "upper": [
+                    [
+                        30,
+                        3,
+                        255
+                    ]
+                ],
+                "count": 30
+            }
+        ]
+    },
+    "Rec_<Collect_Skill3_5>_Tpl": {
+        "roi": [
+            1160,
+            492,
+            74,
+            70
+        ]
+    },
+    "Collect_Skill_FeedRefresh_Open": {
+        "target": [
+            132,
+            103,
+            10,
+            10
+        ]
+    },
+    "Agt_LootFeed_Layout": {
+        "attach": {
+            "base": "pc"
+        }
+    }
+}

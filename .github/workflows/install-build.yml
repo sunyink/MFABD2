@@ -7,6 +7,14 @@ on:
         description: "Resolved by install.yml: ci, beta, alpha, or release"
         type: string
         required: true
+      mfaa_commit:
+        description: "Optional six-character commit from sunyink/MFAAvalonia:mfabd2"
+        type: string
+        default: ""
+      mfaa_fallback:
+        description: "Use the requirements.txt client when mfaa_commit cannot be resolved (tag releases)"
+        type: boolean
+        default: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -65,16 +73,32 @@ jobs:
         id: parse_config
         run: python3 scripts/detect_maa_version.py parse
 
-      # [修改] 下载资源 (改用 steps.parse_config.outputs.mfaa_tag)
+      - name: Resolve optional MFAA fork build
+        id: mfaa_source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ steps.parse_config.outputs.mfaa_tag }}
+          FORK_COMMIT: ${{ inputs.mfaa_commit }}
+          FALLBACK: ${{ inputs.mfaa_fallback }}
+        run: python3 scripts/mfaa_source.py resolve --tag "$UPSTREAM_TAG" --commit "$FORK_COMMIT" --fallback "$FALLBACK"
+
+      # 探测与最终打包必须使用同一来源；留空覆盖输入时沿用 requirements.txt。
       - name: Download MFAA for Detection
         uses: robinraju/release-downloader@28fc21f50d76778e7023361aa1f863e717d3d56f # v1
         with:
-          repository: MaaXYZ/MFAAvalonia
+          repository: ${{ steps.mfaa_source.outputs.repository }}
           latest: false
-          tag: ${{ steps.parse_config.outputs.mfaa_tag }}
+          tag: ${{ steps.mfaa_source.outputs.tag }}
           fileName: "MFAAvalonia-*-linux-x64*"
           out-file-path: "temp_detect"
           extract: true
+
+      - name: Verify selected fork build for detection
+        if: steps.mfaa_source.outputs.commit != ''
+        env:
+          MFAA_TAG: ${{ steps.mfaa_source.outputs.tag }}
+          MFAA_COMMIT: ${{ steps.mfaa_source.outputs.commit }}
+        run: python3 scripts/mfaa_source.py verify --root temp_detect --tag "$MFAA_TAG" --commit "$MFAA_COMMIT" --rid linux-x64
 
       # [急救] 下载覆盖内核（仅作拷贝源，随后原地覆盖 MFAA 自带内核）
       - name: Download Override Core for Detection
@@ -101,7 +125,9 @@ jobs:
       is_dev_version: ${{ steps.set_tag.outputs.is_dev_version }}
       version_type: ${{ steps.set_tag.outputs.version_type }}
       maa_version: ${{ steps.detect_maa.outputs.version }}
-      mfaa_tag: ${{ steps.parse_config.outputs.mfaa_tag }}
+      mfaa_tag: ${{ steps.mfaa_source.outputs.tag }}
+      mfaa_repository: ${{ steps.mfaa_source.outputs.repository }}
+      mfaa_commit: ${{ steps.mfaa_source.outputs.commit }}
       mfa_core_tag: ${{ steps.parse_config.outputs.mfa_core_tag }}
 
   android_check:
@@ -124,15 +150,15 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
       - name: Install maafw
         env:
           TARGET_VERSION: ${{ needs.meta.outputs.maa_version }}
         run: |
-            python -m pip install --upgrade pip
-            echo "📦 Installing maafw==$TARGET_VERSION (Linux)..."
-            python -m pip install maafw=="$TARGET_VERSION" json-with-comments
+          python -m pip install --upgrade pip
+          echo "📦 Installing maafw==$TARGET_VERSION (Linux)..."
+          python -m pip install maafw=="$TARGET_VERSION" json-with-comments
 
       - name: Restore Assets (Clone from Resource Repo)
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -141,7 +167,7 @@ jobs:
           ref: master
           path: temp_assets
           fetch-depth: 1
-      
+
       - name: Merge Assets
         shell: bash
         run: |
@@ -151,13 +177,17 @@ jobs:
 
       - name: Check Resource
         run: |
-            # 赋予执行权限，防止 Linux 下报错
-            chmod +x ./check_resource.py
-            python ./check_resource.py ./assets/
+          # 赋予执行权限，防止 Linux 下报错
+          chmod +x ./check_resource.py
+          python ./check_resource.py ./assets/
 
       # install / android 两条构建链都 needs 本 job，所以图标脚本只在这里验一次。
       - name: Check application icon preparation
         run: python scripts/verify_icons.py
+
+      # 发布 interface.json 的改写规则（scripts/release_interface.py）；产物本身在各构建 job 末尾再核一次。
+      - name: Check release interface rules
+        run: python scripts/verify_release_interface.py
   install:
     needs: [meta, resource_check]
     # PR 只跑资源检查，不跑完整构建
@@ -168,6 +198,8 @@ jobs:
     env:
       MAA_VERSION: ${{ needs.meta.outputs.maa_version }}
       MFAA_TAG: ${{ needs.meta.outputs.mfaa_tag }}
+      MFAA_REPOSITORY: ${{ needs.meta.outputs.mfaa_repository }}
+      MFAA_COMMIT: ${{ needs.meta.outputs.mfaa_commit }}
       MFA_CORE_TAG: ${{ needs.meta.outputs.mfa_core_tag }}
 
       # 解决 Windows 乱码问题
@@ -180,8 +212,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 打包进去的 Python 四个桌面平台统一 3.11.9（Windows 嵌入包的最后一个 3.11 二进制版），
+          # 依赖一律按 requirements.txt 装，不再按平台另指 numpy。
           # -------------------------------------------------------------------
-          # 🪟 Windows (x86_64) - 使用 Python 3.10
+          # 🪟 Windows (x86_64)
           # -------------------------------------------------------------------
           - os: win
             arch: x86_64
@@ -189,26 +223,24 @@ jobs:
             mfa_os: "win"
             mfa_arch: "x64"
             # Windows 专用配置
-            embed_version: "3.10.11" # Python 嵌入包版本
-            py_ver_short: "3.10"     # 用于 pip 参数
-            py_arch: "amd64"         # Python 官网文件名后缀
-            pip_plat: "win_amd64"    # pip 平台标签
-            numpy_req: "numpy<2"
+            embed_version: "3.11.9" # Python 嵌入包版本
+            py_ver_short: "3.11" # 用于 pip 参数
+            py_arch: "amd64" # Python 官网文件名后缀
+            pip_plat: "win_amd64" # pip 平台标签
 
           # -------------------------------------------------------------------
-          # 🪟 Windows (ARM64) - 使用 Python 3.11 (原生支持更好)
+          # 🪟 Windows (ARM64)
           # -------------------------------------------------------------------
           - os: win
             arch: aarch64
             runner: windows-latest
             mfa_os: "win"
             mfa_arch: "arm64"
-            # Windows 专用配置 (切到 3.11)
+            # Windows 专用配置
             embed_version: "3.11.9"
             py_ver_short: "3.11"
             py_arch: "arm64"
             pip_plat: "win_arm64"
-            numpy_req: "numpy>=2" # winarm64 没有<2的预编译包.
 
           # -------------------------------------------------------------------
           # 🍎 macOS (x64)
@@ -218,9 +250,8 @@ jobs:
             runner: macos-latest
             mfa_os: "osx"
             mfa_arch: "x64"
-            numpy_req: "numpy<2"
-            standalone_url: "https://github.com/indygreg/python-build-standalone/releases/download/20240107/cpython-3.10.13+20240107-x86_64-apple-darwin-install_only.tar.gz"
-            standalone_sha256: "47da6831e269ad6af603f59bbd4767636c5749bd70a24363c9cf003c32c8ecfc"
+            standalone_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20240415/cpython-3.11.9+20240415-x86_64-apple-darwin-install_only.tar.gz"
+            standalone_sha256: "9afd734f63a23783cf0257bef25c9231ffc80e7747486dc54cf72f325213fd15"
 
           # -------------------------------------------------------------------
           # 🍎 macOS (ARM64)
@@ -230,9 +261,8 @@ jobs:
             runner: macos-latest
             mfa_os: "osx"
             mfa_arch: "arm64"
-            numpy_req: "numpy<2"
-            standalone_url: "https://github.com/indygreg/python-build-standalone/releases/download/20240107/cpython-3.10.13+20240107-aarch64-apple-darwin-install_only.tar.gz"
-            standalone_sha256: "4d19a0509c274f360a5c250d71a2af7263ebaf898ecdb71427f3532cbc6b2cf7"
+            standalone_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20240415/cpython-3.11.9+20240415-aarch64-apple-darwin-install_only.tar.gz"
+            standalone_sha256: "7af7058f7c268b4d87ed7e08c2c7844ef8460863b3e679db3afdce8bb1eedfae"
 
           # -------------------------------------------------------------------
           # 🐧 Linux (x64)
@@ -242,7 +272,6 @@ jobs:
             runner: ubuntu-latest
             mfa_os: "linux"
             mfa_arch: "x64"
-            numpy_req: "numpy<2"
 
           # -------------------------------------------------------------------
           # 🐧 Linux (ARM64)
@@ -252,7 +281,6 @@ jobs:
             runner: ubuntu-latest
             mfa_os: "linux"
             mfa_arch: "arm64"
-            numpy_req: "numpy<2"
 
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -260,12 +288,12 @@ jobs:
           submodules: true
 
       # 设置构建环境的 Python (用于运行 install.py 等脚本)
-      # 这里的版本不影响 Windows 打包进去的嵌入式 Python 版本
+      # 这里的版本不影响 Windows 打包进去的嵌入式 Python 版本；与之同为 3.11 只为脚本只守一条版本线
       - name: Set up Build Environment
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.10"
-          cache: ""  # 禁用缓存，避免 macOS 上反序列化失败警告
+          python-version: "3.11"
+          cache: "" # 禁用缓存，避免 macOS 上反序列化失败警告
 
       # 显式指定 bash，确保在 Windows 上也能用 cp/rm/mkdir 等命令
       - name: Install Build Dependencies
@@ -288,13 +316,18 @@ jobs:
       - name: Download MFAAvalonia
         uses: robinraju/release-downloader@28fc21f50d76778e7023361aa1f863e717d3d56f # v1
         with:
-          repository: MaaXYZ/MFAAvalonia
+          repository: ${{ env.MFAA_REPOSITORY }}
           latest: false
           tag: ${{ env.MFAA_TAG }}
           # 直接使用 Matrix 里的变量，无需复杂判断
           fileName: "MFAAvalonia-*-${{ matrix.mfa_os }}-${{ matrix.mfa_arch }}*"
           out-file-path: "MFA"
           extract: true
+
+      - name: Verify selected MFAA fork package
+        if: env.MFAA_COMMIT != ''
+        shell: bash
+        run: python scripts/mfaa_source.py verify --root MFA --tag "$MFAA_TAG" --commit "$MFAA_COMMIT" --rid "${{ matrix.mfa_os }}-${{ matrix.mfa_arch }}"
 
       - name: Restore Assets (Clone from Resource Repo)
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -322,20 +355,19 @@ jobs:
         shell: bash
         run: |
           echo "⬇️ Downloading Python Embed ${{ matrix.embed_version }} for ${{ matrix.py_arch }}..."
-          
-          # 1. 下载：利用 Matrix 变量 (支持 3.10 和 3.11)
+
+          # 1. 下载：利用 Matrix 变量
           curl -L -o python_embed.zip "https://www.python.org/ftp/python/${{ matrix.embed_version }}/python-${{ matrix.embed_version }}-embed-${{ matrix.py_arch }}.zip"
 
           # 2. 解压 (Windows Runner 自带 7z)
           mkdir -p install/python
           7z x python_embed.zip -oinstall/python
-          
+
           # 开启 site 支持
           python3 -c "import pathlib; p = next(pathlib.Path('install/python').glob('*._pth')); p.write_text(p.read_text().replace('#import site', 'import site'))"
 
           # 3. 开启 site 支持
-          # 注意：这里我们构造 python3x._pth 文件名，因为 3.10 是 python310._pth，3.11 是 python311._pth
-          # 简单的做法是通配符，或者用 Python 脚本找
+          # 注意：._pth 文件名带版本号（3.11 是 python311._pth），所以用通配符找
           python3 -c "
           import pathlib
           import re
@@ -345,32 +377,16 @@ jobs:
           "
 
           echo "📦 Installing Dependencies for ${{ matrix.pip_plat }} (Python ${{ matrix.py_ver_short }})..."
-          
+
           # 4. 重点：安装依赖
           # 使用 --only-binary=:all: 强制下载 Wheel 包 (这对 Pillow/Numpy 在 Windows 上至关重要)
-          
-          # 使用 Python 精准剔除 numpy，防止误伤注释或其他包
-          python3 -c "
-          import re
-          with open('requirements.txt', 'r') as f_in, open('requirements_no_numpy.txt', 'w') as f_out:
-              for line in f_in:
-                  # 正则解释：
-                  # ^\s* : 行首允许有空格
-                  # numpy      : 必须是 numpy
-                  # \s* : 允许 numpy 后面有空格
-                  # ([<>=!~;]|$) : 后面必须跟着版本比较符、分号，或者是行尾
-                  if not re.match(r'^\s*numpy\s*([<>=!~;]|$)', line, re.IGNORECASE):
-                      f_out.write(line)
-          "
-
           python3 -m pip install \
             --platform ${{ matrix.pip_plat }} \
             --python-version ${{ matrix.py_ver_short }} \
             --only-binary=:all: \
             --no-cache-dir \
             --target install/python/Lib/site-packages \
-            "${{ matrix.numpy_req }}" \
-            -r requirements_no_numpy.txt \
+            -r requirements.txt \
             maafw==$MAA_VERSION
 
       # ----------------------------------------------------------------
@@ -384,7 +400,7 @@ jobs:
           # 失败重试和SHA校验
           curl -fL --retry 3 --retry-delay 2 -o python_mac.tar.gz "${{ matrix.standalone_url }}"
           echo "${{ matrix.standalone_sha256 }}  python_mac.tar.gz" | shasum -a 256 -c -
-          
+
           # 解压 (standalone 包结构通常是 python/install/...)
           mkdir -p temp_python
           tar -xzf python_mac.tar.gz -C temp_python
@@ -392,7 +408,7 @@ jobs:
           # 💡 调试输出一下目录结构，防止以后包结构又变
           echo "📂 预计解压后的目录结构如下："
           ls -la temp_python/python/
-          
+
           # 移动到 install/python
           mkdir -p install/python
           cp -r temp_python/python/* install/python/
@@ -400,23 +416,14 @@ jobs:
 
           # 设置权限 (非常重要)
           chmod +x install/python/bin/python3
-          
+
           echo "📦 Installing Dependencies (macOS)..."
           PY_EXEC="install/python/bin/python3"
-          
-          # 剔除 numpy
-          "$PY_EXEC" -c "
-          import re
-          with open('requirements.txt', 'r') as f_in, open('requirements_no_numpy.txt', 'w') as f_out:
-              for line in f_in:
-                  if not re.match(r'^\s*numpy\s*([<>=!~;]|$)', line, re.IGNORECASE):
-                      f_out.write(line)
-          "
-          
+
           # 安装依赖到便携版环境
           "$PY_EXEC" -m pip install --upgrade pip
-          "$PY_EXEC" -m pip install "${{ matrix.numpy_req }}" -r requirements_no_numpy.txt maafw==$MAA_VERSION
-          
+          "$PY_EXEC" -m pip install -r requirements.txt maafw==$MAA_VERSION
+
           # 清理缓存
           "$PY_EXEC" -m pip cache purge
           find install/python -name "__pycache__" -type d -exec rm -rf {} +
@@ -514,7 +521,7 @@ jobs:
                           os.chmod(dst / os.path.basename(n), 0o755)
                           print(f'    ✅ {os.path.basename(n)}')
           print('✅ Dylib repair complete')
-          " 
+          "
       # ----------------------------------------------------------------
       # 🏗️ 构建与组装
       # ----------------------------------------------------------------
@@ -538,17 +545,20 @@ jobs:
             cp -rf MFA/* install/
           fi
 
+      # 只剩 Windows EXE 图标：MFAA 运行时图标是 interface.json 的字段，已由 install.py
+      # 调用的 scripts/release_interface.py 连同图片一起写好，mac/linux 在这里无事可做。
       # 不要在这一步加 continue-on-error：脚本自己已经把「图标没贴上」降级成
       # status=degraded + ::warning 并退出 0，非零退出只剩「脚本根本跑不起来」，
       # 那种情况必须让构建停下来。
       - name: Apply optional application icons
+        if: matrix.os == 'win'
         id: icons
         shell: bash
         run: python scripts/prepare_icons.py "${{ matrix.os }}"
 
       # 声称贴上了就必须在产物里验得到，否则静默半成品会直接进发布包。
       - name: Verify applied application icons
-        if: steps.icons.outputs.status == 'applied'
+        if: matrix.os == 'win' && steps.icons.outputs.status == 'applied'
         shell: bash
         run: python scripts/prepare_icons.py "${{ matrix.os }}" --check
 
@@ -626,7 +636,7 @@ jobs:
           target_arch = '${{ matrix.mfa_arch }}'  # x64, arm64
 
           print(f'🎯 Target Runtime: {target_os}-{target_arch}')
-          
+
           # 定义需要保留的关键词
           keep_keywords = []
           keep_keywords.append(target_os)
@@ -738,8 +748,29 @@ jobs:
                   shutil.rmtree(p)
           "
 
+      # 打包时 pip 只做了解析：用包里的解释器、按发布时的内核库路径真导入一遍。
+      # Windows ARM64 的解释器在 x64 runner 上跑不起来，只能跳过。
+      - name: Verify bundled Python
+        if: matrix.os == 'macos' || (matrix.os == 'win' && matrix.arch == 'x86_64')
+        shell: bash
+        run: |
+          if [ "${{ matrix.os }}" = "win" ]; then
+            PY_EXEC="install/python/python.exe"
+          else
+            PY_EXEC="install/python/bin/python3"
+          fi
+          "$PY_EXEC" -B -s scripts/verify_bundled_python.py --python 3.11 \
+            --library-dir "install/runtimes/${{ matrix.mfa_os }}-${{ matrix.mfa_arch }}/native"
+
       - name: Verify packaged project identity statement
         run: python scripts/verify_branding.py install
+
+      # 上传前最后一道，必须排在所有碰 install/ 的步骤之后：install/interface.json 要与按源文件
+      # 重算的结果完全一致（拦 MFAA 合并、剥注释、图标等后续步骤的改动或覆盖），再过一遍发布约定。
+      # 规则在 scripts/release_interface.py，它是这个文件唯一的写入者。
+      - name: Verify release interface
+        shell: bash
+        run: python scripts/release_interface.py verify install --target "${{ matrix.os }}" --version "${{ needs.meta.outputs.tag }}"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -799,6 +830,13 @@ jobs:
             --jq '.workflow_run_id')
           [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Missing Android workflow run ID"; exit 1; }
           echo "Android build: https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id" >> "$GITHUB_STEP_SUMMARY"
+          # 派发接口交回 run ID 时，这条 run 不一定马上查得到：run 44462327172 紧接着 watch
+          # 就拿到 404，安卓那边照常建完，这一步却判了失败。先等它查得到（至多约 1 分钟），
+          # 仍查不到就交给 watch 照常报错。
+          for _ in $(seq 12); do
+            gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json status > /dev/null 2>&1 && break
+            sleep 5
+          done
           gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 10
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
@@ -1053,13 +1091,18 @@ jobs:
   notify:
     needs: [meta, install, release]
     # fork 没有上游通知密文；构建可继续，但不要让预期中的空密文把运行标红。
+    # QQ 推送暂停（2026-11-19）：NapCat 中继已停用，换上新中继之前不发。恢复时去掉下面的 `false &&`。
     if: >-
+      false &&
       always() &&
       github.repository == 'sunyink/MFABD2' &&
       needs.install.result == 'success' &&
       needs.release.result == 'success' &&
       (github.event_name == 'workflow_dispatch' || needs.meta.outputs.version_type != 'ci')
     runs-on: ubuntu-latest
+    # 发布在上一个 job 已经完成，通知送没送达都不改变构建结果。
+    # 送达失败由 Send Notification 自己写摘要并正常退出；这里兜住其余意外（解析提交信息出错、runner 故障等）。
+    continue-on-error: true
     steps:
       - name: Extract commit info
         id: commit-info
@@ -1143,7 +1186,13 @@ jobs:
           # 故 curl / jq 一律显式接管退出码，保证失败时诊断信息能打出来
           if [ -z "$NOTIFY_URL" ] || [ -z "$QMSG_GROUPS" ]; then
             echo "::error::NOTIFY_URL 或 QMSG_GROUPS 未配置"
-            exit 1
+            {
+              echo "### 构建通知未送达"
+              echo
+              echo "- NOTIFY_URL 或 QMSG_GROUPS 未配置"
+              echo "- 构建产物与 Release **不受影响**，失败的只是通知通道"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
 
           # 中继是自建的（NapCat + Cloudflare Tunnel），重启或隧道重连会留下秒级到十几秒的空窗，
@@ -1250,6 +1299,5 @@ jobs:
               fi
               echo "- 构建产物与 Release **不受影响**，失败的只是通知通道"
             } >> "$GITHUB_STEP_SUMMARY"
-            # 自建中继挂了需要人工介入，故意保持非零退出：让这次 run 标红充当故障告警
-            exit 1
+            # 不以非零退出告警：run 的成败只反映构建与发布。中继故障靠上面的 ::error:: 注解和摘要提示
           fi

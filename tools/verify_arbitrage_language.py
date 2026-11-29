@@ -29,24 +29,36 @@ from maa.agent.agent_server import AgentServer
 with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "custom_recognition", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"), \
+     patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
     from action.arbitrage_buy_precise import buy_overrides
     from action.arbitrage_sell_quantity import parse_quantity
     from action.shop_buy_fav_controller import ShopBuyFavController
     from verify_arbitrage_purchase_cycle import OfflineController
 from utils import arbitrage_cartridge as cart
+from utils.arbitrage_recipe_catalog import inline_recognition
 from utils.name_i18n import canon
 from utils.ocr_item_name import item_aliases
 
 
-BASE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text("utf-8"))
-PC_PATH = ROOT / "assets/resource/pc/pipeline/Arbitrage.json"
-PC = json.loads(PC_PATH.read_text("utf-8")) if PC_PATH.exists() else {}
+def merged(folder):
+    # 背包仓检节点已从 Arbitrage.json 迁到 BagScan.json；两份并起来当基准。
+    data = {}
+    for name in ("Arbitrage.json", "BagScan.json"):
+        path = folder / name
+        if path.exists():
+            data.update(json.loads(path.read_text("utf-8")))
+    return data
+
+
+BASE = merged(ROOT / "assets/resource/base/pipeline")
+PC = merged(ROOT / "assets/resource/pc/pipeline")
 HAS_PC = bool(PC)
-# Real UI wording and known translations, independent of the patterns under test.
+# Real UI wording, mixed-script OCR output and 2026-10-29 game-text pairs,
+# independent of the patterns under test.
 UI_CASES = {
     "Arbitrage_NviGuide_CKMsgBox_Ocr": ["确认", "確認"],
-    "Arbitrage_Bargaining_SkillList": ["砍价", "砍價", "討價還價"],
+    "Arbitrage_Bargaining_SkillList": ["砍价", "砍價", "讨价还价", "討價還價"],
     "Arbitrage_Bargaining_Msgbox_Ck": ["砍价", "討價還價"],
     "Arbitrage_Merchant_Egress": ["购买", "購買", "出售", "販售"],
     "Arbitrage_Merchant_Close_Ck": ["关闭商店", "關閉商店"],
@@ -56,9 +68,9 @@ UI_CASES = {
     "Arbitrage_Favorit_Buy_SubMenu_BuyAction": ["确认", "確認"],
     "Arbitrage_Favorit_Buy_Empty": ["没有可以购买的商品", "沒有可以購買的商品"],
     "Arbitrage_Merchant_BuyMsg_Button": ["购买", "購買"],
-    "Arbitrage_PriceList_Open_Entry": ["价目表", "價目表", "販售行情表"],
+    "Arbitrage_PriceList_Open_Entry": ["价目表", "價目表", "贩售行情表", "販售行情表"],
     "Arbitrage_PriceList_Open_Egress": ["价目表", "販售行情表"],
-    "Arbitrage_PriceList_Sort_Select": ["溢价率", "溢價率", "加價率"],
+    "Arbitrage_PriceList_Sort_Select": ["溢价率", "溢價率", "加价率", "加價率"],
     "Arbitrage_ItemList_Sorting_Type_Not_Change": ["溢价率", "加價率"],
     "Arbitrage_Sell_Item_ListTraverse_End": ["圣石", "聖石", "装备材料", "裝備材料", "装備材料"],
     "Arbitrage_Sell_Item_ListTraverse_End_Recipes": ["圣石", "聖石", "裝備材料", "料理食材"],
@@ -68,10 +80,11 @@ UI_CASES = {
     "Arbitrage_SellB_SubMenu": ["溢价率", "加價率"],
     "Arbitrage_Cooking_Menu_Reset_SubOut": ["所需材料", "需要的材料"],
     "Arbitrage_Cooking_Menu_ReBack": ["所需材料", "需要的材料"],
-    "Arbitrage_Cooking_SubMenu": ["拥有", "擁有", "持有", "立刻恢复", "立即恢復", "1個食物"],
-    "Arbitrage_BagStockScan_Sort_Menu": ["优先", "優先", "排序"],
-    "Arbitrage_BagStockScan_Sort_Menu_Set": ["料理食材优先", "料理食材優先", "料理食材由多至少排序"],
-    "Arbitrage_BagStockScan_Sort_Egress": ["按料理食材数量从低到高排序", "料理食材由少至多排序"],
+    "Arbitrage_Cooking_SubMenu": ["拥有", "擁有", "持有", "立刻恢复", "立即恢复", "立即恢復", "1個食物"],
+    "BagScan_Sort_Menu": ["优先", "優先", "排序"],
+    "BagScan_Sort_Menu_Set": ["料理食材优先", "料理食材優先", "料理食材由多至少排序"],
+    "BagScan_Sort_Egress": ["按料理食材数量从低到高排序", "料理食材由少至多排序"],
+    "Rec_BagScan_Quantity_Ocr": ["拥有234937个", "擁有0個", "持有81861個"],
     "Agt_BuyQuantity_Available_Ocr": ["可购买400个", "可購買400個", "可购買400個"],
     "Agt_BuyConfirm_Ocr": ["购买", "購買", "购買"],
     "Arbitrage_Sell_Item_ListReset_Sell_Chg": ["出售", "販售"],
@@ -82,9 +95,9 @@ COMPOSITES = {
     "Arbitrage_Favorit_Buy": (0, ["购买全部收藏", "一鍵購買全部收藏"]),
     "Arbitrage_PriceList_Sort_Check": (0, ["从高到低", "從高到低", "降序"]),
     "Arbitrage_ItemList_Sorting_Reverse": (0, ["从高到低", "降序"]),
-    "Arbitrage_Bag_TabReset_Coll": (1, ["收集品", "收藏品"]),
-    "Arbitrage_Bag_TabReset_Cons": (1, ["消耗品"]),
-    "Agt_BagStock_List_Ready": (1, ["料理食材优先", "料理食材優先"]),
+    "BagScan_TabReset_Coll": (1, ["收集品", "收藏品"]),
+    "BagScan_TabReset_Cons": (1, ["消耗品"]),
+    "Agt_BagScan_Ingredients_Ready": (1, ["料理食材优先", "料理食材優先"]),
 }
 BOX_DEPENDENCIES = {
     "Arbitrage_Favorit_Buy": "Sub_Ocr_Enable_Clr",
@@ -98,8 +111,8 @@ SHOPS = {
            "复仇的誓言|復仇的誓約", "三国同盟|三國同盟", "试炼之路|試煉之路", "救赎|救贖",
            "被遗忘的战争|被遺忘的戰爭"],
     "QR": ["杰登之门|傑登之門", "火晶片|火片", "美丽无望|不可能的美麗", "大逃脱|大逃脫",
-           "鲁的迷宫|魯的迷宮", "御剑传|御劍傳", "合约之战|合約之戰"],
-    "QE": ["夏日骑士|夏天騎士", "恶梦之冬|惡夢之冬", "海滨天使|海邊天使", "记忆边缘|記憶邊緣",
+           "鲁的迷宫|魯的迷宮", "御剑传|御劍傳|劍傳", "合约之战|合約之戰"],
+    "QE": ["夏日骑士|夏天騎士", "恶梦之冬|惡夢之冬|夢靨冬季", "海滨天使|海邊天使", "记忆边缘|記憶邊緣",
            "戏水女王|戲水女王"],
 }
 
@@ -151,8 +164,8 @@ class LanguageTests(unittest.TestCase):
                                  PC[parent]["all_of"][index]["expected"])
             for pc, resource in enumerate(self.resources):
                 children = resource.get_node_data(parent)["recognition"]["param"]["all_of"]
-                child = children[index]
-                self.assertEqual(child["sub_name"], "OCR")
+                self.assertEqual(children[index]["sub_name"], "OCR")
+                child = inline_recognition(children[index])
                 self.assertEqual(child["type"], "OCR")
                 params = child["param"]
                 self.assertEqual(params["roi"], (PC if pc else BASE)[parent]["all_of"][index]["roi"])
@@ -186,7 +199,7 @@ class LanguageTests(unittest.TestCase):
             self.assertTrue(tasker.bind(resource, controller))
             for parent, consumer in BOX_DEPENDENCIES.items():
                 child = resource.get_node_data(parent)["recognition"]["param"]["all_of"][0]
-                x, y, _, _ = child["param"]["roi"]
+                x, y, _, _ = inline_recognition(child)["param"]["roi"]
                 color = [240, 240, 240] if consumer == "Sub_Ocr_Enable_Clr" else [50, 177, 240]
                 for text_hit, current_color, stale_color in [(True, True, False), (True, False, True),
                                                            (False, True, True)]:
@@ -292,12 +305,11 @@ class LanguageTests(unittest.TestCase):
             row = {**item("烤蜂蜜苹果", cart=source), "alt_cartridge": alternate, "cart_conflict": conflict}
             scan = {"items": [row], "peak_items": [row], "complete": True}
             with patch.object(ar, "sync_from_context", return_value=True), \
-                 patch.object(ar, "get_market_snapshot", return_value=None), \
-                 patch.object(ar, "save_possession_snapshot", return_value=True), \
-                 patch.object(controller, "_scan_price_list", return_value=scan), \
+                 patch.object(ar, "get_market_snapshot", return_value=scan), \
+                 patch.object(ar, "trust_since", return_value=None), \
                  patch.object(ar, "execute_sale_item", return_value={
                      "status": "skipped", "actual_quantity": 0, "page_ok": True}) as execute:
-                self.assertTrue(controller.run(context, Argv('{"mode":"preview_possess"}')))
+                self.assertTrue(controller.run(context, Argv('{"mode":"sell","sale_scope":"recipes"}')))
             self.assertEqual(execute.call_count, calls, (source, alternate))
             if calls:
                 rules = execute.call_args_list[0].args[2]["Arbitrage_Sell_PackShopSwich"]["expected"]

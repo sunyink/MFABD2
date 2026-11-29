@@ -1,7 +1,8 @@
-"""Offline contract tests; no production module outside the explicit allowlist loads."""
+"""Offline contract tests; only the startup modules load."""
 import argparse
 import importlib.abc
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import types
@@ -57,6 +58,7 @@ class FakeAPI:
         self.zoomed = maximized
         self.full = fullscreen
         self.pseudo = pseudo
+        self.fg = False
         self.calls = []
         self.restore_ok = self.resize_ok = self.exit_ok = self.minimize_ok = True
 
@@ -95,6 +97,8 @@ class FakeAPI:
 
     def pseudo_minimized(self, hwnd):
         return self.pseudo
+    def foreground(self, hwnd):
+        return self.fg
 
     def restore(self, hwnd):
         self.calls.append(('restore',))
@@ -419,6 +423,35 @@ class Contracts(unittest.TestCase):
         self.assertIn('精度可能下降', self.warnings[0])
         self.assertNotIn('不影响准确度', self.warnings[0])
 
+    def _record_minimize(self, api):
+        minimized_at = []
+        minimize = api.minimize
+
+        def record(hwnd):
+            minimized_at.append(self.clock.now)
+            minimize(hwnd)
+
+        api.minimize = record
+        return minimized_at
+
+    def test_untouched_target_size_minimizes_without_stability_wait(self):
+        # 任务边界上框架刚撤销伪最小化，窗口正亮着。尺寸本来就对、也没动过窗口时，
+        # 再等 0.5 秒稳定只会让窗口多亮 0.5 秒（2026-10-18 实机日志）。
+        api = FakeAPI(size=(1920, 1080))
+        minimized_at = self._record_minimize(api)
+        self.prepare(api, resolution='1080p', minimize=True)
+        self.assertEqual(minimized_at, [0.0])
+        self.assertFalse(any(c[0] in ('resize', 'restore', 'exit') for c in api.calls))
+
+    def test_restored_window_still_waits_for_stable_geometry(self):
+        # 还原请求是异步投递的，没有等稳定就最小化，残留的还原会把窗口带回前台。
+        api = FakeAPI(size=(1280, 720), minimized=True)
+        minimized_at = self._record_minimize(api)
+        self.prepare(api, minimize=True)
+        self.assertEqual(api.calls.count(('restore',)), 1)
+        self.assertEqual(len(minimized_at), 1)
+        self.assertGreaterEqual(minimized_at[0], pc.GEOMETRY_STABLE_WINDOW)
+
     def test_pseudo_minimized_correct_size_not_minimized_again(self):
         api = FakeAPI(size=(1280, 720), pseudo=True)
         self.prepare(api, minimize=True)
@@ -509,11 +542,90 @@ class Contracts(unittest.TestCase):
         self.assertIn('[sink]', self.logs[-1])
         self.assertIn('最小化', self.logs[-1])
 
+    # ---- 最小化后被拉回前台的补发（keep_minimized） ----
+
+    def keep(self, api, stopped=lambda: False):
+        reports = []
+        retries = pc.keep_minimized(api, 0x123, clock=self.clock, pause=self.clock.sleep,
+                                    stopped=stopped, report=reports.append)
+        return retries, reports
+
+    def test_reminimizes_once_when_the_game_takes_the_foreground(self):
+        # 2026-10-18 实机：框架施加伪最小化约 60ms 后游戏成了前台，监视线程随即撤销。
+        # 被抢之后再最小化，系统当场取消激活，伪最小化就保持住了。
+        api = FakeAPI(size=(1280, 720), pseudo=True)
+        real_pseudo, real_minimize = api.pseudo_minimized, api.minimize
+        stolen = []
+
+        def pseudo(hwnd):
+            if self.clock.now >= 0.3 and not stolen:
+                stolen.append(self.clock.now)
+                api.pseudo, api.fg = False, True
+            return real_pseudo(hwnd)
+
+        def minimize(hwnd):
+            real_minimize(hwnd)
+            api.fg = False
+
+        api.pseudo_minimized, api.minimize = pseudo, minimize
+        retries, reports = self.keep(api)
+        self.assertEqual(retries, 1)
+        self.assertEqual(api.calls.count(('minimize',)), 1)
+        self.assertTrue(api.pseudo)
+        self.assertIn('第 1 次', reports[0])
+        self.assertGreaterEqual(self.clock.now, pc.REMINIMIZE_WINDOW)
+
+    def test_visible_window_without_foreground_is_left_alone(self):
+        # 例如任务结束时框架的 post_inactive：窗口露出来，但前台不是游戏。
+        api = FakeAPI(size=(1280, 720))
+        retries, reports = self.keep(api)
+        self.assertEqual(retries, 0)
+        self.assertNotIn(('minimize',), api.calls)
+        self.assertEqual(reports, [])
+
+    def test_repeated_steals_give_up_after_the_limit(self):
+        api = FakeAPI(size=(1280, 720))
+        api.fg, api.minimize_ok = True, False
+        retries, reports = self.keep(api)
+        self.assertEqual(retries, pc.MAX_REMINIMIZE)
+        self.assertEqual(api.calls.count(('minimize',)), pc.MAX_REMINIMIZE)
+        self.assertIn('仍未保持', reports[-1])
+        self.assertLess(self.clock.now, pc.REMINIMIZE_WINDOW)
+
+    def test_finished_task_stops_the_watch_at_once(self):
+        api = FakeAPI(size=(1280, 720))
+        api.fg = True
+        retries, _ = self.keep(api, stopped=lambda: True)
+        self.assertEqual(retries, 0)
+        self.assertNotIn(('minimize',), api.calls)
+        self.assertEqual(self.clock.now, 0.0)
+
+    def test_watch_starts_only_after_a_real_minimize(self):
+        cases = (
+            ('最小化已确认', dict(size=(1280, 720)), True, [0x123]),
+            ('未选最小化', dict(size=(1280, 720)), False, []),
+            ('尺寸未稳定本次不最小化', dict(size=(1920, 1080), resize_ok=False), True, []),
+        )
+        for name, setup, minimize, expected in cases:
+            with self.subTest(name):
+                self.setUp()
+                resize_ok = setup.pop('resize_ok', True)
+                api = FakeAPI(**setup)
+                api.resize_ok = resize_ok
+                fake_module = types.ModuleType('startup.win32')
+                fake_module.WindowsAPI = lambda: api
+                controller = context().tasker.controller
+                watched = []
+                with patch.dict(sys.modules, {'startup.win32': fake_module}):
+                    guard.StartupGuard._pc_prepare(controller, controller.info, self.budget,
+                                                   options.PCOptions(minimize=minimize), watch=watched.append)
+                self.assertEqual(watched, expected)
+
     # ---- guard 的失败收场 ----
 
     def test_guard_never_calls_post_inactive(self):
-        # post_inactive 的语义是取消置顶 + 解除输入阻断，不碰 layered/alpha，
-        # 拿它「救援」伪最小化只会空转然后二次报错。别再加回来。
+        # post_inactive 只撤销本控制器自己施加的伪最小化；别处（另一个控制器）造成的透明
+        # 它不认，拿它「救援」只会空转然后二次报错。别再加回来。
         api = FakeAPI(size=(1280, 720), pseudo=True)
         fake_module = types.ModuleType('startup.win32')
         fake_module.WindowsAPI = lambda: api
@@ -603,9 +715,32 @@ class Contracts(unittest.TestCase):
                 self.assertEqual(adb_prepare.call_count, int(kind == 'adb'))
 
 
+class ReleaseInterface(unittest.TestCase):
+    """The source keeps the PC window options global for per-task clients.
+
+    How releases hang them on their controllers is scripts/release_interface.py's contract,
+    tested in CI by scripts/verify_release_interface.py.
+    """
+    NAMES = ('PC窗口分辨率', 'PC启动最小化')
+
+    def setUp(self):
+        self.source = json.loads((ROOT / 'assets' / 'interface.json').read_text(encoding='utf-8'), strict=False)
+
+    def test_source_keeps_global_shape_for_per_task_clients(self):
+        for name in self.NAMES:
+            self.assertIn(name, self.source['global_option'])
+        self.assertFalse(any('option' in item for item in self.source['controller']))
+
+    def test_resolution_defaults_to_1080p_even_from_the_first_case(self):
+        # A client that starts a new option at item 0 instead of default_case still lands on 1080p.
+        option = self.source['option']['PC窗口分辨率']
+        self.assertEqual((option['default_case'], option['cases'][0]['name']), ('1080p', '1080p'))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--project-root', type=Path, default=Path(DEFAULT_ROOT))
     args, remaining = parser.parse_known_args()
     common, options, pc, guard = load_production(args.project_root.resolve())
+    ROOT = args.project_root.resolve()
     unittest.main(argv=[sys.argv[0]] + remaining)

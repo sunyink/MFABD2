@@ -1,7 +1,19 @@
 {
     "Close_HomePage": {
-        "desc": "PVE点击技能1。next暴力修改：因无物品可吸取不会消耗次数，故两个吸取技能连续使用；且缩减延迟。",
+        "desc": "任务「[全局]结束游戏」入口：先确认 Agent 通信正常，再做库存记账的收尾（上一次盘点之后有还没盘掉的活动就盘一次，没有就不盘），最后由 Close_StopApp 关闭游戏。记账收尾是自定义动作，通道断开时会一直卡住，所以前面要有失联检查；失联时在首位停下，不关游戏。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Env_AgentLost_Stop",
+            "[JumpBack]Ledger_QueueEnd",
+            "Close_StopApp"
+        ]
+    },
+    "Close_StopApp": {
+        "desc": "关闭游戏：按包名停掉安卓应用（ADB 一类控制器的 StopApp）。PC 没有这个动作，PC 包在 Close_HomePage 里把末位换成 Close_PCStopApp 关游戏窗口。不看画面、后面没有节点，延迟写 0。",
+        "pre_delay": 0,
         "action": "StopApp",
-        "package": "com.neowizgames.game.browndust2"
+        "package": "com.neowizgames.game.browndust2",
+        "post_delay": 0
     }
 }

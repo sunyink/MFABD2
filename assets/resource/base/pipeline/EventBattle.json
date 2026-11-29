@@ -2,11 +2,43 @@
     "Event_HomePage": {
         "next": [
             "Env_AgentLost_Stop",
+            "[JumpBack]Ledger_Begin_Daily",
             "Event_Event_Main",
             "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Event_Banner_ToNow",
             "[JumpBack]Event_GoinEvent",
             "[JumpBack]Global_ToHomePage"
         ]
+    },
+    "Event_Banner_ToNow": {
+        "desc": "主页上赛季横幅停在上期（标签「结束」）：横滑切回当期，再轮到 Event_GoinEvent 点进去。上期的横幅点进去是活动商店而不是赛季主页；代币商店任务中途被打断、或玩家手动切过，横幅都会留在上期。滑完还是上期就再滑，最多 4 次。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            "Rec_HomePage_GA_Clr",
+            "Rec_TokenShop_BannerPast_Ocr"
+        ],
+        "box_index": 2,
+        "action": "Swipe",
+        "begin": true,
+        "begin_offset": [
+            55,
+            35,
+            0,
+            0
+        ],
+        "end": true,
+        "end_offset": [
+            -55,
+            35,
+            0,
+            0
+        ],
+        "end_hold": 300,
+        "duration": 500,
+        "post_delay": 1000,
+        "focus": "EM.赛季入口停在上期，切回当期"
     },
     "Event_GoinEvent": {
         "desc": "识别左下抽抽乐-点击活动",
@@ -52,7 +84,9 @@
             47
         ],
         "expected": [
-            "活动服装"
+            "活动服装",
+            "活動服装",
+            "活動服裝"
         ]
     },
     "Rec_<Event_Event_Main>_Ocr_02": {
@@ -66,7 +100,9 @@
         ],
         "expected": [
             "普通战斗",
-            "魔兽追踪者"
+            "一般戰鬥",
+            "魔兽追踪者",
+            "魔獸追蹤者"
         ]
     },
     "Event_Battle_Hub": {
@@ -76,17 +112,47 @@
         "next": [
             "SeasonEvent_Battle_Start",
             "[JumpBack]Event_GoinEvent",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "赛季活动-15战模块"
     },
     "Event_Mamono_Hub": {
-        "desc": "赛季魔兽讨伐jb1入口。enabled是interface的抓手;有意不加存档闸——收尾链(Even_MamonoFollowUp_onSubMain)与SeasonEvent_ReMamono_Hub完全共用,打标区分不开是谁做完的",
+        "desc": "赛季魔兽讨伐jb1入口。enabled是interface的抓手,判据在Event_Mamono_Switch。timeout必写——next只剩这一项,闸不命中时不写就会空转到默认20秒才退栈",
         "enabled": true,
         "max_hit": 1,
+        "timeout": 1,
+        "next": [
+            "Event_Mamono_Switch"
+        ]
+    },
+    "Event_Mamono_Switch": {
+        "desc": "魔兽讨伐存档闸:本周期挑战过则不命中,退栈换下一个子模块。命中后清共用链的计数,并把打标锚点MamonoCycle_Mark指向本入口——共用链与回归魔兽共用,靠锚点区分存档名",
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "card_name": "Event_Mamono",
+            "cycle_type": "mamono_weekly"
+        },
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "SeasonEvent_MamonoFollow_UnChallenged",
+                "SeasonEvent_MamonoFollow_ChallengePassed",
+                "Even_MamonoFollowUp_lvdown",
+                "SeasonEvent_MamonoFollow_Team_Troubleshoot"
+            ]
+        },
+        "anchor": {
+            "MamonoCycle_Mark": "SeasonEvent_Mamono_CycleMark"
+        },
+        "post_delay": 0,
         "next": [
             "SeasonEvent_Mamono_Start",
             "[JumpBack]Event_GoinEvent",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ]
     },
@@ -113,13 +179,41 @@
             "SeasonEvent_MiniGame_Run_Start",
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]Event_GoinEvent",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ]
     },
     "SeasonEvent_ReMamono_Hub": {
-        "desc": "检测回归魔兽,在mini后运行,前者天然地回到了主页面。enabled是interface的抓手;有意不加存档闸——收尾链与Event_Mamono_Hub共用",
+        "desc": "检测回归魔兽,在mini后运行,前者天然地回到了主页面。enabled是interface的抓手,判据在SeasonEvent_ReMamono_Switch。timeout必写——next只剩这一项",
         "enabled": true,
         "max_hit": 1,
+        "timeout": 1,
+        "next": [
+            "SeasonEvent_ReMamono_Switch"
+        ]
+    },
+    "SeasonEvent_ReMamono_Switch": {
+        "desc": "回归魔兽存档闸:与魔兽讨伐分开记录,本周期挑战过则不命中。命中后清共用链的计数(同一task里魔兽讨伐可能已用掉),并把打标锚点MamonoCycle_Mark指向本入口",
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "card_name": "Event_ReMamono",
+            "cycle_type": "mamono_weekly"
+        },
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "SeasonEvent_MamonoFollow_UnChallenged",
+                "SeasonEvent_MamonoFollow_ChallengePassed",
+                "SeasonEvent_MamonoFollow_Team_Troubleshoot"
+            ]
+        },
+        "anchor": {
+            "MamonoCycle_Mark": "SeasonEvent_ReMamono_CycleMark"
+        },
+        "post_delay": 0,
         "next": [
             "SeasonEvent_ReMamono_Start",
             "[JumpBack]Global_WaitingForLoading",
@@ -170,7 +264,8 @@
             324
         ],
         "expected": [
-            "普通"
+            "普通",
+            "一般戰鬥"
         ],
         "action": "Click",
         "target_offset": [
@@ -202,7 +297,8 @@
             324
         ],
         "expected": [
-            "挑战"
+            "挑战",
+            "挑戰戰鬥"
         ],
         "action": "Click",
         "target_offset": [
@@ -228,7 +324,7 @@
         "recognition": "Or",
         "any_of": [
             "SeasonEvent_TabTo_Nomarl",
-            "SeasonEvent_TabTo_Challenge"
+            "Rec_EnterlBattle_IsNomarl"
         ],
         "pre_delay": 0,
         "post_delay": 0,
@@ -274,6 +370,7 @@
         "only_rec": true,
         "next": [
             "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "AP为空,复位赛季界面后,模块退出"
@@ -288,7 +385,8 @@
             54
         ],
         "expected": [
-            "在战斗中获胜"
+            "在战斗中获胜",
+            "在戰鬥中獲勝"
         ],
         "post_delay": 1000,
         "timeout": 4000,
@@ -319,7 +417,8 @@
             119
         ],
         "expected": [
-            "快速战斗"
+            "快速战斗",
+            "快速戰鬥"
         ],
         "next": [
             "SeasonEvent_FreeAP_Verdict"
@@ -335,7 +434,8 @@
             190
         ],
         "expected": [
-            "快速战斗"
+            "快速战斗",
+            "快速戰鬥"
         ],
         "anchor": "Ocr_clr",
         "timeout": 4000,
@@ -366,7 +466,10 @@
             38,
             27
         ],
-        "expected": "战斗",
+        "expected": [
+            "战斗",
+            "戰鬥"
+        ],
         "only_rec": true,
         "anchor": "Ocr_clr",
         "next": [
@@ -393,6 +496,7 @@
         ],
         "next": [
             "SeasonEvent_BackedToSubMain",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "E.常规战斗-不可用"
@@ -409,13 +513,16 @@
         ],
         "expected": [
             "挑战",
-            "血界中死战"
+            "挑戰",
+            "血界中死战",
+            "血界中的死鬥"
         ],
         "anchor": {
             "Auto_Battle": "SeasonEvent_EnterlBattle_Normal"
         },
         "next": [
             "SeasonEvent_Battle_Start",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "挑战模式无快速战斗,前往普通模式进一步确认"
@@ -425,20 +532,7 @@
         "max_hit": 1,
         "recognition": "And",
         "all_of": [
-            {
-                "recognition": "OCR",
-                "roi": [
-                    175,
-                    8,
-                    296,
-                    75
-                ],
-                "expected": [
-                    "普通",
-                    "修炼",
-                    "血染的结界"
-                ]
-            },
+            "Rec_EnterlBattle_IsNomarl",
             {
                 "sub_name": "OCR",
                 "recognition": "OCR",
@@ -449,7 +543,8 @@
                     190
                 ],
                 "expected": [
-                    "快速战斗"
+                    "快速战斗",
+                    "快速戰鬥"
                 ]
             },
             "Sub_Ocr_Enable_Clr"
@@ -459,9 +554,27 @@
         },
         "next": [
             "SeasonEvent_Battle_Start",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "普通模式存在快速战斗,前往挑战模式"
+    },
+    "Rec_EnterlBattle_IsNomarl": {
+        "recognition": "OCR",
+        "roi": [
+            175,
+            8,
+            296,
+            75
+        ],
+        "expected": [
+            "普通",
+            "一般戰鬥",
+            "修炼",
+            "修練",
+            "血染的结界",
+            "染血的結界"
+        ]
     },
     "SeasonEvent_BackedToSubMain": {
         "recognition": "And",
@@ -521,6 +634,7 @@
         "next": [
             "SeasonEvent_Main_Return",
             "[JumpBack]SeasonEvent_FreeAP_Err",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "EM.免费AP未能被选中"
@@ -585,7 +699,10 @@
             145,
             222
         ],
-        "expected": "小活动",
+        "expected": [
+            "小活动",
+            "迷你[游遊][戏戲]"
+        ],
         "action": "Click",
         "target_offset": [
             0,
@@ -616,7 +733,10 @@
             1062,
             582
         ],
-        "expected": "^答题",
+        "expected": [
+            "^答题",
+            "^問答"
+        ],
         "action": "Click",
         "post_wait_freezes": {
             "time": 800,
@@ -641,7 +761,8 @@
             57
         ],
         "expected": [
-            "能力测试"
+            "能力测试",
+            "能力測驗"
         ],
         "pre_delay": 0,
         "post_delay": 0,
@@ -659,7 +780,10 @@
             135,
             391
         ],
-        "expected": "开始答题",
+        "expected": [
+            "开始答题",
+            "^解[题題]"
+        ],
         "order_by": "Vertical",
         "action": "Click",
         "post_delay": 3000,
@@ -909,6 +1033,7 @@
         "next": [
             "Event_NormalBattleIsOver",
             "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "EM.活动.AP不足"
@@ -982,7 +1107,8 @@
             40
         ],
         "expected": [
-            "战斗"
+            "战斗",
+            "戰鬥"
         ],
         "action": "Click",
         "post_delay": 8000,
@@ -992,6 +1118,7 @@
             "Event_TouchNormalBattle",
             "Event_Event_Main",
             "[JumpBack]Event_GoinEvent",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ]
     },
@@ -1027,6 +1154,7 @@
         "post_delay": 1000,
         "next": [
             "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "EM.活动.战斗结算(无对象)"
@@ -1045,6 +1173,7 @@
         "post_delay": 8000,
         "next": [
             "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "EM.活动.打完活动关卡页面位置Dubck"
@@ -1063,6 +1192,7 @@
         "post_delay": 8000,
         "next": [
             "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "EM.活动.打完活动关卡页面位置ck"
@@ -1083,22 +1213,44 @@
             "Event_Event_Main"
         ],
         "next": [
-            "Even_MamonoFollowUp_InMamono",
-            "SeasonEvent_Mamono_Bypass"
+            "SeasonEvent_Mamono_Bypass",
+            "Even_MamonoFollowUp_InMamono"
         ]
     },
     "SeasonEvent_Mamono_Bypass": {
         "desc": "魔兽准备期识别",
-        "recognition": "OCR",
-        "roi": [
-            174,
-            425,
-            923,
-            172
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    99,
+                    433,
+                    1126,
+                    293
+                ],
+                "expected": [
+                    "魔兽追踪者",
+                    "魔獸追蹤者"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": "OCR",
+                "roi_offset": [
+                    -50,
+                    -50,
+                    100,
+                    -300
+                ],
+                "expected": [
+                    "可练习战斗",
+                    "可進行練習"
+                ]
+            }
         ],
-        "expected": [
-            "可练习战斗"
-        ]
+        "box_index": 1
     },
     "Even_MamonoFollowUp_InMamono": {
         "recognition": "OCR",
@@ -1109,7 +1261,8 @@
             293
         ],
         "expected": [
-            "魔兽追踪者"
+            "魔兽追踪者",
+            "魔獸追蹤者"
         ],
         "action": "Click",
         "post_wait_freezes": 3000,
@@ -1131,7 +1284,8 @@
             32
         ],
         "expected": [
-            "魔兽"
+            "魔兽",
+            "魔獸"
         ],
         "only_rec": true,
         "next": [
@@ -1152,6 +1306,7 @@
         ],
         "next": [
             "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "E.当前魔兽为演习,退出"
@@ -1160,13 +1315,14 @@
         "desc": "魔兽尚未开放判定,位置1",
         "recognition": "OCR",
         "roi": [
-            933,
+            807,
             27,
-            141,
+            267,
             30
         ],
         "expected": [
-            "距离开始还"
+            "距离开始还",
+            "距離開始還"
         ],
         "only_rec": true
     },
@@ -1174,57 +1330,88 @@
         "desc": "魔兽尚未开放判定,位置2",
         "recognition": "OCR",
         "roi": [
-            826,
-            215,
-            211,
-            72
+            824,
+            239,
+            212,
+            73
         ],
         "expected": [
-            "狩猎期间开始解除"
+            "狩猎期间开始解除",
+            "於狩獵期間起解鎖"
         ]
     },
     "Even_MamonoFollow_lv1_Ck": {
-        "desc": "Lv1的复杂正则匹配",
+        "desc": "识别 EASY，确认已到初始难度，随后按血量逐级推进",
         "recognition": "OCR",
         "roi": [
-            858,
-            82,
-            142,
-            67
+            758,
+            116,
+            109,
+            41
         ],
         "expected": [
-            "[lL][Vv][^a-zA-Z0-9]?1$"
-        ],
-        "post_delay": 1000,
-        "next": [
-            "Even_MamonoFollow_lvCustom_Ck",
-            "[JumpBack]Even_MamonoFollowUp_MmnHpUp"
-        ],
-        "focus": "E.复位到Lv1"
-    },
-    "Even_MamonoFollow_lvCustom_Ck": {
-        "desc": "Lv 自定义传入 的复杂正则匹配",
-        "recognition": "OCR",
-        "roi": [
-            858,
-            82,
-            142,
-            67
-        ],
-        "expected": [
-            "[lL][Vv][^a-zA-Z0-9]?1$"
+            "EASY"
         ],
         "post_wait_freezes": 3000,
-        "post_delay": 3000,
+        "post_delay": 1000,
         "next": [
-            "SeasonEvent_MamonoFollow_HP_Hunting",
-            "[JumpBack]SeasonEvent_MamonoFollow_HP_Hunted",
-            "[JumpBack]SeasonEvent_MamonoFollow_HP_NoMeetHunt"
+            "[JumpBack]SeasonEvent_MamonoFollow_UnChallenged",
+            "[JumpBack]SeasonEvent_MamonoFollow_ChallengePassed",
+            "SeasonEvent_MamonoFollow_cyclegone"
         ],
-        "focus": "E.从用户自定等级开始讨伐"
+        "focus": "E.从EASY开始逐级讨伐"
+    },
+    "SeasonEvent_MamonoFollow_cyclegone": {
+        "desc": "执行过魔兽了(打过一场,或逐档都已完成讨伐),按入口打本周期的存档。去向由锚点MamonoCycle_Mark决定,两个入口的Switch各自设置;未设置时直接退栈,不打标",
+        "recognition": "And",
+        "all_of": [
+            "Even_MamonoFollowUp_MamonoEnter",
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "SeasonEvent_MamonoFollow_UnChallenged",
+                    "SeasonEvent_MamonoFollow_ChallengePassed"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[Anchor]MamonoCycle_Mark"
+        ]
+    },
+    "SeasonEvent_Mamono_CycleMark": {
+        "desc": "魔兽讨伐打标:本周期不再进入。随后回到赛季主页,同旧收尾链Even_MamonoFollowUp_onSubMain的出口",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Event_Mamono",
+            "cycle_type": "mamono_weekly"
+        },
+        "post_delay": 0,
+        "next": [
+            "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
+            "[JumpBack]Global_BackPageHub_Once"
+        ],
+        "focus": "EM.魔兽讨伐本周期已挑战,已记录"
+    },
+    "SeasonEvent_ReMamono_CycleMark": {
+        "desc": "回归魔兽打标:本周期不再进入。不写next直接退栈,由Event_Event_Main末尾的回主页项收尾",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Event_ReMamono",
+            "cycle_type": "mamono_weekly"
+        },
+        "post_delay": 0,
+        "focus": "EM.回归魔兽本周期已挑战,已记录"
     },
     "SeasonEvent_MamonoFollow_HP_Hunting": {
         "desc": "魔兽血条=Ab,正在讨伐中",
+        "enabled": false,
         "recognition": "Or",
         "any_of": [
             "Rec_Mamono_HP_Hunting_Ocr"
@@ -1234,6 +1421,24 @@
             "SeasonEvent_MamonoFollow_QuickBattle_Unable"
         ],
         "focus": "E. HP=Ab.此Lv魔兽讨伐中途状态..."
+    },
+    "SeasonEvent_MamonoFollow_ChallengePassed": {
+        "max_hit": 5,
+        "recognition": "OCR",
+        "roi": [
+            869,
+            189,
+            94,
+            37
+        ],
+        "expected": [
+            "完成讨伐",
+            "完成討伐"
+        ],
+        "next": [
+            "Even_MamonoFollowUp_MmnHpUp"
+        ],
+        "focus": "E.难度魔兽状态-讨伐完毕"
     },
     "SeasonEvent_MamonoFollow_HP_Hunted": {
         "desc": "魔兽血条=ab,已讨伐完毕",
@@ -1246,6 +1451,22 @@
             "Even_MamonoFollowUp_MmnHpUp"
         ],
         "focus": "E. HP=ab.此Lv魔兽已讨伐完毕..."
+    },
+    "SeasonEvent_MamonoFollow_UnChallenged": {
+        "desc": "非讨伐完成状态",
+        "max_hit": 1,
+        "recognition": "OCR",
+        "roi": [
+            814,
+            189,
+            149,
+            37
+        ],
+        "expected": "\\d[\\d,]*$",
+        "next": [
+            "SeasonEvent_MamonoFollow_NormalBattle"
+        ],
+        "focus": "E.难度魔兽状态-未讨伐完毕"
     },
     "SeasonEvent_MamonoFollow_HP_NoMeetHunt": {
         "desc": "魔兽血条=AB,完全未讨伐过",
@@ -1260,50 +1481,27 @@
         ],
         "focus": "E. HP=Ab.此Lv魔兽尚未讨伐..."
     },
-    "Even_MamonoFollowUp_lv1NoMet": {
-        "recognition": "ColorMatch",
-        "roi": [
-            987,
-            134,
-            10,
-            32
-        ],
-        "method": 4,
-        "lower": [
-            151,
-            21,
-            21
-        ],
-        "upper": [
-            154,
-            23,
-            23
-        ],
-        "count": 10,
-        "next": [
-            "Even_MamonoFollowUp_onSubMain"
-        ],
-        "focus": "EMMF.未与魔兽战斗过，流程即将结束"
-    },
     "Even_MamonoFollowUp_lvdown": {
+        "desc": "回退到EASY。max_hit兜底:界面再改版导致EASY识别不到时,不再与MamonoEnter无限互跳",
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             "Even_MamonoFollowUp_MamonoEnter"
         ],
         "action": "Click",
         "target": [
-            851,
-            113
+            747,
+            135
         ],
-        "repeat": 15,
+        "repeat": 7,
         "repeat_delay": 300,
         "focus": "EM.EM.等级下调"
     },
     "Even_MamonoFollowUp_MmnHpUp": {
         "action": "Click",
         "target": [
-            974,
-            114
+            874,
+            136
         ],
         "post_delay": 1000,
         "focus": "EM.EM.等级上调"
@@ -1321,7 +1519,8 @@
                     49
                 ],
                 "expected": [
-                    "快速战斗"
+                    "快速战斗",
+                    "快速戰鬥"
                 ]
             },
             "Sub_Ocr_Enable_Clr"
@@ -1352,7 +1551,8 @@
                     49
                 ],
                 "expected": [
-                    "快速战斗"
+                    "快速战斗",
+                    "快速戰鬥"
                 ]
             },
             "Sub_Ocr_Unable_Clr"
@@ -1361,6 +1561,7 @@
         "next": [
             "SeasonEvent_BackedToSubMain",
             "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "on_error": [
@@ -1374,13 +1575,14 @@
         "desc": "普通战斗按钮识别与点击",
         "recognition": "OCR",
         "roi": [
-            1044,
-            631,
-            74,
-            35
+            962,
+            622,
+            143,
+            49
         ],
         "expected": [
-            "去战斗"
+            "去战斗",
+            "前往戰鬥"
         ],
         "only_rec": true,
         "anchor": "Ocr_clr",
@@ -1418,13 +1620,14 @@
         "focus": "EM.MF.常规战斗-不可用"
     },
     "SeasonEvent_MamonoFollow_Team_Troubleshoot": {
-        "desc": "有队伍漏配",
+        "desc": "有队伍漏配,套一次推荐部署。max_hit限一次:推荐部署填不满时不再重配,免得配完回到去战斗仍灰又绕回来。计数由两个入口的Switch清",
+        "max_hit": 1,
         "recognition": "OCR",
         "roi": [
-            608,
+            609,
             240,
-            100,
-            43
+            112,
+            68
         ],
         "expected": "[//?]",
         "replace": [
@@ -1433,7 +1636,6 @@
                 "?"
             ]
         ],
-        "only_rec": true,
         "next": [
             "SeasonEvent_MamonoFollow_Team_Edit"
         ],
@@ -1442,12 +1644,15 @@
     "SeasonEvent_MamonoFollow_Team_Edit": {
         "recognition": "OCR",
         "roi": [
-            644,
+            630,
             617,
-            141,
+            200,
             68
         ],
-        "expected": "编辑队伍",
+        "expected": [
+            "编辑队伍",
+            "編制隊伍"
+        ],
         "action": "Click",
         "post_delay": 5000,
         "next": [
@@ -1463,7 +1668,10 @@
             100,
             37
         ],
-        "expected": "推荐部署",
+        "expected": [
+            "推荐部署",
+            "推薦配置"
+        ],
         "action": "Click",
         "post_delay": 8000,
         "next": [
@@ -1485,14 +1693,18 @@
         "next": [
             "SeasonEvent_MamonoFollow_Team_End",
             "SeasonEvent_MamonoFollow_Team_FindPreset",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "使用推荐部署覆盖本地部署"
     },
     "SeasonEvent_MamonoFollow_Team_End": {
-        "desc": "队伍调整结束",
+        "desc": "队伍调整结束,回到去战斗按钮开打",
         "recognition": "And",
         "all_of": [
+            "SeasonEvent_MamonoFollow_NormalBattle"
+        ],
+        "next": [
             "SeasonEvent_MamonoFollow_NormalBattle"
         ],
         "focus": "队伍调整结束"
@@ -1507,7 +1719,8 @@
             33
         ],
         "expected": [
-            "确认"
+            "确认",
+            "確認"
         ],
         "action": "Click",
         "post_delay": 2000,
@@ -1542,19 +1755,23 @@
         ]
     },
     "Even_MamonoFollowUp_onSubMain": {
-        "desc": "结束，判定处于子菜单",
+        "desc": "结束，判定处于子菜单 | 繁体沿用 PC 原文，有待实测。",
         "recognition": "OCR",
         "roi": [
-            702,
-            158,
-            151,
-            41
+            732,
+            188,
+            228,
+            42
         ],
         "expected": [
-            "阶段最高"
+            "阶段最高",
+            "階段最高",
+            "最高伤害",
+            "最高傷害"
         ],
         "next": [
             "SeasonEvent_Main_Return",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ]
     },
@@ -1562,10 +1779,10 @@
         "desc": "魔兽血条检查,左侧为红",
         "recognition": "ColorMatch",
         "roi": [
-            713,
-            133,
+            729,
+            154,
             17,
-            34
+            35
         ],
         "method": 40,
         "lower": [
@@ -1599,10 +1816,10 @@
         "desc": "魔兽血条检查,右侧为红",
         "recognition": "ColorMatch",
         "roi": [
-            986,
-            135,
-            10,
-            31
+            984,
+            156,
+            11,
+            32
         ],
         "method": 40,
         "lower": [
@@ -1637,9 +1854,9 @@
         "recognition": "ColorMatch",
         "roi": [
             982,
-            139,
-            6,
-            24
+            162,
+            7,
+            20
         ],
         "method": 40,
         "lower": [
@@ -1659,10 +1876,10 @@
         "desc": "魔兽血条检查,左侧为灰",
         "recognition": "ColorMatch",
         "roi": [
-            714,
-            139,
-            16,
-            23
+            739,
+            164,
+            6,
+            18
         ],
         "method": 40,
         "lower": [
@@ -1682,10 +1899,10 @@
         "desc": "[识别]血量为空",
         "recognition": "OCR",
         "roi": [
-            714,
-            136,
-            276,
-            29
+            733,
+            157,
+            255,
+            30
         ],
         "expected": [
             "(?<![\\d,，.])0\\s*[/:：|\\-~]\\s*[1-9][\\d,，.]*"
@@ -1695,10 +1912,10 @@
         "desc": "[识别]血量为全满",
         "recognition": "OCR",
         "roi": [
-            714,
-            136,
-            276,
-            29
+            733,
+            157,
+            255,
+            30
         ],
         "expected": [
             "(\\d+(?:[,，.]\\d+)*)\\s*[/:：|\\-~]\\s*\\1(?!\\d)",
@@ -1709,10 +1926,10 @@
         "desc": "[识别]血量非空与非全满",
         "recognition": "OCR",
         "roi": [
-            714,
-            136,
-            276,
-            29
+            733,
+            157,
+            255,
+            30
         ],
         "expected": [
             "(?<![\\d,，.])(?!0\\s*[/:：|\\-~])(?!(\\d+(?:[,，.]\\d+)*)\\s*[/:：|\\-~]\\s*\\1(?!\\d))(?!(\\d+)[,，.](\\d+)\\s*[/:：|\\-~]\\s*\\2[,，.]\\3(?!\\d))\\d[\\d,，.]*\\s*[/:：|\\-~]\\s*\\d[\\d,，.]*"
@@ -1746,6 +1963,7 @@
         "next": [
             "Event_MiniGame_Run_Entry",
             "SeasonEvent_MiniGame_Run_BackToMain",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once",
             "[JumpBack]Global_WaitingForLoading"
         ]
@@ -1777,7 +1995,8 @@
             241
         ],
         "expected": [
-            "小活动"
+            "小活动",
+            "迷你遊戲"
         ],
         "action": "Click",
         "target_offset": [
@@ -1805,7 +2024,8 @@
             643
         ],
         "expected": [
-            "战场探索"
+            "战场探索",
+            "場域任務"
         ],
         "action": "Click",
         "post_delay": 1000,
@@ -1869,6 +2089,7 @@
         "next": [
             "SeasonEvent_MiniGame_Run_BackToMain",
             "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ]
     },
@@ -1882,7 +2103,8 @@
             32
         ],
         "expected": [
-            "确认"
+            "确认",
+            "確認"
         ],
         "action": "Click",
         "post_delay": 5000,
@@ -1946,7 +2168,7 @@
         "desc": "判断当前战斗:为普通难度.(已移除:已在上方适配Event_Battle_TabAutoBattle_ChangeDifficulty_Back)",
         "recognition": "And",
         "all_of": [
-            "SeasonEvent_TabTo_Challenge"
+            "Rec_EnterlBattle_IsNomarl"
         ],
         "next": [
             "Event_Battle_TabAutoBattle_Battle"
@@ -1966,6 +2188,7 @@
     },
     "Event_Battle_TabAutoBattle_Battle": {
         "desc": "点击手动战斗",
+        "max_hit": 8,
         "recognition": "And",
         "all_of": [
             "SeasonEvent_NormlBattle"
@@ -1976,7 +2199,8 @@
             "AutoBattle_Entry",
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
             "[JumpBack]Global_WaitingForLoading",
-            "Event_NoHaveAP"
+            "Event_NoHaveAP",
+            "Event_Battle_TabAutoBattle_Battle"
         ],
         "focus": "点击非快速战斗按钮"
     },
@@ -2001,6 +2225,7 @@
         "next": [
             "Event_Battle_TabAutoBattle_ChangeDifficulty_ToMain",
             "[JumpBack]Event_GoinEvent",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "当前在挑战难度,为增加成功率，尝试一次性切换到普通。"
@@ -2025,7 +2250,8 @@
             324
         ],
         "expected": [
-            "普通"
+            "普通",
+            "一般"
         ],
         "action": "Click",
         "target_offset": [
@@ -2046,6 +2272,7 @@
         "next": [
             "Event_Battle_TabAutoBattle_ChangeDifficulty_Back_ToMain",
             "[JumpBack]Event_GoinEvent",
+            "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "focus": "当前在普通难度,且已打完15个关卡，尝试一次性切换到挑战不浪费。"
@@ -2099,7 +2326,8 @@
             235
         ],
         "expected": [
-            "回归赛季"
+            "回归赛季",
+            "回歸賽季"
         ],
         "action": "Click",
         "timeout": 5000,

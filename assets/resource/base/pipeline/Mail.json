@@ -2,6 +2,7 @@
     "Mail_HomePage": {
         "next": [
             "Env_AgentLost_Stop",
+            "[JumpBack]Ledger_Begin_Daily",
             "Mail_GoinMail",
             "[JumpBack]Global_ToHomePage"
         ]
@@ -61,7 +62,9 @@
         ],
         "expected": [
             "邮箱",
-            "记录"
+            "信箱",
+            "记录",
+            "紀錄"
         ],
         "next": [
             "Mail_GetAllBack",
@@ -90,7 +93,9 @@
                 ],
                 "expected": [
                     "全部领取",
-                    "全部获得"
+                    "全部領取",
+                    "全部获得",
+                    "全部獲得"
                 ],
                 "only_rec": true
             },

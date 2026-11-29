@@ -1,15 +1,96 @@
 {
+    "StartGame_Start": {
+        "next": [
+            "Env_AgentLost_Stop",
+            "[JumpBack]Env_AccountSave_Switch",
+            "StartGame_Check_App_Alive",
+            "StartGame_Check_Win32_SetSize"
+        ]
+    },
+    "StartGame_Check_App_Alive": {
+        "enabled": false
+    },
+    "StartGame_RunApp": {
+        "desc": "启动游戏",
+        "enabled": false
+    },
+    "StartGame_Update_PGM": {
+        "desc": "[PC程式更新外置,此逻辑关闭]游戏程序更新.'商店'特征词是防错预判加入的",
+        "enabled": false
+    },
+    "StartGame_UpdateCloseGame": {
+        "enabled": false
+    },
+    "StartGame_Loading": {
+        "roi": [
+            808,
+            433,
+            332,
+            73
+        ]
+    },
+    "StartGame_TouchStart": {
+        "roi": [
+            787,
+            442,
+            121,
+            57
+        ]
+    },
     "StartGame_7dAD_Check": {
-        "desc": "查找并点击 7天内不再显示此广告",
         "roi": [
             846,
             143,
             142,
             36
         ],
-        "expected": [
-            "7天内不再显示",
-            "7日期間不再觀看"
+        "target_offset": [
+            122,
+            3,
+            -100,
+            -4
+        ]
+    },
+    "StartGame_PerPetTask": {
+        "desc": "宠物派遣领取(认宠物头顶'!'气泡)。|[PC审阅·2026-07-17] 如原base模板误识别,就改用PC专门模板。",
+        "template": [
+            "PetMidGe_PC.png"
+        ],
+        "threshold": [
+            0.8
+        ]
+    },
+    "StartGame_Special": {
+        "desc": "另类赛季奖励接收[已适配,黄金竞技场]"
+    },
+    "StartGame_Setup_SoundTurnOff_Start": {
+        "desc": "[PC端改设置影响游玩]在下载前关闭游戏声音,节省资源和流量",
+        "roi": [
+            168,
+            126,
+            56,
+            53
+        ]
+    },
+    "StartGame_Check_Win32_SetSize": {
+        "desc": "[PC覆盖] PC 启动入口，只路由：由 next 的识别节点判断游戏当前在哪一步。|窗口尺寸、退出全屏与最小化统一由任务首节点的 startup sink（agent/startup/pc.py）按「PC 窗口分辨率」选项处理。这里原先调 PC_ResizeWindow 固定改成 1280x720，会把用户选的 1080p 改回去，窗口已最小化时还会 SW_RESTORE 把它弹出来（2026-10-18 实机日志），已去掉。",
+        "next": [
+            "StartGame_GameIsMaint",
+            "StartGame_Update_Data",
+            "StartGame_Update_Data_DownLoading",
+            "StartGame_Loading",
+            "StartGame_Logo",
+            "StartGame_LoadingPage",
+            "StartGame_TouchStart",
+            "StartGame_SandPlayPage",
+            "StartGame_MainMsgBox_Remove"
+        ]
+    },
+    "Global_BackToQC_TouchQC1Pack": {
+        "desc": "任意门出口:点剧情页签第1槽卡带回主线箱庭。|[PC覆盖·2026-07-09实录] base KadaiGe.png=卡带右上图钉按钮的安卓渲染(金底白钉),PC端同一按钮渲染为灰底白钉→实测0.352<0.7恒miss→启动脚本落在黄金竞技场箱庭时BackToQC复位链死循环(20:25/20:31两轮实录,本节点每轮连败20+后JumpBack绕回)。从on_error帧(2026.07.09-20.42.50)裁KadaiGe_PC.png(25x25,徽章圆外r>11绿蒙版),追加进template(Or语义,base金钉保留不影响安卓)。三帧离线验:槽1徽章0.99~1.0且横序最左+分数最高双保险指向QC1,余卡徽章0.72~0.86不抢位(order_by默认Horizontal取最左)。注:暂置于pc/StartGame.json避让#322对pc/Global.json的重构,节点命名空间全局合并不影响生效。",
+        "template": [
+            "KadaiGe.png",
+            "KadaiGe_PC.png"
         ]
     }
 }

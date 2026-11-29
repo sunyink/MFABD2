@@ -29,6 +29,31 @@
             "account_id": ""
         }
     },
+    "Env_Ledger_Config": {
+        "desc": "任务「⚙️ 库存记账」入口：记账设置的载体，不操作游戏 | 三个选项挂在这个任务上。MFAA 直接读本实例保存的选项，本任务勾不勾、跑没跑都一样；其他客户端要跑到这里，由 Env_Ledger_Config_Apply 把本任务下发的选项记进 Agent 内存，没跑过按默认。读设置是自定义动作，通道断开时会一直卡住，所以不放在入口上。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Env_AgentLost_Stop",
+            "Env_Ledger_Config_Apply"
+        ]
+    },
+    "Env_Ledger_Config_Apply": {
+        "desc": "读取并报出当前生效的库存记账设置；非 MFAA 客户端同时把 Agt_Ledger_Inject 里的选项记进内存。永远返回成功。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "LedgerConfig",
+        "post_delay": 0
+    },
+    "Agt_Ledger_Inject": {
+        "desc": "py 独占，勿挂进管路：非 MFAA 客户端的库存记账选项载体。任务「⚙️ 库存记账」的三个选项各写 attach 的一个键（scan / full / report），只在那个任务里生效，由 Env_Ledger_Config_Apply 读走；MFAA 只读实例配置。空值表示没下发，按默认。",
+        "enabled": false,
+        "attach": {
+            "scan": "",
+            "full": "",
+            "report": ""
+        }
+    },
     "Fishing_NiceBoat": {
         "focus": "占位符.需要正确的资源选择."
     },
@@ -105,7 +130,8 @@
             385
         ],
         "expected": [
-            "支付失败"
+            "支付失败",
+            "付款失敗"
         ],
         "next": [
             "Dummy_Err_GetProductsFail_Ck"
@@ -120,12 +146,13 @@
             385
         ],
         "expected": [
-            "确认"
+            "确认",
+            "確認"
         ],
         "action": "Click"
     },
     "Agt_RedDot_Preset": {
-        "desc": "通用红点预设。flt_hsv_rescue.entry_* 是严格HSV救援的入口开关,取值 off/shadow/active/inherit(跟随mode)。三个入口共用同一套处理与出口,只决定'父块从哪来':entry_aspect=长宽比闸拒绝的块(v3原有入口);entry_confidence=过闸打过分但分不够的块(多是连片把封闭区搅成杂散空洞,竖长与偏白一起塌);entry_confidence_rej=前者无解时回头搜同帧被长宽比拒的块(证据仅1条,固定shadow只记录不改判)。mode 是硬总开关,off 时三个入口一律不跑。预算(max_full_runs/time_budget_ms)全局共享,不随入口数增长。改这里之前先跑 agent/recognition/replay_rdd_samples.py 全语料回放,判据是 result_parity 100% 且救回的每一条经肉眼确认是真红点。",
+        "desc": "通用红点预设。flt_hsv_rescue.entry_* 是严格HSV救援的入口开关,取值 off/shadow/active/inherit(跟随mode)。三个入口共用同一套处理与出口,只决定'父块从哪来':entry_aspect=长宽比闸拒绝的块(v3原有入口);entry_confidence=过闸打过分但分不够的块(多是连片把封闭区搅成杂散空洞,竖长与偏白一起塌);entry_confidence_rej=前者无解时回头搜同帧被长宽比拒的块(证据仅1条,固定shadow只记录不改判)。mode 是硬总开关,off 时三个入口一律不跑。预算(max_full_runs/time_budget_ms)全局共享,不随入口数增长。改这里之前先跑 agent/recognition/replay_rdd_samples.py 全语料回放,判据是 result_parity 100% 且救回的每一条经肉眼确认是真红点。flt_relevel 是换档重看:标准档与上面的救援都没认出时,沿饱和度下限(s_min~s_max,步长 step)换档重跑本链,往下补回被背景洗淡的红、往上切开连片的红;只挪饱和度下限,色相与亮度不动。候选须过形状闸(菱形贴合/外接框近方/白芯居中)且相邻半步的一档认出同一处才采纳。",
         "recognition": "Custom",
         "custom_recognition": "RedDotDetector",
         "custom_recognition_param": {
@@ -171,6 +198,13 @@
                 "max_full_runs": 12,
                 "min_stable_states": 2,
                 "max_parents": 5,
+                "time_budget_ms": 40
+            },
+            "flt_relevel": {
+                "mode": "active",
+                "s_min": 60,
+                "s_max": 220,
+                "step": 10,
                 "time_budget_ms": 40
             }
         }
@@ -222,6 +256,65 @@
                 "max_full_runs": 12,
                 "min_stable_states": 2,
                 "max_parents": 5,
+                "time_budget_ms": 40
+            }
+        }
+    },
+    "Agt_RedDot_Preset_Layered": {
+        "desc": "分层救援档:救援一刀切不开时,在切剩的块上重算切点再切,最多3层。给红点会同时连上几种不同背景的位置用(抽卡卡池1:当期卡面×动态预览立绘,左连品红卡面、右连橙色头发)。其余参数须与 Agt_RedDot_Preset 一致,改那边时同步这里。max_full_runs 放到32:三层救回实测要22次重跑;首个父块连同各层子块不受 time_budget_ms 限制,只受它封顶。改 max_depth/max_full_runs 前先跑全语料回放,判据同 Agt_RedDot_Preset。",
+        "recognition": "Custom",
+        "custom_recognition": "RedDotDetector",
+        "custom_recognition_param": {
+            "flt_red_hsv": [
+                {
+                    "lower": [
+                        0,
+                        140,
+                        120
+                    ],
+                    "upper": [
+                        12,
+                        255,
+                        255
+                    ]
+                },
+                {
+                    "lower": [
+                        165,
+                        140,
+                        120
+                    ],
+                    "upper": [
+                        180,
+                        255,
+                        255
+                    ]
+                }
+            ],
+            "flt_area": [
+                30,
+                1200
+            ],
+            "sc_min_conf": 0.55,
+            "sc_gap_ratio": 0.35,
+            "flt_hsv_rescue": {
+                "mode": "active",
+                "entry_aspect": "inherit",
+                "entry_confidence": "inherit",
+                "entry_confidence_rej": "shadow",
+                "max_delta_s": 110,
+                "max_delta_v": 110,
+                "max_depth": 3,
+                "max_full_runs": 32,
+                "min_stable_states": 2,
+                "max_parents": 5,
+                "time_budget_ms": 40
+            },
+            "flt_relevel": {
+                "mode": "active",
+                "s_min": 60,
+                "s_max": 220,
+                "step": 10,
                 "time_budget_ms": 40
             }
         }
