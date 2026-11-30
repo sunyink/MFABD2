@@ -1,0 +1,767 @@
+{
+    "EquipPowder_Entry": {
+        "desc": "刷精炼粉末任务入口：回箱庭后读库存、出方案，按「执行方式」只出方案、演练或执行",
+        "next": [
+            "Env_AgentLost_Stop",
+            "EquipPowder_Plan",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "focus": "EM.刷粉开始"
+    },
+    "EquipPowder_Plan": {
+        "desc": "在箱庭：读顶栏金币与天赋神药、仓检五种装备制作材料，按 Agt_EquipPowder_Config 求方案；执行方式为演练或执行时接着交给操作器逐批做",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderPlan",
+        "post_delay": 0,
+        "focus": "EM.刷粉：读库存、出方案"
+    },
+    "Agt_EquipPowder_Config": {
+        "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、执行方式。由 interface 的刷粉选项改写",
+        "enabled": false,
+        "attach": {
+            "mode": "conserve",
+            "level": 5,
+            "gold_reserve": 5000000,
+            "wood_reserve": 10000,
+            "tonic_reserve": 100000,
+            "run": "plan"
+        }
+    },
+    "Agt_EquipPowder_Operator": {
+        "desc": "【Py引用·配置载荷，勿挂进管路】操作器配置：配方 → 页签节点、图标节点、简繁装备名；读数次数与点按上限",
+        "enabled": false,
+        "attach": {
+            "recipes": {
+                "mercenary_sword": {
+                    "tab": "EquipPowder_Tab_Weapon",
+                    "item": "EquipPowder_Item_Sword",
+                    "names": [
+                        "佣兵剑",
+                        "傭兵劍"
+                    ]
+                },
+                "mercenary_staff": {
+                    "tab": "EquipPowder_Tab_Weapon",
+                    "item": "EquipPowder_Item_Staff",
+                    "names": [
+                        "佣兵手杖",
+                        "傭兵杖",
+                        "傭兵手杖"
+                    ]
+                },
+                "mercenary_armor": {
+                    "tab": "EquipPowder_Tab_Armor",
+                    "item": "EquipPowder_Item_Armor",
+                    "names": [
+                        "佣兵盔甲",
+                        "傭兵盔甲"
+                    ]
+                },
+                "mercenary_robe": {
+                    "tab": "EquipPowder_Tab_Armor",
+                    "item": "EquipPowder_Item_Robe",
+                    "names": [
+                        "佣兵长袍",
+                        "傭兵長袍"
+                    ]
+                },
+                "mercenary_circlet": {
+                    "tab": "EquipPowder_Tab_Helmet",
+                    "item": "EquipPowder_Item_Circlet",
+                    "names": [
+                        "佣兵环饰",
+                        "傭兵頭環",
+                        "傭兵環飾"
+                    ]
+                },
+                "mercenary_necklace": {
+                    "tab": "EquipPowder_Tab_Accessory",
+                    "item": "EquipPowder_Item_Necklace",
+                    "names": [
+                        "佣兵项链",
+                        "傭兵項鍊",
+                        "傭兵項鏈"
+                    ]
+                },
+                "mercenary_gloves": {
+                    "tab": "EquipPowder_Tab_Gloves",
+                    "item": "EquipPowder_Item_Gloves",
+                    "names": [
+                        "佣兵手套",
+                        "傭兵手套"
+                    ]
+                }
+            },
+            "read_attempts": 3,
+            "read_interval_ms": 150,
+            "max_adjustments": 60,
+            "result_timeout_seconds": 180
+        }
+    },
+    "EquipPowder_RunBatches": {
+        "desc": "直接按批次执行（测试与调试用，不经过仓检和求解器）：custom_action_param 给 batches 或求解请求 request；dry_run 为真时核对完点取消，不消耗",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderRun",
+        "custom_action_param": {
+            "batches": [],
+            "dry_run": true
+        },
+        "post_delay": 0
+    },
+    "EquipPowder_Open": {
+        "desc": "回到装备制作的选择页：已在就退栈；在某件装备的制作页就点返回；否则从箱庭第 3 组技能进",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_SelectPage",
+            "EquipPowder_CraftPage_Back",
+            "EquipPowder_Skill_Call",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "EquipPowder_SelectPage": {
+        "desc": "装备制作的选择页（右下「立刻前往装备」）；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "Equip_EquipMakeGui"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_CraftPage_Back": {
+        "desc": "在某件装备的制作页：点左上返回到选择页；最多试 5 次",
+        "max_hit": 5,
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_CraftPage"
+        ],
+        "action": "Click",
+        "target": [
+            116,
+            40
+        ],
+        "post_delay": 1500,
+        "next": [
+            "EquipPowder_SelectPage",
+            "EquipPowder_CraftPage_Back"
+        ]
+    },
+    "EquipPowder_Skill_Call": {
+        "desc": "箱庭第 3 组技能栏；装备制作技能不在栏上时交给 Setup 安放（锚点同 Equip_Skill_Call）",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin3_Tpl"
+        ],
+        "anchor": {
+            "SetSkill": "EquipPowder_Skill",
+            "SkillList_ReLift": "",
+            "SkillList_Right": "Setup_SetSkill_4to5_Swip"
+        },
+        "post_delay": 800,
+        "next": [
+            "EquipPowder_Skill",
+            "Setup_SetSkill_Per"
+        ]
+    },
+    "EquipPowder_Skill": {
+        "desc": "点技能「装备制作」进选择页",
+        "recognition": "Or",
+        "any_of": [
+            "Equip_Skill"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "EquipPowder_SelectPage",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "EquipPowder_Tab_Weapon": {
+        "desc": "选择页：点第 1 个页签（武器类：佣兵剑、佣兵手杖）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            757,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Armor": {
+        "desc": "选择页：点第 2 个页签（铠甲类：佣兵盔甲、佣兵长袍）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            840,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Helmet": {
+        "desc": "选择页：点第 3 个页签（头盔类：佣兵环饰在 N 行第 2 格）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            924,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Accessory": {
+        "desc": "选择页：点第 4 个页签（饰品类：佣兵项链在 N 行第 2 格）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            1008,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Gloves": {
+        "desc": "选择页：点第 5 个页签（手套类：佣兵手套在 N 行第 1 格）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            1091,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Item_Sword": {
+        "desc": "第 1 个页签里的 N 佣兵剑。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Sword.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Staff": {
+        "desc": "第 1 个页签里的 N 佣兵手杖。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Staff.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Armor": {
+        "desc": "第 2 个页签里的 N 佣兵盔甲。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Armor.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Robe": {
+        "desc": "第 2 个页签里的 N 佣兵长袍。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Robe.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Circlet": {
+        "desc": "第 3 个页签里的 N 佣兵环饰。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Circlet.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Necklace": {
+        "desc": "第 4 个页签里的 N 佣兵项链。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Necklace.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Gloves": {
+        "desc": "第 5 个页签里的 N 佣兵手套。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Gloves.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_CraftPage": {
+        "desc": "某件装备的制作页（底部「强化设置」按钮）；退栈点。强化设置弹窗开着时也认得到，调用方要先关弹窗",
+        "recognition": "OCR",
+        "roi": [
+            680,
+            645,
+            195,
+            40
+        ],
+        "expected": [
+            "强化设置",
+            "強化設定"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Settings_Open": {
+        "desc": "制作页：点「强化设置」打开弹窗",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_CraftPage"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "EquipPowder_Settings_Popup"
+        ]
+    },
+    "EquipPowder_Settings_Popup": {
+        "desc": "强化设置弹窗已打开（左上标题）；退栈点",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            112,
+            160,
+            40
+        ],
+        "expected": [
+            "强化设置",
+            "強化設定"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Confirm": {
+        "desc": "弹窗「强化」：制作+强化+分解一次执行，等结果框最长 3 分钟（每 100 件一轮，2000 件要等一阵）。没等到不重点，交给 Python 停下",
+        "recognition": "OCR",
+        "roi": [
+            645,
+            572,
+            125,
+            38
+        ],
+        "expected": [
+            "^强化$",
+            "^強化$"
+        ],
+        "action": "Click",
+        "timeout": 180000,
+        "next": [
+            "EquipPowder_Result"
+        ],
+        "focus": "EM.刷粉.执行一批"
+    },
+    "EquipPowder_Result": {
+        "desc": "强化结果框（标题「强化结果」）；退栈点",
+        "recognition": "OCR",
+        "roi": [
+            540,
+            140,
+            200,
+            40
+        ],
+        "expected": [
+            "强化结果",
+            "強化結果"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Result_Close": {
+        "desc": "结果框「确认」关掉，回到制作页",
+        "recognition": "OCR",
+        "roi": [
+            527,
+            548,
+            226,
+            40
+        ],
+        "expected": [
+            "确认",
+            "確認"
+        ],
+        "action": "Click",
+        "post_delay": 1500
+    },
+    "Agt_EquipPowder_CraftName_Ocr": {
+        "desc": "【Py引用·纯识别】制作页左上的装备名，Python 按包含关系核对配方（OCR 常把前面的 N 图标读进来）",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            60,
+            320,
+            40
+        ]
+    },
+    "Agt_EquipPowder_AutoOn_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗里「装备制作数量」行：只有勾上自动分解才出现",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            372,
+            200,
+            32
+        ],
+        "expected": [
+            "制作数量",
+            "製作數量",
+            "製作数量"
+        ]
+    },
+    "Agt_EquipPowder_AutoToggle": {
+        "desc": "【Py引用·单次动作】点自动分解开关，之后必须重读「装备制作数量」行确认状态",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            909,
+            493
+        ],
+        "post_delay": 800
+    },
+    "Agt_EquipPowder_Total_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗第二行「总计 N 件装备」，与制作数量互相核对",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            148,
+            440,
+            32
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Level_Ocr": {
+        "desc": "【Py引用·纯识别】单个目标强化值的数字",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            205,
+            60,
+            34
+        ]
+    },
+    "Agt_EquipPowder_Level_Min": {
+        "desc": "【Py引用·单次动作】目标强化值 MIN（=1）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            563,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_3": {
+        "desc": "【Py引用·单次动作】目标强化值快捷档 3",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            668,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_6": {
+        "desc": "【Py引用·单次动作】目标强化值快捷档 6",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            771,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_Max": {
+        "desc": "【Py引用·单次动作】目标强化值 MAX，读回来才算数",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            875,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_Minus": {
+        "desc": "【Py引用·单次动作】目标强化值减 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            526,
+            203
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_Plus": {
+        "desc": "【Py引用·单次动作】目标强化值加 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            913,
+            203
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Ocr": {
+        "desc": "【Py引用·纯识别】装备制作数量（自动分解勾上时才有这一行）",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            398,
+            130,
+            32
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Quote_Ocr": {
+        "desc": "【Py引用·纯识别】数量下面的金币报价，应为 件数 × 每件期望价",
+        "recognition": "OCR",
+        "roi": [
+            355,
+            428,
+            170,
+            34
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Count_Min": {
+        "desc": "【Py引用·单次动作】制作数量 MIN（=1）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            563,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Minus100": {
+        "desc": "【Py引用·单次动作】制作数量 -100",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            668,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Plus100": {
+        "desc": "【Py引用·单次动作】制作数量 +100（不取整，1→101）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            771,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Max": {
+        "desc": "【Py引用·单次动作】制作数量 MAX（上限 2000，资源不够时更少），读回来才算数",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            875,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Minus": {
+        "desc": "【Py引用·单次动作】制作数量减 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            526,
+            397
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Plus": {
+        "desc": "【Py引用·单次动作】制作数量加 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            913,
+            397
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Slider": {
+        "desc": "【Py引用·单次动作】制作数量滑条粗调：点滑条直接跳到对应数量，Python 注入 x 后重读。attach.range 是滑条两端的 x（1 与 MAX）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            720,
+            397
+        ],
+        "post_delay": 300,
+        "attach": {
+            "range": [
+                549,
+                891
+            ]
+        }
+    },
+    "Agt_EquipPowder_Gold_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗与结果框开着时右上的金币，执行前后各读一次核扣款",
+        "recognition": "OCR",
+        "roi": [
+            950,
+            35,
+            115,
+            24
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Tonic_Ocr": {
+        "desc": "【Py引用·纯识别】右上的天赋神药，执行前后各读一次核用量",
+        "recognition": "OCR",
+        "roi": [
+            1095,
+            35,
+            90,
+            24
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Result_Ocr": {
+        "desc": "【Py引用·纯识别】结果框中段两行：尝试强化 N 个中的 N 个、已达到目标强化值的 N 个",
+        "recognition": "OCR",
+        "roi": [
+            370,
+            180,
+            540,
+            110
+        ]
+    },
+    "Agt_EquipPowder_Cancel": {
+        "desc": "【Py引用·单次动作】弹窗「取消」：丢弃本次设置，演练或核对不过时用",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            571,
+            590
+        ],
+        "post_delay": 1000
+    }
+}
