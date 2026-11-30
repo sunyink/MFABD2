@@ -6,6 +6,7 @@ EquipPowderPlan（任务入口用）：在箱庭读顶栏金币与天赋神药�
 操作器每批：回选择页 → 页签 → N 装图标 → 制作页核对装备名 → 强化设置弹窗 → 勾自动分解 → 设目标等级与件数
 → 核对「总计 N 件」与报价（件数 × 每件期望价）→ 读金币与神药 → 点「强化」→ 结果框核对件数 → 核对扣数。
 只做本批新制作的装备，背包里已有的不动。核对不过就取消弹窗、停下；点了「强化」却没等到结果框时不重点。
+方案要买神药时（瓶数开工时定下）：先用库存做，做到库存不够下一批、或全部做完时，一趟去 C4 买齐（equip_tonic：先看声望笑脸，白脸先做每周探索）。
 """
 
 import json
@@ -27,6 +28,7 @@ from utils.equip_plan import build_powder_plan
 
 from .bag_scan import run_bag_scan
 from .currency_read import read_currency
+from .equip_tonic import TonicBuyer, TonicStop
 
 OPERATOR_CONFIG = "Agt_EquipPowder_Operator"
 USER_CONFIG = "Agt_EquipPowder_Config"
@@ -61,6 +63,14 @@ _LEVEL_ANCHORS = {1: "Agt_EquipPowder_Level_Min", 3: "Agt_EquipPowder_Level_3", 
 
 class StopRun(RuntimeError):
     """这一批做不下去；消息给用户看。"""
+
+
+class DiscountOff(StopRun):
+    """方案要买神药，但 C4 声望拿不到良好、单价不是 45：整个任务停下。"""
+
+
+def tonic_stop(exc):
+    return (DiscountOff if exc.discount else StopRun)(str(exc))
 
 
 def parse_request(raw, recipes):
@@ -106,7 +116,8 @@ def _numbers(texts):
 class PowderOperator:
     def __init__(self, context, config, dry_run, supply=None):
         """supply：方案排了狩猎时给——预计的金币与原木、两者的保留量、每次狩猎的产出、排了几次。
-        每批开始前按预计库存检查，缺了才去打，只打补上这一批缺口的次数。"""
+        每批开始前按预计库存检查，缺了才去打，只打补上这一批缺口的次数。
+        tonic：方案要买神药时由 plan_tonic 设——预计的神药与金币、金币保留量、还要买几瓶。"""
         self.context = context
         self.config = config
         self.dry_run = dry_run
@@ -118,6 +129,14 @@ class PowderOperator:
         self.popup_open = False
         self.supply = supply
         self.hunter = Hunter(self)
+        self.tonic = None
+        self.buyer = None
+
+    def plan_tonic(self, stock, to_buy, gold_reserve):
+        """方案开工时定下要买 to_buy 瓶；这个数之后不再重算。"""
+        self.tonic = {"stock": stock["tonic"], "gold": stock["gold"], "gold_reserve": gold_reserve, "to_buy": to_buy,
+                      "bought": 0, "spent": 0}
+        self.buyer = TonicBuyer(self.context, self.config.get("tonic_shop"))
 
     # ---------- 基础 ----------
     def check_running(self):
@@ -317,6 +336,10 @@ class PowderOperator:
     def execute(self, recipe, level, count, quote):
         gold0 = self.number("Agt_EquipPowder_Gold_Ocr")
         tonic0 = self.number("Agt_EquipPowder_Tonic_Ocr")
+        if self.tonic:
+            if tonic0 != self.tonic["stock"]:
+                mfaalog.info(f"[EquipPowder] 神药实读 {tonic0:,}，预计 {self.tonic['stock']:,}，按实读")
+            self.tonic.update(stock=tonic0, gold=gold0)
         if self.supply:
             if gold0 != self.supply["gold"]:
                 mfaalog.info(f"[EquipPowder] 金币实读 {gold0:,}，预计 {self.supply['gold']:,}，按实读")
@@ -353,10 +376,15 @@ class PowderOperator:
         """这一批的金币或原木不够时，按缺口去打（不超过方案排的次数）。"""
         if not self.supply:
             return
+        self.cover({"gold": count * GOLD_BY_LEVEL[level],
+                    "wood": count * RECIPE_BY_KEY[recipe].materials[MATERIALS_ORDER.index("wood")]})
+
+    def cover(self, needs):
+        """needs 里的金币或原木扣掉保留量后不够时，按缺口去打（不超过方案排的次数）。"""
         supply, farm = self.supply, self.supply["farm"]
-        needs = {"gold": count * GOLD_BY_LEVEL[level],
-                 "wood": count * RECIPE_BY_KEY[recipe].materials[MATERIALS_ORDER.index("wood")]}
         for target in ("gold", "wood"):
+            if target not in needs:
+                continue
             short = needs[target] - (supply[target] - supply["reserve"][target])
             if short <= 0:
                 continue
@@ -369,10 +397,52 @@ class PowderOperator:
             supply[target] += got
             self.on_page = None
 
+    # ---------- 神药：先用库存，不够或做完时一趟买齐 ----------
+    def ensure_tonic(self, recipe, count):
+        """库存神药（保留量也先用着）不够这一批时，把方案定下要买的一次买齐。"""
+        tonic = self.tonic
+        if tonic and tonic["to_buy"] and tonic["stock"] < count * RECIPE_BY_KEY[recipe].tonic:
+            self.buy_tonic(f"神药 {tonic['stock']:,} 不够这一批的 {count * RECIPE_BY_KEY[recipe].tonic:,}")
+
+    def buy_tonic(self, why):
+        tonic = self.tonic
+        quantity, price = tonic["to_buy"], self.buyer.config["price"]
+        if self.supply:
+            self.cover({"gold": quantity * price})      # 方案排的打金币还没打够时，先补上买药的钱
+            tonic["gold"] = self.supply["gold"]
+        mfaalog.info(f"[EquipPowder] {why}：去 C4 买方案定下的神药 {quantity:,} 瓶（{quantity * price:,} 金）")
+        self.on_page = None
+        try:
+            got = self.buyer.buy(quantity, dry_run=self.dry_run, gold_budget=tonic["gold"] - tonic["gold_reserve"],
+                                 owned=tonic["stock"])
+        except TonicStop as exc:
+            trail("tonic", dry_run=self.dry_run, quantity=quantity, why=why, stop=str(exc),
+                  orders=(self.buyer.summary or {}).get("orders"))
+            raise tonic_stop(exc) from exc
+        trail("tonic", dry_run=self.dry_run, quantity=quantity, why=why,
+              **{k: got[k] for k in ("bought", "spent", "simulated", "weekly", "bar", "orders")})
+        amount = got["bought"] + got["simulated"]
+        spent = got["spent"] + got["simulated"] * price
+        tonic.update(to_buy=quantity - amount, bought=tonic["bought"] + amount, spent=tonic["spent"] + spent,
+                     stock=tonic["stock"] + amount, gold=tonic["gold"] - spent)
+        if self.supply:
+            self.supply["gold"] -= spent
+        if got["bar"]:
+            if (got["bar"]["gold"], got["bar"]["tonic"]) != (tonic["gold"], tonic["stock"]):
+                mfaalog.info(f"[EquipPowder] 买药后顶栏：金币 {got['bar']['gold']:,}、神药 {got['bar']['tonic']:,}，按实读")
+            tonic.update(gold=got["bar"]["gold"], stock=got["bar"]["tonic"])
+            if self.supply:
+                self.supply["gold"] = got["bar"]["gold"]
+        if tonic["to_buy"]:
+            raise StopRun(f"方案要买 {quantity:,} 瓶，只买到 {amount:,}")
+
     def consume(self, recipe, count, quote):
         if self.supply:
             self.supply["gold"] -= quote
             self.supply["wood"] -= count * RECIPE_BY_KEY[recipe].materials[MATERIALS_ORDER.index("wood")]
+        if self.tonic:
+            self.tonic["gold"] -= quote
+            self.tonic["stock"] -= count * RECIPE_BY_KEY[recipe].tonic
 
     def run(self, batches):
         total = {"batches": 0, "items": 0, "gold": 0, "tonic": 0, "powder": 0}
@@ -380,6 +450,7 @@ class PowderOperator:
             recipe, level, count = batch["recipe"], batch["level"], batch["count"]
             label = f"第{index}/{len(batches)}批 {RECIPE_BY_KEY[recipe].name} +{level} × {count}"
             self.adjustments = 0
+            self.ensure_tonic(recipe, count)
             self.ensure_supply(recipe, level, count)
             self.open_recipe(recipe)
             self.open_popup()
@@ -406,6 +477,8 @@ class PowderOperator:
                 total[key] += done[key]
             mfaalog.info(f"[EquipPowder] {label} 完成：金币 -{done['gold']}，神药 -{done['tonic']}，"
                          f"精炼粉末约 +{done['powder']}")
+        if self.tonic and self.tonic["to_buy"]:
+            self.buy_tonic("各批都做完了")
         return total
 
 
@@ -648,11 +721,14 @@ def operate(context, batches, dry_run, operator=None):
     mfaalog.info(f"[EquipPowder] {'演练' if dry_run else '开始执行'}：共 {len(batches)} 批、"
                  f"{sum(b['count'] for b in batches):,} 件")
     total = operator.run(batches)
+    bought = operator.tonic or {"bought": 0, "spent": 0}
     if dry_run:
-        mfaalog.info(f"[EquipPowder] 演练完成：{len(batches)} 批的设置与报价都核对通过，未消耗")
+        mfaalog.info(f"[EquipPowder] 演练完成：{len(batches)} 批的设置与报价都核对通过，未消耗"
+                     + (f"；买药 {bought['bought']:,} 瓶只调了数" if bought["bought"] else ""))
     else:
         mfaalog.info(f"[EquipPowder] 完成 {total['batches']} 批 {total['items']:,} 件：金币 -{total['gold']:,}，"
-                     f"神药 -{total['tonic']:,}，精炼粉末约 +{total['powder']:,}")
+                     f"神药 -{total['tonic']:,}，精炼粉末约 +{total['powder']:,}"
+                     + (f"；买神药 {bought['bought']:,} 瓶，金币 -{bought['spent']:,}" if bought["bought"] else ""))
 
 
 def read_stock(context):
@@ -702,8 +778,8 @@ _HINTS = {
 }
 
 
-def report_plan(stock, result, bought):
-    """方案写进日志：库存、件数与等级、花费、档内对照、调档提示，以及能买神药时会怎样。"""
+def report_plan(stock, result, other):
+    """方案写进日志：库存、件数与等级、花费、档内对照、调档提示，以及买不买神药的另一种做法会怎样。"""
     req, plan = result["request"], result["plan"]
     mfaalog.info(f"[EquipPowder] 库存：金币 {stock['gold']:,}、天赋神药 {stock['tonic']:,}、"
                  + "、".join(f"{MATERIAL_NAMES[k]} {stock[k]:,}" for k in MATERIAL_NAMES)
@@ -717,7 +793,12 @@ def report_plan(stock, result, bought):
                  + f"；停在：{STOP_NAMES[plan['stopped_by']]}；共 {len(plan['batches'])} 批")
     trail("plan", stock=stock, request=req, plan={k: v for k, v in plan.items() if k != "batches"},
           batches=len(plan["batches"]), compare=result["compare"], hints=result["hints"],
-          with_tonic_purchase={"powder": bought["plan"]["powder"], "purchased": bought["plan"]["tonic"]["purchased"]})
+          other={"buy_tonic": other["request"]["buy_tonic"], "powder": other["plan"]["powder"],
+                 "purchased": other["plan"]["tonic"]["purchased"]})
+    if plan["tonic"]["purchased"]:
+        mfaalog.info(f"[EquipPowder] 神药：要买 {plan['tonic']['purchased']:,} 瓶（{plan['gold']['tonic']:,} 金，"
+                     f"C4 声望九折价 {plan['tonic']['price']}）。先用库存做，做到库存不够的那一批或全部做完时，"
+                     "一趟去 C4 买齐（C4 白脸时先做一个每周探索把脸刷绿）")
     if plan.get("farm"):
         farm = plan["farm"]
         mfaalog.info(f"[EquipPowder] 米饭：储备 {stock['rice']:,}（保留 {req['reserve']['rice']:,}）；排了打金币 "
@@ -727,10 +808,12 @@ def report_plan(stock, result, bought):
         f"+{row['level']} 粉 {row['powder']:,}、金币 {row['gold_spent']:,}" for row in result["compare"]))
     for hint in result["hints"]:
         mfaalog.info(f"[EquipPowder] 提示：{_HINTS[hint['code']](hint)}")
-    if bought["plan"]["powder"] > plan["powder"]:
-        extra = bought["plan"]
-        mfaalog.info(f"[EquipPowder] 若能按 45 金买神药（C4 声望良好）：粉约 {extra['powder']:,}（多 "
-                     f"{extra['powder'] - plan['powder']:,}），要买 {extra['tonic']['purchased']:,} 瓶；本任务还不会买药")
+    alt = other["plan"]
+    if req["buy_tonic"] and alt["powder"] < plan["powder"]:
+        mfaalog.info(f"[EquipPowder] 若不买神药、只用库存：粉约 {alt['powder']:,}（少 {plan['powder'] - alt['powder']:,}）")
+    elif not req["buy_tonic"] and alt["powder"] > plan["powder"]:
+        mfaalog.info(f"[EquipPowder] 若打开「④ 神药不够时买」：粉约 {alt['powder']:,}（多 "
+                     f"{alt['powder'] - plan['powder']:,}），要买 {alt['tonic']['purchased']:,} 瓶")
 
 
 @AgentServer.custom_action("EquipPowderPlan")
@@ -754,8 +837,11 @@ class EquipPowderPlan(CustomAction):
                 farm = dict(op_config["farm"])
                 mfaalog.info(f"[EquipPowder] 米饭：储备 {rice['stored']:,}、免费 {rice['free']}；"
                              f"今天哥布林遗迹{'是' if double else '不是'}双倍金币")
-            result = build_powder_plan(plan_request(stock, config, farm=farm))
-            report_plan(stock, result, build_powder_plan(plan_request(stock, config, farm=farm, buy_tonic=True)))
+            buy = config.get("buy_tonic", True)
+            if type(buy) is not bool:
+                raise ValueError(f"买神药设置不对: {buy!r}")
+            result = build_powder_plan(plan_request(stock, config, farm=farm, buy_tonic=buy))
+            report_plan(stock, result, build_powder_plan(plan_request(stock, config, farm=farm, buy_tonic=not buy)))
             plan = result["plan"]
             if farm and plan["farm"]["gold_runs"] and not double:
                 raise DoubleOff(f"方案要打金币 {plan['farm']['gold_runs']} 次，但今天哥布林遗迹不是双倍；"
@@ -768,6 +854,8 @@ class EquipPowderPlan(CustomAction):
                                                "wood": result["request"]["reserve"]["wood"]},
                                    "farm": farm, "runs": {"gold": plan["farm"]["gold_runs"],
                                                           "wood": plan["farm"]["wood_runs"]}}
+            if plan["tonic"]["purchased"]:
+                operator.plan_tonic(stock, plan["tonic"]["purchased"], result["request"]["reserve"]["gold"])
             operate(context, [{k: b[k] for k in ("recipe", "level", "count")} for b in plan["batches"]],
                     dry_run=run_mode == "dry_run", operator=operator)
             return True
@@ -793,6 +881,48 @@ class EquipPowderRun(CustomAction):
                 mfaalog.info("[EquipPowder] 没有要做的批次")
                 return True
             operate(context, batches, dry_run)
+            return True
+        except StopRun as exc:
+            trail("stop", reason=str(exc))
+            mfaalog.warning(f"[EquipPowder] 停下：{exc}")
+            return False
+        except Exception as exc:
+            trail("error", reason=repr(exc))
+            mfaalog.error(f"[EquipPowder] 出错：{exc}")
+            return False
+
+
+@AgentServer.custom_action("EquipPowderBuyTonic")
+class EquipPowderBuyTonic(CustomAction):
+    """测试用：回箱庭读顶栏，直接买 custom_action_param 给的瓶数（quantity；dry_run 默认真，只调数不点购买）。
+    金币保留量按刷粉设置。"""
+
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        try:
+            raw = argv.custom_action_param
+            params = raw if isinstance(raw, dict) else json.loads(str(raw or "{}"))
+            if not isinstance(params, dict) or set(params) - {"quantity", "dry_run"}:
+                raise ValueError("参数只能含 quantity、dry_run")
+            quantity, dry_run = params.get("quantity"), params.get("dry_run", True)
+            if type(quantity) is not int or quantity < 1 or type(dry_run) is not bool:
+                raise ValueError("quantity 要是正整数，dry_run 要是 true 或 false")
+            reserve = int(_attach(context, USER_CONFIG).get("gold_reserve"))
+            buyer = TonicBuyer(context, _attach(context, OPERATOR_CONFIG).get("tonic_shop"))
+            buyer.run("Global_ToSandBox")
+            bar = buyer.read_bar()
+            if bar is None:
+                raise StopRun("箱庭顶栏的金币或神药没读到")
+            try:
+                got = buyer.buy(quantity, dry_run=dry_run, gold_budget=bar["gold"] - reserve, owned=bar["tonic"])
+            except TonicStop as exc:
+                trail("tonic", test=True, dry_run=dry_run, quantity=quantity, before=bar, stop=str(exc),
+                      orders=(buyer.summary or {}).get("orders"))
+                raise tonic_stop(exc) from exc
+            trail("tonic", test=True, dry_run=dry_run, quantity=quantity, before=bar,
+                  **{k: got[k] for k in ("bought", "spent", "simulated", "weekly", "bar", "orders")})
+            mfaalog.info(f"[EquipPowder] 买药测试：买到 {got['bought']:,} 瓶、金币 -{got['spent']:,}"
+                         + (f"；演练 {got['simulated']:,} 瓶" if got["simulated"] else "")
+                         + (f"；买后顶栏 金币 {got['bar']['gold']:,}、神药 {got['bar']['tonic']:,}" if got["bar"] else ""))
             return True
         except StopRun as exc:
             trail("stop", reason=str(exc))

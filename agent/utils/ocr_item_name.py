@@ -41,6 +41,8 @@ def item_aliases():
     # Recognize those before deciding they are not on the purchase list.
     shops = json.loads((data / "arbitrage_shop_catalog.json").read_text(encoding="utf-8"))
     allowed.update(name for shop in shops["cartridges"].values() for name in shop["items"])
+    # Every counter also sells 天赋神药; the catalog leaves it out because it is never a purchase-list item.
+    allowed.add("天赋神药")
     extra = _extra_item_names()
     allowed.update(item["cn"] for item in extra)
     aliases = {clean(item[key]): item["cn"] for item in items + extra if item.get("cn") in allowed

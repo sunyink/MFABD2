@@ -21,7 +21,7 @@
         "focus": "EM.刷粉：读库存、出方案"
     },
     "Agt_EquipPowder_Config": {
-        "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、执行方式、米饭补给与米饭保留量。由 interface 的刷粉选项改写",
+        "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、神药不够时买不买、执行方式、米饭补给与米饭保留量。由 interface 的刷粉选项改写",
         "enabled": false,
         "attach": {
             "mode": "conserve",
@@ -29,13 +29,14 @@
             "gold_reserve": 5000000,
             "wood_reserve": 10000,
             "tonic_reserve": 100000,
+            "buy_tonic": true,
             "run": "plan",
             "rice": false,
             "rice_reserve": 0
         }
     },
     "Agt_EquipPowder_Operator": {
-        "desc": "【Py引用·配置载荷，勿挂进管路】操作器配置：配方 → 页签节点、图标节点、简繁装备名；读数次数与点按上限",
+        "desc": "【Py引用·配置载荷，勿挂进管路】操作器配置：配方 → 页签节点、图标节点、简繁装备名；读数次数与点按上限；狩猎产出；买神药的柜台（按 Arbitrage 采购目录的柜台名选卡）、单价上限与每单上限",
         "enabled": false,
         "attach": {
             "recipes": {
@@ -111,7 +112,13 @@
             "hunt_slider_range": [
                 478,
                 802
-            ]
+            ],
+            "tonic_shop": {
+                "item_name": "天赋神药",
+                "shop_name": "大逃脱",
+                "price": 45,
+                "order_max": 99999
+            }
         }
     },
     "EquipPowder_RunBatches": {
@@ -121,6 +128,17 @@
         "custom_action": "EquipPowderRun",
         "custom_action_param": {
             "batches": [],
+            "dry_run": true
+        },
+        "post_delay": 0
+    },
+    "EquipPowder_BuyTonic": {
+        "desc": "直接买天赋神药（测试与调试用，不经过仓检和求解器）：custom_action_param 给瓶数 quantity；dry_run 为真时只调数、不点购买。回箱庭读顶栏 → WeeklyBoard 进 C4 看笑脸（白脸做任务；演练只看不做）→ C4 寻路到商人 → C4 柜台按 45 金分单买",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderBuyTonic",
+        "custom_action_param": {
+            "quantity": 1,
             "dry_run": true
         },
         "post_delay": 0
