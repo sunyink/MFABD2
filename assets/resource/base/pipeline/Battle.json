@@ -276,6 +276,7 @@
             "QuickHunt_CollectMapAdventureRouteDoubleCk1"
         ],
         "next": [
+            "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
             "QuickHunt_FastBattleMAXTouchAdventureRoute",
             "[JumpBack]QuickHunt_QuickBattleButton"
@@ -323,6 +324,7 @@
             "QuickHunt_CollectMapAdventureRouteDoubleCk1"
         ],
         "next": [
+            "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
             "QuickHunt_FastBattleMAXTouchAdventureRoute",
             "[JumpBack]QuickHunt_QuickBattleButton"
@@ -427,6 +429,7 @@
         ],
         "timeout": 5000,
         "next": [
+            "QuickHunt_FreeOn_HuntingGrounds",
             "QuickHunt_FastBattleMAXTouchHuntingGrounds",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ]
@@ -454,6 +457,7 @@
         ],
         "timeout": 5000,
         "next": [
+            "QuickHunt_FreeOn_HuntingGrounds",
             "QuickHunt_FastBattleMAXTouchHuntingGrounds",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ]
@@ -481,6 +485,7 @@
         ],
         "timeout": 5000,
         "next": [
+            "QuickHunt_FreeOn_HuntingGrounds",
             "QuickHunt_FastBattleMAXTouchHuntingGrounds",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ]
@@ -515,6 +520,91 @@
             "QuickHunt_FastBattleStart"
         ],
         "focus": "BM.狩猎场R1"
+    },
+    "QuickHunt_FreeOn_HuntingGrounds": {
+        "desc": "B-1前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。认不到开关时不命中,照旧走B-1",
+        "recognition": "And",
+        "all_of": [
+            "QuickHunt_FastBattleMAXTouchHuntingGrounds",
+            "Rec_QuickHunt_FreeOnly_Off_Clr"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 3000,
+        "next": [
+            "QuickHunt_FreeOn_HuntingGrounds_MAX"
+        ],
+        "focus": "BM.「仅使用免费米饭」是关着的,已打开"
+    },
+    "QuickHunt_FreeOn_HuntingGrounds_MAX": {
+        "desc": "B-1:开关确认开着才点MAX;没开上就超时出栈,不打",
+        "recognition": "And",
+        "all_of": [
+            "QuickHunt_FastBattleMAXTouchHuntingGrounds",
+            "Rec_QuickHunt_FreeOnly_On_Clr"
+        ],
+        "action": "Click",
+        "next": [
+            "QuickHunt_FastBattleStart"
+        ],
+        "focus": "BM.狩猎场R1"
+    },
+    "Rec_QuickHunt_FreeOnly_On_Clr": {
+        "desc": "[识别]快速狩猎弹窗「仅使用免费米饭」开着(黄)。固定框罩住开关的两个位置:次数≤20时y≈164–182,>20弹窗上下撑高后y≈143–161;色核借Global滑块(Rec_SliderSwitch_YewOn_Clr)。box取色块,点它就是点开关。11-30模拟器实测开289点、关0点,背景不命中",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    846,
+                    140,
+                    48,
+                    46
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Rec_SliderSwitch_YewOn_Clr"
+        ],
+        "box_index": 1
+    },
+    "Rec_QuickHunt_FreeOnly_Off_Clr": {
+        "desc": "[识别]快速狩猎弹窗「仅使用免费米饭」关着(灰)。框同Rec_QuickHunt_FreeOnly_On_Clr;色核借Global滑块(Rec_SliderSwitch_GryOff_Clr)。11-30模拟器实测关304–315点(两种弹窗高度)、开0点",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    846,
+                    140,
+                    48,
+                    46
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ],
+        "box_index": 1
     },
     "QuickHunt_AdventureRoute": {
         "desc": "②平时段·冒险航线入口(jb1):interface<②平时打>=冒险航线·金币/经验时开。米饭已0则出栈",
@@ -683,6 +773,35 @@
             "QuickHunt_FastBattleStart"
         ]
     },
+    "QuickHunt_FreeOn_AdventureRoute": {
+        "desc": "B-2前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。认不到开关时不命中,照旧走B-2",
+        "recognition": "And",
+        "all_of": [
+            "QuickHunt_FastBattleMAXTouchAdventureRoute",
+            "Rec_QuickHunt_FreeOnly_Off_Clr"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 3000,
+        "next": [
+            "QuickHunt_NoAP_Rice",
+            "QuickHunt_FreeOn_AdventureRoute_MAX"
+        ],
+        "focus": "BM.「仅使用免费米饭」是关着的,已打开"
+    },
+    "QuickHunt_FreeOn_AdventureRoute_MAX": {
+        "desc": "B-2:开关确认开着才点MAX;没开上就超时出栈,不打。打开后免费米饭为0时按钮变红,先被NoAP_Rice接走",
+        "recognition": "And",
+        "all_of": [
+            "QuickHunt_FastBattleMAXTouchAdventureRoute",
+            "Rec_QuickHunt_FreeOnly_On_Clr"
+        ],
+        "action": "Click",
+        "next": [
+            "QuickHunt_FastBattleStart"
+        ]
+    },
     "QuickHunt_AdventureRoute_GoldReady": {
         "desc": "金币图已选中且奖励角标已加载(有无双倍都算):免费米饭全部MAX打金币图",
         "recognition": "And",
@@ -698,6 +817,7 @@
             }
         ],
         "next": [
+            "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
             "QuickHunt_FastBattleMAXTouchAdventureRoute",
             "[JumpBack]QuickHunt_QuickBattleButton"
@@ -719,6 +839,7 @@
             }
         ],
         "next": [
+            "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
             "QuickHunt_FastBattleMAXTouchAdventureRoute",
             "[JumpBack]QuickHunt_QuickBattleButton"

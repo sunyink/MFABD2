@@ -409,5 +409,13 @@
             96,
             89
         ]
+    },
+    "QuickHunt_FreeOn_HuntingGrounds": {
+        "desc": "PC 先不查「仅使用免费米饭」开关：PC 快速狩猎弹窗布局与安卓不同（NoFreeAP 等已另量框），开关位置未实测。迁移时量好 Rec_QuickHunt_FreeOnly_On/Off_Clr 的框再打开",
+        "enabled": false
+    },
+    "QuickHunt_FreeOn_AdventureRoute": {
+        "desc": "同 QuickHunt_FreeOn_HuntingGrounds：PC 开关位置未实测，先关",
+        "enabled": false
     }
 }

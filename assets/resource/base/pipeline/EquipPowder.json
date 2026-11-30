@@ -103,16 +103,11 @@
             "read_attempts": 3,
             "read_interval_ms": 150,
             "max_adjustments": 60,
-            "result_timeout_seconds": 180,
             "farm": {
                 "gold": 44000,
                 "wood": 490,
                 "rice_per_run": 6
             },
-            "hunt_slider_range": [
-                478,
-                802
-            ],
             "tonic_shop": {
                 "item_name": "天赋神药",
                 "shop_name": "大逃脱",
@@ -139,6 +134,18 @@
         "custom_action": "EquipPowderBuyTonic",
         "custom_action_param": {
             "quantity": 1,
+            "dry_run": true
+        },
+        "post_delay": 0
+    },
+    "EquipPowder_Farm": {
+        "desc": "直接快速狩猎（测试与调试用，不经过仓检和求解器）：custom_action_param 给 target（wood / gold）、runs；dry_run 为真时设好次数、核对米饭后取消，不消耗",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderFarm",
+        "custom_action_param": {
+            "target": "wood",
+            "runs": 1,
             "dry_run": true
         },
         "post_delay": 0
@@ -961,51 +968,47 @@
         ]
     },
     "EquipPowder_Hunt_Popup": {
-        "desc": "快速狩猎弹窗（左上标题）；退栈点。次数超过 20 时弹窗变高、按钮下移，所以按钮由 Python 现找",
+        "desc": "快速狩猎弹窗（左上标题），接着确保「仅使用免费米饭」关着（刷粉打的是储备米饭）。次数超过 20 时弹窗上下撑高、按钮移位，所以按钮由 Python 现找",
         "recognition": "OCR",
         "roi": [
             370,
-            135,
+            125,
             160,
-            60
+            70
         ],
         "expected": [
             "快速狩猎",
             "快速狩獵"
         ],
         "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_Hunt_FreeOff_Ok",
+            "EquipPowder_Hunt_FreeOff"
+        ]
+    },
+    "EquipPowder_Hunt_FreeOff_Ok": {
+        "desc": "「仅使用免费米饭」关着（灰）；退栈点。Python 以它在不在命中里判开关关没关上",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_QuickHunt_FreeOnly_Off_Clr"
+        ],
+        "pre_delay": 0,
         "post_delay": 0
     },
-    "Agt_EquipPowder_Hunt_FreeOnly_Clr": {
-        "desc": "【Py引用·纯识别】「仅使用免费米饭」开着：开关轨道是金色（关着是深灰）",
-        "recognition": "ColorMatch",
-        "roi": [
-            845,
-            140,
-            50,
-            50
+    "EquipPowder_Hunt_FreeOff": {
+        "desc": "「仅使用免费米饭」开着（黄）：点它关掉。改动只在真打后保存，点「取消」丢弃；游戏当日记住，日常快速狩猎点 MAX 前自己打开",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_QuickHunt_FreeOnly_On_Clr"
         ],
-        "lower": [
-            150,
-            110,
-            20
-        ],
-        "upper": [
-            200,
-            160,
-            75
-        ],
-        "count": 40
-    },
-    "Agt_EquipPowder_Hunt_FreeOnly_Toggle": {
-        "desc": "【Py引用·单次动作】点「仅使用免费米饭」开关（次数为 1 时的位置），之后必须重新认颜色",
-        "pre_delay": 0,
         "action": "Click",
-        "target": [
-            868,
-            173
-        ],
-        "post_delay": 800
+        "post_delay": 1000,
+        "timeout": 3000,
+        "next": [
+            "EquipPowder_Hunt_FreeOff_Ok"
+        ]
     },
     "Agt_EquipPowder_Hunt_Count_Ocr": {
         "desc": "【Py引用·纯识别】弹窗里「狩猎 N 次」",
@@ -1024,14 +1027,23 @@
         ]
     },
     "Agt_EquipPowder_Hunt_Buttons_Ocr": {
-        "desc": "【Py引用·纯识别】MIN / -10 / +10 / MAX 一行，Python 按读到的框点；±1 与滑条在它下方约 58 像素",
+        "desc": "【Py引用·纯识别】快速狩猎弹窗 MIN / -10 / +10 / MAX 一行，Python 按读到的框点（次数超过 20 弹窗撑高、整行移位，所以现找）。attach 是按这一行推的位置：step_dy 是 ±1 与滑条在 MIN 下方多少像素，minus_x / plus_x 是 -1、+1 的 x，slider_range 是滑条两端的 x（1 与 MAX）",
         "recognition": "OCR",
         "roi": [
             400,
             290,
             480,
             65
-        ]
+        ],
+        "attach": {
+            "step_dy": 58,
+            "minus_x": 430,
+            "plus_x": 849,
+            "slider_range": [
+                478,
+                802
+            ]
+        }
     },
     "Agt_EquipPowder_Hunt_Tap": {
         "desc": "【Py引用·单次动作】按 Python 注入的坐标点一下（次数按钮、±1、滑条）",
@@ -1110,21 +1122,45 @@
         "action": "Click",
         "post_delay": 1000
     },
-    "Agt_EquipPowder_Hunt_Wood_Ocr": {
-        "desc": "【Py引用·纯识别】大地图右上材料下拉展开后第 4 行（原木）的数量",
-        "recognition": "OCR",
+    "EquipPowder_Hunt_WoodDetail": {
+        "desc": "选中 9 号狩猎场后：点下方「可获得奖励」里的原木图标，打开原木详情（「拥有 N 个」是精确库存，右上下拉面板会缩写）",
+        "recognition": "TemplateMatch",
         "roi": [
-            1095,
-            168,
-            90,
-            28
+            420,
+            615,
+            260,
+            72
         ],
-        "replace": [
-            [
-                "[,，.．]",
-                ""
-            ]
+        "template": [
+            "EquipPowder_Hunt_WoodIcon.png"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 3000,
+        "next": [
+            "EquipPowder_Hunt_WoodDetail_Popup"
         ]
+    },
+    "EquipPowder_Hunt_WoodDetail_Popup": {
+        "desc": "原木详情弹窗：名称是原木、数量行读到完整的「拥有 N 个」；退栈点。名称与数量的框同背包详情（11-30 模拟器实测）",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    262,
+                    183,
+                    370,
+                    51
+                ],
+                "expected": [
+                    "^原木$"
+                ]
+            },
+            "Rec_BagScan_Quantity_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
     },
     "Agt_EquipPowder_Rice_Free_Ocr": {
         "desc": "【Py引用·纯识别】大地图右上米饭胶囊的免费米饭「当前/上限」",
@@ -1179,8 +1215,8 @@
             32
         ]
     },
-    "Agt_EquipPowder_Rice_Close": {
-        "desc": "【Py引用·单次动作】关米饭说明（右上 X）",
+    "Agt_EquipPowder_Hunt_DetailClose": {
+        "desc": "【Py引用·单次动作】关物品详情弹窗（右上 X）：米饭说明、原木详情同一个位置",
         "pre_delay": 0,
         "action": "Click",
         "target": [
