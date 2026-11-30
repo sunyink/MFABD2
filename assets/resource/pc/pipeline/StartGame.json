@@ -82,6 +82,7 @@
             "StartGame_Logo",
             "StartGame_LoadingPage",
             "StartGame_TouchStart",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "StartGame_SandPlayPage",
             "StartGame_MainMsgBox_Remove"
         ]
