@@ -633,7 +633,7 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
         self.inspector.frame = frame_bgr
         self.inspector.nodes = nodes
         entry = {
-            "_InspectAbnormalBattleEntry": {
+            "test_inspect_abnormal_battle_entry": {
                 "recognition": "DirectHit",
                 "action": "Custom",
                 "custom_action": "InspectAbnormalBattle",
@@ -643,7 +643,7 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
                 "on_error": [],
             }
         }
-        self.assertTrue(tasker.post_task("_InspectAbnormalBattleEntry", entry).wait().succeeded)
+        self.assertTrue(tasker.post_task("test_inspect_abnormal_battle_entry", entry).wait().succeeded)
         self.assertEqual(ctrl.input_requests, 0)
         return dict(self.inspector.results)
 
