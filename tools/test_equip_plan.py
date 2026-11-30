@@ -51,9 +51,21 @@ def random_stock(rng, scale):
 
 class AccountedCase(unittest.TestCase):
     def check_accounting(self, result):
-        """Recompute every total from rows with the oracle constants."""
+        """Recompute every total from rows with the oracle constants; hunting yields count as stock."""
         req, plan = result["request"], result["plan"]
-        stock, reserve, price = req["stock"], req["reserve"], req["tonic_price"]
+        stock, reserve, price = dict(req["stock"]), req["reserve"], req["tonic_price"]
+        farm = plan.get("farm")
+        if req["farm"]:
+            runs = farm["gold_runs"] + farm["wood_runs"]
+            self.assertEqual(farm["rice"], runs * req["farm"]["rice_per_run"])
+            self.assertLessEqual(farm["rice"], max(0, stock["rice"] - reserve["rice"]))
+            self.assertEqual((farm["gold"], farm["wood"]),
+                             (farm["gold_runs"] * req["farm"]["gold"], farm["wood_runs"] * req["farm"]["wood"]))
+            self.assertEqual(plan["remaining"]["rice"], stock["rice"] - farm["rice"])
+            stock["gold"] += farm["gold"]
+            stock["wood"] += farm["wood"]
+        else:
+            self.assertIsNone(farm)
         used = dict.fromkeys(MATERIAL_KEYS, 0)
         tonics = powder = upgrade = 0
         for row in plan["rows"]:
@@ -267,6 +279,59 @@ class PolicyTests(AccountedCase):
         self.assertGreaterEqual(plan["remaining"]["tonic"], 100_000)
 
 
+class FarmTests(AccountedCase):
+    """Stored rice may become gold or wood runs; the search is checked against scoring every split."""
+
+    def test_split_matches_enumeration(self):
+        rng = random.Random(1130)
+        zero = {"gold": 0, "wood": 0, "tonic": 0}
+        for case in range(60):
+            stock = dict(leather=rng.randrange(400), cloth=rng.randrange(400), peat=rng.randrange(400),
+                         wood=rng.randrange(200), iron=rng.randrange(400), gold=rng.randrange(40000),
+                         tonic=rng.randrange(600))
+            rice = rng.randrange(0, 61)
+            farm = {"gold": rng.choice((0, 3000, 9000)), "wood": rng.choice((0, 30, 90)), "rice_per_run": 6}
+            mode = rng.choice(("conserve", "deep"))
+            with self.subTest(case=case):
+                result = build_powder_plan(request(dict(stock, rice=rice), mode, reserve=zero, farm=farm))
+                self.check_accounting(result)
+                runs = rice // 6
+                scores = {}
+                for g in range(runs + 1):
+                    for w in range(runs + 1 - g):
+                        if (g and not farm["gold"]) or (w and not farm["wood"]):
+                            continue
+                        farmed = dict(stock, gold=stock["gold"] + g * farm["gold"], wood=stock["wood"] + w * farm["wood"])
+                        scores[(g, w)] = build_powder_plan(request(farmed, mode, reserve=zero))["plan"]["powder"]
+                best = max(scores.values())
+                fewest = min(g + w for (g, w), p in scores.items() if p == best)
+                got = result["plan"]["farm"]
+                self.assertEqual(result["plan"]["powder"], best)
+                self.assertEqual(got["gold_runs"] + got["wood_runs"], fewest)
+
+    def test_accounts_pick_the_resource_they_lack(self):
+        a = build_powder_plan(request(dict(STOCK_A, rice=3000), "deep", farm={}, reserve={"rice": 0}))["plan"]
+        self.assertEqual((a["farm"]["gold_runs"], a["farm"]["wood_runs"]), (500, 0))
+        self.assertEqual(a["powder"], 6529138)
+        b_stock = dict(leather=70053, cloth=80751, peat=34786, wood=45705, iron=64510, gold=49714629, tonic=443421)
+        b = build_powder_plan(request(dict(b_stock, rice=13196), "conserve", farm={}, reserve={"rice": 0}))["plan"]
+        self.assertEqual((b["farm"]["gold_runs"], b["farm"]["wood_runs"], b["farm"]["rice"]), (0, 134, 804))
+        self.assertEqual(b["powder"], 441128)
+
+    def test_rice_reserve_and_no_gold_route(self):
+        stock = dict(STOCK_A, rice=3000)
+        kept = build_powder_plan(request(stock, "deep", farm={}, reserve={"rice": 2400}))["plan"]["farm"]
+        self.assertEqual(kept["rice"], 600)
+        no_gold = build_powder_plan(request(stock, "deep", farm={"gold": 0}, reserve={"rice": 0}))["plan"]["farm"]
+        self.assertEqual(no_gold["gold_runs"], 0)
+
+    def test_without_farm_rice_is_ignored(self):
+        plain = build_powder_plan(request(STOCK_B, "deep"))["plan"]
+        with_rice = build_powder_plan(request(dict(STOCK_B, rice=600), "deep"))["plan"]
+        self.assertEqual(plain["powder"], with_rice["powder"])
+        self.assertNotIn("farm", with_rice)
+
+
 class HintTests(unittest.TestCase):
     def codes(self, stock, mode, level, reserve=None):
         return [h["code"] for h in build_powder_plan(request(stock, mode, level, reserve=reserve))["hints"]]
@@ -317,7 +382,10 @@ class InterfaceTests(unittest.TestCase):
             dict(good, mode=None), dict(good, level=5), dict(request(STOCK_B, "conserve"), level=6),
             dict(good, level=True), dict(good, tonic_price=0), dict(good, tonic_price=4.5),
             dict(good, buy_tonic="yes"), dict(good, allow_five=None), dict(good, reserve=[]),
-            dict(good, reserve={"rice": 1}), dict(good, stock=dict(STOCK_B, rice=6)),
+            dict(good, reserve={"diamond": 1}), dict(good, farm={}),
+            dict(good, stock=dict(STOCK_B, rice=6), farm={"gold": -1}),
+            dict(good, stock=dict(STOCK_B, rice=6), farm={"rice_per_run": 0}),
+            dict(good, stock=dict(STOCK_B, rice=6), farm={"speed": 1}), dict(good, stock=dict(STOCK_B, rice=-6)),
             dict(good, stock={k: v for k, v in STOCK_B.items() if k != "iron"}),
             dict(good, stock=dict(STOCK_B, iron=-1)), dict(good, stock=dict(STOCK_B, iron=1.5)),
             dict(good, stock=dict(STOCK_B, iron="1.1M")), dict(good, stock=dict(STOCK_B, iron=True)),

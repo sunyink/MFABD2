@@ -18,6 +18,11 @@ POWDER_BY_LEVEL = tuple(range(3, 13))
 # Gold for one item from +k to +k+1.
 STEP_GOLD = tuple(b - a for a, b in zip(GOLD_BY_LEVEL, GOLD_BY_LEVEL[1:]))
 TONIC_PRICE = 45                      # with good local reputation; 50 otherwise
+# Quick hunting with stored rice: 6 rice a run. Gold only on double days (Goblin ruins, very hard: 22,000 × 2);
+# wood from hunting ground 9 (very hard). Both depend on the account's unlocked difficulty.
+RICE_PER_RUN = 6
+GOLD_PER_RUN = 44000
+WOOD_PER_RUN = 490
 BATCH_MAX = 2000                      # items per craft in the game
 DEFAULT_RESERVE = {"gold": 5_000_000, "wood": 10_000, "tonic": 100_000}
 # Upgrade levels a user may pick in each mode.

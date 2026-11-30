@@ -17,8 +17,9 @@ Each step takes as many units as cash allows; a step not taken in full ends the 
 from copy import deepcopy
 
 from .equip_data import (
-    BATCH_MAX, DEFAULT_LEVEL, DEFAULT_RESERVE, FIVE_TONIC, GOLD_BY_LEVEL, MATERIALS, MODE_LEVELS,
-    MODEL_VERSION, POWDER_BY_LEVEL, RECIPE_BY_KEY, RESOURCES, STEP_GOLD, THREE_TONIC, TONIC_PRICE,
+    BATCH_MAX, DEFAULT_LEVEL, DEFAULT_RESERVE, FIVE_TONIC, GOLD_BY_LEVEL, GOLD_PER_RUN, MATERIALS, MODE_LEVELS,
+    MODEL_VERSION, POWDER_BY_LEVEL, RECIPE_BY_KEY, RESOURCES, RICE_PER_RUN, STEP_GOLD, THREE_TONIC, TONIC_PRICE,
+    WOOD_PER_RUN,
 )
 
 SCHEMA_VERSION = 3
@@ -39,13 +40,31 @@ def _count(value, label):
 
 
 def _counts(value, label, required):
+    """Counts keyed by COUNT_KEYS (all of them when required); rice may always be added."""
     if value is None:
         value = {}
     if not isinstance(value, dict):
         raise ValueError(f"{label} must be an object")
-    if set(value) - set(COUNT_KEYS) or (required and set(value) != set(COUNT_KEYS)):
-        raise ValueError(f"{label} must contain {'exactly' if required else 'only'} {', '.join(COUNT_KEYS)}")
+    keys = set(value) - {"rice"}
+    if keys - set(COUNT_KEYS) or (required and keys != set(COUNT_KEYS)):
+        raise ValueError(f"{label} must contain {'exactly' if required else 'only'} {', '.join(COUNT_KEYS)}"
+                         " (plus optional rice)")
     return {key: _count(value[key], f"{label}.{key}") for key in value}
+
+
+def _farm(raw, stock):
+    """Hunting yields per run, or None when rice is not to be spent."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) - {"gold", "wood", "rice_per_run"}:
+        raise ValueError("farm must be null or an object with gold, wood, rice_per_run")
+    farm = {"gold": raw.get("gold", GOLD_PER_RUN), "wood": raw.get("wood", WOOD_PER_RUN),
+            "rice_per_run": raw.get("rice_per_run", RICE_PER_RUN)}
+    if any(type(v) is not int or v < 0 for v in farm.values()) or farm["rice_per_run"] < 1:
+        raise ValueError("farm yields must be nonnegative integers and rice_per_run positive")
+    if "rice" not in stock:
+        raise ValueError("stock.rice is required when farm is given")
+    return farm
 
 
 def _flag(request, key):
@@ -59,7 +78,8 @@ def validate_request(request, *, need_mode=True):
     """Return a normalised copy. Unknown, missing, fractional or abbreviated counts are rejected."""
     if not isinstance(request, dict):
         raise ValueError("request must be an object")
-    allowed = {"schema_version", "stock", "reserve", "mode", "level", "tonic_price", "buy_tonic", "allow_five"}
+    allowed = {"schema_version", "stock", "reserve", "mode", "level", "tonic_price", "buy_tonic", "allow_five",
+               "farm"}
     if "schema_version" not in request or "stock" not in request or request.keys() - allowed:
         raise ValueError("request has missing or unknown fields")
     if type(request["schema_version"]) is not int or request["schema_version"] != SCHEMA_VERSION:
@@ -79,12 +99,14 @@ def validate_request(request, *, need_mode=True):
     price = request.get("tonic_price", TONIC_PRICE)
     if type(price) is not int or price < 1:
         raise ValueError("tonic_price must be a positive integer")
+    keys = COUNT_KEYS + (("rice",) if "rice" in stock else ())
     return deepcopy({
         "schema_version": SCHEMA_VERSION,
-        "stock": {key: stock[key] for key in COUNT_KEYS},
-        "reserve": {key: given.get(key, DEFAULT_RESERVE.get(key, 0)) for key in COUNT_KEYS},
+        "stock": {key: stock[key] for key in keys},
+        "reserve": {key: given.get(key, DEFAULT_RESERVE.get(key, 0)) for key in COUNT_KEYS + ("rice",)},
         "mode": mode, "level": level, "tonic_price": price,
         "buy_tonic": _flag(request, "buy_tonic"), "allow_five": _flag(request, "allow_five"),
+        "farm": _farm(request.get("farm"), stock),
     })
 
 
@@ -263,16 +285,85 @@ def _hints(plan):
     return hints
 
 
+def _farmed(req, gold_runs, wood_runs):
+    """The request as if the hunting runs were already done."""
+    farm, stock = req["farm"], req["stock"]
+    return dict(req, stock=dict(stock, gold=stock["gold"] + gold_runs * farm["gold"],
+                                wood=stock["wood"] + wood_runs * farm["wood"]))
+
+
+def _powder(req):
+    """Powder only: the ladder without building rows, for scanning hunting splits."""
+    stock, reserve = req["stock"], req["reserve"]
+    available = {m: max(0, stock[m] - reserve[m]) for m in MATERIALS}
+    n3, n5 = (sum(group.values()) for group in _slots(available, req["allow_five"]))
+    levels = _climb(_rungs(req["mode"], req["level"], n3, n5), max(0, stock["gold"] - reserve["gold"]),
+                    max(0, stock["tonic"] - reserve["tonic"]), req["tonic_price"], req["buy_tonic"])[0]
+    return sum(POWDER_BY_LEVEL[level] * n for group in levels.values() for level, n in group.items())
+
+
+def _runs(req):
+    """Gold and wood runs for the most powder, then the fewest runs (rice) that still reach it.
+
+    Gold only adds cash, so for a fixed number of wood runs powder never drops as gold runs grow: the best
+    split spends the rest of the budget on gold, and the fewest gold runs reaching it come by bisection.
+    Wood is not monotone (robes and staffs take the cloth and leather five-tonic pairs need), so every wood
+    count is scored. Each score is the closed-form ladder, about 30 µs.
+    """
+    farm = req["farm"]
+    if not farm:
+        return 0, 0
+    budget = max(0, req["stock"]["rice"] - req["reserve"]["rice"]) // farm["rice_per_run"]
+    gold_ok, wood_ok = farm["gold"] > 0, farm["wood"] > 0
+
+    def score(gold_runs, wood_runs):
+        return _powder(_farmed(req, gold_runs, wood_runs))
+
+    tops = [(score(budget - w if gold_ok else 0, w), w) for w in (range(budget + 1) if wood_ok else [0])]
+    best = max(powder for powder, _ in tops)
+    options = []
+    for powder, wood_runs in tops:
+        if powder < best:
+            continue
+        low, high = 0, budget - wood_runs if gold_ok else 0
+        while low < high:                       # fewest gold runs that still reach the best powder
+            mid = (low + high) // 2
+            if score(mid, wood_runs) >= best:
+                high = mid
+            else:
+                low = mid + 1
+        options.append((low + wood_runs, low, wood_runs))
+    _, gold_runs, wood_runs = min(options)      # fewest runs, then fewest gold runs
+    return gold_runs, wood_runs
+
+
+def _plan_farmed(req):
+    """_plan with the hunting runs folded into stock; the runs and rice are reported under plan.farm."""
+    gold_runs, wood_runs = _runs(req)
+    plan = _plan(_farmed(req, gold_runs, wood_runs) if req["farm"] else req)
+    farm = req["farm"]
+    if farm:
+        rice = (gold_runs + wood_runs) * farm["rice_per_run"]
+        plan["farm"] = {"gold_runs": gold_runs, "wood_runs": wood_runs, "rice": rice,
+                        "gold": gold_runs * farm["gold"], "wood": wood_runs * farm["wood"]}
+        plan["remaining"]["rice"] = req["stock"]["rice"] - rice
+    return plan
+
+
 def build_powder_plan(request):
-    """Plan one powder run in the requested mode, with every level of that mode side by side."""
+    """Plan one powder run in the requested mode, with every level of that mode side by side.
+
+    With farm given, stored rice above its reserve may become hunting runs (gold or wood); the plan's cash
+    and wood already include them, and plan.farm says how many runs of each.
+    """
     req = validate_request(request)
-    plan = _plan(req)
+    plan = _plan_farmed(req)
     compare = []
     for level in MODE_LEVELS[req["mode"]]:
-        other = plan if level == req["level"] else _plan(dict(req, level=level))
+        other = plan if level == req["level"] else _plan_farmed(dict(req, level=level))
         compare.append({"level": level, "powder": other["powder"], "gold_spent": other["gold"]["spent"],
                         "tonic_purchased": other["tonic"]["purchased"], "left": other["left"],
-                        "cost_per_powder": other["cost_per_powder"]})
+                        "cost_per_powder": other["cost_per_powder"], "farm": other.get("farm")})
     return {
         "schema_version": SCHEMA_VERSION, "model_version": MODEL_VERSION, "request": req,
         "estimate_only": True, "plan": plan, "compare": compare, "hints": _hints(plan),

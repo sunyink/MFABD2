@@ -21,7 +21,7 @@
         "focus": "EM.刷粉：读库存、出方案"
     },
     "Agt_EquipPowder_Config": {
-        "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、执行方式。由 interface 的刷粉选项改写",
+        "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、执行方式、米饭补给与米饭保留量。由 interface 的刷粉选项改写",
         "enabled": false,
         "attach": {
             "mode": "conserve",
@@ -29,7 +29,9 @@
             "gold_reserve": 5000000,
             "wood_reserve": 10000,
             "tonic_reserve": 100000,
-            "run": "plan"
+            "run": "plan",
+            "rice": false,
+            "rice_reserve": 0
         }
     },
     "Agt_EquipPowder_Operator": {
@@ -100,7 +102,16 @@
             "read_attempts": 3,
             "read_interval_ms": 150,
             "max_adjustments": 60,
-            "result_timeout_seconds": 180
+            "result_timeout_seconds": 180,
+            "farm": {
+                "gold": 44000,
+                "wood": 490,
+                "rice_per_run": 6
+            },
+            "hunt_slider_range": [
+                478,
+                802
+            ]
         }
     },
     "EquipPowder_RunBatches": {
@@ -763,5 +774,401 @@
             590
         ],
         "post_delay": 1000
+    },
+    "EquipPowder_Hunt_Open": {
+        "desc": "到快速狩猎的大地图：已在就退栈；在箱庭就点狩猎图标（不认红点，免费米饭用完时也进得去）；否则先回箱庭",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_Hunt_Map",
+            "EquipPowder_Hunt_Enter",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "EquipPowder_Hunt_Map": {
+        "desc": "快速狩猎大地图（左侧有「狩猎场」）；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_UIEnter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Hunt_Enter": {
+        "desc": "箱庭：点小地图左下的狩猎图标进大地图；最多 3 次",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "action": "Click",
+        "target": [
+            122,
+            188
+        ],
+        "post_delay": 3000,
+        "next": [
+            "EquipPowder_Hunt_Map",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "EquipPowder_Hunt_Gold": {
+        "desc": "大地图：点左侧「金币」选哥布林遗迹，等奖励角标加载（有无双倍都认）；退栈后由 Python 查双倍",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Hunt_Map"
+        ],
+        "action": "Click",
+        "target": [
+            138,
+            200
+        ],
+        "post_delay": 2000,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_Hunt_GoldReady"
+        ]
+    },
+    "EquipPowder_Hunt_GoldReady": {
+        "desc": "哥布林遗迹已选中且奖励角标已加载；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_AdventureRoute_GoldReady"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Agt_EquipPowder_Hunt_Double": {
+        "desc": "【Py引用·纯识别】哥布林遗迹奖励角标是双倍",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_CollectMapAdventureRouteDoubleCk1"
+        ]
+    },
+    "EquipPowder_Hunt_Wood": {
+        "desc": "大地图：选第 9 号狩猎场「守山人休息处」（打原木）。已选中就退栈；画面里找得到就点；都不行就复位到哥布林遗迹再往东北滑一下，最多 2 轮",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Hunt_Map"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_Hunt_NineSelected",
+            "EquipPowder_Hunt_NinePick",
+            "[JumpBack]EquipPowder_Hunt_ToNine"
+        ]
+    },
+    "EquipPowder_Hunt_NineSelected": {
+        "desc": "左上标题是「守山人休息处」：第 9 号已选中；退栈点",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            20,
+            330,
+            40
+        ],
+        "expected": [
+            "守山人休息处",
+            "(?=.*[守山人])(?=.*[的休息處]).{6,}$"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Hunt_NinePick": {
+        "desc": "大地图上认第 9 号狩猎场的名牌并点它",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            90,
+            1100,
+            540
+        ],
+        "expected": [
+            "守山人休息处",
+            "(?=.*[守山人])(?=.*[的休息處]).{6,}$"
+        ],
+        "action": "Click",
+        "target_offset": [
+            0,
+            -5,
+            0,
+            0
+        ],
+        "post_delay": 1500,
+        "next": [
+            "EquipPowder_Hunt_NineSelected"
+        ]
+    },
+    "EquipPowder_Hunt_ToNine": {
+        "desc": "复位大地图到哥布林遗迹后往东北滑，让第 9 号进画面；最多 2 轮",
+        "max_hit": 2,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_Hunt_SwipeNine",
+            "[JumpBack]QuickHunt_CollectMap_Initialize"
+        ]
+    },
+    "EquipPowder_Hunt_SwipeNine": {
+        "desc": "地图停在哥布林遗迹时往东北滑（同 QuickHunt_CollectMap_SwipNoth）",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_CollectMap_Initialize_Out_Ty2"
+        ],
+        "action": "Swipe",
+        "begin": [
+            974,
+            26
+        ],
+        "end": [
+            161,
+            570
+        ],
+        "end_hold": 600,
+        "duration": 800,
+        "post_delay": 2000
+    },
+    "EquipPowder_Hunt_Popup_Open": {
+        "desc": "大地图：点右下「快速狩猎」打开弹窗",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_QuickBattleButton"
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "post_delay": 500,
+        "next": [
+            "EquipPowder_Hunt_Popup"
+        ]
+    },
+    "EquipPowder_Hunt_Popup": {
+        "desc": "快速狩猎弹窗（左上标题）；退栈点。次数超过 20 时弹窗变高、按钮下移，所以按钮由 Python 现找",
+        "recognition": "OCR",
+        "roi": [
+            370,
+            135,
+            160,
+            60
+        ],
+        "expected": [
+            "快速狩猎",
+            "快速狩獵"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Agt_EquipPowder_Hunt_FreeOnly_Clr": {
+        "desc": "【Py引用·纯识别】「仅使用免费米饭」开着：开关轨道是金色（关着是深灰）",
+        "recognition": "ColorMatch",
+        "roi": [
+            845,
+            140,
+            50,
+            50
+        ],
+        "lower": [
+            150,
+            110,
+            20
+        ],
+        "upper": [
+            200,
+            160,
+            75
+        ],
+        "count": 40
+    },
+    "Agt_EquipPowder_Hunt_FreeOnly_Toggle": {
+        "desc": "【Py引用·单次动作】点「仅使用免费米饭」开关（次数为 1 时的位置），之后必须重新认颜色",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            868,
+            173
+        ],
+        "post_delay": 800
+    },
+    "Agt_EquipPowder_Hunt_Count_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗里「狩猎 N 次」",
+        "recognition": "OCR",
+        "roi": [
+            520,
+            215,
+            240,
+            50
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Hunt_Buttons_Ocr": {
+        "desc": "【Py引用·纯识别】MIN / -10 / +10 / MAX 一行，Python 按读到的框点；±1 与滑条在它下方约 58 像素",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            290,
+            480,
+            65
+        ]
+    },
+    "Agt_EquipPowder_Hunt_Tap": {
+        "desc": "【Py引用·单次动作】按 Python 注入的坐标点一下（次数按钮、±1、滑条）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            640,
+            360
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Hunt_Cost_Ocr": {
+        "desc": "【Py引用·纯识别】「狩猎」按钮上的米饭数，应为 6 × 次数",
+        "recognition": "OCR",
+        "roi": [
+            585,
+            530,
+            240,
+            65
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "EquipPowder_Hunt_Go": {
+        "desc": "弹窗「狩猎」：开打，等奖励页最长 10 分钟（每 20 次一轮）。没等到不重点，交给 Python 停下",
+        "recognition": "OCR",
+        "roi": [
+            585,
+            530,
+            240,
+            65
+        ],
+        "expected": [
+            "狩猎",
+            "狩獵"
+        ],
+        "action": "Click",
+        "timeout": 600000,
+        "next": [
+            "EquipPowder_Hunt_Reward"
+        ],
+        "focus": "EM.刷粉.快速狩猎补给"
+    },
+    "EquipPowder_Hunt_Reward": {
+        "desc": "奖励页：点左上角空白关掉，回大地图",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_Reward_Ocr"
+        ],
+        "action": "Click",
+        "target": [
+            1,
+            1
+        ],
+        "post_delay": 1500,
+        "next": [
+            "EquipPowder_Hunt_Map"
+        ]
+    },
+    "EquipPowder_Hunt_Cancel": {
+        "desc": "弹窗「取消」：不打；开关等改动一并丢弃",
+        "recognition": "OCR",
+        "roi": [
+            440,
+            530,
+            160,
+            65
+        ],
+        "expected": [
+            "取消"
+        ],
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "Agt_EquipPowder_Hunt_Wood_Ocr": {
+        "desc": "【Py引用·纯识别】大地图右上材料下拉展开后第 4 行（原木）的数量",
+        "recognition": "OCR",
+        "roi": [
+            1095,
+            168,
+            90,
+            28
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Rice_Free_Ocr": {
+        "desc": "【Py引用·纯识别】大地图右上米饭胶囊的免费米饭「当前/上限」",
+        "recognition": "OCR",
+        "roi": [
+            1040,
+            33,
+            111,
+            27
+        ]
+    },
+    "EquipPowder_Rice_Detail": {
+        "desc": "大地图：点米饭图标打开米饭说明（「拥有 N 个」是储备米饭的精确数）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Hunt_Map"
+        ],
+        "action": "Click",
+        "target": [
+            1026,
+            46
+        ],
+        "post_delay": 1000,
+        "next": [
+            "EquipPowder_Rice_Popup"
+        ]
+    },
+    "EquipPowder_Rice_Popup": {
+        "desc": "米饭说明弹窗（左上标题「米饭」）；退栈点",
+        "recognition": "OCR",
+        "roi": [
+            262,
+            192,
+            110,
+            40
+        ],
+        "expected": [
+            "^米饭$",
+            "^白飯$",
+            "^米飯$"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Agt_EquipPowder_Rice_Owned_Ocr": {
+        "desc": "【Py引用·纯识别】米饭说明里的「拥有 N 个」",
+        "recognition": "OCR",
+        "roi": [
+            265,
+            238,
+            240,
+            32
+        ]
+    },
+    "Agt_EquipPowder_Rice_Close": {
+        "desc": "【Py引用·单次动作】关米饭说明（右上 X）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            1007,
+            188
+        ],
+        "post_delay": 800
     }
 }

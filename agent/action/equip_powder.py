@@ -20,7 +20,8 @@ from maa.custom_action import CustomAction
 
 from utils import mfaalog
 from utils.equip_data import (
-    BATCH_MAX, GOLD_BY_LEVEL, MAX_LEVEL, MIN_LEVEL, MODE_LEVELS, POWDER_BY_LEVEL, RECIPE_BY_KEY,
+    BATCH_MAX, GOLD_BY_LEVEL, MATERIALS as MATERIALS_ORDER, MAX_LEVEL, MIN_LEVEL, MODE_LEVELS, POWDER_BY_LEVEL,
+    RECIPE_BY_KEY,
 )
 from utils.equip_plan import build_powder_plan
 
@@ -103,7 +104,9 @@ def _numbers(texts):
 
 
 class PowderOperator:
-    def __init__(self, context, config, dry_run):
+    def __init__(self, context, config, dry_run, supply=None):
+        """supply：方案排了狩猎时给——预计的金币与原木、两者的保留量、每次狩猎的产出、排了几次。
+        每批开始前按预计库存检查，缺了才去打，只打补上这一批缺口的次数。"""
         self.context = context
         self.config = config
         self.dry_run = dry_run
@@ -113,6 +116,8 @@ class PowderOperator:
         self.adjustments = 0
         self.on_page = None             # 当前开着哪个配方的制作页
         self.popup_open = False
+        self.supply = supply
+        self.hunter = Hunter(self)
 
     # ---------- 基础 ----------
     def check_running(self):
@@ -312,6 +317,13 @@ class PowderOperator:
     def execute(self, recipe, level, count, quote):
         gold0 = self.number("Agt_EquipPowder_Gold_Ocr")
         tonic0 = self.number("Agt_EquipPowder_Tonic_Ocr")
+        if self.supply:
+            if gold0 != self.supply["gold"]:
+                mfaalog.info(f"[EquipPowder] 金币实读 {gold0:,}，预计 {self.supply['gold']:,}，按实读")
+                self.supply["gold"] = gold0
+            if gold0 - self.supply["reserve"]["gold"] < quote:
+                self.cancel()
+                raise StopRun(f"金币 {gold0:,} 扣掉保留量后不够本批报价 {quote:,}")
         hits = self.task("EquipPowder_Confirm")
         if "EquipPowder_Confirm" not in hits:
             self.cancel()
@@ -336,12 +348,39 @@ class PowderOperator:
             raise StopRun("本批已执行，但核对不上：" + "；".join(problems))
         return {"gold": quote, "tonic": spent_tonic, "powder": count * POWDER_BY_LEVEL[level]}
 
+    # ---------- 补给：缺了才打 ----------
+    def ensure_supply(self, recipe, level, count):
+        """这一批的金币或原木不够时，按缺口去打（不超过方案排的次数）。"""
+        if not self.supply:
+            return
+        supply, farm = self.supply, self.supply["farm"]
+        needs = {"gold": count * GOLD_BY_LEVEL[level],
+                 "wood": count * RECIPE_BY_KEY[recipe].materials[MATERIALS_ORDER.index("wood")]}
+        for target in ("gold", "wood"):
+            short = needs[target] - (supply[target] - supply["reserve"][target])
+            if short <= 0:
+                continue
+            runs = -(-short // farm[target]) if farm[target] else 0
+            if not runs or runs > supply["runs"][target]:
+                raise StopRun(f"{'金币' if target == 'gold' else '原木'}差 {short:,}，方案剩下的狩猎次数"
+                              f" {supply['runs'][target]} 补不上")
+            got = self.hunter.farm(target, runs)
+            supply["runs"][target] -= runs
+            supply[target] += got
+            self.on_page = None
+
+    def consume(self, recipe, count, quote):
+        if self.supply:
+            self.supply["gold"] -= quote
+            self.supply["wood"] -= count * RECIPE_BY_KEY[recipe].materials[MATERIALS_ORDER.index("wood")]
+
     def run(self, batches):
         total = {"batches": 0, "items": 0, "gold": 0, "tonic": 0, "powder": 0}
         for index, batch in enumerate(batches, 1):
             recipe, level, count = batch["recipe"], batch["level"], batch["count"]
             label = f"第{index}/{len(batches)}批 {RECIPE_BY_KEY[recipe].name} +{level} × {count}"
             self.adjustments = 0
+            self.ensure_supply(recipe, level, count)
             self.open_recipe(recipe)
             self.open_popup()
             try:
@@ -354,10 +393,12 @@ class PowderOperator:
                 raise
             if self.dry_run:
                 self.cancel()
+                self.consume(recipe, count, quote)      # 演练也按做了记账，好让后面的批次照样触发补给
                 trail("batch", dry_run=True, index=index, recipe=recipe, level=level, count=count, quote=quote)
                 mfaalog.info(f"[EquipPowder] 演练 {label}：设置与报价 {quote} 都对，已取消")
                 continue
             done = self.execute(recipe, level, count, quote)
+            self.consume(recipe, count, quote)
             trail("batch", dry_run=False, index=index, recipe=recipe, level=level, count=count, quote=quote, **done)
             total["batches"] += 1
             total["items"] += count
@@ -366,6 +407,218 @@ class PowderOperator:
             mfaalog.info(f"[EquipPowder] {label} 完成：金币 -{done['gold']}，神药 -{done['tonic']}，"
                          f"精炼粉末约 +{done['powder']}")
         return total
+
+
+class DoubleOff(StopRun):
+    """方案要打金币，但今天哥布林遗迹不是双倍：按规则整个任务停下。"""
+
+
+def _hunt_clicks(diff):
+    """从当前次数差 diff 用 ±10 与 ±1 走到目标最少要点几下。"""
+    return min(abs(m) + abs(diff - 10 * m) for m in (diff // 10, -(-diff // 10)))
+
+
+class Hunter:
+    """快速狩猎补给：用储备米饭打原木（第 9 号狩猎场）或双倍金币（哥布林遗迹）。
+
+    会关掉弹窗里的「仅使用免费米饭」；打完必须确认它又是开着的——关着时日常快速狩猎点 MAX 会花储备米饭。
+    """
+
+    def __init__(self, op):
+        self.op = op
+
+    def open_map(self):
+        for node in ("EquipPowder_Hunt_Enter", "EquipPowder_Hunt_ToNine"):
+            self.op.context.clear_hit_count(node)
+        self.op.task("EquipPowder_Hunt_Open")
+        if not self.op.hit("EquipPowder_Hunt_Map"):
+            raise StopRun("没能进到快速狩猎的大地图")
+
+    def read_rice(self):
+        """储备米饭（说明弹窗「拥有 N 个」）与免费米饭（胶囊「当前/上限」）。"""
+        self.open_map()
+        free_text = "".join(self.op.texts("Agt_EquipPowder_Rice_Free_Ocr", self.op.capture()))
+        free = re.search(r"(\d+)\s*/\s*(\d+)", free_text)
+        if "EquipPowder_Rice_Popup" not in self.op.task("EquipPowder_Rice_Detail"):
+            raise StopRun("米饭说明没打开")
+        try:
+            stored = self.op.number("Agt_EquipPowder_Rice_Owned_Ocr", _owned)
+        finally:
+            self.op.click("Agt_EquipPowder_Rice_Close")
+        return {"stored": stored, "free": int(free[1]) if free else None}
+
+    def gold_double(self):
+        self.open_map()
+        if "EquipPowder_Hunt_GoldReady" not in self.op.task("EquipPowder_Hunt_Gold"):
+            raise StopRun("没选上哥布林遗迹，或奖励角标没加载")
+        return self.op.hit("Agt_EquipPowder_Hunt_Double")
+
+    def select(self, target):
+        if target == "gold":
+            if not self.gold_double():
+                raise DoubleOff("今天哥布林遗迹不是双倍金币，按规则不打金币，整个任务停下")
+        else:
+            self.open_map()
+            self.op.task("EquipPowder_Hunt_Wood")
+            if not self.op.hit("EquipPowder_Hunt_NineSelected"):
+                raise StopRun("没选上第 9 号狩猎场「守山人休息处」")
+
+    def read_wood(self):
+        self.op.task("QuickHunt_ListExpand")
+        try:
+            return self.op.number("Agt_EquipPowder_Hunt_Wood_Ocr")
+        finally:
+            self.op.task("QuickHunt_ListCollapse")
+
+    def open_popup(self):
+        if "EquipPowder_Hunt_Popup" not in self.op.task("EquipPowder_Hunt_Popup_Open"):
+            raise StopRun("快速狩猎弹窗没打开")
+
+    def cancel(self):
+        self.op.task("EquipPowder_Hunt_Cancel")
+        if self.op.hit("EquipPowder_Hunt_Popup"):
+            raise StopRun("快速狩猎弹窗没关掉")
+
+    def buttons(self):
+        """当场认 MIN / -10 / +10 / MAX 的位置；±1 与滑条在这一行下方 58 像素。"""
+        result = self.op.recognize("Agt_EquipPowder_Hunt_Buttons_Ocr", self.op.capture())
+        found = {}
+        for item in (getattr(result, "all_results", None) or []) if result.hit else []:
+            text = re.sub(r"\s+", "", getattr(item, "text", "") or "").upper()
+            box = getattr(item, "box", None)
+            if box is None:
+                continue
+            x, y, w, h = (box.x, box.y, box.w, box.h) if hasattr(box, "x") else tuple(box)
+            if text in ("MIN", "-10", "+10", "MAX"):
+                found[text] = (x + w // 2, y + h // 2)
+        if set(found) != {"MIN", "-10", "+10", "MAX"}:
+            raise StopRun(f"快速狩猎的次数按钮没认全: {sorted(found)}")
+        row = found["MIN"][1] + 58
+        found["-1"], found["+1"] = (430, row), (849, row)
+        found["slider_y"] = row
+        return found
+
+    def press(self, key):
+        point = self.buttons()[key]
+        self._tap_at(point)
+
+    def _tap_at(self, point):
+        self.op.check_running()
+        node = "Agt_EquipPowder_Hunt_Tap"
+        result = self.op.context.run_action(node, pipeline_override={node: {"target": [point[0], point[1]]}})
+        self.op.adjustments += 1
+        if result is None or not result.success:
+            raise StopRun("快速狩猎弹窗点击失败")
+
+    def read_runs(self, maximum=None):
+        runs = self.op.number("Agt_EquipPowder_Hunt_Count_Ocr", _times)
+        if runs < 1 or (maximum and runs > maximum):
+            raise StopRun(f"快速狩猎次数读数越界: {runs}")
+        return runs
+
+    def set_runs(self, runs):
+        self.press("MAX")
+        maximum = current = self.read_runs()
+        if maximum < runs:
+            raise StopRun(f"储备米饭只够打 {maximum} 次，要打 {runs} 次")
+        if _hunt_clicks(runs - current) > 1 + _hunt_clicks(runs - 1):
+            self.press("MIN")
+            current = self.read_runs(maximum)
+        if _hunt_clicks(runs - current) > 4 and maximum > 1:
+            left, right = self.op.config["hunt_slider_range"]
+            per = (right - left) / (maximum - 1)
+            x = left + round((runs - 1) * per)
+            for _ in range(3):
+                x = min(max(x, left), right)
+                self._tap_at((x, self.buttons()["slider_y"]))
+                current = self.read_runs(maximum)
+                if _hunt_clicks(runs - current) <= 2:
+                    break
+                x += round((runs - current) * per)
+        while current != runs:
+            before, diff = current, runs - current
+            step = min((diff // 10, -(-diff // 10)), key=lambda m: abs(m) + abs(diff - 10 * m))
+            self.press(("+10" if step > 0 else "-10") if step else ("+1" if diff > 0 else "-1"))
+            current = self.read_runs(maximum)
+            # ±10 会取整到十位（1 → 10，不是 11），所以只要求离目标更近，不要求正好走 10 格
+            if abs(runs - current) >= abs(runs - before):
+                raise StopRun(f"快速狩猎次数调不过去: {before}→{current}，要 {runs}")
+        return current
+
+    def farm(self, target, runs):
+        """打 runs 次，返回到账的金币或原木（金币按每次固定产出算，原木按下拉面板前后实读）。"""
+        farm = self.op.supply["farm"]
+        name = "金币" if target == "gold" else "原木"
+        self.select(target)
+        wood_before = self.read_wood() if target == "wood" else None
+        rice_before = self.read_rice()["stored"]
+        self.select(target)                     # 读米饭弹窗可能挪了选中，回来再确认一次
+        self.op.adjustments = 0
+        self.open_popup()
+        try:
+            if self.op.hit("Agt_EquipPowder_Hunt_FreeOnly_Clr"):
+                self.op.click("Agt_EquipPowder_Hunt_FreeOnly_Toggle")
+                if self.op.hit("Agt_EquipPowder_Hunt_FreeOnly_Clr"):
+                    raise StopRun("没能关掉「仅使用免费米饭」")
+            self.set_runs(runs)
+            cost = self.op.number("Agt_EquipPowder_Hunt_Cost_Ocr")
+            if cost != runs * farm["rice_per_run"]:
+                raise StopRun(f"「狩猎」按钮上的米饭 {cost} 不等于 {runs} × {farm['rice_per_run']}")
+        except Exception:
+            self.cancel()
+            raise
+        if self.op.dry_run:
+            self.cancel()
+            trail("farm", dry_run=True, target=target, runs=runs, rice=cost)
+            mfaalog.info(f"[EquipPowder] 演练：打{name} {runs} 次（米饭 {cost}）设置都对，已取消")
+            return runs * farm[target]
+        hits = self.op.task("EquipPowder_Hunt_Go")
+        if "EquipPowder_Hunt_Go" not in hits:
+            self.cancel()
+            raise StopRun("没点上「狩猎」")
+        if "EquipPowder_Hunt_Reward" not in hits:
+            raise StopRun("点了「狩猎」没等到奖励页，米饭花没花不确定；不重做，停在这里等人看")
+        self.guard_free_only()
+        rice_after = self.read_rice()["stored"]
+        got = runs * farm[target]
+        notes = []
+        if rice_before - rice_after != cost:
+            notes.append(f"储备米饭少了 {rice_before - rice_after}，应为 {cost}")
+        if target == "wood":
+            self.select("wood")
+            got = self.read_wood() - wood_before
+            if got != runs * farm["wood"]:
+                notes.append(f"原木多了 {got}，预计 {runs * farm['wood']}")
+        for note in notes:
+            mfaalog.warning(f"[EquipPowder] 狩猎核对：{note}")
+        trail("farm", dry_run=False, target=target, runs=runs, rice=cost, got=got, notes=notes)
+        mfaalog.info(f"[EquipPowder] 打{name} {runs} 次：米饭 -{cost}，{name} +{got:,}")
+        return got
+
+    def guard_free_only(self):
+        """打完重新打开弹窗看「仅使用免费米饭」：关着就停——日常快速狩猎点 MAX 会花储备米饭。"""
+        self.open_popup()
+        on = self.op.hit("Agt_EquipPowder_Hunt_FreeOnly_Clr")
+        self.cancel()
+        if not on:
+            mfaalog.error("[EquipPowder] 快速狩猎的「仅使用免费米饭」打完后仍是关着的。日常快速狩猎会点 MAX，"
+                          "关着就会花掉储备米饭——请手动把它打开")
+            raise StopRun("「仅使用免费米饭」没恢复")
+
+
+def _owned(texts):
+    """「拥有13,196个」→ 13196；同一行后面的「+」图标等杂字不影响。"""
+    match = re.search(r"(?:[拥擁]有|持有)\s*([0-9][0-9,，.]*)\s*[个個]", "".join(texts))
+    if not match:
+        raise ValueError(f"米饭说明没读到「拥有 N 个」: {texts!r}")
+    return int(re.sub(r"\D", "", match[1]))
+
+
+def _times(texts):
+    match = re.search(r"(\d+)\s*次", "".join(texts))
+    if not match:
+        raise ValueError(f"没读到狩猎次数: {texts!r}")
+    return int(match[1])
 
 
 def _single(texts, node):
@@ -390,11 +643,11 @@ def _attach(context, node):
     return dict(config)
 
 
-def operate(context, batches, dry_run):
-    config = _attach(context, OPERATOR_CONFIG)
+def operate(context, batches, dry_run, operator=None):
+    operator = operator or PowderOperator(context, _attach(context, OPERATOR_CONFIG), dry_run)
     mfaalog.info(f"[EquipPowder] {'演练' if dry_run else '开始执行'}：共 {len(batches)} 批、"
                  f"{sum(b['count'] for b in batches):,} 件")
-    total = PowderOperator(context, config, dry_run).run(batches)
+    total = operator.run(batches)
     if dry_run:
         mfaalog.info(f"[EquipPowder] 演练完成：{len(batches)} 批的设置与报价都核对通过，未消耗")
     else:
@@ -427,14 +680,18 @@ def read_stock(context):
     return stock
 
 
-def plan_request(stock, config, *, buy_tonic=False):
+def plan_request(stock, config, *, farm=None, buy_tonic=False):
     mode = config.get("mode")
     if mode not in MODE_LEVELS:
         raise ValueError(f"档位设置不对: {mode!r}")
-    return {"schema_version": 3, "stock": stock, "mode": mode, "level": int(config.get("level")),
-            "reserve": {"gold": int(config.get("gold_reserve")), "wood": int(config.get("wood_reserve")),
-                        "tonic": int(config.get("tonic_reserve"))},
-            "buy_tonic": buy_tonic}
+    request = {"schema_version": 3, "stock": stock, "mode": mode, "level": int(config.get("level")),
+               "reserve": {"gold": int(config.get("gold_reserve")), "wood": int(config.get("wood_reserve")),
+                           "tonic": int(config.get("tonic_reserve"))},
+               "buy_tonic": buy_tonic}
+    if farm is not None:
+        request["farm"] = farm
+        request["reserve"]["rice"] = int(config.get("rice_reserve", 0))
+    return request
 
 
 _HINTS = {
@@ -461,6 +718,11 @@ def report_plan(stock, result, bought):
     trail("plan", stock=stock, request=req, plan={k: v for k, v in plan.items() if k != "batches"},
           batches=len(plan["batches"]), compare=result["compare"], hints=result["hints"],
           with_tonic_purchase={"powder": bought["plan"]["powder"], "purchased": bought["plan"]["tonic"]["purchased"]})
+    if plan.get("farm"):
+        farm = plan["farm"]
+        mfaalog.info(f"[EquipPowder] 米饭：储备 {stock['rice']:,}（保留 {req['reserve']['rice']:,}）；排了打金币 "
+                     f"{farm['gold_runs']} 次、打原木 {farm['wood_runs']} 次，共 {farm['rice']:,} 碗；"
+                     "做到缺的那一批才去打")
     mfaalog.info("[EquipPowder] 档内对照：" + " | ".join(
         f"+{row['level']} 粉 {row['powder']:,}、金币 {row['gold_spent']:,}" for row in result["compare"]))
     for hint in result["hints"]:
@@ -482,13 +744,32 @@ class EquipPowderPlan(CustomAction):
             if run_mode not in RUN_MODES:
                 raise ValueError(f"执行方式设置不对: {run_mode!r}")
             stock = read_stock(context)
-            result = build_powder_plan(plan_request(stock, config))
-            report_plan(stock, result, build_powder_plan(plan_request(stock, config, buy_tonic=True)))
-            batches = result["plan"]["batches"]
-            if run_mode == "plan" or not batches:
+            op_config = _attach(context, OPERATOR_CONFIG)
+            operator = PowderOperator(context, op_config, dry_run=run_mode == "dry_run")
+            farm = double = None
+            if config.get("rice"):
+                rice = operator.hunter.read_rice()
+                double = operator.hunter.gold_double()
+                stock["rice"] = rice["stored"]
+                farm = dict(op_config["farm"])
+                mfaalog.info(f"[EquipPowder] 米饭：储备 {rice['stored']:,}、免费 {rice['free']}；"
+                             f"今天哥布林遗迹{'是' if double else '不是'}双倍金币")
+            result = build_powder_plan(plan_request(stock, config, farm=farm))
+            report_plan(stock, result, build_powder_plan(plan_request(stock, config, farm=farm, buy_tonic=True)))
+            plan = result["plan"]
+            if farm and plan["farm"]["gold_runs"] and not double:
+                raise DoubleOff(f"方案要打金币 {plan['farm']['gold_runs']} 次，但今天哥布林遗迹不是双倍；"
+                                "按规则整个任务停下")
+            if run_mode == "plan" or not plan["batches"]:
                 return True
-            operate(context, [{k: b[k] for k in ("recipe", "level", "count")} for b in batches],
-                    dry_run=run_mode == "dry_run")
+            if farm:
+                operator.supply = {"gold": stock["gold"], "wood": stock["wood"],
+                                   "reserve": {"gold": result["request"]["reserve"]["gold"],
+                                               "wood": result["request"]["reserve"]["wood"]},
+                                   "farm": farm, "runs": {"gold": plan["farm"]["gold_runs"],
+                                                          "wood": plan["farm"]["wood_runs"]}}
+            operate(context, [{k: b[k] for k in ("recipe", "level", "count")} for b in plan["batches"]],
+                    dry_run=run_mode == "dry_run", operator=operator)
             return True
         except StopRun as exc:
             trail("stop", reason=str(exc))
