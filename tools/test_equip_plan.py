@@ -1,14 +1,11 @@
-"""Independent enumeration, known uniform-level cases and planner boundary tests.
+"""Regression, accounting and boundary tests for the two-mode powder planner.
 
 Run: python -B -m unittest tools.test_equip_plan -v
-No Maa library, device, account storage or network is used. One optional test
-cross-checks against SciPy's HiGHS and is skipped when SciPy is not installed.
+No Maa library, device, account storage or network is used.
 """
 
 from copy import deepcopy
-from fractions import Fraction
 from functools import lru_cache
-import itertools
 import json
 from pathlib import Path
 import random
@@ -19,446 +16,343 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
-from utils.equip_plan import build_material_plan, validate_request
-from utils.equip_solver import SearchBudget, branch_integral, linear_maximise
+from utils.equip_plan import build_powder_plan, recommend, validate_request
 
+# Separate oracle constants. Materials: leather, cloth, peat, wood, iron.
 MATERIAL_KEYS = ("leather", "cloth", "peat", "wood", "iron")
-# Separate oracle constants, including the two dominated recipes the planner drops.
-# Order: leather, cloth, peat, wood, iron, tonic.
-ORACLE_RECIPES = ((0, 0, 3, 0, 3, 3), (3, 0, 0, 3, 0, 3), (3, 0, 0, 0, 3, 3), (0, 3, 0, 3, 0, 3),
-                  (4, 0, 0, 4, 0, 5), (4, 4, 0, 0, 0, 5), (0, 0, 4, 4, 0, 5), (0, 4, 4, 0, 0, 5),
-                  (4, 0, 4, 0, 0, 5), (4, 4, 0, 0, 0, 5))
-ORACLE_KEYS = ("mercenary_sword", "mercenary_staff", "mercenary_armor", "mercenary_robe", "mercenary_helmet",
-               "mercenary_circlet", "mercenary_ring", "mercenary_necklace", "mercenary_gloves",
-               "mercenary_bracelet")
+ORACLE_RECIPES = {
+    "mercenary_sword": ((0, 0, 3, 0, 3), 3), "mercenary_armor": ((3, 0, 0, 0, 3), 3),
+    "mercenary_robe": ((0, 3, 0, 3, 0), 3), "mercenary_staff": ((3, 0, 0, 3, 0), 3),
+    "mercenary_gloves": ((4, 0, 4, 0, 0), 5), "mercenary_circlet": ((4, 4, 0, 0, 0), 5),
+    "mercenary_necklace": ((0, 4, 4, 0, 0), 5),
+}
 ORACLE_COST = (0, 15, 35, 60, 93, 135, 203, 290, 402, 608)
-RUN_GOLD, RUN_MATERIAL, RUN_RICE, TONIC_GOLD = 44000, 490, 6, 45
-HUNTABLE = ("wood", "peat", "cloth", "leather")
+DEFAULT_RESERVE = {"gold": 5_000_000, "wood": 10_000, "tonic": 100_000}
+
+# Account A (save 0, read 2026-11-28) and B (save 2, read 2026-11-20) from the planning notes.
+STOCK_A = dict(leather=1743203, cloth=2201284, peat=2161485, wood=402672, iron=1181990, gold=236667401, tonic=1683424)
+STOCK_B = dict(leather=68896, cloth=77666, peat=34188, wood=45318, iron=63978, gold=49205409, tonic=443373)
 
 
-def request(*, leather=0, cloth=0, peat=0, wood=0, iron=0, rice=0, gold=0, tonic=0, reserve=None,
-            limits=None, level=None, buy=True, recipes=None):
-    return {"schema_version": 2,
-            "stock": dict(leather=leather, cloth=cloth, peat=peat, wood=wood, iron=iron,
-                          rice=rice, gold=gold, tonic=tonic),
-            "limits": limits or {}, "reserve": reserve or {}, "buy_tonic": buy,
-            "target_level": level, "recipes": recipes}
+def request(stock, mode: str | None = "deep", level=None, reserve=None, **extra):
+    body = {"schema_version": 3, "stock": dict(stock), "mode": mode}
+    if level is not None:
+        body["level"] = level
+    if reserve is not None:
+        body["reserve"] = reserve
+    body.update(extra)
+    return body
 
 
-@lru_cache(maxsize=None)
-def most_powder(items, gold):
-    """Best powder when each of `items` picks its own level; no two-level shortcut assumed."""
-    if items == 0:
-        return 0
-    gold = min(gold, ORACLE_COST[-1] * items)
-    return max(level + 3 + most_powder(items - 1, gold - cost)
-               for level, cost in enumerate(ORACLE_COST) if cost <= gold)
-
-
-def effective(stock, cap):
-    return stock if cap is None else min(stock, cap)
-
-
-def enumerate_optimum(req):
-    """Brute force over farm choice (at most one run), every recipe vector and level split."""
-    stock, limits = req["stock"], req["limits"]
-    reserve = {k: req["reserve"].get(k, 0) for k in MATERIAL_KEYS}
-    runs = effective(stock["rice"], limits.get("rice")) // RUN_RICE
-    assert runs <= 1, "oracle enumerates at most one hunting run"
-    allowed = [i for i, key in enumerate(ORACLE_KEYS) if req["recipes"] is None or key in req["recipes"]]
-    owned_tonic = effective(stock["tonic"], limits.get("tonic"))
-    best = 0
-    for farm in (None,) + (("gold",) + HUNTABLE if runs else ()):
-        available = [max(0, stock[k] - reserve[k]) + (RUN_MATERIAL if farm == k else 0) for k in MATERIAL_KEYS]
-        gold = effective(stock["gold"], limits.get("gold")) + (RUN_GOLD if farm == "gold" else 0)
-
-        def visit(position, left, items, tonic):
-            nonlocal best
-            if position == len(allowed):
-                purchased = max(0, tonic - owned_tonic)
-                if purchased and not req["buy_tonic"]:
-                    return
-                cap = limits.get("equipment")
-                if cap is not None and items > cap:
-                    return
-                budget = gold - purchased * TONIC_GOLD
-                if budget < 0:
-                    return
-                level = req["target_level"]
-                if level is None:
-                    powder = most_powder(items, budget)
-                else:
-                    powder = (level + 3) * items if ORACLE_COST[level] * items <= budget else -1
-                best = max(best, powder)
-                return
-            recipe = ORACLE_RECIPES[allowed[position]]
-            most = min(left[i] // recipe[i] for i in range(5) if recipe[i])
-            for n in range(most + 1):
-                visit(position + 1, [left[i] - n * recipe[i] for i in range(5)], items + n, tonic + n * recipe[5])
-
-        visit(0, available, 0, 0)
-    return best
-
-
-class RationalSolverTests(unittest.TestCase):
-    def test_fractional_relaxation(self):
-        score, values = linear_maximise([[2, 1], [1, 2]], [4, 4], [1, 1], SearchBudget())
-        self.assertEqual(score, Fraction(8, 3))
-        self.assertEqual(values, (Fraction(4, 3), Fraction(4, 3)))
-
-    def test_negative_rhs_and_redundant_equalities(self):
-        score, values = linear_maximise([[-1], [1], [1], [-1]], [-3, 3, 3, -3], [-2], SearchBudget())
-        self.assertEqual((score, values), (-6, (3,)))
-
-    def test_infeasible_and_unbounded(self):
-        self.assertIsNone(linear_maximise([[1], [-1]], [1, -2], [1], SearchBudget()))
-        with self.assertRaisesRegex(ValueError, "unbounded"):
-            linear_maximise([[-1]], [0], [1], SearchBudget())
-
-    def test_branching_is_exact_when_every_variable_is_integral(self):
-        rng = random.Random(17)
-        for case in range(60):
-            a = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
-            b = [rng.randrange(1, 5) for _ in range(3)]
-            for _ in range(3):
-                a.append([rng.randrange(-3, 5) for _ in range(3)])
-                b.append(rng.randrange(0, 12))
-            objective = [rng.randrange(-3, 6) for _ in range(3)]
-            candidates = [x for x in itertools.product(*(range(cap + 1) for cap in b[:3]))
-                          if all(sum(c * v for c, v in zip(row, x)) <= cap for row, cap in zip(a, b))]
-            expected = max(sum(c * v for c, v in zip(objective, x)) for x in candidates)
-            found = branch_integral(a, b, objective, (0, 1, 2),
-                                    lambda v: (sum(c * int(x) for c, x in zip(objective, v)), v),
-                                    budget=SearchBudget(seconds=5))
-            with self.subTest(case=case):
-                self.assertTrue(found.complete)
-                self.assertEqual((found.score, found.bound), (expected, expected))
-
-    def test_partial_integrality_keeps_unresolved_leaf_bound(self):
-        # max x + y, x + y <= 2.5, x integral; the leaf only manages x itself.
-        found = branch_integral([[2, 2]], [5], [1, 1], (0,), lambda v: (int(v[0]), None),
-                                budget=SearchBudget())
-        self.assertEqual(found.score, 2)
-        self.assertEqual(found.bound, 2)
-        found = branch_integral([[2, 2]], [5], [1, 1], (1,), lambda v: (0, None), budget=SearchBudget())
-        self.assertEqual((found.score, found.bound), (0, 2))
-
-    def test_budget_stop_reports_open_bound(self):
-        found = branch_integral([[2, 2]], [5], [1, 1], (0,), lambda v: (0, None),
-                                budget=SearchBudget(max_nodes=1))
-        self.assertFalse(found.complete)
-        self.assertEqual(found.reason, "node_limit")
-        self.assertEqual(found.bound, 2)
+def random_stock(rng, scale):
+    return {key: rng.randrange(scale) for key in MATERIAL_KEYS} | {
+        "gold": rng.randrange(scale * 300), "tonic": rng.randrange(scale * 3)}
 
 
 class AccountedCase(unittest.TestCase):
-    def assert_accounted(self, req, result):
-        """Re-account the plan with the oracle constants and the documented limit semantics."""
-        plan, stock, limits = result["plan"], req["stock"], req.get("limits") or {}
-        reserve = {k: (req.get("reserve") or {}).get(k, 0) for k in MATERIAL_KEYS}
-        counts = [plan["recipes"][key] for key in ORACLE_KEYS]
-        items = sum(counts)
-        usage = {k: sum(r[i] * c for r, c in zip(ORACLE_RECIPES, counts)) for i, k in enumerate(MATERIAL_KEYS)}
-        tonic = sum(r[5] * c for r, c in zip(ORACLE_RECIPES, counts))
-        runs = plan["farm_runs"]
-        self.assertEqual(plan["equipment_count"], items)
-        self.assertEqual(plan["materials_used"], usage)
-        self.assertEqual(plan["tonic"]["used"], tonic)
-        self.assertEqual(runs.get("iron", 0), 0)
-        self.assertLessEqual(sum(runs.values()) * RUN_RICE, effective(stock["rice"], limits.get("rice")))
-        self.assertEqual(plan["rice_used"], sum(runs.values()) * RUN_RICE)
+    def check_accounting(self, result):
+        """Recompute every total from rows with the oracle constants."""
+        req, plan = result["request"], result["plan"]
+        stock, reserve, price = req["stock"], req["reserve"], req["tonic_price"]
+        used = dict.fromkeys(MATERIAL_KEYS, 0)
+        tonics = powder = upgrade = 0
+        for row in plan["rows"]:
+            materials, tonic = ORACLE_RECIPES[row["recipe"]]
+            self.assertGreater(row["count"], 0)
+            self.assertEqual(row["group"], "three" if tonic == 3 else "five")
+            for key, each in zip(MATERIAL_KEYS, materials):
+                used[key] += each * row["count"]
+            tonics += tonic * row["count"]
+            powder += (3 + row["level"]) * row["count"]
+            upgrade += ORACLE_COST[row["level"]] * row["count"]
+        free = max(0, stock["tonic"] - reserve["tonic"])
+        bought = max(0, tonics - free)
+        if not req["buy_tonic"]:
+            self.assertEqual(bought, 0)
+        self.assertEqual(plan["materials_used"], used)
+        self.assertEqual(plan["powder"], powder)
+        self.assertEqual(plan["tonic"], {"used": tonics, "from_stock": tonics - bought, "purchased": bought,
+                                         "price": price})
+        self.assertEqual(plan["gold"]["upgrade"], upgrade)
+        self.assertEqual(plan["gold"]["spent"], upgrade + bought * price)
+        self.assertLessEqual(plan["gold"]["spent"], max(0, stock["gold"] - reserve["gold"]))
         for key in MATERIAL_KEYS:
-            final = stock[key] + runs.get(key, 0) * RUN_MATERIAL - usage[key]
-            self.assertEqual(plan["remaining"][key], final)
-            self.assertGreaterEqual(final, min(stock[key], reserve[key]), key)
-        purchased = max(0, tonic - effective(stock["tonic"], limits.get("tonic")))
-        self.assertEqual(plan["tonic"]["purchased"], purchased)
-        if not req.get("buy_tonic", True):
-            self.assertEqual(purchased, 0)
-        if limits.get("equipment") is not None:
-            self.assertLessEqual(items, limits["equipment"])
-        levels = plan["levels"]
-        self.assertEqual(sum(row["count"] for row in levels), items)
-        self.assertLessEqual(len(levels), 2)
-        if len(levels) == 2:
-            self.assertEqual(levels[0]["level"], levels[1]["level"] + 1)
-        if req.get("target_level") is not None and items:
-            self.assertEqual(levels, [{"level": req["target_level"], "count": items}])
-        upgrade = sum(ORACLE_COST[row["level"]] * row["count"] for row in levels)
-        spent = upgrade + purchased * TONIC_GOLD
-        self.assertEqual(plan["gold"], {"upgrade": upgrade, "tonic": purchased * TONIC_GOLD, "spent": spent,
-                                        "farmed": runs["gold"] * RUN_GOLD})
-        self.assertLessEqual(spent, effective(stock["gold"], limits.get("gold")) + runs["gold"] * RUN_GOLD)
-        self.assertEqual(plan["remaining"]["gold"], stock["gold"] + runs["gold"] * RUN_GOLD - spent)
-        self.assertEqual(plan["remaining"]["rice"], stock["rice"] - plan["rice_used"])
-        self.assertEqual(plan["remaining"]["tonic"], stock["tonic"] + purchased - tonic)
-        self.assertEqual(plan["powder"], sum((row["level"] + 3) * row["count"] for row in levels))
-        if result["upper_bound"] is not None:
-            self.assertEqual(result["gap"], result["upper_bound"] - plan["powder"])
-            self.assertEqual(result["proven_optimal"], result["gap"] == 0)
+            self.assertLessEqual(used[key], max(0, stock[key] - reserve[key]))
+            self.assertEqual(plan["remaining"][key], stock[key] - used[key])
+        self.assertEqual(plan["remaining"]["gold"], stock["gold"] - plan["gold"]["spent"])
+        self.assertEqual(plan["remaining"]["tonic"], stock["tonic"] - (tonics - bought))
+        self.assertEqual(plan["equipment_count"], sum(row["count"] for row in plan["rows"]))
+        for group in ("three", "five"):
+            made = sum(row["count"] for row in plan["rows"] if row["group"] == group)
+            self.assertEqual(made, sum(entry["count"] for entry in plan["levels"][group]))
+            self.assertEqual(plan["left"][group], plan["slots"][group] - made)
+        # Batches cover the rows exactly, at most 2000 items each.
+        merged = {}
+        for batch in plan["batches"]:
+            self.assertTrue(0 < batch["count"] <= 2000)
+            key = (batch["recipe"], batch["level"])
+            merged[key] = merged.get(key, 0) + batch["count"]
+        self.assertEqual(merged, {(row["recipe"], row["level"]): row["count"] for row in plan["rows"]})
+        self.check_shape(req, plan)
+
+    def check_shape(self, req, plan):
+        three = {e["level"]: e["count"] for e in plan["levels"]["three"]}
+        five = {e["level"]: e["count"] for e in plan["levels"]["five"]}
+        if req["mode"] == "deep":
+            self.assertLessEqual(set(three) | set(five), {req["level"]})
+            if five:
+                self.assertEqual(plan["left"]["three"], 0)
+        else:
+            self.assertLessEqual(set(three), {3, 4, 5})
+            self.assertLessEqual(len(three), 2)
+            if len(three) == 2:
+                self.assertEqual(max(three) - min(three), 1)
+            self.assertLessEqual(max(three, default=0), req["level"])
+            if five:
+                self.assertEqual(req["level"], 5)
+                self.assertEqual(set(five), {5})
+                self.assertEqual(three, {5: plan["slots"]["three"]} if plan["slots"]["three"] else {})
 
 
-class PlannerTests(AccountedCase):
-    def check_against_oracle(self, req):
-        result = build_material_plan(req)
-        self.assert_accounted(req, result)
-        expected = enumerate_optimum(req)
-        self.assertLessEqual(result["plan"]["powder"], expected)
-        self.assertGreaterEqual(result["upper_bound"], expected)
-        return result["plan"]["powder"] == expected
+class RegressionTests(AccountedCase):
+    """Numbers recorded in the planning notes (2026-11-29, two-mode section)."""
 
-    def test_known_uniform_cases(self):
-        # Small cases at a single upgrade level.
-        for req, powder in ((request(peat=30, iron=30, gold=100000, tonic=30), 120),
-                            (request(peat=3, iron=3, gold=134), 0),
-                            (request(peat=3, iron=3, gold=135), 3),
-                            (request(leather=3, wood=3, gold=15, tonic=3), 4),
-                            (request(peat=3, iron=3, rice=6), 12)):
-            with self.subTest(req=req):
-                result = build_material_plan(req)
-                self.assertEqual(result["plan"]["powder"], powder)
-                self.assert_accounted(req, result)
+    def test_account_a_slots(self):
+        plan = build_powder_plan(request(STOCK_A, "deep", 6))["plan"]
+        self.assertEqual(plan["slots"], {"three": 524886, "five": 566414})
+        per_recipe = {}
+        for row in plan["rows"]:
+            per_recipe[row["recipe"]] = per_recipe.get(row["recipe"], 0) + row["count"]
+        self.assertEqual({k: per_recipe[k] for k in ("mercenary_sword", "mercenary_armor", "mercenary_robe")},
+                         {"mercenary_sword": 266711, "mercenary_armor": 127285, "mercenary_robe": 130890})
 
-    def test_balanced_example_mixed_beats_uniform(self):
-        req = json.loads((ROOT / "docs/examples/equip-stock.json").read_text(encoding="utf-8"))
-        mixed = build_material_plan(req)
-        self.assert_accounted(req, mixed)
-        # Exact optimum 5943 was confirmed with HiGHS (mip gap 0); the uniform best is +6/5841.
-        self.assertEqual((mixed["plan"]["powder"], mixed["plan"]["equipment_count"]), (5943, 686))
-        self.assertEqual([row["level"] for row in mixed["plan"]["levels"]], [6, 5])
-        req["target_level"] = 6
-        uniform = build_material_plan(req)
-        self.assert_accounted(req, uniform)
-        self.assertEqual((uniform["plan"]["powder"], uniform["plan"]["equipment_count"]), (5841, 649))
-        self.assertEqual(uniform["plan"]["tonic"]["purchased"], 1247)
-        self.assertEqual(uniform["plan"]["remaining"]["gold"], 138)
+    def test_account_a_all_levels(self):
+        expected = {  # (mode, level): (powder, five-tonic items, tonics bought, gold spent)
+            ("conserve", 4): (3674202, 0, 0, 48814398),
+            ("conserve", 5): (7781360, 447784, 2230154, 231667380),
+            ("deep", 6): (7363197, 293247, 1457469, 231667104),
+            ("deep", 7): (6799240, 155038, 766424, 231667040),
+            ("deep", 8): (6143170, 33584, 159154, 231666870),
+            ("deep", 9): (4572372, 0, 0, 231666848),
+        }
+        for (mode, level), (powder, five, bought, spent) in expected.items():
+            with self.subTest(mode=mode, level=level):
+                result = build_powder_plan(request(STOCK_A, mode, level))
+                self.check_accounting(result)
+                plan = result["plan"]
+                self.assertEqual((plan["powder"], plan["slots"]["five"] - plan["left"]["five"],
+                                  plan["tonic"]["purchased"], plan["gold"]["spent"]), (powder, five, bought, spent))
+        self.assertEqual(build_powder_plan(request(STOCK_A, "deep", 9))["plan"]["left"]["three"], 143855)
 
-    def test_fractional_farming_is_not_counted(self):
-        # Rounding a fractional hunt must not create powder: only one run is real.
-        result = build_material_plan(request(peat=3, iron=3, rice=6))
-        self.assertEqual(result["plan"]["powder"], 12)
-        self.assertEqual(result["plan"]["farm_runs"]["gold"], 1)
+    def test_account_b_ladder(self):
+        reserve = {"wood": 0, "tonic": 0}
+        conserve = build_powder_plan(request(STOCK_B, "conserve", reserve=reserve))["compare"]
+        deep = build_powder_plan(request(STOCK_B, "deep", reserve=reserve))["compare"]
+        self.assertEqual([(row["level"], row["powder"]) for row in conserve + deep],
+                         [(4, 255024), (5, 362904), (6, 408267), (7, 453630), (8, 498993), (9, 544356)])
+        self.assertEqual([round(row["gold_spent"], -4) for row in conserve + deep],
+                         [3390000, 6120000, 9210000, 13160000, 18240000, 27580000])
+        self.assertTrue(all(row["tonic_purchased"] == 0 for row in conserve + deep))
 
-    def test_small_stocks_against_enumeration(self):
-        rng = random.Random(101)
-        hits = 0
-        for case in range(30):
-            values = [rng.randrange(0, 13) for _ in range(5)]
-            req = request(**dict(zip(MATERIAL_KEYS, values)), gold=rng.choice((0, 150, 900, 4000, 20000)),
-                          tonic=rng.randrange(0, 25), reserve={"wood": rng.randrange(0, 6)},
-                          level=None if case % 3 else case % 10, buy=case % 4 != 1)
-            with self.subTest(case=case, req=req):
-                hits += self.check_against_oracle(req)
-        self.assertGreaterEqual(hits, 29)
+    def test_recommendation_for_account_a(self):
+        week = 7 / 14.01
+        materials = {k: int(v * week) for k, v in
+                     dict(peat=20999, leather=43432, cloth=62577, wood=16753, iron=39408).items()}
+        drain = 120935 * 7 / 14.03 * 45        # tonics used elsewhere, bought back at 45
+        low = recommend(request(STOCK_A, None), int(15_303_436 - drain), materials)
+        high = recommend(request(STOCK_A, None), int(28_897_194 - drain), materials)
+        self.assertEqual(low["weekly_slots"], {"three": 9353, "five": 3125})
+        self.assertEqual((low["surplus_ratio"], high["surplus_ratio"]), (3.45, 7.17))
+        self.assertEqual([round(w) for w in low["weeks_to_clear"].values()], [5, 14, 30, 60, 184])
+        self.assertEqual([round(w) for w in high["weeks_to_clear"].values()], [2, 5, 10, 17, 34])
+        self.assertEqual(high["suggest"], {"mode": "deep", "level": 8})
+        self.assertEqual(low["suggest"], {"mode": "deep", "level": 6})
 
-    def test_one_hunting_run_against_enumeration(self):
-        rng = random.Random(490)
-        hits = 0
-        for case in range(16):
-            values = [rng.randrange(0, 9) for _ in range(5)]
-            req = request(**dict(zip(MATERIAL_KEYS, values)), rice=rng.randrange(6, 12),
-                          gold=rng.choice((0, 300, 3000)), tonic=rng.randrange(0, 12),
-                          reserve={"wood": rng.randrange(0, 4)}, level=None if case % 2 else case % 10)
-            with self.subTest(case=case, req=req):
-                hits += self.check_against_oracle(req)
-        self.assertGreaterEqual(hits, 15)
 
-    def test_mixed_split_matches_per_item_level_choice(self):
-        # Many items, gold for only part of the upgrades: the split must equal the per-item optimum.
-        for gold in (0, 14, 15, 299, 1000, 4321, 12000):
-            req = request(peat=30, iron=30, gold=gold, tonic=30)
-            result = build_material_plan(req)
-            with self.subTest(gold=gold):
-                self.assert_accounted(req, result)
-                self.assertEqual(result["plan"]["powder"], most_powder(10, gold))
+@lru_cache(maxsize=None)
+def best_conserve(n3, n5, cash, cap):
+    """Most powder when every slot picks its own level up to `cap` (or is skipped); tonics all bought at 45."""
+    if n3:
+        options = [(0, 0)] + [(135 + ORACLE_COST[lv], 3 + lv) for lv in range(1, cap + 1)]
+        rest = (n3 - 1, n5)
+    elif n5:
+        options = [(0, 0)] + [(225 + ORACLE_COST[lv], 3 + lv) for lv in range(1, cap + 1)]
+        rest = (0, n5 - 1)
+    else:
+        return 0
+    return max(powder + best_conserve(*rest, cash - cost, cap) for cost, powder in options if cost <= cash)
 
-    def test_limits_cap_rice_gold_tonic_and_items(self):
-        base = dict(leather=1000, cloth=1000, peat=1000, wood=1000, iron=1000, rice=12, gold=100000, tonic=1000)
-        no_rice = request(**base, limits={"rice": 0})
-        result = build_material_plan(no_rice)
-        self.assertEqual(result["plan"]["rice_used"], 0)
-        self.assert_accounted(no_rice, result)
-        # A limit above stock falls back to the stock reading.
-        self.assertEqual(build_material_plan(request(**base, limits={"rice": 600}))["plan"],
-                         build_material_plan(request(**base))["plan"])
-        for limits in ({"gold": 30000}, {"tonic": 100}, {"equipment": 300}, {"gold": 0, "rice": 0}):
-            req = request(**base, limits=limits)
-            with self.subTest(limits=limits):
-                self.assert_accounted(req, build_material_plan(req))
 
-    def test_buying_tonic_can_be_disabled(self):
-        req = request(peat=30, iron=30, gold=100000, tonic=12, buy=False)
-        result = build_material_plan(req)
-        self.assertEqual((result["plan"]["equipment_count"], result["plan"]["tonic"]["purchased"]), (4, 0))
-        self.assert_accounted(req, result)
+class PolicyTests(AccountedCase):
+    def test_random_stocks_account_exactly(self):
+        rng = random.Random(20261129)
+        for case in range(300):
+            stock = random_stock(rng, rng.choice((40, 400, 40000)))
+            mode = rng.choice(("conserve", "deep"))
+            extra = {"buy_tonic": rng.random() < 0.8, "allow_five": rng.random() < 0.8,
+                     "tonic_price": rng.choice((45, 50))}
+            reserve = {key: rng.randrange(50) for key in rng.sample(list(stock), 3)}
+            with self.subTest(case=case):
+                result = build_powder_plan(request(stock, mode, reserve=reserve, **extra))
+                self.check_accounting(result)
+                for row in result["compare"]:
+                    self.check_accounting(build_powder_plan(request(stock, mode, row["level"], reserve=reserve, **extra)))
 
-    def test_reserve_never_spends_below_the_lower_of_stock_and_reserve(self):
-        self.assertEqual(build_material_plan(request(wood=3, leather=3, gold=1000, tonic=3,
-                                                     reserve={"wood": 3}))["plan"]["powder"], 0)
-        # Stock already under the reserve: nothing fails and no rice merely tops it up...
-        req = request(wood=100, rice=6, gold=1000, tonic=3, reserve={"wood": 500})
-        result = build_material_plan(req)
-        self.assertEqual(result["plan"]["rice_used"], 0)
-        self.assert_accounted(req, result)
-        # ...but hunted wood may feed crafting as long as the final stock is no lower than before.
-        req = request(wood=100, leather=3, rice=6, gold=1000, tonic=3, reserve={"wood": 500})
-        result = build_material_plan(req)
-        self.assertEqual((result["plan"]["farm_runs"]["wood"], result["plan"]["powder"]), (1, 12))
-        self.assertEqual(result["plan"]["remaining"]["wood"], 587)
-        self.assert_accounted(req, result)
+    def test_conserve_is_within_one_item_of_per_slot_enumeration(self):
+        """The ladder takes cheapest powder first; leftover cash at the stopping step is worth under one item."""
+        rng = random.Random(7)
+        zero = {key: 0 for key in DEFAULT_RESERVE}
+        for case in range(120):
+            stock = dict(leather=rng.randrange(13), cloth=rng.randrange(13), peat=rng.randrange(13),
+                         wood=rng.randrange(13), iron=rng.randrange(13), gold=rng.randrange(2500), tonic=0)
+            for level in (4, 5):
+                with self.subTest(case=case, level=level):
+                    plan = build_powder_plan(request(stock, "conserve", level, reserve=zero))["plan"]
+                    n5 = plan["slots"]["five"] if level == 5 else 0
+                    best = best_conserve(plan["slots"]["three"], n5, stock["gold"], level)
+                    self.assertLessEqual(plan["powder"], best)
+                    self.assertLessEqual(best - plan["powder"], 3 + level)
 
-    def test_iron_has_no_hunting_route(self):
-        result = build_material_plan(request(peat=3, rice=6, level=0))
-        self.assertEqual(result["plan"]["equipment_count"], 0)
+    def test_deep_leaves_material_instead_of_going_shallow(self):
+        plan = build_powder_plan(request(STOCK_A, "deep", 8))["plan"]
+        self.assertEqual(plan["stopped_by"], "cash")
+        self.assertEqual(plan["levels"]["three"], [{"level": 8, "count": 524886}])
+        self.assertEqual(plan["left"]["five"], 532830)
 
-    def test_recipe_restriction(self):
-        req = request(leather=40, cloth=40, peat=40, wood=40, iron=40, gold=100000, tonic=100,
-                      recipes=["mercenary_helmet", "mercenary_bracelet"])
-        result = build_material_plan(req)
-        used = {k for k, v in result["plan"]["recipes"].items() if v}
-        self.assertLessEqual(used, {"mercenary_helmet", "mercenary_bracelet"})
-        self.assertEqual(result["plan"]["equipment_count"], 10)
-        self.assert_accounted(req, result)
-        self.assertEqual(build_material_plan(request(peat=30, iron=30, gold=999, recipes=[]))["plan"]["powder"], 0)
+    def test_conserve_plus4_never_makes_five_tonic_items(self):
+        plan = build_powder_plan(request(STOCK_B, "conserve", 4, reserve={"wood": 0, "tonic": 0}))["plan"]
+        self.assertEqual(plan["levels"], {"three": [{"level": 4, "count": 36432}], "five": []})
+        self.assertEqual(plan["stopped_by"], "level")
 
-    def test_fixed_level_and_rice_remainder(self):
-        for rice, count in ((5, 0), (6, 1), (11, 1)):
-            req = request(peat=3, iron=3, rice=rice, level=7)
-            result = build_material_plan(req)
-            self.assertEqual(result["plan"]["equipment_count"], count)
-            self.assertEqual(result["plan"]["remaining"]["rice"], rice - count * 6)
-            self.assert_accounted(req, result)
+    def test_conserve_partial_upgrade_splits_two_adjacent_levels(self):
+        stock = dict(leather=0, cloth=0, peat=30, wood=0, iron=30, gold=10 * 195 + 4 * 33 + 10, tonic=0)
+        plan = build_powder_plan(request(stock, "conserve", 5, reserve={"gold": 0, "wood": 0, "tonic": 0}))["plan"]
+        self.assertEqual(plan["levels"]["three"], [{"level": 4, "count": 4}, {"level": 3, "count": 6}])
+        self.assertEqual(plan["rows"], [
+            {"recipe": "mercenary_sword", "name": "佣兵剑", "group": "three", "level": 4, "count": 4},
+            {"recipe": "mercenary_sword", "name": "佣兵剑", "group": "three", "level": 3, "count": 6}])
+        self.assertEqual(plan["gold"]["cash_left"], 10)
 
-    def test_search_limit_keeps_valid_plan_without_false_proof(self):
-        req = request(leather=46663, cloth=15892, peat=10499, wood=37146, iron=37992, rice=35, gold=10000000,
-                      tonic=99815)
-        for kwargs in (dict(max_nodes=1), dict(max_nodes=3)):
-            result = build_material_plan(req, **kwargs)
-            with self.subTest(**kwargs):
-                self.assert_accounted(req, result)
-                if result["upper_bound"] is None:
-                    self.assertFalse(result["proven_optimal"])
+    def test_tonics_in_stock_are_spent_first(self):
+        stock = dict(leather=0, cloth=0, peat=6, wood=0, iron=6, gold=1000, tonic=4)
+        plan = build_powder_plan(request(stock, "deep", 6, reserve={"gold": 0, "wood": 0, "tonic": 0}))["plan"]
+        self.assertEqual(plan["tonic"], {"used": 6, "from_stock": 4, "purchased": 2, "price": 45})
+        self.assertEqual(plan["gold"]["spent"], 2 * 203 + 2 * 45)
+
+    def test_buying_disabled_stops_on_tonics(self):
+        stock = dict(leather=0, cloth=0, peat=30, wood=0, iron=30, gold=100000, tonic=10)
+        result = build_powder_plan(request(stock, "deep", 6, reserve={"gold": 0, "tonic": 0}, buy_tonic=False))
+        self.check_accounting(result)
+        self.assertEqual(result["plan"]["equipment_count"], 3)
+        self.assertEqual(result["plan"]["stopped_by"], "tonic")
+
+    def test_five_tonic_items_can_be_disabled(self):
+        plan = build_powder_plan(request(STOCK_B, "deep", 9, allow_five=False))["plan"]
+        self.assertEqual(plan["slots"]["five"], 0)
+        self.assertEqual(plan["levels"]["five"], [])
+
+    def test_tonic_price_is_a_parameter(self):
+        stock = dict(leather=0, cloth=0, peat=3, wood=0, iron=3, gold=1000, tonic=0)
+        zero = {"gold": 0, "wood": 0, "tonic": 0}
+        at50 = build_powder_plan(request(stock, "deep", 6, reserve=zero, tonic_price=50))["plan"]
+        self.assertEqual(at50["gold"]["spent"], 203 + 150)
+
+    def test_reserves_default_and_hold(self):
+        req = validate_request(request(STOCK_A, "deep"))
+        self.assertEqual({k: req["reserve"][k] for k in DEFAULT_RESERVE}, DEFAULT_RESERVE)
+        self.assertEqual(req["level"], 8)
+        plan = build_powder_plan(request(STOCK_A, "conserve", 5))["plan"]
+        self.assertGreaterEqual(plan["remaining"]["gold"], 5_000_000)
+        self.assertGreaterEqual(plan["remaining"]["wood"], 10_000)
+        self.assertGreaterEqual(plan["remaining"]["tonic"], 100_000)
+
+
+class HintTests(unittest.TestCase):
+    def codes(self, stock, mode, level, reserve=None):
+        return [h["code"] for h in build_powder_plan(request(stock, mode, level, reserve=reserve))["hints"]]
+
+    def test_conserve_with_cash_to_spare_suggests_deep(self):
+        self.assertEqual(self.codes(STOCK_B, "conserve", 5, {"wood": 0, "tonic": 0}), ["try_deep"])
+        self.assertEqual(self.codes(STOCK_B, "conserve", 4, {"wood": 0, "tonic": 0}), ["raise_level"])
+
+    def test_deep_with_cash_to_spare_suggests_raising(self):
+        self.assertEqual(self.codes(STOCK_B, "deep", 8, {"wood": 0, "tonic": 0}), ["raise_level"])
+        self.assertEqual(self.codes(STOCK_B, "deep", 9, {"wood": 0, "tonic": 0}), [])
+
+    def test_deep_short_of_cash_keeps_the_rest(self):
+        self.assertEqual(self.codes(STOCK_A, "deep", 8), ["rest_next_time", "lower_level"])
+        self.assertEqual(self.codes(STOCK_A, "deep", 6), ["rest_next_time"])
+
+    def test_conserve_short_of_cash_has_no_hint(self):
+        self.assertEqual(self.codes(STOCK_A, "conserve", 5), [])
+
+
+class InterfaceTests(unittest.TestCase):
+    def test_recommend_thresholds(self):
+        none = dict.fromkeys(MATERIAL_KEYS, 0)
+        small = dict(STOCK_B, gold=5_000_000)
+        week = dict(leather=4000, cloth=4000, peat=4000, wood=3000, iron=3000)
+        idle = recommend(request(small, None), 0, week)
+        self.assertEqual(idle["suggest"], {"mode": "conserve", "level": 4})
+        slots = idle["weekly_slots"]
+        per_week_at_5 = slots["three"] * (3 * 45 + 135) + slots["five"] * (5 * 45 + 135)
+        self.assertEqual(recommend(request(small, None), int(per_week_at_5 * 1.5), week)["suggest"],
+                         {"mode": "conserve", "level": 5})
+        self.assertEqual(recommend(request(small, None), per_week_at_5 * 3, week)["suggest"]["mode"], "deep")
+        self.assertIsNone(recommend(request(small, None), 1000, none)["surplus_ratio"])
+        self.assertEqual(recommend(request(small, None), 1000, none)["suggest"]["mode"], "deep")
 
     def test_input_unchanged_and_result_detached(self):
-        req = request(peat=3, iron=3, gold=1000, tonic=3)
-        before = deepcopy(req)
-        result = build_material_plan(req)
-        self.assertEqual(req, before)
-        result["request"]["stock"]["wood"] = 999
-        self.assertEqual(req, before)
+        body = request(STOCK_B, "deep", reserve={"wood": 0})
+        before = deepcopy(body)
+        result = build_powder_plan(body)
+        self.assertEqual(body, before)
+        result["request"]["stock"]["gold"] = 0
+        self.assertEqual(body, before)
 
-    def test_invalid_counts_and_fields(self):
-        for bad in (None, True, -1, 1.0, "1", "1.1M", float("inf")):
-            req = request()
-            req["stock"]["wood"] = bad
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                build_material_plan(req)
-        for mutate in (lambda r: r["stock"].pop("wood"), lambda r: r["stock"].update(soil=0),
-                       lambda r: r["limits"].update(rice=-1), lambda r: r["limits"].update(rice=True),
-                       lambda r: r["limits"].update(time=1), lambda r: r["reserve"].update(rice=1),
-                       lambda r: r.update(schema_version=1), lambda r: r.update(schema_version=True),
-                       lambda r: r.update(target_level=10), lambda r: r.update(target_level=True),
-                       lambda r: r.update(buy_tonic=1), lambda r: r.update(recipes=["unknown"]),
-                       lambda r: r.update(recipes=["mercenary_sword", "mercenary_sword"]),
-                       lambda r: r.update(recipes="mercenary_sword"), lambda r: r.update(mode="exact"),
-                       lambda r: r.pop("stock")):
-            req = request()
-            mutate(req)
-            with self.assertRaises(ValueError):
-                validate_request(req)
-        req = request()
-        req["limits"] = None
-        req["reserve"] = None
-        self.assertEqual(validate_request(req)["limits"]["rice"], None)
-        for kwargs in (dict(max_nodes=0), dict(max_nodes=True), dict(seconds=float("nan")), dict(seconds=0)):
-            with self.subTest(**kwargs), self.assertRaises(ValueError):
-                build_material_plan(request(), **kwargs)
+    def test_invalid_requests(self):
+        good = request(STOCK_B, "deep")
+        bad = [
+            "x", {}, dict(good, schema_version=2), dict(good, extra=1), dict(good, mode="fast"),
+            dict(good, mode=None), dict(good, level=5), dict(request(STOCK_B, "conserve"), level=6),
+            dict(good, level=True), dict(good, tonic_price=0), dict(good, tonic_price=4.5),
+            dict(good, buy_tonic="yes"), dict(good, allow_five=None), dict(good, reserve=[]),
+            dict(good, reserve={"rice": 1}), dict(good, stock=dict(STOCK_B, rice=6)),
+            dict(good, stock={k: v for k, v in STOCK_B.items() if k != "iron"}),
+            dict(good, stock=dict(STOCK_B, iron=-1)), dict(good, stock=dict(STOCK_B, iron=1.5)),
+            dict(good, stock=dict(STOCK_B, iron="1.1M")), dict(good, stock=dict(STOCK_B, iron=True)),
+            dict(good, stock=dict(STOCK_B, iron=None)),
+        ]
+        for case in bad:
+            with self.subTest(case=case):
+                with self.assertRaises(ValueError):
+                    build_powder_plan(case)
+        with self.assertRaises(ValueError):
+            recommend(request(STOCK_B, None), -1, dict.fromkeys(MATERIAL_KEYS, 0))
+        with self.assertRaises(ValueError):
+            recommend(request(STOCK_B, None), 0, {"wood": 1})
 
-    def test_cli_valid_invalid_and_duplicate_json(self):
+    def test_cli_valid_invalid_duplicate_and_weekly(self):
+        script = ROOT / "tools" / "equip_plan.py"
+        example = ROOT / "docs" / "examples" / "equip-stock.json"
+        run = lambda *args: subprocess.run([sys.executable, "-B", str(script), *map(str, args)],
+                                           capture_output=True, text=True, encoding="utf-8")
+        ok = run(example)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertGreater(json.loads(ok.stdout)["plan"]["powder"], 0)
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "input.json"
-            for text, expected in ((json.dumps(request()), 0), ('{"schema_version":2,"schema_version":2}', 2),
-                                   (json.dumps({"schema_version": 1}), 2)):
-                path.write_text(text, encoding="utf-8")
-                run = subprocess.run([sys.executable, "-B", str(ROOT / "tools/equip_plan.py"), str(path)],
-                                     capture_output=True, text=True)
-                self.assertEqual(run.returncode, expected, run.stderr)
-                json.loads(run.stdout if expected == 0 else run.stderr)
-
-
-try:
-    import numpy
-    from scipy.optimize import Bounds, LinearConstraint, milp
-except ImportError:
-    milp = None
-
-
-def highs_optimum(req):
-    """Third, independent formulation: per-level item counts n_L instead of a step variable."""
-    stock, limits = req["stock"], req["limits"]
-    recipes = [r for r, key in zip(ORACLE_RECIPES, ORACLE_KEYS) if req["recipes"] is None or key in req["recipes"]]
-    nr, farm = len(recipes), ("gold",) + HUNTABLE
-    size = nr + len(farm) + 1 + 10      # recipes, runs, bought tonic, items per level
-    rows, caps = [], []
-
-    def add(entries, cap):
-        row = numpy.zeros(size)
-        for index, value in entries:
-            row[index] += value
-        rows.append(row)
-        caps.append(cap)
-
-    for i, key in enumerate(MATERIAL_KEYS):
-        entries = [(j, r[i]) for j, r in enumerate(recipes)]
-        if key in HUNTABLE:
-            entries.append((nr + farm.index(key), -RUN_MATERIAL))
-        add(entries, max(0, stock[key] - req["reserve"].get(key, 0)))
-    add([(nr + k, 1) for k in range(len(farm))], effective(stock["rice"], limits.get("rice")) // RUN_RICE)
-    buy = nr + len(farm)
-    add([(j, r[5]) for j, r in enumerate(recipes)] + [(buy, -1)], effective(stock["tonic"], limits.get("tonic")))
-    if not req["buy_tonic"]:
-        add([(buy, 1)], 0)
-    level = [buy + 1 + k for k in range(10)]
-    add([(level[k], ORACLE_COST[k]) for k in range(10)] + [(buy, TONIC_GOLD), (nr, -RUN_GOLD)],
-        effective(stock["gold"], limits.get("gold")))
-    add([(j, 1) for j in range(nr)] + [(level[k], -1) for k in range(10)], 0)
-    add([(j, -1) for j in range(nr)] + [(level[k], 1) for k in range(10)], 0)
-    if req["target_level"] is not None:
-        add([(level[k], 1) for k in range(10) if k != req["target_level"]], 0)
-    objective = numpy.zeros(size)
-    for k in range(10):
-        objective[level[k]] = -(k + 3)
-    # presolve off: SciPy 1.15.3's HiGHS reported a feasible case of this model as infeasible with it on.
-    out = milp(objective, constraints=LinearConstraint(numpy.array(rows), -numpy.inf, numpy.array(caps)),
-               integrality=numpy.ones(size), bounds=Bounds(0, numpy.inf),
-               options={"disp": False, "mip_rel_gap": 0, "presolve": False, "time_limit": 60})
-    if out.fun is None:
-        raise AssertionError(f"HiGHS gave no solution: {out.message}")
-    return round(-out.fun)
-
-
-@unittest.skipIf(milp is None, "SciPy is not installed")
-class HighsCrossCheck(AccountedCase):
-    def test_medium_random_cases(self):
-        rng = random.Random(20261017)
-        hits = 0
-        for case in range(40):
-            scale = rng.choice((300, 3000, 50000))
-            values = [0 if rng.random() < 0.15 else rng.randrange(scale) for _ in range(5)]
-            req = request(**dict(zip(MATERIAL_KEYS, values)), rice=rng.choice((0, 6, 30, 120)),
-                          gold=rng.choice((0, 50000, 2000000, 10000000)), tonic=rng.randrange(scale * 2),
-                          reserve={"wood": rng.randrange(values[3] + 1) if case % 3 == 0 else 0},
-                          limits={"rice": rng.choice((None, 0, 24))}, buy=case % 5 != 0,
-                          level=None if case % 4 else rng.randrange(10))
-            result = build_material_plan(req)
-            expected = highs_optimum(validate_request(req))
-            with self.subTest(case=case, req=req):
-                self.assert_accounted(req, result)
-                self.assertGreaterEqual(result["upper_bound"], expected)
-            # HiGHS is a reference, not ground truth: on another seed it reported 243 where the
-            # planner's 246 re-accounts cleanly and meets its own exact LP bound.
-            hits += result["plan"]["powder"] >= expected
-        self.assertGreaterEqual(hits, 38)
+            folder = Path(folder)
+            (folder / "bad.json").write_text('{"schema_version": 3}', encoding="utf-8")
+            (folder / "dup.json").write_text('{"schema_version": 3, "schema_version": 3}', encoding="utf-8")
+            (folder / "week.json").write_text(json.dumps({"gold": 10_000_000, "materials": {
+                "leather": 4000, "cloth": 4000, "peat": 4000, "wood": 3000, "iron": 3000}}), encoding="utf-8")
+            for name in ("bad.json", "dup.json"):
+                failed = run(folder / name)
+                self.assertEqual(failed.returncode, 2)
+                self.assertIn("error", json.loads(failed.stderr))
+            advice = run(example, "--weekly", folder / "week.json")
+            self.assertEqual(advice.returncode, 0, advice.stderr)
+            self.assertIn(json.loads(advice.stdout)["suggest"]["mode"], ("conserve", "deep"))
 
 
 if __name__ == "__main__":
