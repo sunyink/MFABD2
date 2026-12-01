@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import threading
 import types
 import unittest
 from unittest.mock import Mock, patch
@@ -70,6 +71,9 @@ class FakeAPI:
 
     def is_game(self, hwnd):
         return True
+
+    def window_pid(self, hwnd):
+        return 42
 
     # 默认「没有窗口、游戏没在跑」。pretask 用例按需 Mock 掉；不记入 calls，
     # 因为 calls 是用来断言「动了窗口哪些状态」的。
@@ -620,6 +624,183 @@ class Contracts(unittest.TestCase):
                     guard.StartupGuard._pc_prepare(controller, controller.info, self.budget,
                                                    options.PCOptions(minimize=minimize), watch=watched.append)
                 self.assertEqual(watched, expected)
+
+    def test_restore_uses_geometry_before_first_resize_for_owning_task(self):
+        api = FakeAPI(size=(1920, 1080))
+        api.placement = Mock(side_effect=lambda hwnd: api.size)
+        api.restore_placement = Mock()
+        module = types.SimpleNamespace(WindowsAPI=lambda: api)
+        g = guard.StartupGuard(self.logs.append, self.fail, budget_factory=self.budget_factory)
+        ctx = context(attach={"resolution": "720p", "minimize": False})
+        next_callback = context(attach={"resolution": "720p", "minimize": False})
+        ctx.tasker._handle, next_callback.tasker._handle = 123, 456
+        with patch.dict(sys.modules, {"startup.win32": module}):
+            g.ensure(ctx, task_id=10)
+            g.ensure(next_callback, task_id=10)
+            g.task_finished('fake', 11)
+            api.restore_placement.assert_not_called()
+            g.task_finished('fake', 10)
+            g.task_finished('fake', 10)
+            api.restore_placement.assert_not_called()
+            g.controller_inactive('fake', 0x123)
+            g.controller_inactive('fake', 0x123)
+        api.placement.assert_called_once_with(0x123)
+        api.restore_placement.assert_called_once_with(0x123, (1920, 1080))
+
+    def test_inactive_retries_original_placement_after_preparation_error(self):
+        warnings = []
+        g = guard.StartupGuard(self.logs.append, self.fail, warn=warnings.append)
+        api = FakeAPI()
+        original = object()
+        api.restore_placement = Mock()
+        g.windows[123] = {'owners': set(), 'uuids': {'fake'}, 'placement': original, 'pid': 42}
+        factory = Mock(side_effect=[guard.PreparationError("DPI unavailable"), api])
+        with patch.dict(sys.modules, {'startup.win32': types.SimpleNamespace(WindowsAPI=factory)}):
+            g.controller_inactive('fake', 123)
+            g.controller_inactive('fake', 123)
+            g.controller_inactive('fake', 123)
+        api.restore_placement.assert_called_once_with(123, original)
+        self.assertEqual(warnings, ["[PC窗口] 恢复窗口位置失败：DPI unavailable"])
+
+    def test_next_queue_after_timeout_captures_user_moved_window(self):
+        for same_process in (True, False):
+            with self.subTest(same_process=same_process):
+                api = FakeAPI(size=(1920, 1080))
+                api.position = (10, 20)
+                api.placement = Mock(side_effect=lambda hwnd: (api.position, api.size))
+                api.restore_placement = Mock(side_effect=[guard.PreparationError("timeout"), None])
+                g = guard.StartupGuard(self.logs.append, self.fail, budget_factory=self.budget_factory)
+                ctx = context(attach={'resolution': '720p', 'minimize': False})
+                with patch.dict(sys.modules, {'startup.win32': types.SimpleNamespace(WindowsAPI=lambda: api)}):
+                    g.ensure(ctx, 1)
+                    g.task_finished('fake', 1)
+                    g.controller_inactive('fake', 0x123)
+                    api.window_pid = Mock(return_value=42 if same_process else 43)
+                    api.position, api.size = second_start = ((400, 180), (1600, 900))
+                    g.ensure(ctx, 2)
+                    g.task_finished('fake', 2)
+                    g.controller_inactive('fake', 0x123)
+                api.restore_placement.assert_called_with(0x123, second_start)
+                self.assertEqual(api.placement.call_count, 2)
+
+    def test_overlapping_tasks_share_original_placement_and_watch(self):
+        api = FakeAPI(size=(1920, 1080))
+        api.placement = Mock(side_effect=lambda hwnd: api.size)
+        api.restore_placement = Mock(side_effect=lambda hwnd, value: setattr(api, 'size', value))
+        module = types.SimpleNamespace(WindowsAPI=lambda: api)
+        g = guard.StartupGuard(self.logs.append, self.fail, budget_factory=self.budget_factory)
+        first = context(attach={'resolution': '720p', 'minimize': False})
+        second = context(attach={'resolution': '720p', 'minimize': False})
+        stop, thread = Mock(), Mock()
+        with patch.dict(sys.modules, {'startup.win32': module}):
+            g.ensure(first, task_id=10)
+            g.ensure(second, task_id=11)
+            g.windows[0x123]['watch'] = stop, thread
+            g.task_finished('other', 10)
+            g.task_finished('fake', 10)
+            g.controller_inactive('fake', 0x123)
+            stop.set.assert_not_called()
+            api.restore_placement.assert_not_called()
+            g.task_finished('fake', 11)
+            g.controller_inactive('fake', 0x123)
+        api.placement.assert_called_once_with(0x123)
+        stop.set.assert_called_once_with()
+        thread.join.assert_called_once_with()
+        self.assertEqual(api.size, (1920, 1080))
+
+    def test_finish_waits_for_concurrent_preparation_on_same_window(self):
+        api = FakeAPI(size=(1920, 1080))
+        api.placement = Mock(side_effect=lambda hwnd: api.size)
+        api.restore_placement = Mock()
+        module = types.SimpleNamespace(WindowsAPI=lambda: api)
+        g = guard.StartupGuard(self.logs.append, self.fail, budget_factory=self.budget_factory)
+        first, second = context(), context()
+        entered, release = threading.Event(), threading.Event()
+        original_prepare = pc.prepare
+
+        def prepare(*args, **kwargs):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return original_prepare(*args, **kwargs)
+
+        with patch.dict(sys.modules, {'startup.win32': module}):
+            g.ensure(first, task_id=10)
+            with patch.object(pc, 'prepare', side_effect=prepare):
+                preparing = threading.Thread(target=g.ensure, args=(second, 11))
+                preparing.start()
+                self.assertTrue(entered.wait(5))
+                finishing = threading.Thread(target=g.task_finished, args=('fake', 10))
+                finishing.start()
+                release.set()
+                preparing.join(5)
+                finishing.join(5)
+            self.assertFalse(preparing.is_alive())
+            self.assertFalse(finishing.is_alive())
+            api.restore_placement.assert_not_called()
+            g.task_finished('fake', 11)
+            g.controller_inactive('fake', 0x123)
+        api.restore_placement.assert_called_once_with(0x123, (1920, 1080))
+
+    def test_consecutive_tasks_keep_original_geometry_until_inactive(self):
+        api = FakeAPI(size=(1920, 1080))
+        api.placement = Mock(side_effect=lambda hwnd: api.size)
+        api.restore_placement = Mock()
+        module = types.SimpleNamespace(WindowsAPI=lambda: api)
+        g = guard.StartupGuard(self.logs.append, self.fail, budget_factory=self.budget_factory)
+        ctx = context(attach={'resolution': '720p', 'minimize': False})
+        with patch.dict(sys.modules, {'startup.win32': module}):
+            g.ensure(ctx, 10)
+            g.task_finished('fake', 10)
+            api.restore_placement.assert_not_called()
+            g.ensure(ctx, 11)
+            g.task_finished('fake', 11)
+            api.restore_placement.assert_not_called()
+            g.controller_inactive('other', 0x123)
+            api.restore_placement.assert_not_called()
+            g.controller_inactive('fake', 0x123)
+        api.placement.assert_called_once_with(0x123)
+        api.restore_placement.assert_called_once_with(0x123, (1920, 1080))
+
+    def test_pseudo_minimized_next_task_does_not_restore_or_reminimize(self):
+        api = FakeAPI(size=(1280, 720), pseudo=True)
+        pc.prepare(api, self.budget, hwnd=0x123, options=options.PCOptions('720p', True))
+        self.assertNotIn(('restore',), api.calls)
+        self.assertNotIn(('minimize',), api.calls)
+
+    def test_next_item_preserves_iconic_window_with_same_prepared_options(self):
+        api = FakeAPI(size=(1280, 720))
+        api.minimize = Mock(side_effect=lambda hwnd: setattr(api, "iconic", True))
+        api.placement = Mock()
+        g = guard.StartupGuard(self.logs.append, self.fail, budget_factory=self.budget_factory)
+        g._keep_minimized = Mock()
+        ctx = context(attach={"resolution": "720p", "minimize": True})
+        module = types.SimpleNamespace(WindowsAPI=lambda: api)
+        with patch.dict(sys.modules, {"startup.win32": module}):
+            g.ensure(ctx, task_id=1)
+            self.assertTrue(api.iconic)
+            g.task_finished("fake", 1)
+            api.calls.clear()
+            g.ensure(ctx, task_id=2)
+        self.assertTrue(api.iconic)
+        self.assertNotIn(("restore",), api.calls)
+        api.minimize.assert_called_once_with(0x123)
+
+    def test_changed_options_stop_old_watch_before_prepare(self):
+        api = FakeAPI(minimized=True)
+        stop, thread = Mock(), Mock()
+        state = {'watch': (stop, thread), 'background_options': options.PCOptions('720p', True)}
+        controller = context().tasker.controller
+
+        def prepare(*args, **kwargs):
+            stop.set.assert_called_once_with()
+            thread.join.assert_called_once_with()
+            return common.Prepared()
+
+        with patch.dict(sys.modules, {'startup.win32': types.SimpleNamespace(WindowsAPI=lambda: api)}):
+            with patch.object(pc, 'prepare', side_effect=prepare) as prepared:
+                guard.StartupGuard._pc_prepare(controller, controller.info, self.budget,
+                                               options.PCOptions('720p', False), capture=lambda *_: state)
+        prepared.assert_called_once()
 
     # ---- guard 的失败收场 ----
 
