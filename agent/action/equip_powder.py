@@ -424,7 +424,7 @@ class PowderOperator:
         游戏一次弹窗里按每 20 次一轮打完，打完由 Hunter 核米饭与原木的总数。"""
         supply, farm = self.supply, self.supply["farm"]
         for target in ("gold", "wood"):
-            if target not in needs:
+            if needs.get(target, 0) <= 0:      # 这一批不用的不查：库存低于保留量也与它无关
                 continue
             short = needs[target] - (supply[target] - supply["reserve"][target])
             if short <= 0:
@@ -920,19 +920,34 @@ class PowderRun:
             mfaalog.warning(f"[EquipPowder] ⚠️ 记账报表没出成（不影响刷粉）：{exc}")
 
 
+RESERVE_KEYS = {"gold": "gold_reserve", "wood": "wood_reserve", "tonic": "tonic_reserve", "rice": "rice_reserve"}
+RESERVE_NAMES = {"gold": "金币", "wood": "原木", "tonic": "天赋神药", "rice": "储备米饭"}
+
+
 def plan_request(stock, config, recipes, *, farm=None, buy_tonic=False):
-    """recipes：方案可以用的配方。只给操作器配方表里有的，求解器就排不出做不了的装备。"""
+    """recipes：方案可以用的配方。只给操作器配方表里有的，求解器就排不出做不了的装备。
+    保留量高于开工时的库存，就按当时库存全部保留（用户 12-01）：求解器与操作器都从这份请求取保留量，两边一致。"""
     mode = config.get("mode")
     if mode not in MODE_LEVELS:
         raise ValueError(f"档位设置不对: {mode!r}")
+    reserve = {key: int(config.get(RESERVE_KEYS[key])) for key in ("gold", "wood", "tonic")}    # 缺设置就报错，不当 0
+    if farm is not None:
+        reserve["rice"] = int(config.get("rice_reserve", 0))
     request = {"schema_version": 3, "stock": stock, "mode": mode, "level": int(config.get("level")),
-               "reserve": {"gold": int(config.get("gold_reserve")), "wood": int(config.get("wood_reserve")),
-                           "tonic": int(config.get("tonic_reserve"))},
+               "reserve": {key: min(value, stock[key]) for key, value in reserve.items()},
                "buy_tonic": buy_tonic, "recipes": [key for key in KNOWN_RECIPES if key in recipes]}
     if farm is not None:
         request["farm"] = farm
-        request["reserve"]["rice"] = int(config.get("rice_reserve", 0))
     return request
+
+
+def report_capped(config, request):
+    """日志里说一声哪几样的保留量高于库存、这次按库存全部保留。"""
+    for key, kept in request["reserve"].items():
+        configured = int(config.get(RESERVE_KEYS[key], 0))
+        if configured > kept:
+            mfaalog.info(f"[EquipPowder] {RESERVE_NAMES[key]}保留量 {configured:,} 高于现有 {kept:,}，"
+                         "这次按现有的全部保留、不动它")
 
 
 _HINTS = {
@@ -1090,6 +1105,8 @@ class EquipPowderPlan(CustomAction):
                 raise ValueError(f"买神药设置不对: {buy!r}")
             recipes = list(op_config["recipes"])
             request = plan_request(stock, config, recipes, farm=farm, buy_tonic=buy)
+            report_capped(config, request)
+            operator.gold_reserve = request["reserve"]["gold"]
             result = build_powder_plan(request)
             report_plan(stock, result,
                         build_powder_plan(plan_request(stock, config, recipes, farm=farm, buy_tonic=not buy)))
@@ -1213,7 +1230,8 @@ class EquipPowderBuyTonic(CustomAction):
             if bar is None:
                 raise StopRun("箱庭顶栏的金币或神药没读到")
             try:
-                got = buyer.buy(quantity, dry_run=dry_run, gold_budget=bar["gold"] - reserve, owned=bar["tonic"])
+                got = buyer.buy(quantity, dry_run=dry_run, gold_budget=bar["gold"] - min(reserve, bar["gold"]),
+                                owned=bar["tonic"])
             except TonicStop as exc:
                 trail("tonic", test=True, dry_run=dry_run, quantity=quantity, before=bar, stop=str(exc),
                       orders=(buyer.summary or {}).get("orders"))

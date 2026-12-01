@@ -332,6 +332,51 @@ class AdviceTests(unittest.TestCase):
         self.assertIn("推荐档位没算成（不影响方案）", line)
 
 
+class ReserveCapTests(unittest.TestCase):
+    """保留量高于库存：按开工时的库存全部保留；这一批不用的东西不查（12-01 PC 实跑停在「原木差 30」）。"""
+
+    STOCK = {"leather": 1_749_812, "cloth": 2_208_331, "peat": 2_128_261, "wood": 400_970, "iron": 1_150_554,
+             "gold": 236_337_767, "tonic": 1_634_702, "rice": 17_225}
+    CONFIG = {"mode": "deep", "level": 8, "gold_reserve": 236_000_000, "wood_reserve": 401_000,
+              "tonic_reserve": 167_000, "rice_reserve": 17_200}
+    FARM = {"gold": 44_000, "wood": 490, "rice_per_run": 6}
+
+    def test_reserve_above_stock_keeps_what_is_there(self):
+        request = powder.plan_request(dict(self.STOCK), self.CONFIG, list(powder.KNOWN_RECIPES), farm=dict(self.FARM))
+        self.assertEqual(request["reserve"], {"gold": 236_000_000, "wood": 400_970, "tonic": 167_000, "rice": 17_200})
+        lines = []
+        with patch.object(powder.mfaalog, "info", lines.append):
+            powder.report_capped(self.CONFIG, request)
+        line, = lines
+        self.assertIn("原木保留量 401,000 高于现有 400,970", line)
+
+    def test_missing_reserve_setting_is_an_error_not_zero(self):
+        config = {k: v for k, v in self.CONFIG.items() if k != "gold_reserve"}
+        with self.assertRaises(TypeError):
+            powder.plan_request(dict(self.STOCK), config, list(powder.KNOWN_RECIPES))
+
+    def operator(self, wood_reserve):
+        operator = powder.PowderOperator(Screen(), {}, dry_run=False, gold_reserve=236_000_000)
+        farmed = []
+        operator.hunter = SimpleNamespace(farm=lambda target, runs: farmed.append((target, runs)) or runs * 44_000)
+        operator.supply = {"gold": self.STOCK["gold"], "wood": self.STOCK["wood"],
+                           "reserve": {"gold": 236_000_000, "wood": wood_reserve},
+                           "farm": dict(self.FARM), "runs": {"gold": 4, "wood": 0}}
+        return operator, farmed
+
+    def test_sword_batch_farms_gold_and_ignores_wood_below_reserve(self):
+        for wood_reserve in (400_970, 401_000):     # 截过的、没截的（开工后实读低于保留量）都不该停
+            operator, farmed = self.operator(wood_reserve)
+            operator.ensure_supply("mercenary_sword", 8, 1278)
+            self.assertEqual(farmed, [("gold", 4)])
+            self.assertEqual(operator.supply["gold"], self.STOCK["gold"] + 176_000)
+
+    def test_wood_still_counts_when_the_batch_uses_it(self):
+        operator, farmed = self.operator(400_970)
+        with self.assertRaisesRegex(powder.StopRun, "原木差 30"):
+            operator.cover({"wood": 30})
+
+
 class TraditionalTextTests(unittest.TestCase):
     """PC 繁中客户端的原文（2026-12-01 实采）也能读出数。"""
 
