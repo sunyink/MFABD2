@@ -232,6 +232,12 @@ def narrow_to_android(interface, target):
                                   if name not in ANDROID_ACCOUNT_OPTIONS]
     for name in ANDROID_ACCOUNT_OPTIONS:
         interface.get("option", {}).pop(name, None)
+    # PI supports controller filters on options, but not on individual select cases.
+    # The APK shares the semi-auto selector; only its PC story case is unavailable.
+    semi_auto = interface.get("option", {}).get("半自动作业")
+    if semi_auto:
+        semi_auto["cases"] = [case for case in semi_auto["cases"]
+                              if "快速剧情运行范围" not in case.get("option", [])]
     # Options that name only controllers the APK does not have (the PC window pair, which
     # relocate_pc_window_options hung on the Win32 controllers just removed) would be orphans.
     for name, option in list(interface.get("option", {}).items()):

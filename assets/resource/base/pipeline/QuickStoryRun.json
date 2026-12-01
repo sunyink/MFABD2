@@ -1,0 +1,23 @@
+{
+    "QuickStoryRun_Start": {
+        "action": "Custom",
+        "custom_action": "QuickStoryRun",
+        "on_error": [],
+        "focus": "快速剧情书架挑战仅支持 PC 客户端"
+    },
+    "QuickStoryRun_Mode": {
+        "attach": {
+            "mode": "batch"
+        }
+    },
+    "QuickStoryRun_Chapter": {
+        "attach": {
+            "chapter": 1
+        }
+    },
+    "QuickStoryRun_Difficulty": {
+        "attach": {
+            "difficulty": "hard"
+        }
+    }
+}

@@ -68,6 +68,14 @@ class RealSourceTest(unittest.TestCase):
     def test_source_option_types_parse_on_android(self):
         ri.check_options(self.source, android=True)
 
+    def test_android_keeps_other_semi_auto_cases(self):
+        desktop = self.build("win")["option"]["半自动作业"]["cases"]
+        android = self.build("android")["option"]
+        pc_case, = [case for case in desktop if "快速剧情运行范围" in case.get("option", [])]
+        self.assertEqual(android["半自动作业"]["cases"], [case for case in desktop if case != pc_case])
+        for name in ("快速剧情运行范围", "快速剧情指定章节", "快速剧情指定难度"):
+            self.assertNotIn(name, android)
+
     def test_desktop_targets_differ_only_in_agent_and_pretask(self):
         # MirrorChyan's hot-update package carries the win-x86_64 interface.json to every desktop
         # platform, so this is the whole platform difference. Widening it needs 发布与CI.md §二 too.

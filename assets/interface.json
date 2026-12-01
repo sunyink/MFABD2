@@ -2427,6 +2427,121 @@
                     "option": [
                         "连续精炼次数"
                     ]
+                },
+                {
+                    "name": "快速剧情挑战（PC 书架）",
+                    "description": "可从主页、章节地图、结算页或游戏卡珍藏集启动。工具会自动进入书架。其他页面请先打开游戏卡珍藏集，显示“剧情游戏卡”一行。批量模式依次挑战可进行的困难和极难，指定模式只跑所选章节和难度。续跑模式从已经打开的快速剧情挑战页开始。战败时停止。",
+                    "pipeline_override": {
+                        "SemiAuto_HomePage": {
+                            "next": [
+                                "Env_AgentLost_Stop",
+                                "QuickStoryRun_Start"
+                            ]
+                        }
+                    },
+                    "option": [
+                        "快速剧情运行范围"
+                    ]
+                }
+            ]
+        },
+        "快速剧情运行范围": {
+            "type": "select",
+            "label": "挑战范围",
+            "controller": [
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "cases": [
+                {
+                    "name": "批量（困难和极难）",
+                    "pipeline_override": {
+                        "QuickStoryRun_Mode": {
+                            "attach": {
+                                "mode": "batch"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "指定章节和难度",
+                    "pipeline_override": {
+                        "QuickStoryRun_Mode": {
+                            "attach": {
+                                "mode": "single"
+                            }
+                        }
+                    },
+                    "option": [
+                        "快速剧情指定章节",
+                        "快速剧情指定难度"
+                    ]
+                },
+                {
+                    "name": "续跑当前章节",
+                    "description": "从已经打开的快速剧情挑战页开始，完成当前难度后停止。",
+                    "pipeline_override": {
+                        "SemiAuto_HomePage": {
+                            "next": [
+                                "Env_AgentLost_Stop",
+                                "QuickStory_Start"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "快速剧情指定章节": {
+            "type": "input",
+            "controller": [
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "inputs": [
+                {
+                    "name": "快速剧情章节号",
+                    "label": "章节号",
+                    "pipeline_type": "int",
+                    "default": "1",
+                    "verify": "^([1-9]|1[0-9]|20)$",
+                    "pattern_msg": "请输入 1 到 20"
+                }
+            ],
+            "pipeline_override": {
+                "QuickStoryRun_Chapter": {
+                    "attach": {
+                        "chapter": "{快速剧情章节号}"
+                    }
+                }
+            }
+        },
+        "快速剧情指定难度": {
+            "type": "select",
+            "label": "难度",
+            "controller": [
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "cases": [
+                {
+                    "name": "困难",
+                    "pipeline_override": {
+                        "QuickStoryRun_Difficulty": {
+                            "attach": {
+                                "difficulty": "hard"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "极难",
+                    "pipeline_override": {
+                        "QuickStoryRun_Difficulty": {
+                            "attach": {
+                                "difficulty": "very_hard"
+                            }
+                        }
+                    }
                 }
             ]
         },
