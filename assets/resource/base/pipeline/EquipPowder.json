@@ -82,6 +82,14 @@
                         "傭兵環飾"
                     ]
                 },
+                "mercenary_ring": {
+                    "tab": "EquipPowder_Tab_Accessory",
+                    "item": "EquipPowder_Item_Ring",
+                    "names": [
+                        "佣兵戒指",
+                        "傭兵戒指"
+                    ]
+                },
                 "mercenary_necklace": {
                     "tab": "EquipPowder_Tab_Accessory",
                     "item": "EquipPowder_Item_Necklace",
@@ -258,7 +266,7 @@
         "post_delay": 1500
     },
     "EquipPowder_Tab_Accessory": {
-        "desc": "选择页：点第 4 个页签（饰品类：佣兵项链在 N 行第 2 格）",
+        "desc": "选择页：点第 4 个页签（饰品类：佣兵戒指在 N 行第 1 格，佣兵项链在第 2 格）",
         "recognition": "Or",
         "any_of": [
             "EquipPowder_SelectPage"
@@ -374,6 +382,26 @@
         ],
         "template": [
             "EquipPowder_N_Circlet.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Ring": {
+        "desc": "第 4 个页签里的 N 佣兵戒指（同页 R 行银戒指模板分 0.58）。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Ring.png"
         ],
         "threshold": 0.8,
         "action": "Click",
