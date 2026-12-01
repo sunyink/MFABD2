@@ -2,6 +2,7 @@
 
 from maa.agent.agent_server import AgentServer
 from maa.context import ContextEventSink
+from maa.controller import ControllerEventSink
 from maa.event_sink import NotificationType
 from maa.tasker import TaskerEventSink
 from utils import mfaalog
@@ -33,6 +34,12 @@ class StartupTaskSink(TaskerEventSink):
     def on_tasker_task(self, tasker, noti_type, detail):
         if is_queue_hold(detail.entry):
             return
-        # 任务结束后框架会自己撤销伪最小化（post_inactive），那是它的收尾，不该再被补回去。
         if noti_type in (NotificationType.Succeeded, NotificationType.Failed):
-            guard.task_finished()
+            guard.task_finished(detail.uuid, detail.task_id)
+
+
+@AgentServer.controller_sink()
+class StartupControllerSink(ControllerEventSink):
+    def on_controller_action(self, controller, noti_type, detail):
+        if detail.action == 'inactive' and noti_type == NotificationType.Succeeded:
+            guard.controller_inactive(detail.uuid, detail.info.get('hwnd'))

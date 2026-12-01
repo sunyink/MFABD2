@@ -299,6 +299,8 @@ def launch_and_confirm(api, budget):
             # 多窗口交给软件自己的窗口选择，这里只报数不拦——pretask 没资格替用户决定。
             extra = f"（检测到 {len(windows)} 个，由软件选择连接目标）" if len(windows) > 1 else ""
             budget.report(f"[启动准备] 已确认游戏主窗口{extra}；窗口尺寸与最小化在任务开始时处理")
+            for hwnd in windows:
+                api.remember_minimized(hwnd)
             clear_residue(api, windows, budget)
             # 游戏本来就在跑时窗口早已稳定，不花这段等待。
             if not launched:
