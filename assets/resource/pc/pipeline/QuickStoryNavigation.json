@@ -1,0 +1,375 @@
+{
+    "QuickStoryNavigation_Enter": {
+        "timeout": 45000,
+        "next": [
+            "QuickStoryNavigation_ChapterReady",
+            "QuickStoryNavigation_FastDialog",
+            "QuickStoryNavigation_IntroConfirm",
+            "QuickStoryNavigation_Claim",
+            "QuickStoryNavigation_IntroSkip",
+            "QuickStoryNavigation_FastOnMap",
+            "QuickStoryNavigation_StartQuest"
+        ],
+        "on_error": []
+    },
+    "QuickStoryNavigation_WaitIntro": {
+        "timeout": 4500,
+        "next": [
+            "QuickStoryNavigation_ChapterReady",
+            "QuickStoryNavigation_FastDialog",
+            "QuickStoryNavigation_IntroConfirm",
+            "QuickStoryNavigation_Claim",
+            "QuickStoryNavigation_IntroSkip",
+            "QuickStoryNavigation_FastOnMap"
+        ],
+        "on_error": [
+            "QuickStoryNavigation_AdvanceIntro"
+        ]
+    },
+    "QuickStoryNavigation_AdvanceIntro": {
+        "max_hit": 6,
+        "action": "Click",
+        "target": [
+            265,
+            385
+        ],
+        "post_delay": 900,
+        "next": [
+            "QuickStoryNavigation_WaitIntro"
+        ],
+        "on_error": [],
+        "focus": "开场剧情等待输入，点击画面继续"
+    },
+    "QuickStoryNavigation_ChapterReady": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_ChapterPage",
+            "QuickStoryNavigation_ChapterTitle"
+        ]
+    },
+    "QuickStoryNavigation_ChapterTitle": {
+        "recognition": "OCR",
+        "roi": [
+            152,
+            8,
+            465,
+            58
+        ],
+        "expected": [
+            "困难|极难"
+        ]
+    },
+    "QuickStoryNavigation_StartQuest": {
+        "recognition": "OCR",
+        "roi": [
+            1010,
+            92,
+            224,
+            38
+        ],
+        "expected": [
+            "开始困难难度"
+        ],
+        "action": "Click",
+        "target": [
+            1217,
+            100
+        ],
+        "post_delay": 1000,
+        "next": [
+            "QuickStoryNavigation_Enter"
+        ]
+    },
+    "QuickStoryNavigation_Level": {
+        "recognition": "OCR",
+        "roi": [
+            543,
+            190,
+            190,
+            58
+        ],
+        "expected": [
+            "困难难度"
+        ]
+    },
+    "QuickStoryNavigation_Claim": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStoryNavigation_Level",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    637,
+                    478,
+                    125,
+                    55
+                ],
+                "expected": [
+                    "领取探索"
+                ]
+            }
+        ],
+        "action": "Click",
+        "target": [
+            696,
+            501
+        ],
+        "post_delay": 4500,
+        "next": [
+            "QuickStoryNavigation_WaitIntro"
+        ]
+    },
+    "QuickStoryNavigation_IntroSkip": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_SkipTalk"
+        ],
+        "action": "Click",
+        "target": [
+            1093,
+            40
+        ],
+        "post_delay": 800,
+        "next": [
+            "QuickStoryNavigation_WaitIntro"
+        ]
+    },
+    "QuickStoryNavigation_IntroConfirm": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    465,
+                    175,
+                    350,
+                    60
+                ],
+                "expected": [
+                    "跳过对话"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    643,
+                    495,
+                    112,
+                    55
+                ],
+                "expected": [
+                    "确认"
+                ]
+            }
+        ],
+        "action": "Click",
+        "target": [
+            697,
+            520
+        ],
+        "post_delay": 1300,
+        "next": [
+            "QuickStoryNavigation_WaitIntro"
+        ]
+    },
+    "QuickStoryNavigation_FastDialog": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    493,
+                    270,
+                    285,
+                    55
+                ],
+                "expected": [
+                    "进行快速探索"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    640,
+                    395,
+                    180,
+                    66
+                ],
+                "expected": [
+                    "立刻前往"
+                ]
+            }
+        ],
+        "action": "Click",
+        "target": [
+            723,
+            424
+        ],
+        "post_delay": 1000,
+        "next": [
+            "QuickStoryNavigation_Enter"
+        ]
+    },
+    "QuickStoryNavigation_FastOnMap": {
+        "recognition": "OCR",
+        "roi": [
+            1020,
+            114,
+            228,
+            70
+        ],
+        "expected": [
+            "进行快速探索"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "QuickStoryNavigation_Enter"
+        ]
+    },
+    "QuickStoryNavigation_Return": {
+        "timeout": 40000,
+        "next": [
+            "QuickStoryNavigation_ShelfReady",
+            "QuickStoryNavigation_FromChapterSummary",
+            "QuickStoryNavigation_CloseEquipmentTip",
+            "QuickStoryNavigation_CloseComplete",
+            "QuickStoryNavigation_CloseReward",
+            "QuickStoryNavigation_CloseUnlock",
+            "QuickStoryNavigation_FromHome",
+            "QuickStoryNavigation_FromMap"
+        ],
+        "on_error": []
+    },
+    "QuickStoryNavigation_CloseEquipmentTip": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Complete",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    474,
+                    620,
+                    215,
+                    61
+                ],
+                "expected": [
+                    "穿戴建[议議]"
+                ]
+            }
+        ],
+        "action": "Click",
+        "target": [
+            765,
+            652
+        ],
+        "post_delay": 900,
+        "next": [
+            "QuickStoryNavigation_Return"
+        ]
+    },
+    "QuickStoryNavigation_FromChapterSummary": {
+        "recognition": "OCR",
+        "roi": [
+            995,
+            539,
+            230,
+            150
+        ],
+        "expected": [
+            "前往游戏卡珍藏集"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "QuickStoryNavigation_Return"
+        ]
+    },
+    "QuickStoryNavigation_ShelfReady": {
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1"
+        ]
+    },
+    "QuickStoryNavigation_CloseComplete": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Complete"
+        ],
+        "action": "Click",
+        "target": [
+            643,
+            620
+        ],
+        "post_delay": 1600,
+        "next": [
+            "QuickStoryNavigation_Return"
+        ]
+    },
+    "QuickStoryNavigation_CloseReward": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Reward"
+        ],
+        "action": "Click",
+        "target": [
+            640,
+            660
+        ],
+        "post_delay": 1200,
+        "next": [
+            "QuickStoryNavigation_Return"
+        ]
+    },
+    "QuickStoryNavigation_CloseUnlock": {
+        "recognition": "OCR",
+        "roi": [
+            120,
+            250,
+            1020,
+            120
+        ],
+        "expected": [
+            "(狩猎场|主线任务)解锁"
+        ],
+        "action": "Click",
+        "target": [
+            1180,
+            34
+        ],
+        "post_delay": 1000,
+        "next": [
+            "QuickStoryNavigation_Return"
+        ]
+    },
+    "QuickStoryNavigation_FromHome": {
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_ToCardMenu"
+        ],
+        "action": "Click",
+        "target": [
+            1130,
+            645
+        ],
+        "post_delay": 2100,
+        "next": [
+            "QuickStoryNavigation_Return"
+        ]
+    },
+    "QuickStoryNavigation_FromMap": {
+        "recognition": "And",
+        "all_of": [
+            "Global_HomeButton_Once"
+        ],
+        "action": "Click",
+        "target": [
+            1200,
+            40
+        ],
+        "post_delay": 1800,
+        "next": [
+            "QuickStoryNavigation_Return"
+        ]
+    }
+}
