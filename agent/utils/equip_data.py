@@ -9,7 +9,7 @@ Sources and assumptions: docs/equipment-planning.md.
 from dataclasses import dataclass
 
 
-MODEL_VERSION = "n-equipment-v3-2026-11-29"
+MODEL_VERSION = "n-equipment-v4-2026-11-30"
 MATERIALS = ("leather", "cloth", "peat", "wood", "iron")
 RESOURCES = ("gold", "tonic")
 MIN_LEVEL, MAX_LEVEL = 1, 9           # the upgrade setting cannot pick +0
@@ -53,7 +53,9 @@ RECIPES = (
     Recipe("mercenary_bracelet", "佣兵手环", (4, 4, 0, 0, 0), 5, 2),
 )
 RECIPE_BY_KEY = {recipe.key: recipe for recipe in RECIPES}
-# Recipes the planner uses. Iron and wood go to three-tonic items only (3 per item, fewer tonics);
-# the helmet and ring would spend wood on five tonics, and the bracelet duplicates the circlet.
+# Recipes the planner uses unless a request names its own list. The ring is the only way to pair peat with
+# wood and may be added by a request; the helmet costs more than the staff in every material and tonic, and
+# the bracelet duplicates the circlet, so neither is planned.
 THREE_TONIC = ("mercenary_sword", "mercenary_armor", "mercenary_robe", "mercenary_staff")
 FIVE_TONIC = ("mercenary_gloves", "mercenary_circlet", "mercenary_necklace")
+OPTIONAL_RECIPES = ("mercenary_ring",)

@@ -1,25 +1,28 @@
-"""Powder plans for N equipment: two modes over one cost ladder. Nothing here touches the game.
+"""Powder plans for N equipment: every decision in one table, solved together. Nothing here touches the game.
 
-Cash is gold above its reserve. Tonics in stock above their reserve are used first; the rest are
-bought at the tonic price. Materials only limit how many items can be made ("slots"): a
-three-tonic item takes 3 iron or 3 wood, five-tonic items pair peat, cloth and leather 4 + 4.
+A column is one way to act: make one item of a recipe at a final level, buy a tonic, hunt once for gold or
+once for wood. A row is one resource: the five materials, tonics, cash, hunting runs. The plan is the mix
+of columns with the most powder; ties go to the fewest hunting runs, then the lowest cost (tonics at their
+price, stock included), then the leftovers that can still make the most items later. Adding a way to act
+adds a column; nothing is decided in a fixed order.
 
-conserve  For accounts short of gold: spread wide, cheapest powder first. New three-tonic items
-          to +3, then +4, then +5, then new five-tonic items to +5, never past the chosen level
-          (+4 stops after the +4 step and leaves five-tonic items alone).
-deep      For accounts whose gold keeps piling up: every item goes straight to the chosen level,
-          three-tonic items first. Material that cash cannot cover is left for the next run
-          rather than made shallow, since a decomposed item cannot be upgraded later.
+Cash is gold above its reserve. Tonics in stock above their reserve are used first; the rest are bought.
 
-Each step takes as many units as cash allows; a step not taken in full ends the plan.
+conserve  For accounts short of gold: only powder at or under the level's price per grain.
+          +4: three-tonic items at +3 or +4. +5: three-tonic items up to +5; five-tonic items at +5, and
+          only once every three-tonic item the materials allow is made at +5.
+deep      For accounts whose gold keeps piling up: every item goes straight to the chosen level.
+          Material that cash cannot cover is left for the next run rather than made shallow, since a
+          decomposed item cannot be upgraded later.
 """
 
 from copy import deepcopy
+from fractions import Fraction
 
 from .equip_data import (
     BATCH_MAX, DEFAULT_LEVEL, DEFAULT_RESERVE, FIVE_TONIC, GOLD_BY_LEVEL, GOLD_PER_RUN, MATERIALS, MODE_LEVELS,
-    MODEL_VERSION, POWDER_BY_LEVEL, RECIPE_BY_KEY, RESOURCES, RICE_PER_RUN, STEP_GOLD, THREE_TONIC, TONIC_PRICE,
-    WOOD_PER_RUN,
+    MODEL_VERSION, OPTIONAL_RECIPES, POWDER_BY_LEVEL, RECIPE_BY_KEY, RESOURCES, RICE_PER_RUN, STEP_GOLD,
+    THREE_TONIC, TONIC_PRICE, WOOD_PER_RUN,
 )
 
 SCHEMA_VERSION = 3
@@ -30,7 +33,12 @@ ASSUMPTIONS = ("tonic_buyable_without_limit", "auto_decompose_fixed_upgrade_pric
 ADVICE_CONSERVE_BELOW = 1       # surplus ratio below this: conserve +4
 ADVICE_DEEP_FROM = 2            # from this on: deep; in between: conserve +5
 ADVICE_WEEKS = 26               # deep: the deepest level whose backlog clears within this many weeks
-GROUPS = {"three": (THREE_TONIC, 3), "five": (FIVE_TONIC, 5)}
+KNOWN_RECIPES = THREE_TONIC + FIVE_TONIC + OPTIONAL_RECIPES
+WOOD = MATERIALS.index("wood")
+# Objective scales: one unit of a tier outweighs everything below it (powder, hunting runs, cost in gold,
+# three-tonic items the leftovers still allow; five-tonic leftovers count 1).
+W_POWDER, W_RUN, W_COST, W_LATER = 10 ** 43, 10 ** 33, 10 ** 18, 10 ** 7
+AMPLE = 10 ** 15                # cash and tonics when only the materials are asked about
 
 
 def _count(value, label):
@@ -74,12 +82,22 @@ def _flag(request, key):
     return value
 
 
+def _recipe_keys(raw):
+    """Recipes a plan may use, in table order. The default leaves the optional ones out."""
+    if raw is None:
+        return list(THREE_TONIC + FIVE_TONIC)
+    if (not isinstance(raw, list) or any(type(key) is not str for key in raw) or len(set(raw)) != len(raw)
+            or set(raw) - set(KNOWN_RECIPES)):
+        raise ValueError(f"recipes must be a list without repeats out of {', '.join(KNOWN_RECIPES)}")
+    return [key for key in KNOWN_RECIPES if key in raw]
+
+
 def validate_request(request, *, need_mode=True):
     """Return a normalised copy. Unknown, missing, fractional or abbreviated counts are rejected."""
     if not isinstance(request, dict):
         raise ValueError("request must be an object")
     allowed = {"schema_version", "stock", "reserve", "mode", "level", "tonic_price", "buy_tonic", "allow_five",
-               "farm"}
+               "farm", "recipes"}
     if "schema_version" not in request or "stock" not in request or request.keys() - allowed:
         raise ValueError("request has missing or unknown fields")
     if type(request["schema_version"]) is not int or request["schema_version"] != SCHEMA_VERSION:
@@ -106,108 +124,225 @@ def validate_request(request, *, need_mode=True):
         "reserve": {key: given.get(key, DEFAULT_RESERVE.get(key, 0)) for key in COUNT_KEYS + ("rice",)},
         "mode": mode, "level": level, "tonic_price": price,
         "buy_tonic": _flag(request, "buy_tonic"), "allow_five": _flag(request, "allow_five"),
-        "farm": _farm(request.get("farm"), stock),
+        "farm": _farm(request.get("farm"), stock), "recipes": _recipe_keys(request.get("recipes")),
     })
 
 
-def _clamp(value, low, high):
-    return max(low, min(high, value))
+def _simplex(rows, caps, goal):
+    """x >= 0 maximising goal . x under rows . x <= caps (caps >= 0), in exact fractions.
 
-
-def _slots(available, allow_five):
-    """Items the materials allow, per recipe.
-
-    Side materials of three-tonic items come out of the bigger pile so that the leftover peat,
-    cloth and leather pair up for as many five-tonic items as possible.
+    The steepest column enters; after 200 pivots the lowest-index rule takes over, which cannot cycle.
     """
-    leather, cloth, peat, wood, iron = (available[m] for m in MATERIALS)
-    by_iron, by_wood = iron // 3, wood // 3
-    sword = min(_clamp((peat - leather + 3 * by_iron) // 6, 0, by_iron), peat // 3)
-    armor = min(by_iron - sword, leather // 3)
-    peat, leather = peat - 3 * sword, leather - 3 * armor
-    robe = min(_clamp((cloth - leather + 3 * by_wood) // 6, 0, by_wood), cloth // 3)
-    staff = min(by_wood - robe, leather // 3)
-    cloth, leather = cloth - 3 * robe, leather - 3 * staff
-    three = dict(zip(THREE_TONIC, (sword, armor, robe, staff)))
-    five = dict.fromkeys(FIVE_TONIC, 0)
-    if allow_five:
-        p, c, lt = peat // 4, cloth // 4, leather // 4
-        total, top = p + c + lt, max(p, c, lt)
-        # gloves: leather + peat, circlet: leather + cloth, necklace: peat + cloth
-        if top < total - top:
-            pairs = [(lt + p - c) // 2, (lt + c - p) // 2, (p + c - lt) // 2]
-            spare = [lt - pairs[0] - pairs[1], p - pairs[0] - pairs[2], c - pairs[1] - pairs[2]]
-            # Rounding the three halves down can lose one item of total // 2; give it to a pair with spare on both sides.
-            for k, (a, b) in enumerate(((0, 1), (0, 2), (1, 2))):
-                if sum(pairs) < total // 2 and spare[a] and spare[b]:
-                    pairs[k] += 1
-                    spare[a] -= 1
-                    spare[b] -= 1
-        elif top == p:                  # the biggest pile pairs with all of the other two
-            pairs = (lt, 0, c)
-        elif top == lt:
-            pairs = (p, c, 0)
+    m, n = len(rows), len(goal)
+    table = [[Fraction(v) for v in rows[i]] + [Fraction(int(i == k)) for k in range(m)] + [Fraction(caps[i])]
+             for i in range(m)]
+    price = [Fraction(-v) for v in goal] + [Fraction(0)] * (m + 1)
+    basis = list(range(n, n + m))
+    pivots = 0
+    while True:
+        if pivots < 200:
+            enter = min(range(n + m), key=price.__getitem__)
         else:
-            pairs = (0, lt, p)
-        five = dict(zip(FIVE_TONIC, pairs))
-    return three, five
+            enter = next((j for j in range(n + m) if price[j] < 0), 0)
+        if price[enter] >= 0:
+            break
+        leave = None
+        for i in range(m):
+            if table[i][enter] > 0:
+                ratio = (table[i][-1] / table[i][enter], basis[i])
+                if leave is None or ratio < leave[0]:
+                    leave = (ratio, i)
+        if leave is None:
+            raise RuntimeError("internal error: unbounded table")
+        i = leave[1]
+        pivot = table[i][enter]
+        table[i] = [v / pivot for v in table[i]]
+        for k in range(m):
+            factor = table[k][enter]
+            if k != i and factor:
+                table[k] = [a - factor * b for a, b in zip(table[k], table[i])]
+        factor = price[enter]
+        price = [a - factor * b for a, b in zip(price, table[i])]
+        basis[i] = enter
+        pivots += 1
+    x = [Fraction(0)] * (n + m)
+    for i, j in enumerate(basis):
+        x[j] = table[i][-1]
+    return x[:n]
 
 
-def _rungs(mode, level, n3, n5):
-    """(group, units, gold each, tonics each, from level, to level); from level 0 means a new item."""
+class _Table:
+    """One set of allowed (recipe, level) columns over the resources at hand.
+
+    weights[j] is what one item of column j is worth to the objective. `later` lists the recipes whose
+    possible future items break ties, so that what is left over still pairs up.
+    """
+
+    def __init__(self, items, weights, later, avail, cash, free, price, buy, runs=0, farm=None):
+        self.items, self.weights, self.later = items, weights, later
+        self.avail, self.cash, self.free, self.price, self.buy = avail, cash, free, price, buy
+        self.farm = farm or {"gold": 0, "wood": 0}
+        self.hunts = [kind for kind in ("gold", "wood") if runs and self.farm[kind]]
+        self.runs = runs if self.hunts else 0
+        at = {(recipe.key, level): j for j, (recipe, level) in enumerate(items)}
+        self.step = [at.get((recipe.key, level + 1)) for recipe, level in items]
+
+    def lp(self, hunts=None):
+        """Continuous optimum: item counts, gold runs, wood runs. Given hunts are fixed, not chosen."""
+        n = len(self.items)
+        chosen = [] if hunts is not None else self.hunts
+        gold_runs, wood_runs = hunts or (0, 0)
+        at_buy = n
+        at_hunt = {kind: n + self.buy + k for k, kind in enumerate(chosen)}
+        at_later = n + self.buy + len(chosen)
+        width = at_later + len(self.later)
+        rows, caps = [], []
+        for m, material in enumerate(MATERIALS):
+            row = [0] * width
+            for j, (recipe, _) in enumerate(self.items):
+                row[j] = recipe.materials[m]
+            for j, recipe in enumerate(self.later):
+                row[at_later + j] = recipe.materials[m]
+            cap = self.avail[material]
+            if m == WOOD:
+                cap += wood_runs * self.farm["wood"]
+                if "wood" in at_hunt:
+                    row[at_hunt["wood"]] = -self.farm["wood"]
+            rows.append(row)
+            caps.append(cap)
+        tonic = [recipe.tonic for recipe, _ in self.items] + [0] * (width - n)
+        gold = [GOLD_BY_LEVEL[level] for _, level in self.items] + [0] * (width - n)
+        if self.buy:
+            tonic[at_buy], gold[at_buy] = -1, self.price
+        if "gold" in at_hunt:
+            gold[at_hunt["gold"]] = -self.farm["gold"]
+        rows += [tonic, gold]
+        caps += [self.free, self.cash + gold_runs * self.farm["gold"]]
+        if at_hunt:
+            rows.append([int(j in at_hunt.values()) for j in range(width)])
+            caps.append(self.runs)
+        goal = list(self.weights) + [0] * (width - n)
+        for j in at_hunt.values():
+            goal[j] = -W_RUN
+        for j, recipe in enumerate(self.later):
+            goal[at_later + j] = W_LATER if recipe.tonic == 3 else 1
+        x = _simplex(rows, caps, goal)
+        return (x[:n], x[at_hunt["gold"]] if "gold" in at_hunt else gold_runs,
+                x[at_hunt["wood"]] if "wood" in at_hunt else wood_runs)
+
+    def fits(self, counts, gold_runs, wood_runs):
+        used = [0] * len(MATERIALS)
+        tonic = gold = 0
+        for (recipe, level), count in zip(self.items, counts):
+            if count:
+                for m, each in enumerate(recipe.materials):
+                    used[m] += each * count
+                tonic += recipe.tonic * count
+                gold += GOLD_BY_LEVEL[level] * count
+        used[WOOD] -= wood_runs * self.farm["wood"]
+        if any(used[m] > self.avail[material] for m, material in enumerate(MATERIALS)):
+            return False
+        short = max(0, tonic - self.free)
+        if short and not self.buy:
+            return False
+        return gold + short * self.price <= self.cash + gold_runs * self.farm["gold"]
+
+    def whole(self, gold_runs, wood_runs, x=None):
+        """Whole items for fixed runs: the continuous optimum rounded down, then single items and single
+        upgrade steps put back while they fit, the largest gain first. After that one item may be traded
+        for another that scores higher, and, while there is still room for a whole item, for two others."""
+        if x is None:
+            x = self.lp((gold_runs, wood_runs))[0]
+        counts = [int(v) for v in x]
+        ceiling = sum(weight * v for weight, v in zip(self.weights, x))
+        size = range(len(counts))
+
+        def best_move(moves):
+            best = None
+            for adds, drop in moves:
+                if drop is not None and not counts[drop]:
+                    continue
+                gain = sum(self.weights[j] for j in adds) - (self.weights[drop] if drop is not None else 0)
+                if gain <= 0 or (best and gain <= best[0]):
+                    continue
+                for j in adds:
+                    counts[j] += 1
+                if drop is not None:
+                    counts[drop] -= 1
+                if self.fits(counts, gold_runs, wood_runs):
+                    best = (gain, adds, drop)
+                for j in adds:
+                    counts[j] -= 1
+                if drop is not None:
+                    counts[drop] += 1
+            return best
+
+        singles = [((j,), None) for j in size] + [((up,), j) for j, up in enumerate(self.step) if up is not None]
+        trades = [((add,), drop) for drop in size for add in size if add != drop]
+        pairs = [((a, b), drop) for drop in size for a in size for b in range(a, len(counts)) if drop not in (a, b)]
+        while True:
+            move = best_move(singles) or best_move(trades)
+            if move is None:
+                room = ceiling - sum(weight * count for weight, count in zip(self.weights, counts))
+                move = best_move(pairs) if room >= min(self.weights, default=1) else None
+            if move is None:
+                return counts
+            for j in move[1]:
+                counts[j] += 1
+            if move[2] is not None:
+                counts[move[2]] -= 1
+
+    def solve(self):
+        """Whole items and whole runs: (score, counts, gold runs, wood runs, powder of the continuous optimum).
+
+        The runs come from the continuous optimum, each rounded down and up; every such pair is completed
+        to whole items and the best one kept.
+        """
+        x, gold_runs, wood_runs = self.lp()
+        bound = sum(POWDER_BY_LEVEL[level] * v for (_, level), v in zip(self.items, x))
+        if not self.hunts:
+            spots = [(0, 0, x)]
+        else:
+            spots = [(g, w, None) for g in {int(gold_runs), -int(-gold_runs // 1)}
+                     for w in {int(wood_runs), -int(-wood_runs // 1)} if g + w <= self.runs]
+        best = None
+        for g, w, known in spots:
+            counts = self.whole(g, w, known)
+            score = sum(weight * count for weight, count in zip(self.weights, counts)) - W_RUN * (g + w)
+            if best is None or score > best[0]:
+                best = (score, counts, g, w)
+        return best + (bound,)
+
+
+def _capacity(recipes, avail):
+    """Items the materials allow, three-tonic items first: {"three": n, "five": n}."""
+    items = [(recipe, 1) for recipe in recipes]
+    weights = [W_LATER if recipe.tonic == 3 else 1 for recipe in recipes]
+    counts = _Table(items, weights, [], avail, AMPLE, AMPLE, 0, False).whole(0, 0)
+    return {group: sum(count for recipe, count in zip(recipes, counts) if recipe.tonic == tonic)
+            for group, tonic in (("three", 3), ("five", 5))}
+
+
+def _column_sets(mode, level, recipes):
+    """The (recipe, level) columns each candidate table may use; the best candidate is the plan.
+
+    conserve +5 is two or three tables because five-tonic items come only after every three-tonic item is
+    made: three-tonic items alone at +3 to +5; all items at +5 without wood-based five-tonic recipes; all
+    items at +5 with only those. Inside each table more powder never means fewer three-tonic items, so
+    the rule holds without being a constraint. Mixing the last two would let a ring take the wood of a
+    staff, which costs more per grain than the mode allows.
+    """
+    three = [recipe for recipe in recipes if recipe.tonic == 3]
+    five = [recipe for recipe in recipes if recipe.tonic == 5]
     if mode == "deep":
-        return [("three", n3, GOLD_BY_LEVEL[level], 3, 0, level), ("five", n5, GOLD_BY_LEVEL[level], 5, 0, level)]
-    rungs = [("three", n3, GOLD_BY_LEVEL[3], 3, 0, 3)]
-    rungs += [("three", n3, STEP_GOLD[to - 1], 0, to - 1, to) for to in range(4, level + 1)]
+        return [[(recipe, level) for recipe in three + five]]
+    sets = [[(recipe, lv) for recipe in three for lv in range(3, level + 1)]]
     if level == 5:
-        rungs.append(("five", n5, GOLD_BY_LEVEL[5], 5, 0, 5))
-    return rungs
-
-
-def _largest(limit, fits):
-    """Largest k in [0, limit] with fits(k), for fits monotone decreasing."""
-    low, high = 0, limit
-    while low < high:
-        mid = (low + high + 1) // 2
-        if fits(mid):
-            low = mid
-        else:
-            high = mid - 1
-    return low
-
-
-def _climb(rungs, cash, free, price, buy):
-    """Walk the ladder; return per-group {level: items}, tonics used, cash spent and why it stopped."""
-    levels = {"three": {}, "five": {}}
-    used = spent = 0
-
-    def cost(k, gold_each, tonic_each):
-        bought = max(0, used + k * tonic_each - free) - max(0, used - free)
-        return k * gold_each + price * bought
-
-    for group, units, gold_each, tonic_each, start, end in rungs:
-        limit = units if buy or not tonic_each else min(units, max(0, free - used) // tonic_each)
-        k = _largest(limit, lambda n: cost(n, gold_each, tonic_each) <= cash - spent)
-        spent += cost(k, gold_each, tonic_each)
-        used += k * tonic_each
-        if start:
-            levels[group][start] -= k
-        levels[group][end] = levels[group].get(end, 0) + k
-        if k < units:
-            return levels, used, spent, "tonic" if k == limit and gold_each <= cash - spent else "cash"
-    return levels, used, spent, "done"
-
-
-def _spread(slots, made):
-    """Share `made` items over recipes in proportion to their slots; leftovers fill in recipe order."""
-    total = sum(slots.values())
-    take = {key: count * made // total if total else 0 for key, count in slots.items()}
-    left = made - sum(take.values())
-    for key, count in slots.items():
-        extra = min(left, count - take[key])
-        take[key] += extra
-        left -= extra
-    return take
+        wooded = [recipe for recipe in five if recipe.materials[WOOD]]
+        for part in ([recipe for recipe in five if not recipe.materials[WOOD]], wooded):
+            if part:
+                sets.append([(recipe, 5) for recipe in three + part])
+    return sets
 
 
 def _rows(group, level_counts, per_recipe):
@@ -226,34 +361,69 @@ def _rows(group, level_counts, per_recipe):
 
 
 def _plan(req):
-    stock, reserve, price = req["stock"], req["reserve"], req["tonic_price"]
-    available = {m: max(0, stock[m] - reserve[m]) for m in MATERIALS}
+    stock, reserve, price, farm = req["stock"], req["reserve"], req["tonic_price"], req["farm"]
+    mode, level = req["mode"], req["level"]
+    avail = {m: max(0, stock[m] - reserve[m]) for m in MATERIALS}
     cash = max(0, stock["gold"] - reserve["gold"])
     free = max(0, stock["tonic"] - reserve["tonic"])
-    slots = dict(zip(("three", "five"), _slots(available, req["allow_five"])))
-    n3, n5 = (sum(slots[g].values()) for g in ("three", "five"))
-    levels, used, spent, reason = _climb(_rungs(req["mode"], req["level"], n3, n5), cash, free, price,
-                                         req["buy_tonic"])
-    rows = []
-    for group in ("three", "five"):
-        made = sum(levels[group].values())
-        rows += _rows(group, levels[group], _spread(slots[group], made))
+    runs = max(0, stock["rice"] - reserve["rice"]) // farm["rice_per_run"] if farm else 0
+    recipes = [RECIPE_BY_KEY[key] for key in req["recipes"] if req["allow_five"] or RECIPE_BY_KEY[key].tonic == 3]
+    best, bound = None, 0
+    for items in _column_sets(mode, level, recipes):
+        weights = [W_POWDER * POWDER_BY_LEVEL[lv] - W_COST * (GOLD_BY_LEVEL[lv] + price * recipe.tonic)
+                   for recipe, lv in items]
+        found = _Table(items, weights, recipes, avail, cash, free, price, req["buy_tonic"], runs, farm).solve()
+        bound = max(bound, found[4])
+        if best is None or found[0] > best[1][0]:
+            best = (items, found)
+    items, (_, counts, gold_runs, wood_runs, _) = best
+    if farm:
+        cash += gold_runs * farm["gold"]
+        avail[MATERIALS[WOOD]] += wood_runs * farm["wood"]
+    levels = {"three": {}, "five": {}}
+    per_recipe = {"three": {}, "five": {}}
+    for (recipe, lv), count in zip(items, counts):
+        if count:
+            group = "three" if recipe.tonic == 3 else "five"
+            levels[group][lv] = levels[group].get(lv, 0) + count
+            per_recipe[group][recipe.key] = per_recipe[group].get(recipe.key, 0) + count
+    made_three = levels["three"]
+    while mode == "conserve" and len(made_three) > 1 and max(made_three) - min(made_three) > 1:
+        # Rounding can leave three levels. One item up from the lowest and one down from the highest is
+        # the same powder for no more gold, so the plan keeps at most two adjacent levels.
+        low, high = min(made_three), max(made_three)
+        moved = min(made_three[low], made_three[high])
+        for lv, change in ((low, -moved), (high, -moved), (low + 1, moved), (high - 1, moved)):
+            made_three[lv] = made_three.get(lv, 0) + change
+        levels["three"] = made_three = {lv: n for lv, n in made_three.items() if n}
+    rows = _rows("three", levels["three"], per_recipe["three"]) + _rows("five", levels["five"], per_recipe["five"])
     used_materials = dict.fromkeys(MATERIALS, 0)
+    used = 0
     for row in rows:
-        for material, each in zip(MATERIALS, RECIPE_BY_KEY[row["recipe"]].materials):
+        recipe = RECIPE_BY_KEY[row["recipe"]]
+        used += recipe.tonic * row["count"]
+        for material, each in zip(MATERIALS, recipe.materials):
             used_materials[material] += each * row["count"]
     powder = sum(POWDER_BY_LEVEL[row["level"]] * row["count"] for row in rows)
     upgrade = sum(GOLD_BY_LEVEL[row["level"]] * row["count"] for row in rows)
     bought = max(0, used - free)
-    made = {group: sum(levels[group].values()) for group in ("three", "five")}
-    if reason == "done":
-        reason = "level" if req["mode"] == "conserve" and req["level"] == 4 and n5 else "materials"
-    if upgrade + bought * price != spent or any(used_materials[m] > available[m] for m in MATERIALS):
+    spent = upgrade + bought * price
+    if spent > cash or (bought and not req["buy_tonic"]) or any(used_materials[m] > avail[m] for m in MATERIALS):
         raise RuntimeError("internal error: plan failed integer accounting")
-    remaining = {m: stock[m] - used_materials[m] for m in MATERIALS}
-    remaining.update(gold=stock["gold"] - spent, tonic=stock["tonic"] - min(used, free))
-    return {
-        "mode": req["mode"], "level": req["level"], "powder": powder, "equipment_count": sum(made.values()),
+    made = {group: sum(levels[group].values()) for group in ("three", "five")}
+    slots = _capacity(recipes, avail)
+    left = _capacity(recipes, {m: avail[m] - used_materials[m] for m in MATERIALS})
+    # What still could be done inside this mode: unmade items it would make, or upgrades below its level.
+    wanted = left["three"] + (left["five"] if mode == "deep" or level == 5 else 0)
+    shallow = mode == "conserve" and any(lv < level for lv in levels["three"])
+    if wanted or shallow:
+        need = 0 if shallow else (3 if left["three"] else 5)
+        dry = not req["buy_tonic"] and free - used < need
+        reason = "tonic" if dry and cash - spent >= GOLD_BY_LEVEL[level if mode == "deep" else 3] else "cash"
+    else:
+        reason = "level" if mode == "conserve" and level == 4 and left["five"] else "materials"
+    plan = {
+        "mode": mode, "level": level, "powder": powder, "equipment_count": sum(made.values()),
         "levels": {group: [{"level": lv, "count": n} for lv, n in sorted(levels[group].items(), reverse=True) if n]
                    for group in ("three", "five")},
         "rows": rows,
@@ -262,11 +432,21 @@ def _plan(req):
         "tonic": {"used": used, "from_stock": min(used, free), "purchased": bought, "price": price},
         "gold": {"cash": cash, "upgrade": upgrade, "tonic": bought * price, "spent": spent, "cash_left": cash - spent},
         "cost_per_powder": round((upgrade + used * price) / powder, 2) if powder else None,
-        "slots": {"three": n3, "five": n5},
-        "left": {"three": n3 - made["three"], "five": n5 - made["five"]},
+        "powder_bound": int(bound),
+        "slots": slots, "left": left,
         "stopped_by": reason,
-        "materials_used": used_materials, "remaining": remaining,
+        "materials_used": used_materials,
+        "remaining": {m: stock[m] + (wood_runs * farm["wood"] if farm and m == MATERIALS[WOOD] else 0)
+                      - used_materials[m] for m in MATERIALS},
     }
+    plan["remaining"].update(gold=stock["gold"] + (gold_runs * farm["gold"] if farm else 0) - spent,
+                             tonic=stock["tonic"] - min(used, free))
+    if farm:
+        rice = (gold_runs + wood_runs) * farm["rice_per_run"]
+        plan["farm"] = {"gold_runs": gold_runs, "wood_runs": wood_runs, "rice": rice,
+                        "gold": gold_runs * farm["gold"], "wood": wood_runs * farm["wood"]}
+        plan["remaining"]["rice"] = stock["rice"] - rice
+    return plan
 
 
 def _hints(plan):
@@ -285,71 +465,6 @@ def _hints(plan):
     return hints
 
 
-def _farmed(req, gold_runs, wood_runs):
-    """The request as if the hunting runs were already done."""
-    farm, stock = req["farm"], req["stock"]
-    return dict(req, stock=dict(stock, gold=stock["gold"] + gold_runs * farm["gold"],
-                                wood=stock["wood"] + wood_runs * farm["wood"]))
-
-
-def _powder(req):
-    """Powder only: the ladder without building rows, for scanning hunting splits."""
-    stock, reserve = req["stock"], req["reserve"]
-    available = {m: max(0, stock[m] - reserve[m]) for m in MATERIALS}
-    n3, n5 = (sum(group.values()) for group in _slots(available, req["allow_five"]))
-    levels = _climb(_rungs(req["mode"], req["level"], n3, n5), max(0, stock["gold"] - reserve["gold"]),
-                    max(0, stock["tonic"] - reserve["tonic"]), req["tonic_price"], req["buy_tonic"])[0]
-    return sum(POWDER_BY_LEVEL[level] * n for group in levels.values() for level, n in group.items())
-
-
-def _runs(req):
-    """Gold and wood runs for the most powder, then the fewest runs (rice) that still reach it.
-
-    Gold only adds cash, so for a fixed number of wood runs powder never drops as gold runs grow: the best
-    split spends the rest of the budget on gold, and the fewest gold runs reaching it come by bisection.
-    Wood is not monotone (robes and staffs take the cloth and leather five-tonic pairs need), so every wood
-    count is scored. Each score is the closed-form ladder, about 30 µs.
-    """
-    farm = req["farm"]
-    if not farm:
-        return 0, 0
-    budget = max(0, req["stock"]["rice"] - req["reserve"]["rice"]) // farm["rice_per_run"]
-    gold_ok, wood_ok = farm["gold"] > 0, farm["wood"] > 0
-
-    def score(gold_runs, wood_runs):
-        return _powder(_farmed(req, gold_runs, wood_runs))
-
-    tops = [(score(budget - w if gold_ok else 0, w), w) for w in (range(budget + 1) if wood_ok else [0])]
-    best = max(powder for powder, _ in tops)
-    options = []
-    for powder, wood_runs in tops:
-        if powder < best:
-            continue
-        low, high = 0, budget - wood_runs if gold_ok else 0
-        while low < high:                       # fewest gold runs that still reach the best powder
-            mid = (low + high) // 2
-            if score(mid, wood_runs) >= best:
-                high = mid
-            else:
-                low = mid + 1
-        options.append((low + wood_runs, low, wood_runs))
-    _, gold_runs, wood_runs = min(options)      # fewest runs, then fewest gold runs
-    return gold_runs, wood_runs
-
-
-def _plan_farmed(req):
-    """_plan with the hunting runs folded into stock; the runs and rice are reported under plan.farm."""
-    gold_runs, wood_runs = _runs(req)
-    plan = _plan(_farmed(req, gold_runs, wood_runs) if req["farm"] else req)
-    farm = req["farm"]
-    if farm:
-        rice = (gold_runs + wood_runs) * farm["rice_per_run"]
-        plan["farm"] = {"gold_runs": gold_runs, "wood_runs": wood_runs, "rice": rice,
-                        "gold": gold_runs * farm["gold"], "wood": wood_runs * farm["wood"]}
-        plan["remaining"]["rice"] = req["stock"]["rice"] - rice
-    return plan
-
-
 def build_powder_plan(request):
     """Plan one powder run in the requested mode, with every level of that mode side by side.
 
@@ -357,10 +472,10 @@ def build_powder_plan(request):
     and wood already include them, and plan.farm says how many runs of each.
     """
     req = validate_request(request)
-    plan = _plan_farmed(req)
+    plan = _plan(req)
     compare = []
     for level in MODE_LEVELS[req["mode"]]:
-        other = plan if level == req["level"] else _plan_farmed(dict(req, level=level))
+        other = plan if level == req["level"] else _plan(dict(req, level=level))
         compare.append({"level": level, "powder": other["powder"], "gold_spent": other["gold"]["spent"],
                         "tonic_purchased": other["tonic"]["purchased"], "left": other["left"],
                         "cost_per_powder": other["cost_per_powder"], "farm": other.get("farm")})
@@ -384,9 +499,10 @@ def recommend(request, weekly_gold, weekly_materials):
         raise ValueError(f"weekly_materials must contain exactly {', '.join(MATERIALS)}")
     weekly = {m: _count(weekly_materials[m], f"weekly_materials.{m}") for m in MATERIALS}
     stock, reserve, price = req["stock"], req["reserve"], req["tonic_price"]
-    n3, n5 = (sum(group.values()) for group in _slots(
-        {m: max(0, stock[m] - reserve[m]) for m in MATERIALS}, req["allow_five"]))
-    w3, w5 = (sum(group.values()) for group in _slots(weekly, req["allow_five"]))
+    recipes = [RECIPE_BY_KEY[key] for key in req["recipes"] if req["allow_five"] or RECIPE_BY_KEY[key].tonic == 3]
+    slots = _capacity(recipes, {m: max(0, stock[m] - reserve[m]) for m in MATERIALS})
+    weekly_slots = _capacity(recipes, weekly)
+    n3, n5, w3, w5 = slots["three"], slots["five"], weekly_slots["three"], weekly_slots["five"]
     cash = max(0, stock["gold"] - reserve["gold"])
     free = max(0, stock["tonic"] - reserve["tonic"])
 
@@ -412,5 +528,5 @@ def recommend(request, weekly_gold, weekly_materials):
         "surplus_ratio": None if ratio is None else round(ratio, 2), "weeks_to_clear": weeks, "suggest": suggest,
         "thresholds": {"conserve_below": ADVICE_CONSERVE_BELOW, "deep_from": ADVICE_DEEP_FROM,
                        "weeks": ADVICE_WEEKS},
-        "slots": {"three": n3, "five": n5}, "weekly_slots": {"three": w3, "five": w5},
+        "slots": slots, "weekly_slots": weekly_slots,
     }

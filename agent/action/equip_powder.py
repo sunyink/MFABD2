@@ -27,7 +27,7 @@ from utils.equip_data import (
     BATCH_MAX, GOLD_BY_LEVEL, MATERIALS as MATERIALS_ORDER, MAX_LEVEL, MIN_LEVEL, MODE_LEVELS, POWDER_BY_LEVEL,
     RECIPE_BY_KEY,
 )
-from utils.equip_plan import build_powder_plan
+from utils.equip_plan import KNOWN_RECIPES, build_powder_plan
 
 from .bag_scan import run_bag_scan
 from .currency_read import read_currency
@@ -765,14 +765,15 @@ def read_stock(context):
     return stock
 
 
-def plan_request(stock, config, *, farm=None, buy_tonic=False):
+def plan_request(stock, config, recipes, *, farm=None, buy_tonic=False):
+    """recipes：方案可以用的配方。只给操作器配方表里有的，求解器就排不出做不了的装备。"""
     mode = config.get("mode")
     if mode not in MODE_LEVELS:
         raise ValueError(f"档位设置不对: {mode!r}")
     request = {"schema_version": 3, "stock": stock, "mode": mode, "level": int(config.get("level")),
                "reserve": {"gold": int(config.get("gold_reserve")), "wood": int(config.get("wood_reserve")),
                            "tonic": int(config.get("tonic_reserve"))},
-               "buy_tonic": buy_tonic}
+               "buy_tonic": buy_tonic, "recipes": [key for key in KNOWN_RECIPES if key in recipes]}
     if farm is not None:
         request["farm"] = farm
         request["reserve"]["rice"] = int(config.get("rice_reserve", 0))
@@ -785,6 +786,20 @@ _HINTS = {
     "rest_next_time": lambda h: f"金币用到保留量，还剩 {h['items']:,} 件的材料留到下次接着做",
     "lower_level": lambda h: f"想这次多拿粉可以调低到 +{h['level']}",
 }
+
+
+def report_leftover(plan):
+    """余料写进日志：剩多少、还配不配得成件、方案离算得出的上限差多少粉。"""
+    left, rest = plan["left"], plan["remaining"]
+    if left["three"] + left["five"] == 0:
+        why = "按现在的规则已经配不成一件"
+    elif plan["stopped_by"] in ("materials", "level"):
+        why = f"还够做 5 药件 {left['five']:,}，这一档不做"
+    else:
+        why = f"还够做 3 药件 {left['three']:,}、5 药件 {left['five']:,}，留到下次"
+    mfaalog.info("[EquipPowder] 余料：" + "、".join(f"{MATERIAL_NAMES[k]} {rest[k]:,}" for k in MATERIAL_NAMES)
+                 + f"；{why}。粉的上限 {plan['powder_bound']:,}（材料与次数能拆零头时），"
+                 f"方案比它少 {plan['powder_bound'] - plan['powder']:,}")
 
 
 def report_plan(stock, result, other):
@@ -813,6 +828,7 @@ def report_plan(stock, result, other):
         mfaalog.info(f"[EquipPowder] 米饭：储备 {stock['rice']:,}（保留 {req['reserve']['rice']:,}）；排了打金币 "
                      f"{farm['gold_runs']} 次、打原木 {farm['wood_runs']} 次，共 {farm['rice']:,} 碗；"
                      "做到第一次缺的那一批时，把这一项排的次数一趟打满")
+    report_leftover(plan)
     mfaalog.info("[EquipPowder] 档内对照：" + " | ".join(
         f"+{row['level']} 粉 {row['powder']:,}、金币 {row['gold_spent']:,}" for row in result["compare"]))
     for hint in result["hints"]:
@@ -848,9 +864,16 @@ class EquipPowderPlan(CustomAction):
             buy = config.get("buy_tonic", True)
             if type(buy) is not bool:
                 raise ValueError(f"买神药设置不对: {buy!r}")
-            result = build_powder_plan(plan_request(stock, config, farm=farm, buy_tonic=buy))
-            report_plan(stock, result, build_powder_plan(plan_request(stock, config, farm=farm, buy_tonic=not buy)))
+            recipes = list(op_config["recipes"])
+            result = build_powder_plan(plan_request(stock, config, recipes, farm=farm, buy_tonic=buy))
+            report_plan(stock, result,
+                        build_powder_plan(plan_request(stock, config, recipes, farm=farm, buy_tonic=not buy)))
             plan = result["plan"]
+            for key in (k for k in KNOWN_RECIPES if k not in recipes):      # 操作器还做不了的配方：只报能多得多少
+                more = build_powder_plan(plan_request(stock, config, recipes + [key], farm=farm, buy_tonic=buy))["plan"]
+                if more["powder"] > plan["powder"]:
+                    mfaalog.info(f"[EquipPowder] 若能做{RECIPE_BY_KEY[key].name}：粉约 {more['powder']:,}"
+                                 f"（多 {more['powder'] - plan['powder']:,}）；操作器还没有它的配方，这次不做")
             if farm and plan["farm"]["gold_runs"]:      # 方案要打金币才去看双倍
                 if not operator.hunter.gold_double():
                     raise DoubleOff(f"方案要打金币 {plan['farm']['gold_runs']} 次，但今天哥布林遗迹不是双倍；"
