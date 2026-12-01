@@ -29,6 +29,11 @@ CATALOG = {"兽肉": {"category": "ingredient", "scope": "A", "kind": "食材"},
            "抽抽乐券": {"category": "ticket", "scope": "B", "kind": "票券"},
            "素材": {"category": "craft", "scope": "C", "kind": "制作材料"}}
 SCOPE = {name: row["scope"] for name, row in CATALOG.items()}
+# 刷粉的剧本另用一份目录：多两样它前后要读的东西（一种装备制作材料、精炼粉末）。不并进 CATALOG，别的用例的库存不变。
+POWDER_CATALOG = {**CATALOG, "原木": {"category": "craft", "scope": "C", "kind": "制作材料"},
+                  "精炼粉末": {"category": "growth", "scope": "B", "kind": "精炼"}}
+SCOPE.update({name: row["scope"] for name, row in POWDER_CATALOG.items()})
+POWDER_READS = ("原木", "精炼粉末")
 COOKBOOK = {"recipes": {"包饭": {"米": 3, "兽肉": 1}}, "purchasable": {"米"}}
 NOON = datetime(2026, 11, 14, 3, 0, tzinfo=timezone.utc).timestamp()   # 游戏日 11-14 的 12:00 KST
 DAY = 86400
@@ -50,6 +55,7 @@ class Story:
         self.unknown = ()
         self.lost = ()   # 下一次盘点里明明有、却被判成 0 的物品（漏读）
         self.cycles = {"Story_01_血骑士@g_weekly": "2026-11-07 12:00:00", "Daily_Mail@daily": "2026-11-13 12:00:00"}
+        self.catalog = CATALOG
 
     def restart(self, wait):
         """Agent 进程重启：新的会话号，任务起止从头记。"""
@@ -196,8 +202,57 @@ class Story:
             self.at("begin", "exchange").bar("begin", close_fields)
         return self
 
+    def _powder_reading(self, label):
+        """刷粉前后的一次读数：只找那几样的盘点（不带 origin）与挂在它名下的顶栏读数。"""
+        self.scans += 1
+        scan_id, started = f"scan{self.scans}", self.now + 2
+        self.now += 15
+        self.events.append({
+            "kind": "inventory_scan", "scan_id": scan_id, "seq": self.scans, "label": label, "note": "EquipPowder",
+            "started_at": iso(started), "finished_at": iso(self.now), "observed_at": iso(self.now),
+            "scope": ["B", "C"], "complete": True, "termination": "all_found", "pages": 7,
+            "quantities": {name: self.stock[name] for name in POWDER_READS if self.stock[name] > 0},
+            "absent": [name for name in POWDER_READS if self.stock[name] == 0], "unknown": {}})
+        self.now += 3
+        self.events.append({"kind": "currency_reading", "scan_id": scan_id, "observed_at": iso(self.now), "label": label,
+                            **self.money})
+        return scan_id
+
+    def powder(self, *, items=2000, gold=270_000, tonic=6000, wood=6000, powder=16_000, bought=0, hunted=0,
+               outcome="done", ledger=True, executed=True, booked_gold=None):
+        """跑一次刷粉任务：开始读数；executed 才留 powder_run 两条并真消耗（只出方案与演练不留）；做完再读一次，
+        中途停下（outcome 不是 done）不读。bought：买进的神药瓶数（每瓶 45 金）；hunted：打金币得的金币；
+        booked_gold：操作记录里强化花的金币（默认与实际一致，给别的数就是对不上）。"""
+        self.catalog = POWDER_CATALOG
+        self.stock.setdefault("原木", 50_000)
+        self.stock.setdefault("精炼粉末", 100_000)
+        self.task("EquipPowder_Entry")
+        row = self.rows[-1]
+        opened = self._powder_reading("刷粉开始")
+        if not executed:
+            return self
+        run = f"run{self.scans}"
+        voucher = {"kind": "powder_run", "run": run, "session": self.session,
+                   "task": {"entry": row["entry"], "task_id": row["task_id"]}}
+        self.now += 2
+        self.events.append({**voucher, "phase": "begin", "at": iso(self.now), "observed_at": iso(self.now), "ledger": ledger,
+                            "scan_id": opened, "setting": {"mode": "conserve", "level": 5},
+                            "plan": {"batches": 1, "items": items, "powder": powder, "gold": gold, "tonic": tonic,
+                                     "tonic_to_buy": bought, "gold_runs": 0, "wood_runs": 0}})
+        self.work(300, 原木=-wood, 精炼粉末=powder, gold=hunted - gold - bought * 45, tonic=bought - tonic)
+        closed = self._powder_reading("刷粉结束") if outcome == "done" else None
+        self.now += 2
+        self.events.append({**voucher, "phase": "end", "at": iso(self.now), "observed_at": iso(self.now), "outcome": outcome,
+                            "reason": None if outcome == "done" else "本批已执行，但核对不上", "scan_id": closed,
+                            "made": {"batches": 1, "items": items, "gold": gold if booked_gold is None else booked_gold,
+                                     "tonic": tonic, "powder": powder, "materials": {"原木": wood}},
+                            "tonic_bought": {"bottles": bought, "gold": bought * 45},
+                            "hunts": {"gold": {"runs": hunted // 44_000, "rice": hunted // 44_000 * 6, "got": hunted}}
+                            if hunted else {}})
+        return self
+
     def ledger(self):
-        return build_ledger(self.events, catalog=CATALOG, quiet=QUIET)
+        return build_ledger(self.events, catalog=self.catalog, quiet=QUIET)
 
     def report(self, day="2026-11-14", **options):
         return build_report(self.ledger(), game_day=day, as_of=iso(self.now), cookbook=COOKBOOK, **options)
@@ -1354,6 +1409,130 @@ class CrossDayTests(unittest.TestCase):
             day = output.report_dir(store, "0").joinpath("2026-11-14.html").resolve().as_uri()
             self.assertIn(f"location.replace({json.dumps(day)})", page)
             self.assertIn("只有与上日期末共用的那一盘", page)
+
+
+class PowderTests(unittest.TestCase):
+    """刷粉（U86）：执行一次是单独一段，接在当时还没结账的那一期末尾；投资活动，不计入本日损益。"""
+
+    def test_powder_after_the_run_is_its_own_column_at_the_tail(self):
+        story = preset_run(Story()).restart(1800).powder(bought=1000, hunted=88_000).end()
+        ledger = story.ledger()
+        self.assertEqual([(scan["label"], scan["scope"], scan["day"]) for scan in ledger["scans"][-2:]],
+                         [("刷粉开始", [], "2026-11-14"), ("刷粉结束", [], "2026-11-14")])
+        self.assertEqual([(row["kind"], row["flags"]) for row in ledger["intervals"][-2:]], [("outside", []), ("powder", [])])
+        self.assertEqual(build_ledger(story.events + story.events, catalog=POWDER_CATALOG, quiet=QUIET), ledger)
+        model = story.report()
+        self.assertEqual((model["status"], [col["key"] for col in model["cols"]]),
+                         ("interim", ["daily", "collect", "shop", "powder"]))   # 期间外那一段什么也没变，不列
+        spent = 270_000 + 1000 * 45 - 88_000
+        self.assertEqual(moved(model, "金币")["powder"], -spent)
+        self.assertEqual((moved(model, "原木"), moved(model, "精炼粉末")), ({"powder": -6000}, {"powder": 16_000}))
+        self.assertEqual(moved(model, "天赋神药")["powder"], 1000 - 6000)
+        meat = item(model, "兽肉")   # 刷粉没读的东西：期末仍是商店收尾那一盘，这一列空着，不写「不扫」，也不成跨区间
+        self.assertEqual((meat["closing_at"], meat["spans"], "powder" in meat["deltas"], "powder" in meat["gaps"]),
+                         ("S4", [], False, False))
+        statement = model["statement"]
+        rows = [(row["group"], row["label"], row["cash"], row["part"]) for row in statement["rows"] if row["group"] == "investing"]
+        self.assertEqual(rows, [("investing", "刷精炼粉末", -spent, False), ("investing", "强化支出", -270_000, True),
+                                ("investing", "买神药支出", -45_000, True), ("investing", "狩猎所得", 88_000, True)])
+        self.assertEqual(statement["rows"][-1]["group"], "investing")           # 投资活动排在最后
+        operating = 5000 + 190_000 - 1700 - 700
+        self.assertEqual((statement["totals"]["cash"], statement["totals"]["investing"], statement["totals"]["profit"]),
+                         (operating - spent, -spent, operating))                 # 没有单价时损益只有现金，不含刷粉
+        self.assertEqual((model["kpis"]["gold_delta"], model["kpis"]["powder_cash"]), (operating - spent, -spent))
+        self.assertIn(f"刷粉 ({spent:,})", model["summary"])
+        self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
+        run, = model["powder"]["runs"]
+        self.assertEqual((run["outcome"], run["open"], run["close"], run["mismatch"]), ("done", "S5", "S6", []))
+        self.assertEqual({row["name"]: (row["delta"], row["booked"], row["diff"]) for row in run["rows"] if row["delta"] is not None},
+                         {"精炼粉末": (16_000, 16_000, 0), "金币": (-spent, -spent, 0), "天赋神药": (-5000, -5000, 0),
+                          "原木": (-6000, -6000, 0)})
+
+    def test_powder_after_9am_joins_the_day_that_is_still_open(self):
+        """换日之后、当天日常之前刷的粉：记在还没结账的上一期末尾，不开新的一天，也不让上一天结账。"""
+        story = preset_run(Story()).restart(DAY - 3000).powder().end()
+        self.assertEqual({scan["day"] for scan in story.ledger()["scans"]}, {"2026-11-14"})
+        self.assertIsNone(story.report("2026-11-15"))
+        open_day = story.report()
+        self.assertEqual((open_day["status"], open_day["cols"][-1]["key"]), ("interim", "powder"))
+        story.restart(600).task("Daily_HomePage").at("begin", "daily", FULL).end()   # 当天日常的第一盘：上一期到这里结账
+        closed, today = story.report(), story.report("2026-11-15")
+        self.assertEqual(closed["status"], "final")
+        for key in ("cols", "items", "statement", "powder", "checks"):
+            self.assertEqual(closed[key], open_day[key], key)
+        self.assertEqual(closed["balance"]["items"]["原木"]["quantity"], 44_000)   # 结转的是刷粉之后的数
+        self.assertEqual(closed["balance"]["items"]["金币"]["quantity"], item(closed, "金币")["closing"])
+        self.assertEqual([scan["label"] for scan in today["scans"]], ["记账·begin"])
+        self.assertEqual([row["name"] for row in today["adjustments"]], [])        # 刷粉花掉的不再混进次日的期初调整
+        self.assertIsNone(today["powder"])
+
+    def test_plan_only_and_ledger_off_runs_stay_out_of_the_books(self):
+        plain = preset_run(Story()).end().ledger()
+        story = preset_run(Story()).restart(1800).powder(executed=False).powder(ledger=False).end()
+        ledger = story.ledger()
+        self.assertEqual(len(ledger["scans"]), len(plain["scans"]))
+        self.assertEqual([row["kind"] for row in ledger["intervals"]], [row["kind"] for row in plain["intervals"]])
+        self.assertEqual([(run["ledger"], run["open"], run["close"]) for run in ledger["powder_runs"]], [(False, None, None)])
+        model = story.report()
+        self.assertEqual(([col["key"] for col in model["cols"]], model["powder"]), (["daily", "collect", "shop"], None))
+        self.assertIsNone(model["statement"]["totals"]["investing"])
+        self.assertNotIn("原木", {row["name"] for row in model["items"]})
+
+    def test_powder_with_nothing_before_it_is_not_a_boundary(self):
+        story = Story().powder().end()
+        self.assertEqual((story.ledger()["scans"], story.report()), ([], None))
+
+    def test_stopped_run_has_no_closing_reading(self):
+        story = preset_run(Story()).restart(1800).powder(outcome="stopped").end()
+        ledger = story.ledger()
+        self.assertEqual((ledger["scans"][-1]["label"], ledger["tail"]["types"]), ("刷粉开始", ["powder"]))
+        model = story.report()
+        run, = model["powder"]["runs"]
+        self.assertEqual((run["outcome"], run["close"], model["powder"]["pending"]), ("stopped", None, True))
+        self.assertNotIn("powder", [col["key"] for col in model["cols"]])           # 没有结束读数，这一列出不来
+        self.assertTrue(any("还有没盘掉的活动（刷粉）" in notice["text"] for notice in model["notices"]))
+        # 当天又盘到：从开始读数到这一盘的变化都记在刷粉一列，标未正常结束、未当场结清
+        story.restart(900).task("Daily_HomePage").at("begin", "daily", FULL).end()
+        model = story.report()
+        last = model["segments"][-1]
+        self.assertEqual((last["kind"], last["flags"]), ("powder", ["abnormal_end", "unsettled"]))
+        self.assertEqual((moved(model, "原木"), moved(model, "金币")["powder"]), ({"powder": -6000}, -270_000))
+        self.assertTrue(any("刷粉没走到正常结束点" in notice["text"] for notice in model["notices"]))
+        self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
+
+    def test_powder_between_two_scans_of_the_same_day(self):
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL).work(精炼石=3, gold=5000)
+        story.powder()
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(600, 兽肉=400)
+        story.at("end", "collect", ("A",)).end()
+        model = story.report()
+        self.assertEqual([segment["kind"] for segment in model["segments"]], ["daily", "powder", "outside", "collect"])
+        self.assertEqual(moved(model, "金币"), {"daily": 5000, "powder": -270_000})
+        stone = item(model, "精炼石")       # 刷粉没读它：跨过刷粉那一段的一笔里，刷粉不算数
+        self.assertEqual((stone["deltas"].get("powder"), [span["cols"] for span in stone["spans"]]), (None, [["daily", "outside"]]))
+        self.assertEqual(moved(model, "兽肉"), {"collect": 400})
+        self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
+
+    def test_readings_that_disagree_with_the_run_are_reported(self):
+        story = preset_run(Story()).restart(1800).powder(booked_gold=260_000).end()
+        model = story.report()
+        run, = model["powder"]["runs"]
+        self.assertEqual(run["mismatch"], ["金币"])
+        self.assertIn(("未分清的金币", -10_000, "derived"),
+                      [(row["label"], row["cash"], row["basis"]) for row in model["statement"]["rows"] if row["part"]])
+        self.assertTrue(any("对不上" in notice["text"] and notice["level"] == "warn" for notice in model["notices"]))
+
+    def test_page_shows_the_powder_block_and_investing_rows(self):
+        story = preset_run(Story()).restart(1800).powder(bought=1000).end()
+        model = story.report()
+        page = render_day_html(model)
+        for text in ("七、刷粉", "投资活动", "本日损益", "刷精炼粉末", "强化支出", "不计入损益", "col-powder", "（十二）刷粉"):
+            self.assertIn(text, page)
+        self.assertNotIn("None", re.sub(r"<script>.*?</script>", "", page, flags=re.S))
+        plain = render_day_html(preset_run(Story()).report())
+        for text in ("七、刷粉", "<td class=\"sticky\" colspan=\"5\">投资活动</td>", "col-powder\""):
+            self.assertNotIn(text, plain)                                        # 平时不出现
 
 
 if __name__ == "__main__":

@@ -136,6 +136,26 @@ def save_token_balance(record: dict) -> bool:
         return bool(_base._save_inventory(data))
 
 
+_POWDER_FIELDS = ("run", "phase", "at", "session", "task", "ledger", "scan_id", "setting", "plan", "outcome", "reason",
+                  "made", "tonic_bought", "hunts")
+
+
+def save_powder_run(record: dict) -> bool:
+    """保存刷粉一次执行的开始或结束（agent/action/equip_powder.py）：只进事件流，不动 items 与 latest。
+
+    开始那条在动手消耗之前写：这次的编号、开始读数是哪一次盘点、当时库存记账开没开、方案摘要；
+    结束那条在做完或中途停下时写：怎么结束的、结束读数是哪一次盘点（中途停下没有）、实际做掉与买进打到的数。
+    两次盘点与挂在它们名下的顶栏读数照常存；做账靠这两条认出哪两次盘点是刷粉的一头一尾。
+    """
+    event = {key: copy.deepcopy(record[key]) for key in _POWDER_FIELDS if key in record}
+    event["kind"] = "powder_run"
+    event["observed_at"] = event.get("at") or _base.utc_now()
+    with _base._LOCK:
+        data = _base.PersistentStore.load()
+        _base._inventory(data)["events"].append(event)
+        return bool(_base._save_inventory(data))
+
+
 _LOOT_FIELDS = ("card", "end", "session", "task", "entered_at", "first_at", "last_at", "at", "points", "items",
                 "unknown", "unread", "stuck")
 

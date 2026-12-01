@@ -12,10 +12,74 @@ import re
 from .inventory_report import GOLD, GROUPS, KIND_LABEL, REASONS, VALUED
 
 KST = timezone(timedelta(hours=9))
+POWDER_NOTE = ("这一段接在当时还没结账的那一期末尾，不开新的一天；花掉的金币在表四列投资活动，不计入本日损益。"
+               "「按操作记录」是这次执行自己记下的：强化的报价与用药、各配方用掉的材料、买进的神药、狩猎所得。"
+               "精炼粉末按「件数 × 每级粉数」算，只作参考。")
+
+
+def _powder_block(model, show):
+    """七、刷粉：这一期末尾接了刷粉才有。每执行一次一块：做了什么、前后读数与差、与这次记下的操作对不对得上。"""
+    section = model.get("powder")
+    if not section:
+        return ""
+    out = ['<section><h2>七、刷粉 <small>刷精炼粉末：每执行一次一块，前后各读一次</small></h2>',
+           cap(("期间", f'{esc(model["game_day"])} 游戏日这一期的末尾'), ("单位", "个（数量表）；金币一行为金币"))]
+    for run in section["runs"]:
+        setting, made, bought, hunts = run["setting"], run["made"], run["tonic_bought"], run["hunts"]
+        chips = [f'<span class="chip {"ok" if run["outcome"] == "done" else "warn"}">{OUTCOME_LABEL.get(run["outcome"], "?")}</span>']
+        if run["outcome"] == "done" and not run["close"]:
+            chips.append('<span class="chip warn">结束读数没读成</span>')
+        if run["mismatch"]:
+            chips.append('<span class="chip warn">读数与操作记录对不上</span>')
+        mode = MODE_LABEL.get(setting.get("mode"), "")
+        title = f'{mode} +{setting["level"]}' if mode and setting.get("level") else "刷粉"
+        when = esc(show(run["open_at"])) + (f' → {esc(show(run["close_at"]))}' if run["close_at"] else "")
+        done = [f'{_num(made.get("batches"))} 批 {_num(made.get("items"))} 件'] if run["outcome"] else []
+        if bought.get("bottles"):
+            done.append(f'买神药 {_num(bought["bottles"])} 瓶')
+        for target, name in (("gold", "金币"), ("wood", "原木")):
+            hunt = hunts.get(target)
+            if hunt:
+                got = "到账不确定" if hunt.get("got") is None else f'{name} +{_num(hunt["got"])}'
+                done.append(f'打{name} {_num(hunt.get("runs"))} 次（米饭 {_num(hunt.get("rice"))}，{got}）')
+        out.append(f'<div class="segc powder"><div class="hd"><span class="tag powder">刷粉</span><b>{when}</b>'
+                   f'<span class="mut small">{esc(title)} · 盘点 {esc(run["open"])}→{esc(run["close"] or "?")}</span>'
+                   f'<span class="chips">{"".join(chips)}</span></div>'
+                   + (f'<div class="small mut">{esc("；".join(done))}</div>' if done else "")
+                   + (f'<div class="small mut">停下的原因：{esc(run["reason"])}</div>'
+                      if run["reason"] and run["outcome"] != "done" else "") + "</div>")
+        out.append('<div class="tw"><table><thead><tr><th class="sticky">物品</th><th class="num">开始</th><th class="num">结束</th>'
+                   '<th class="num">变动<span class="sub">读数之差</span></th><th class="num">按操作记录</th>'
+                   '<th class="num">差</th></tr></thead><tbody>')
+        for row in run["rows"]:
+            if row["diff"] is None:
+                diff = '<span class="dim">·</span>'
+            elif row["diff"] == 0:
+                diff = '<span class="zero">–</span>'
+            else:
+                diff = fmt(row["diff"], sign=True)
+            bad = ' class="num bad"' if row["diff"] and row["name"] in run["mismatch"] else ' class="num"'
+            out.append(f'<tr><td class="sticky">{esc(row["name"])}</td><td class="num">{fmt(row["open"])}</td>'
+                       f'<td class="num">{fmt(row["close"])}</td><td class="num"><b>{fmt(row["delta"], sign=True)}</b></td>'
+                       f'<td class="num">{fmt(row["booked"], sign=True)}</td><td{bad}>{diff}</td></tr>')
+        out.append("</tbody></table></div>")
+        if not run["close"]:
+            out.append('<p class="small mut">这次没有结束读数：到下一次盘点为止的变化都记在「刷粉」一列，其中可能混着之后的手动操作；'
+                       '当天没再盘到的，记在下一日的期初调整。</p>')
+    out.append(f'<p class="small mut">{esc(POWDER_NOTE)}</p></section>')
+    return "".join(out)
+
+
+def _num(value) -> str:
+    return f"{value:,}" if type(value) is int else "?"
+
+
 FLAG_LABEL = {"abnormal_end": "未正常结束", "unsettled": "未当场结清", "cross_day": "跨日", "partial_scan": "有一次盘点中断",
               "unanchored": "兑换前没接上盘点"}
 STATUS_LABEL = {"interim": "期中（未结账）", "final": "期末（已结账）"}
-GROUP_TITLE = {"operating": "经营活动", "valuation": "估值调整", "outside": "未入账"}
+GROUP_TITLE = {"operating": "经营活动", "valuation": "估值调整", "outside": "未入账", "investing": "投资活动"}
+OUTCOME_LABEL = {"done": "做完", "stopped": "中途停下", "error": "出错停下", None: "没有结束记录"}
+MODE_LABEL = {"conserve": "温存金币", "deep": "尽量多粉"}
 # 期初调整的差额是哪一种（inventory_report._gap_reason）：隔夜那一段的变化最平常；其余几种是本日开头的盘点没读到它，
 # 还并进了本日开头的一截；suspect_zero 是上一张表上的 0（或本日开头的 0）其实是漏读。
 ADJUST_REASONS = {"overnight": "上日最后一次读到它之后、本日第一盘之前的变化",
@@ -31,7 +95,7 @@ CSS = r"""
 :root{
   --bg:#f3f5f2; --card:#ffffff; --fg:#1a1f1c; --mut:#5f6964; --line:#d7ddd8; --rule:#c3cbc6; --head:#eaefeb;
   --acc:#2b5d8a; --neg:#9a3d2e; --dim:#9aa39d;
-  --c-daily:#2a78d6; --c-collect:#1baf7a; --c-shop:#eb6834; --c-outside:#8a938e; --c-mixed:#c98500; --c-exchange:#8a4fcf;
+  --c-daily:#2a78d6; --c-collect:#1baf7a; --c-shop:#eb6834; --c-outside:#8a938e; --c-mixed:#c98500; --c-exchange:#8a4fcf; --c-powder:#4f6079;
   --warn-bg:#fff6e0; --warn-fg:#6b4a00; --crit:#b4352f; --ok:#1d6b3a;
   --font:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif;
   --serif:"Songti SC","STSong","SimSun","Noto Serif CJK SC","Noto Serif SC",Georgia,serif;
@@ -39,12 +103,12 @@ CSS = r"""
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#15181a; --card:#1d2124; --fg:#e6eae7; --mut:#9aa49e; --line:#2d3439; --rule:#3a434a; --head:#22282c;
   --acc:#7fb0dc; --neg:#e3907f; --dim:#6b756f;
-  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100; --c-exchange:#9d6fe0;
+  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100; --c-exchange:#9d6fe0; --c-powder:#7f93b0;
   --warn-bg:#3a2e12; --warn-fg:#f3d98a; --crit:#e46b65; --ok:#5fbf85; color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#15181a; --card:#1d2124; --fg:#e6eae7; --mut:#9aa49e; --line:#2d3439; --rule:#3a434a; --head:#22282c;
   --acc:#7fb0dc; --neg:#e3907f; --dim:#6b756f;
-  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100; --c-exchange:#9d6fe0;
+  --c-daily:#3987e5; --c-collect:#199e70; --c-shop:#d95926; --c-outside:#7b847f; --c-mixed:#eda100; --c-exchange:#9d6fe0; --c-powder:#7f93b0;
   --warn-bg:#3a2e12; --warn-fg:#f3d98a; --crit:#e46b65; --ok:#5fbf85; color-scheme:dark }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 var(--font);padding-block:16px 40px;padding-inline:16px}
@@ -64,7 +128,7 @@ a{color:var(--acc)}
 .tag{display:inline-block;font-size:11px;line-height:1;padding:3px 6px;border-radius:3px;color:#fff;white-space:nowrap}
 .tag.daily{background:var(--c-daily)} .tag.collect{background:var(--c-collect)} .tag.shop{background:var(--c-shop)}
 .tag.outside{background:var(--c-outside)} .tag.mixed{background:var(--c-mixed);color:#1a1400}
-.tag.exchange{background:var(--c-exchange)}
+.tag.exchange{background:var(--c-exchange)} .tag.powder{background:var(--c-powder)}
 header.sheet{display:grid;gap:4px}
 header.sheet .meta{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mut)}
 header.sheet .meta b{color:var(--fg);font-weight:500}
@@ -80,7 +144,7 @@ header.sheet .meta b{color:var(--fg);font-weight:500}
 .tl .seg{min-width:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;overflow:hidden;white-space:nowrap;padding:0 4px}
 .tl .seg.daily{background:var(--c-daily)} .tl .seg.collect{background:var(--c-collect)} .tl .seg.shop{background:var(--c-shop)}
 .tl .seg.outside{background:repeating-linear-gradient(135deg,var(--c-outside) 0 4px,transparent 4px 8px);color:var(--fg)}
-.tl .seg.exchange{background:var(--c-exchange)}
+.tl .seg.exchange{background:var(--c-exchange)} .tl .seg.powder{background:var(--c-powder)}
 .tl .seg.mixed{background:repeating-linear-gradient(135deg,var(--c-mixed) 0 4px,var(--warn-bg) 4px 8px);color:var(--fg)}
 .tl .seg.compressed{flex:0 0 72px}
 .tl .seg.fixed{flex:0 0 96px}
@@ -108,7 +172,7 @@ td.note{color:var(--mut);font-size:12px;white-space:normal;min-width:8em;max-wid
 td.bad{color:var(--crit);font-weight:600}
 .col-daily{box-shadow:inset 0 -2px 0 var(--c-daily)} .col-collect{box-shadow:inset 0 -2px 0 var(--c-collect)} .col-shop{box-shadow:inset 0 -2px 0 var(--c-shop)}
 .col-outside{box-shadow:inset 0 -2px 0 var(--c-outside)} .col-mixed{box-shadow:inset 0 -2px 0 var(--c-mixed)}
-.col-exchange{box-shadow:inset 0 -2px 0 var(--c-exchange)}
+.col-exchange{box-shadow:inset 0 -2px 0 var(--c-exchange)} .col-powder{box-shadow:inset 0 -2px 0 var(--c-powder)}
 .minor{font-size:11px;color:var(--mut)} th.minor{width:1%}
 details{border:1px solid var(--line);border-radius:6px;background:var(--card)}
 details>summary{cursor:pointer;padding:9px 12px;font-weight:600;list-style:none;display:flex;gap:8px;align-items:center}
@@ -123,7 +187,7 @@ details.plain{border:0;background:transparent} details.plain>summary{padding:6px
 .segc{border:1px solid var(--line);border-left-width:4px;border-radius:4px;padding:8px 10px;background:var(--card);display:grid;gap:4px}
 .segc.daily{border-left-color:var(--c-daily)} .segc.collect{border-left-color:var(--c-collect)} .segc.shop{border-left-color:var(--c-shop)}
 .segc.outside{border-left-color:var(--c-outside)} .segc.mixed{border-left-color:var(--c-mixed)}
-.segc.exchange{border-left-color:var(--c-exchange)}
+.segc.exchange{border-left-color:var(--c-exchange)} .segc.powder{border-left-color:var(--c-powder)}
 .segc .hd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .segc ul{margin:0;padding-left:18px;font-size:12px;color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
@@ -225,6 +289,11 @@ RULES = (
                    "同一段里按类别拆：票券与养成材料的差额归商店兑换（从上一次读到它算起，其间吸取与套利按设计不动这一类），"
                    "存货归商店套利；金币与天赋神药按代币商店前后两次顶栏读数之差拆给兑换，其余归套利。"
                    "主页面九家店进店、离店各读一次代币余额，差就是这家店花掉的，只列数量、不估值；赛季活动商店的代币不记。"),
+    ("（十二）刷粉", "刷精炼粉末不属于每天的日常，执行一次算单独的一段：开始、结束各读一次五种装备制作材料、精炼粉末与顶栏的金币、"
+                 "天赋神药，两次读数之差记在「刷粉」一列。这一段接在当时还没结账的那一期末尾——它不开新的一天，也不让上一天结账，"
+                 "所以换日之后、当天日常之前刷的粉记在上一期。刷粉是<b>投资活动</b>：花掉的金币计入现金的本日合计，"
+                 "不计入本日损益；粉不估值，资产合计照实减少，期末合计 = 期初合计 + 损益 + 投资活动。"
+                 "只出方案与演练不改库存，不成段；中途停下的那次没有结束读数，到下一次盘点为止的变化都记在这一列，标「未正常结束」。"),
 )
 
 
@@ -331,13 +400,15 @@ def _header(model, show):
 def _kpis(model):
     kpis, valued = model["kpis"], model["valuation"] is not None
     parts = [f"{label} {fmt(kpis.get(key), sign=True)}" for label, key in
-             (("商店", "shop_cash"), ("兑换", "exchange_cash"), ("期间外", "outside_cash")) if kpis.get(key) is not None]
+             (("商店", "shop_cash"), ("兑换", "exchange_cash"), ("刷粉", "powder_cash"), ("期间外", "outside_cash"))
+             if kpis.get(key) is not None and (kpis[key] or key != "outside_cash")]   # 期间外没动金币就不提
     out = ['<section class="kpis">',
            f'<div class="kpi"><div class="k">金币净变动</div><div class="v">{fmt(kpis["gold_delta"], sign=True)}</div>'
            f'<div class="s">{" · ".join(parts) or "顶栏金币的盘点差"}</div></div>']
     if valued:
+        invested = f' · 不含刷粉 {fmt(kpis["powder_cash"], sign=True)}' if kpis.get("powder_cash") is not None else ""
         out.append(f'<div class="kpi"><div class="k">本日损益（现金 + 存货估值）</div><div class="v">{amount(kpis["profit"], sign=True)}</div>'
-                   f'<div class="s">其中存货估值 {amount(kpis["stock_delta"], sign=True)}</div></div>')
+                   f'<div class="s">其中存货估值 {amount(kpis["stock_delta"], sign=True)}{invested}</div></div>')
     top = " · ".join(f"{esc(name)} +{quantity:,}" for name, quantity in kpis["collect_top"])
     worth = f' ≈{wan(kpis["collect_value"])}' if valued and kpis["collect_value"] else ""
     out.append(f'<div class="kpi"><div class="k">吸取产出</div><div class="v">{kpis["collect_items"]} 项{worth}</div>'
@@ -384,6 +455,9 @@ def _stock_table(model, show):
     cols, valued = model["cols"], model["valuation"] is not None
     with_spans = any(item["spans"] for item in model["items"])
     first, last = model["scans"][0], model["scans"][-1]
+    # 刷粉的两次读数只读那几样：期末一列的表头仍取别的盘点里最后一次，免得其余东西全都要注「截至」
+    regular = [scan for scan in model["scans"] if not scan.get("powder")]
+    closing = regular[-1] if regular else last
     width = len(cols) + 3 + valued + with_spans
     out = ["<section><h2>一、进销存表 <small>逐物品：期初 + 各列 = 期末"
            + ("；存货行上行数量、下行金额" if valued else "") + "</small></h2>",
@@ -399,6 +473,8 @@ def _stock_table(model, show):
                                          if flag in ("abnormal_end", "unsettled", "unanchored")]
         if col["key"] in ("daily", "collect", "shop"):
             notes.append("盘 " + ("+".join(col["scopes"]) or "–"))
+        if col["key"] == "powder":
+            notes.append("只读材料、粉与顶栏")
         if col["key"] == "exchange":   # 不重要的一列（用户 11-25）：收窄，明细在「六、商店兑换」
             head.append(f'<th class="num col-exchange minor" title="商店兑换；与商店同段的只收票券、养成材料与金币、神药">兑换'
                         f'<span class="sub">{esc(notes[0])}</span></th>')
@@ -406,7 +482,7 @@ def _stock_table(model, show):
         head.append(f'<th class="num col-{col["key"]}">{esc(col["label"])}<span class="sub">{esc(" · ".join(notes))}</span></th>')
     if with_spans:
         head.append('<th class="num">跨区间<span class="sub">几段合成一笔</span></th>')
-    head.append(f'<th class="num">期末<span class="sub">{esc(show(last["at"]))}</span></th></tr></thead><tbody>')
+    head.append(f'<th class="num">期末<span class="sub">{esc(show(closing["at"]))}</span></th></tr></thead><tbody>')
     head = "".join(head)
     out.append(head)
     notes = []
@@ -448,7 +524,7 @@ def _stock_table(model, show):
                     out.append(f'<td class="num span">{cell(total, unit, sign=True)}{"".join(marks)}</td>')
                 else:
                     out.append('<td class="num"><span class="zero">–</span></td>')
-            late = f'<span class="amt">截至 {esc(item["closing_at"])}</span>' if item["closing_at"] != last["id"] else ""
+            late = f'<span class="amt">截至 {esc(item["closing_at"])}</span>' if item["closing_at"] != closing["id"] else ""
             out.append(f'<td class="num"><b>{cell(item["closing"], unit)}</b>{late}</td></tr>')
         return out
 
@@ -654,25 +730,41 @@ def _statement_table(model):
     out.append(f'<tr><td class="sticky">期初</td><td class="num">{fmt(statement["opening"]["cash"])}</td>'
                f'<td class="num">{wan(statement["opening"]["stock"])}</td><td class="num">{wan(statement["opening"]["total"])}</td>'
                f'<td class="note">{"调整后，" if adjustment else ""}当天第一次盘点</td></tr>')
+    totals = statement["totals"]
+    invested = totals.get("investing")   # 有投资活动（刷粉）的日子才不是 None
     current = None
     for row in statement["rows"]:
         if row["group"] != current:
             current = row["group"]
+            if current == "investing" and totals["cash"] is not None:
+                # 投资活动之前先结出本日损益：花在刷粉上的金币不算损益（U86）
+                out.append(f'<tr class="sum"><td class="sticky">本日损益</td>'
+                           f'<td class="num">{fmt(totals["cash"] - (invested or 0), sign=True)}</td>'
+                           f'<td class="num">{amount(totals["stock"], sign=True)}</td>'
+                           f'<td class="num">{amount(totals["profit"], sign=True)}</td>'
+                           '<td class="note">不含投资活动</td></tr>')
             out.append(f'<tr class="grp"><td class="sticky" colspan="5">{GROUP_TITLE[current]}</td></tr>')
+        investing = row["group"] == "investing"
         tag = f'<span class="tag {row["col"]}">{esc(KIND_LABEL[row["col"]])}</span> ' if row["col"] and not row["part"] else ""
-        profit = None if row["cash"] is None or row["part"] else row["cash"] + (row["stock"] or 0)
-        stock = '<td class="num"><span class="dim">·</span></td>' if row["part"] or not valued \
+        profit = None if row["cash"] is None or row["part"] or investing else row["cash"] + (row["stock"] or 0)
+        stock = '<td class="num"><span class="dim">·</span></td>' if row["part"] or not valued or investing \
             else f'<td class="num">{amount(row["stock"], sign=True)}</td>'
         name = f'<span class="mut">其中：</span>{esc(row["label"])}' if row["part"] else esc(row["label"])
+        shown = '<span class="dim">·</span>' if investing else amount(profit, sign=True)
         out.append(f'<tr{" class=sub" if row["part"] else ""}><td class="sticky">{tag}{name}</td>'
                    f'<td class="num">{fmt(row["cash"], sign=True)}</td>{stock}'
-                   f'<td class="num">{amount(profit, sign=True)}</td><td class="note">{BASIS_LABEL[row["basis"]]}'
-                   + "</td></tr>")
-    totals = statement["totals"]
-    out.append(f'<tr class="sum"><td class="sticky">本日合计</td><td class="num">{fmt(totals["cash"], sign=True)}</td>'
-               f'<td class="num">{amount(totals["stock"], sign=True)}</td><td class="num">{amount(totals["profit"], sign=True)}</td>'
-               '<td class="note">现金列 = 金币盘点差</td></tr>'
-               f'<tr class="sum"><td class="sticky">期末</td><td class="num">{fmt(statement["closing"]["cash"])}</td>'
+                   f'<td class="num">{shown}</td><td class="note">{BASIS_LABEL[row["basis"]]}'
+                   + ("，不计入损益" if investing and not row["part"] else "") + "</td></tr>")
+    if invested is None:
+        out.append(f'<tr class="sum"><td class="sticky">本日合计</td><td class="num">{fmt(totals["cash"], sign=True)}</td>'
+                   f'<td class="num">{amount(totals["stock"], sign=True)}</td><td class="num">{amount(totals["profit"], sign=True)}</td>'
+                   '<td class="note">现金列 = 金币盘点差</td></tr>')
+    else:
+        whole = None if totals["profit"] is None else totals["profit"] + invested
+        out.append(f'<tr class="sum"><td class="sticky">本日合计</td><td class="num">{fmt(totals["cash"], sign=True)}</td>'
+                   f'<td class="num">{amount(totals["stock"], sign=True)}</td><td class="num">{amount(whole, sign=True)}</td>'
+                   '<td class="note">现金列 = 金币盘点差；右列 = 本日损益 + 投资活动，是资产合计的变动</td></tr>')
+    out.append(f'<tr class="sum"><td class="sticky">期末</td><td class="num">{fmt(statement["closing"]["cash"])}</td>'
                f'<td class="num">{wan(statement["closing"]["stock"])}</td><td class="num">{wan(statement["closing"]["total"])}</td>'
                '<td class="note">= 期初 + 本日合计 = 表三合计</td></tr>')
     if statement["other_currencies"]:
@@ -815,7 +907,7 @@ def _details(model, show):
     for segment in model["segments"]:
         kind = segment["kind"]
         chips = "".join(f'<span class="chip warn">{esc(FLAG_LABEL.get(flag, flag))}</span>' for flag in segment["flags"])
-        if kind in ("collect", "shop") and "abnormal_end" not in segment["flags"]:
+        if kind in ("collect", "shop", "powder") and "abnormal_end" not in segment["flags"]:
             chips += '<span class="chip ok">正常结束</span>'
         if (segment.get("exchange") or {}).get("combined"):
             chips += '<span class="chip">含商店兑换</span>'
@@ -839,7 +931,8 @@ def _details(model, show):
     for scan in model["scans"]:
         unknown = esc("、".join(scan["unknown"])) or '<span class="zero">–</span>'
         out.append(f'<tr><td class="sticky">{esc(scan["id"])}</td><td>{esc(show(scan["at"]))}</td><td>{esc(scan["label"] or "")}</td>'
-                   f'<td>{esc("+".join(scan["scope"]))}{"" if scan["complete"] else "（没盘完）"}'
+                   f'<td>{esc("+".join(scan["scope"]) or ("只找几样" if scan.get("powder") else ""))}'
+                   f'{"" if scan["complete"] else "（没盘完）"}'
                    f'{"（存货退出重扫过）" if scan.get("retried") else ""}</td>'
                    f'<td class="num">{scan["seconds"]}</td><td class="num">{scan["pages"]}</td><td class="num">{scan["read"]}</td>'
                    f'<td class="num">{scan["absent"]}</td><td>{unknown}</td><td class="num">{fmt(scan["gold"])}</td></tr>')
@@ -927,7 +1020,7 @@ def render_day_html(model) -> str:
                  + "</div></details>")
     parts += [_kpis(model), _timeline(model, show), _adjust_table(model, show), _stock_table(model, show), _shop_table(model),
               _assets_table(model, show), _statement_table(model), _subsequent_block(model, show), _collect_section(model),
-              _exchange_block(model, show)]
+              _exchange_block(model, show), _powder_block(model, show)]
     parts.append(_details(model, show))
     parts.append(_balance_block(model, show))
     parts.append('<section><h2>自检</h2><div class="checks">' + "".join(

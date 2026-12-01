@@ -179,13 +179,19 @@ def _bar_missing(record) -> list:
     return [name for field, name in BAR_NEEDED if record is None or record.get(field) is None]
 
 
+def read_top_bar(context, label: str, *, here: bool = True) -> tuple:
+    """读一次顶栏的金币与天赋神药，不点开钻石弹窗：原地隔一秒再读，最多 CURRENCY_TRIES 次；还缺就回箱庭、
+    再回主界面各读几次。here=False：页面不明，不在原地读。只读不存；返回（拼好的读数或 None，读过的地方）。
+    只在能换页面的地方调：代币商店的进店前与离店后、刷粉做完之后。"""
+    return _read_around(context, label, "顶栏", here=here, roam=True, missing=_bar_missing,
+                        read=lambda _: read_currency(context, diamond_detail=False))
+
+
 def _read_bar(context, label: str, origin: dict) -> None:
     """不跟盘点的一次顶栏读数（商店兑换的进店前、离店后），带 origin 指回这个位置，不挂在任何盘点名下。
-    只要金币与天赋神药，不点开钻石弹窗：代币商店的开头与收尾都先回了主页，原地隔一秒再读，最多 CURRENCY_TRIES 次；
-    还缺就回箱庭、再回主界面各读几次——这两处都能换页面：进店前之后三处入口都先回主页，离店后是任务的最后一步。
+    代币商店的开头与收尾都先回了主页，两处都能换页面：进店前之后三处入口都先回主页，离店后是任务的最后一步。
     这两次读数是拆金币、天赋神药的唯一依据，缺一次那一样就拆不了。读不到的项记空；出错只记日志。"""
-    record, tried = _read_around(context, label, "顶栏", here=True, roam=True, missing=_bar_missing,
-                                 read=lambda _: read_currency(context, diamond_detail=False))
+    record, tried = read_top_bar(context, label)
     if record is None:
         return
     try:
@@ -321,6 +327,26 @@ def _report(label: str, *, show: bool = False) -> None:
             _open(result["latest"])
     except Exception as exc:
         mfaalog.warning(f"[Ledger] ⚠️ {label}：报表没出成（不影响任务）：{exc}")
+
+
+def ledger_on() -> bool:
+    """库存记账此刻开没开。读不出设置按没开算，并说一声——按没开算的那次刷粉不会进账。"""
+    try:
+        return bool(ledger_config.ledger_options(current_session())["scan"])
+    except Exception as exc:
+        mfaalog.warning(f"[Ledger] ⚠️ 记账设置没读成，这一次按没开记账算：{exc}")
+        return False
+
+
+def refresh_report(label: str) -> None:
+    """记账位置之外留了新凭证（刷粉的前后读数与摘要）之后重出一次报表；记账或报表关着就不出。"""
+    try:
+        options = ledger_config.ledger_options(current_session())
+    except Exception as exc:
+        mfaalog.warning(f"[Ledger] ⚠️ {label}：记账设置没读成，报表不出：{exc}")
+        return
+    if options["scan"] and options["report"]:
+        _report(label)
 
 
 def _run(context: Context, argv: CustomAction.RunArg) -> None:

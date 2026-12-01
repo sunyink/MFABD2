@@ -4,20 +4,21 @@
 商店逐笔记录），段怎么划、算谁的都在这里现算；规则改了重算即可，不迁移数据。
 
 账的组成：
-    scans      记账盘点（带 origin 的 inventory_scan），按时刻排；每次盘点是一个时点
-    intervals  相邻两次记账盘点之间的一段：归属（daily / collect / shop / exchange / outside / mixed）、标志、跑过的任务、逐笔记录、
+    scans      记账盘点（带 origin 的 inventory_scan，以及刷粉一次执行开始、结束的那两次），按时刻排；每次盘点是一个时点
+    intervals  相邻两次记账盘点之间的一段：归属（daily / collect / shop / exchange / powder / outside / mixed）、标志、跑过的任务、逐笔记录、
                落在这一段的各次进卡读到的掉落（loot，凭证 collect_loot，按第一个采集点的时刻归段）；
                有商店兑换的段另带 exchange（兑换前后两次顶栏读数之差，同一段里兑换与套利按类别拆时用）
     items      每样东西自己的读数链：相邻两次「读到它」的盘点之间是一段变化
     tail       最后一次盘点之后还没盘掉的活动
     token_visits  主页面商店每进一次店一行：店名、进店与离店的代币余额（凭证 token_balance）
+    powder_runs   刷粉每执行一次一行：开始、结束是哪两次盘点，怎么结束的，做掉、买进、打到的数（凭证 powder_run）
 """
 
 from datetime import datetime, timezone
 
 from .ledger_rules import GAP_SECONDS, _connected, game_day
 
-RULE_VERSION = 9   # 3：吸取分卡产出；4：存货没盘全时退出重扫，重扫的读数并进原来那次盘点；5：回读库存确认的出售按报价记金币，取不到记未知
+RULE_VERSION = 10  # 3：吸取分卡产出；4：存货没盘全时退出重扫，重扫的读数并进原来那次盘点；5：回读库存确认的出售按报价记金币，取不到记未知
                    # 6：跨过开始那天结账盘点的一笔变化，记成补上读数那天的期初调整（inventory_report，U67-1）
                    # 7：一日的账只算到当天最后一盘，定稿等于最后一次记账；定稿的表带期末余额，下一日第一盘与它的差额
                    #    全部记成期初调整，隔夜那一段不再归上一日（inventory_report，U75、U76）
@@ -25,6 +26,8 @@ RULE_VERSION = 9   # 3：吸取分卡产出；4：存货没盘全时退出重扫
                    #    金币与天赋神药按兑换前后两次顶栏读数拆；B 类跨过吸取、套利段的一笔整笔归兑换（代币商店接入计划 §2）
                    # 9：连续的跨日段（同一会话、接得上、没有名单外任务）整段并入开始那天，期末取换日后那一盘；
                    #    换日切点（cutoff）标记与始标记一样定区间类型；换日后的补买花费移到次日（inventory_report，U82）
+                   # 10：刷粉（powder_run 指回的开始、结束两次盘点）接在当时还没结账的那一期末尾，成单独一段；
+                   #     它不属于日常那条盘点链：不开新的一天、不触发结账；收益表里列投资活动、不计入损益（U86）
 # 顶栏货币在账里的名字 → 货币读数里的字段。
 CURRENCY = (("金币", "gold"), ("钻石", "diamond"), ("钻石（免费）", "diamond_free"),
             ("钻石（付费）", "diamond_paid"), ("天赋神药", "tonic"))
@@ -32,6 +35,7 @@ CURRENCY_SCOPE = "$"
 # 商店兑换前后各读一次的顶栏：这两样按读数之差从同一段里拆给兑换（代币商店接入计划 §2.2）。
 EXCHANGE_BAR = (("金币", "gold"), ("天赋神药", "tonic"))
 EXCHANGE = "exchange"
+POWDER = "powder"
 # 周期完成记录里属于采集卡带的键名前缀（剧情、活动、角色卡带）；别的是日常任务之类的完成记录。
 CARD_PREFIXES = ("Story_", "Event_", "Character_")
 # 判成 0 的读数夹在两次相同的读数之间、数量不小于它，就当作那次盘点漏读（做账参数，改了重算）。
@@ -86,6 +90,8 @@ def dedupe(vouchers) -> list:
         elif kind == "token_balance":
             key = (kind, event.get("session"), (event.get("task") or {}).get("task_id"), event.get("shop"),
                    event.get("phase"), event.get("at"))
+        elif kind == "powder_run":
+            key = (kind, event.get("run"), event.get("phase"))
         else:
             key = (kind, event.get("observed_at"), event.get("reason"), reference.get("scan_id"), reference.get("page"),
                    tuple(sorted(event.get("quantities") or event.get("items") or ())))
@@ -108,20 +114,66 @@ def _duration(event) -> float:
     return 0.0 if at is None or started is None else max(at - started, 0.0)
 
 
-def _scan_rows(events, currencies) -> list:
-    """记账盘点，按时刻排。存货没盘全时同一位置会退出背包重扫（origin.retry_of 指回原来那次）：
-    重扫补上的读数并进原来那次，它不另算一次盘点——两次之间什么也没干，分成两个边界只会让补上的东西跨进一个空区间。"""
-    scans = [event for event in events if event.get("kind") == "inventory_scan" and isinstance(event.get("origin"), dict)
-             and ts(event.get("finished_at")) is not None]
-    parents = {event.get("scan_id") for event in scans if not event["origin"].get("retry_of")}
-    retries = {}
-    for event in scans:
-        if event["origin"].get("retry_of") in parents:
-            retries.setdefault(event["origin"]["retry_of"], []).append(event)
+def _powder_rows(events) -> list:
+    """刷粉每执行一次留两条 powder_run：动手消耗之前一条（开始读数是哪次盘点、当时记账开没开、方案摘要），
+    做完或中途停下时一条（怎么结束的、结束读数是哪次盘点、做掉与买进打到的数）。按编号配成一行，按开始时刻排。
+    只有结束那条的不成行；只有开始那条的（进程中途没了）照列，结束各项为空。"""
+    pairs = {}
+    for event in events:
+        if event.get("kind") == "powder_run" and event.get("run") and event.get("phase") in ("begin", "end"):
+            pairs.setdefault(event["run"], {})[event["phase"]] = event
     rows = []
-    for event in scans:
-        if event["origin"].get("retry_of") in parents:
+    for run, pair in pairs.items():
+        begin, end = pair.get("begin"), pair.get("end") or {}
+        at = ts(begin.get("at")) if begin else None
+        if at is None:
             continue
+        task = begin.get("task") or {}
+        rows.append({"run": run, "at": at, "ended": ts(end.get("at")), "session": begin.get("session"),
+                     "task_id": task.get("task_id"), "entry": task.get("entry") or "", "ledger": bool(begin.get("ledger")),
+                     "open": begin.get("scan_id"), "close": end.get("scan_id"),
+                     "outcome": end.get("outcome"), "reason": end.get("reason"),
+                     "setting": begin.get("setting") or {}, "plan": begin.get("plan") or {},
+                     "made": end.get("made") or {}, "tonic_bought": end.get("tonic_bought") or {},
+                     "hunts": end.get("hunts") or {}})
+    rows.sort(key=lambda row: row["at"])
+    return rows
+
+
+def _scan_rows(events, currencies, runs=()) -> list:
+    """记账盘点，按时刻排。存货没盘全时同一位置会退出背包重扫（origin.retry_of 指回原来那次）：
+    重扫补上的读数并进原来那次，它不另算一次盘点——两次之间什么也没干，分成两个边界只会让补上的东西跨进一个空区间。
+
+    刷粉一次执行开始、结束的那两次盘点（powder_run 指回的、当时库存记账开着的）也是边界，但不属于日常那条盘点链：
+    它只接在当时还没结账的那一期末尾——游戏日取它前面最近一次别的记账盘点的，不开新的一天、也不让上一天结账；
+    前面没有可接的就不当边界。它只找那几样东西，记录里的扫描类型不代表盘了整类：范围留空，没读的东西按「不扫」跨过去。"""
+    powder = {}
+    for run in runs:
+        if run["ledger"] and run["open"]:
+            powder[run["open"]] = (run, "begin")
+            if run["close"]:
+                powder[run["close"]] = (run, "end")
+
+    def origin_of(event):
+        if isinstance(event.get("origin"), dict):
+            return event["origin"]
+        run, mark = powder[event["scan_id"]]
+        return {"mark": mark, "type": POWDER, "node": None, "session": run["session"],
+                "task": {"entry": run["entry"], "task_id": run["task_id"]}}
+
+    scans = [(event, origin_of(event)) for event in events
+             if event.get("kind") == "inventory_scan" and ts(event.get("finished_at")) is not None
+             and (isinstance(event.get("origin"), dict) or event.get("scan_id") in powder)]
+    parents = {event.get("scan_id") for event, origin in scans if not origin.get("retry_of")}
+    retries = {}
+    for event, origin in scans:
+        if origin.get("retry_of") in parents:
+            retries.setdefault(origin["retry_of"], []).append(event)
+    rows = []
+    for event, origin in scans:
+        if origin.get("retry_of") in parents:
+            continue
+        run = powder.get(event.get("scan_id"), (None, None))[0] if not isinstance(event.get("origin"), dict) else None
         at = ts(event.get("finished_at")) or 0.0   # 上面已滤掉没有时刻的
         readings, unknown = _counted(event), set(event.get("unknown") or ())
         read, absent = len(event.get("quantities") or {}), len(event.get("absent") or ())
@@ -142,23 +194,35 @@ def _scan_rows(events, currencies) -> list:
         started = ts(event.get("started_at")) or at
         rows.append({
             "scan_id": event.get("scan_id"), "seq": event.get("seq"), "at": at, "started": min(started, at),
-            "day": game_day(at), "label": event.get("label"), "origin": event["origin"],
-            "scope": list(event.get("scope") or ()),
+            "day": game_day(at), "label": event.get("label"), "origin": origin,
+            "powder": run["run"] if run else None,
+            "scope": [] if run else list(event.get("scope") or ()),
             "complete": bool(event.get("complete")) or (bool(again) and not unknown),
             "termination": event.get("termination"), "pages": pages,
             "seconds": round(at - min(started, at) + extra), "read": read, "absent": absent,
             "unknown": sorted(unknown), "retried": len(again), "currency_read": bool(currency), "readings": readings})
     rows.sort(key=lambda row: (row["at"], row["seq"] or 0))
-    for number, row in enumerate(rows, 1):
+    kept, day, opened = [], None, set()
+    for row in rows:
+        if row["powder"] is None:
+            day = row["day"]
+        elif day is None or (row["origin"]["mark"] == "end" and row["powder"] not in opened):
+            continue   # 前面没有可接的那一期；或开始那次没接上，结束那次也不单独当边界
+        else:
+            row["day"] = day
+            if row["origin"]["mark"] == "begin":
+                opened.add(row["powder"])
+        kept.append(row)
+    for number, row in enumerate(kept, 1):
         row["id"] = f"S{number}"
-    return rows
+    return kept
 
 
 def _origin_key(origin: dict):
     return origin.get("session"), (origin.get("task") or {}).get("task_id"), origin.get("node"), origin.get("mark")
 
 
-def _mark_rows(events, scans) -> list:
+def _mark_rows(events, scans, runs=()) -> list:
     marks = []
     for event in events:
         at = ts(event.get("at"))
@@ -180,6 +244,21 @@ def _mark_rows(events, scans) -> list:
                 owner = mark
         if owner is not None:
             owner["scan"] = index
+    # 刷粉不经记账位置、不留 ledger_mark：它开始、结束的两次盘点各补一条标记，之后与别的类型走同一套划段。
+    # 没有结束读数的（中途停下、结束那次没盘成）只有始标记，那一段照「未正常结束」处理。
+    by_run = {run["run"]: run for run in runs}
+    for index, scan in enumerate(scans):
+        if scan.get("powder") is None:
+            continue
+        origin, run = scan["origin"], by_run[scan["powder"]]
+        task = {"entry": run["entry"], "task_id": run["task_id"]}
+        # 这个任务的起止没有别的标记替它带：始标记自己带上——从开始读数算起，到结束那条记录为止
+        span = [{**task, "start": iso(scan["started"]), "end": None if run["ended"] is None else iso(run["ended"]),
+                 "status": run["outcome"]}] if origin["mark"] == "begin" else []
+        marks.append({"mark": origin["mark"], "type": POWDER, "at": scan["started"], "session": origin.get("session"),
+                      "task_id": task["task_id"], "entry": task["entry"], "node": None, "cards": None, "tasks": span,
+                      "scan": index, "run": scan["powder"]})
+    marks.sort(key=lambda row: row["at"])
     return marks
 
 
@@ -463,12 +542,12 @@ def _intervals(scans, marks, tasks, events, quiet, gap, visits=(), bars=None):
         else:
             kind = "mixed"
         flags = []
-        if kind in ("collect", "shop"):
+        if kind in ("collect", "shop", POWDER):
             ended = {(mark["session"], mark["task_id"]) for mark in marks if mark["mark"] == "end" and mark["type"] == kind}
             # 只看本类型的始标记：商店兑换的始标记是事后留的，本来就没有结束标记。
             if any((mark["session"], mark["task_id"]) not in ended for mark in begins if mark["type"] == kind):
                 flags.append("abnormal_end")
-        if kind in ("daily", "collect", "shop", EXCHANGE) and not _settled(shown, closing, tasks, gap):
+        if kind in ("daily", "collect", "shop", EXCHANGE, POWDER) and not _settled(shown, closing, tasks, gap):
             flags.append("unsettled")
         exchange = _exchange(begins, kind, opening, tasks, bars or {}, gap) if kind in ("shop", EXCHANGE) else None
         if exchange and not exchange["anchored"]:
@@ -488,7 +567,10 @@ def _intervals(scans, marks, tasks, events, quiet, gap, visits=(), bars=None):
             "kind": kind, "types": types, "flags": flags, "tasks": brief,
             "strangers": [task["entry"] for task in strangers], "cards": cards, "sessions": len(sessions),
             "closed_by": closing["origin"].get("mark"), "book": _book(events, opening["at"], closing["at"]),
-            "loot": _visits_between(visits, opening["at"], closing["at"]), "exchange": exchange, "attach": attach})
+            "loot": _visits_between(visits, opening["at"], closing["at"]), "exchange": exchange, "attach": attach,
+            # 刷粉的一段：是哪几次执行；它只动开始那次读过的那几样（材料、精炼粉末、顶栏货币），别的东西跨过它时不算数
+            "powder": [mark["run"] for mark in begins if mark["type"] == POWDER] or None,
+            "tracked": sorted(opening["readings"]) if kind == POWDER else None})
     return intervals, tail
 
 
@@ -586,11 +668,17 @@ def build_ledger(vouchers, *, catalog=None, quiet=(), gap: float = GAP_SECONDS) 
     for event in events:
         if event.get("kind") == "currency_reading" and event.get("scan_id"):
             currencies[event["scan_id"]] = event   # 同一次盘点读了多回，取后写入的
-    scans = _scan_rows(events, currencies)
-    marks = _mark_rows(events, scans)
+    runs = _powder_rows(events)
+    scans = _scan_rows(events, currencies, runs)
+    marks = _mark_rows(events, scans, runs)
     tasks = _task_rows(marks, scans)
     intervals, tail = _intervals(scans, marks, tasks, events, quiet, gap, _loot_rows(events), _exchange_bars(events))
     public = [{key: value for key, value in scan.items() if key != "started"} | {
         "at": iso(scan["at"]), "started_at": iso(scan["started"]), "ts": scan["at"]} for scan in scans]
+    placed = {(scan["powder"], scan["origin"]["mark"]): scan["id"] for scan in scans if scan.get("powder")}
+    powder_runs = [{**{key: value for key, value in run.items() if key not in ("open", "close")},
+                    "at": iso(run["at"]), "ended": None if run["ended"] is None else iso(run["ended"]),
+                    "open": placed.get((run["run"], "begin")), "close": placed.get((run["run"], "end"))} for run in runs]
     return {"rule_version": RULE_VERSION, "gap_seconds": gap, "scans": public, "intervals": intervals,
-            "items": _chains(scans, catalog or {}, intervals), "tail": tail, "token_visits": _token_visits(events)}
+            "items": _chains(scans, catalog or {}, intervals), "tail": tail, "token_visits": _token_visits(events),
+            "powder_runs": powder_runs}
