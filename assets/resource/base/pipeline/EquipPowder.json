@@ -18,7 +18,21 @@
         "action": "Custom",
         "custom_action": "EquipPowderPlan",
         "post_delay": 0,
+        "next": [
+            "EquipPowder_End",
+            "[JumpBack]Global_ToSandBox"
+        ],
         "focus": "EM.刷粉：读库存、出方案"
+    },
+    "EquipPowder_End": {
+        "desc": "刷粉正常做完（只出方案、演练或执行）回到箱庭再结束：认到箱庭就退栈；不在箱庭（制作页、快速狩猎大地图）由上一层 [JumpBack]Global_ToSandBox 回来再认。中途停下不经过这里",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "EM.刷粉结束"
     },
     "Agt_EquipPowder_Config": {
         "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、神药不够时买不买、执行方式、米饭补给与米饭保留量。由 interface 的刷粉选项改写",
@@ -1091,13 +1105,16 @@
         ]
     },
     "Agt_EquipPowder_Hunt_Count_Ocr": {
-        "desc": "【Py引用·纯识别】弹窗里「狩猎 N 次」",
+        "desc": "【Py引用·纯识别】弹窗里「狩猎 N 次」。次数超过 20 弹窗撑高，框里会多出下一行「5N次一般怪物 N次首领怪物」（每次 6 碗米饭固定 5 小怪 1 首领），而且它更靠左、排在前面，所以只收「狩猎…次」那一行",
         "recognition": "OCR",
         "roi": [
             520,
             215,
             240,
             50
+        ],
+        "expected": [
+            "狩[猎獵]\\s*[\\d,，.．]+\\s*次"
         ],
         "replace": [
             [
