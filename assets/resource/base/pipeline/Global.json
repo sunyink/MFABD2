@@ -166,7 +166,6 @@
         "on_error": [
             "[JumpBack]StartGame_Special",
             "[JumpBack]StartGame_PVPSet",
-            "[JumpBack]StartGame_AbnormalBattle_Check",
             "[JumpBack]PVP_PVPMes",
             "[JumpBack]PVP_PVPMes2",
             "[JumpBack]PVP_PerOperationsMain_Error",

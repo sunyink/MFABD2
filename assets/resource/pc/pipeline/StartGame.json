@@ -60,9 +60,6 @@
             0.8
         ]
     },
-    "StartGame_Special": {
-        "desc": "另类赛季奖励接收[已适配,黄金竞技场]"
-    },
     "StartGame_Setup_SoundTurnOff_Start": {
         "desc": "[PC端改设置影响游玩]在下载前关闭游戏声音,节省资源和流量",
         "roi": [
