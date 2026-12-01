@@ -14,6 +14,9 @@ EquipPowderPlan（任务入口用）：在箱庭读顶栏金币与天赋神药�
 前后读数（不看库存记账开没开，一律存档）：开始读一次五种材料、精炼粉末与顶栏；执行方式为「执行」时做完回箱庭再读一次。
 执行的那次另存两条 powder_run：动手前一条（开始读数是哪次盘点、方案摘要），做完或中途停下时一条（实际做掉、买进、
 打到的数，结束读数是哪次盘点；中途停下不补读）。记账报表凭它把这一段单列成「刷粉」，推荐档位凭它扣掉刷粉自己的进出。
+
+推荐档位（只写进日志，不改用户选的）：本账号有相隔一周以上的库存历史时，按每周净进的金币与材料给一个建议（utils/equip_history.py
+取历史线、utils/equip_plan.recommend 出建议）；历史不够或算不出就写明原因。
 """
 
 import json
@@ -28,13 +31,15 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-from utils import mfaalog, task_journal
+from utils import equip_history, inventory_report_output, mfaalog, task_journal
 from utils.equip_data import (
     BATCH_MAX, GOLD_BY_LEVEL, MATERIALS as MATERIALS_ORDER, MAX_LEVEL, MIN_LEVEL, MODE_LEVELS, POWDER_BY_LEVEL,
     RECIPE_BY_KEY,
 )
-from utils.equip_plan import KNOWN_RECIPES, build_powder_plan
-from utils.inventory_store import save_currency_reading, save_powder_run, utc_now
+from utils.equip_plan import KNOWN_RECIPES, build_powder_plan, recommend
+from utils.inventory_ledger import build_ledger
+from utils.inventory_store import get_events, save_currency_reading, save_powder_run, utc_now
+from utils.persistent_store import PersistentStore
 
 from .bag_scan import run_bag_scan
 from .currency_read import read_currency
@@ -50,6 +55,8 @@ POWDER_NAME = "精炼粉末"
 READ_TARGETS = [*MATERIAL_NAMES.values(), POWDER_NAME]
 READ_SCOPE = ["B", "C"]
 OPEN_LABEL, CLOSE_LABEL = "刷粉开始", "刷粉结束"
+# 推荐档位看这几样的每周进账：求解器的键 → 账里的名字。
+INCOME_NAMES = {"gold": "金币", **MATERIAL_NAMES}
 MODE_NAMES = {"conserve": "温存金币", "deep": "尽量多粉"}
 STOP_NAMES = {"cash": "金币用到保留量", "tonic": "库存神药用到保留量", "materials": "材料做完",
               "level": "+4 档按设计不做 5 药件"}
@@ -989,6 +996,75 @@ def report_plan(stock, result, other):
                      f"{alt['powder'] - plan['powder']:,}），要买 {alt['tonic']['purchased']:,} 瓶")
 
 
+def income_history(stock, now):
+    """本账号每周净进多少金币与材料（equip_history.weekly_income 的结果）。历史线取库存记账定稿日表的期末余额与凭证
+    （没有定稿表的日子从凭证做账取），退路是刷粉自己存下的前后读数；最远往前看 MAX_DAYS 天。"""
+    folder, account = getattr(PersistentStore, "CONFIG_DIR", None), PersistentStore._current_account_id
+    if folder is None:
+        raise RuntimeError("存档目录还没定下来")
+    since = equip_history.day_of(now - (equip_history.MAX_DAYS + 1) * equip_history.DAY)
+    vouchers = inventory_report_output.load_vouchers(folder, account, since=since, hot=get_events())
+    balances = inventory_report_output.final_balances(folder, account, since=since)
+    scans = equip_history.powder_scans(vouchers)
+    return equip_history.weekly_income(
+        now, stock, INCOME_NAMES, equip_history.daily_points(balances, build_ledger(vouchers)),
+        equip_history.powder_points(scans), equip_history.powder_runs(vouchers, scans))
+
+
+def _weeks_text(weeks) -> str:
+    return "做不完" if weeks is None else "现在就够" if not weeks else f"约 {weeks:g} 周"
+
+
+def advice_lines(income, advice, request) -> list:
+    """推荐档位写进日志的两行：建议，与它的依据（起止、周数、每周净进、富余倍数、各级存货做完要多久）。"""
+    weekly, suggest = income["weekly"], advice["suggest"]
+    same = (suggest["mode"], suggest["level"]) == (request["mode"], request["level"])
+    first = (f"推荐档位：{MODE_NAMES[suggest['mode']]} +{suggest['level']}"
+             + ("，与你选的一致" if same else f"（你选的是{MODE_NAMES[request['mode']]} +{request['level']}，不会替你改）"))
+    if weekly["gold"] <= 0:
+        first += "；这段时间金币净减少"
+    sources = {item["source"] for item in income["items"].values()}
+    where = "日常记账的期末数" if sources == {"daily"} else "刷粉自己的前后读数" if sources == {"powder"} \
+        else "日常记账的期末数，缺的用刷粉自己的读数"
+    ratio = advice["surplus_ratio"]
+    second = (f"依据 {equip_history.day_of(income['since'])[5:]} 起 {income['weeks']:.1f} 周的库存历史（{where}）："
+              f"每周净进金币 {weekly['gold']:,}；每周新进 "
+              + "、".join(f"{MATERIAL_NAMES[key]} {weekly[key]:,}" for key in MATERIAL_NAMES)
+              + ("；每周没有新进材料" if ratio is None else f"；金币是每周新进材料做到 +5 所需的 {ratio:g} 倍")
+              + "；存货做完："
+              + "、".join(f"+{level} {_weeks_text(advice['weeks_to_clear'][str(level)])}" for level in MODE_LEVELS["deep"]))
+    return [first, second]
+
+
+def report_advice(stock, request, now=None):
+    """推荐档位：有相隔一周以上的库存历史才给；历史不够、或中间有一次刷粉算不出花了多少，就写明原因。
+    只写日志，不改用户选的档位；出什么错都不拦方案。"""
+    try:
+        now = time.time() if now is None else now
+        income = income_history(stock, now)
+        if not income["ok"]:
+            names = "、".join(income["names"])
+            if income["reason"] == "short":
+                age = "还没有更早的读数" if income["at"] is None else f"最早的在 {(now - income['at']) / equip_history.DAY:.0f} 天前"
+                why = (f"{names}还没有相隔 {equip_history.MIN_DAYS} 天以上的读数（{age}）。先按你选的档位做；"
+                       "开着库存记账跑日常、或隔一周再刷粉时就有了")
+            else:
+                why = f"{equip_history.day_of(income['at'])[5:]} 那次刷粉没留下结束记录，这段时间它在{names}上花掉多少算不出"
+            trail("advice", ok=False, reason=income["reason"], names=income["names"])
+            mfaalog.info(f"[EquipPowder] 这次不给推荐档位：{why}")
+            return
+        weekly = income["weekly"]
+        advice = recommend(request, max(0, weekly["gold"]), {key: max(0, weekly[key]) for key in MATERIAL_NAMES})
+        trail("advice", ok=True, weekly=weekly, weeks=round(income["weeks"], 2),
+              items={key: {k: item[k] for k in ("from", "to", "spent", "source")} | {"from_day": equip_history.day_of(item["from_at"])}
+                     for key, item in income["items"].items()},
+              surplus_ratio=advice["surplus_ratio"], weeks_to_clear=advice["weeks_to_clear"], suggest=advice["suggest"])
+        for line in advice_lines(income, advice, request):
+            mfaalog.info(f"[EquipPowder] {line}")
+    except Exception as exc:
+        mfaalog.warning(f"[EquipPowder] 推荐档位没算成（不影响方案）：{exc}")
+
+
 @AgentServer.custom_action("EquipPowderPlan")
 class EquipPowderPlan(CustomAction):
     """任务主体：读库存 → 求方案 → 按执行方式只出方案 / 演练 / 执行。"""
@@ -1013,9 +1089,11 @@ class EquipPowderPlan(CustomAction):
             if type(buy) is not bool:
                 raise ValueError(f"买神药设置不对: {buy!r}")
             recipes = list(op_config["recipes"])
-            result = build_powder_plan(plan_request(stock, config, recipes, farm=farm, buy_tonic=buy))
+            request = plan_request(stock, config, recipes, farm=farm, buy_tonic=buy)
+            result = build_powder_plan(request)
             report_plan(stock, result,
                         build_powder_plan(plan_request(stock, config, recipes, farm=farm, buy_tonic=not buy)))
+            report_advice(stock, request)
             plan = result["plan"]
             for key in (k for k in KNOWN_RECIPES if k not in recipes):      # 操作器还做不了的配方：只报能多得多少
                 more = build_powder_plan(plan_request(stock, config, recipes + [key], farm=farm, buy_tonic=buy))["plan"]

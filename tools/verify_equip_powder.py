@@ -270,5 +270,67 @@ class PowderRecordTests(unittest.TestCase):
         self.assertEqual(rehearsal.summary()["tonic_bought"], {"bottles": 0, "gold": 0})
 
 
+class AdviceTests(unittest.TestCase):
+    """推荐档位接进任务：有一周以上的库存历史就在日志里给建议与依据，不够就写原因；都不拦方案。"""
+
+    STOCK = {"leather": 70_000, "cloth": 80_000, "peat": 34_000, "wood": 45_000, "iron": 64_000,
+             "gold": 50_000_000, "tonic": 400_000}
+    NOW = START.timestamp()
+
+    def setUp(self):
+        self.lines, self.balances, self.vouchers = [], {}, []
+        for target, attribute, value in (
+                (powder, "PersistentStore", SimpleNamespace(CONFIG_DIR="store", _current_account_id="7")),
+                (powder, "get_events", lambda: []),
+                (powder.inventory_report_output, "load_vouchers", lambda folder, account, since=None, hot=None: self.vouchers),
+                (powder.inventory_report_output, "final_balances", lambda folder, account, since=None: self.balances),
+                (powder.mfaalog, "info", self.lines.append),
+                (powder.mfaalog, "warning", self.lines.append),
+                (powder, "trail", lambda event, **fields: None)):
+            patcher = patch.object(target, attribute, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def request(self, mode="conserve", level=5):
+        config = {"mode": mode, "level": level, "gold_reserve": 5_000_000, "wood_reserve": 10_000, "tonic_reserve": 100_000}
+        return powder.plan_request(dict(self.STOCK), config, list(powder.KNOWN_RECIPES))
+
+    def closing(self, days_ago, **quantities):
+        """days_ago 天前的一张定稿日表：金币与五种材料的期末余额。"""
+        at = datetime.fromtimestamp(self.NOW - days_ago * 86400, timezone.utc)
+        self.balances[at.date().isoformat()] = {
+            name: {"quantity": quantities[key], "at": at.isoformat(timespec="seconds")}
+            for key, name in powder.INCOME_NAMES.items()}
+
+    def test_advice_and_its_grounds_go_to_the_log(self):
+        self.closing(28, gold=10_000_000, leather=62_000, cloth=72_000, peat=26_000, wood=37_000, iron=56_000)
+        powder.report_advice(dict(self.STOCK), self.request(), now=self.NOW)
+        advice, grounds = self.lines
+        self.assertIn("推荐档位：尽量多粉 +", advice)                         # 每周净进 1000 万金币，材料每周才 2000
+        self.assertIn("你选的是温存金币 +5，不会替你改", advice)
+        for text in ("依据 11-03 起 4.0 周的库存历史（日常记账的期末数）", "每周净进金币 10,000,000", "普通皮革 2,000",
+                     "铁矿石 2,000", "倍", "存货做完：+6 ", "+9 "):
+            self.assertIn(text, grounds)
+
+    def test_shrinking_gold_is_said_out_loud(self):
+        self.closing(14, gold=60_000_000, leather=62_000, cloth=72_000, peat=26_000, wood=37_000, iron=56_000)
+        powder.report_advice(dict(self.STOCK), self.request("conserve", 4), now=self.NOW)
+        self.assertIn("推荐档位：温存金币 +4，与你选的一致；这段时间金币净减少", self.lines[0])
+        self.assertIn("每周净进金币 -5,000,000", self.lines[1])
+
+    def test_short_history_gives_the_reason_instead(self):
+        self.closing(3, gold=49_000_000, leather=62_000, cloth=72_000, peat=26_000, wood=37_000, iron=56_000)
+        powder.report_advice(dict(self.STOCK), self.request(), now=self.NOW)
+        line, = self.lines
+        self.assertIn("这次不给推荐档位", line)
+        self.assertIn("还没有相隔 7 天以上的读数（最早的在 3 天前）", line)
+
+    def test_failure_never_blocks_the_plan(self):
+        with patch.object(powder.inventory_report_output, "load_vouchers", side_effect=OSError("读不到")):
+            powder.report_advice(dict(self.STOCK), self.request(), now=self.NOW)
+        line, = self.lines
+        self.assertIn("推荐档位没算成（不影响方案）", line)
+
+
 if __name__ == "__main__":
     unittest.main()
