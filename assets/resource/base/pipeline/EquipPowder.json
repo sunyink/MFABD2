@@ -511,9 +511,26 @@
         "action": "Click",
         "timeout": 180000,
         "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
             "EquipPowder_Result"
         ],
         "focus": "EM.刷粉.执行一批"
+    },
+    "EquipPowder_Achievement_Wait": {
+        "desc": "顶上的成就横幅（左边「成就」）：等 1 秒回来再看，直到它自己消失。它和结果框同时出来，会盖住右上的金币图标与金币首位；Python 每批点「强化」前清命中计数",
+        "max_hit": 15,
+        "recognition": "OCR",
+        "roi": [
+            345,
+            22,
+            110,
+            36
+        ],
+        "expected": [
+            "成就"
+        ],
+        "pre_delay": 0,
+        "post_delay": 1000
     },
     "EquipPowder_Result": {
         "desc": "强化结果框（标题「强化结果」）；退栈点",
@@ -776,36 +793,71 @@
             ]
         }
     },
-    "Agt_EquipPowder_Gold_Ocr": {
-        "desc": "【Py引用·纯识别】弹窗与结果框开着时右上的金币，执行前后各读一次核扣款",
-        "recognition": "OCR",
-        "roi": [
-            950,
-            35,
-            115,
-            24
-        ],
-        "replace": [
-            [
-                "[,，.．]",
-                ""
-            ]
-        ]
-    },
-    "Agt_EquipPowder_Tonic_Ocr": {
-        "desc": "【Py引用·纯识别】右上的天赋神药，执行前后各读一次核用量",
-        "recognition": "OCR",
-        "roi": [
-            1095,
-            35,
-            90,
-            24
-        ],
-        "replace": [
-            [
-                "[,，.．]",
-                ""
-            ]
+    "Agt_EquipPowder_Bar_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗与结果框开着时右上的金币与神药，执行前后各读一次核扣款与用量；四项依次是神药图标、金币、神药、金币图标。这一栏靠右排、位数多了整排左移，所以先认神药图标，左边是金币、右边是神药；金币图标认不到说明被挡住（成就横幅等），整项不算命中，宁可读不到也不读错",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "TonicIcon",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    900,
+                    20,
+                    260,
+                    56
+                ],
+                "template": [
+                    "Currency/Tonic.png"
+                ],
+                "threshold": 0.9
+            },
+            {
+                "recognition": "OCR",
+                "roi": "TonicIcon",
+                "roi_offset": [
+                    -150,
+                    -8,
+                    128,
+                    16
+                ],
+                "replace": [
+                    [
+                        "[,，.．]",
+                        ""
+                    ]
+                ],
+                "threshold": 0.7
+            },
+            {
+                "recognition": "OCR",
+                "roi": "TonicIcon",
+                "roi_offset": [
+                    20,
+                    -8,
+                    102,
+                    16
+                ],
+                "replace": [
+                    [
+                        "[,，.．]",
+                        ""
+                    ]
+                ],
+                "threshold": 0.7
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    840,
+                    20,
+                    240,
+                    56
+                ],
+                "template": [
+                    "Currency/Gold.png"
+                ],
+                "threshold": 0.9
+            }
         ]
     },
     "Agt_EquipPowder_Result_Ocr": {

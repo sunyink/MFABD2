@@ -179,13 +179,22 @@ class PowderOperator:
             previous = value
         return previous
 
-    def number(self, node, parse=None):
-        """连续两张截图读到同一个数才接受。"""
+    def sub_texts(self, node, image):
+        """And 节点每项子识别过滤后的文字，按 all_of 的顺序；没命中返回空。"""
+        result = self.recognize(node, image)
+        if not result.hit or not isinstance(result.raw_detail, list):
+            return []
+        return [[item.get("text", "") for item in ((sub.get("detail") or {}).get("filtered") or [])]
+                for sub in result.raw_detail]
+
+    def number(self, node, parse=None, subs=False):
+        """连续两张截图读到同一个数才接受。subs：节点是 And，交给 parse 的是各子识别的文字。"""
         previous, reason = None, f"{node} 没读到数"
         for attempt in range(self.read_attempts):
             if attempt:
                 time.sleep(self.read_interval)
-            texts = self.texts(node, self.capture())
+            image = self.capture()
+            texts = self.sub_texts(node, image) if subs else self.texts(node, image)
             try:
                 value = parse(texts) if parse else _single(texts, node)
             except ValueError as exc:
@@ -326,6 +335,10 @@ class PowderOperator:
                 return value
             x += round((count - value) * per)
 
+    def bar(self):
+        """右上的（金币, 神药）。"""
+        return self.number("Agt_EquipPowder_Bar_Ocr", _bar, subs=True)
+
     def check_quote(self, level, count):
         total = self.number("Agt_EquipPowder_Total_Ocr", _total)
         quote = self.number("Agt_EquipPowder_Quote_Ocr")
@@ -338,8 +351,7 @@ class PowderOperator:
 
     # ---------- 执行 ----------
     def execute(self, recipe, level, count, quote):
-        gold0 = self.number("Agt_EquipPowder_Gold_Ocr")
-        tonic0 = self.number("Agt_EquipPowder_Tonic_Ocr")
+        gold0, tonic0 = self.bar()
         if self.tonic:
             if tonic0 != self.tonic["stock"]:
                 mfaalog.info(f"[EquipPowder] 神药实读 {tonic0:,}，预计 {self.tonic['stock']:,}，按实读")
@@ -350,6 +362,7 @@ class PowderOperator:
         if gold0 - self.gold_reserve < quote:
             self.cancel()
             raise StopRun(f"金币 {gold0:,} 扣掉保留量 {self.gold_reserve:,} 后不够本批报价 {quote:,}")
+        self.context.clear_hit_count("EquipPowder_Achievement_Wait")    # 它的 max_hit 在整个任务里累计，每批清零
         hits = self.task("EquipPowder_Confirm")
         if "EquipPowder_Confirm" not in hits:
             self.cancel()
@@ -358,8 +371,7 @@ class PowderOperator:
         if "EquipPowder_Result" not in hits:
             raise StopRun("点了「强化」没等到结果框，本批结果不明；不重做，停在这里等人看")
         made = _numbers(self.texts("Agt_EquipPowder_Result_Ocr", self.capture()))
-        gold1 = self.number("Agt_EquipPowder_Gold_Ocr")
-        tonic1 = self.number("Agt_EquipPowder_Tonic_Ocr")
+        gold1, tonic1 = self.bar()
         if "EquipPowder_Result_Close" not in self.task("EquipPowder_Result_Close"):
             raise StopRun("结果框没关掉")
         spent_tonic = count * RECIPE_BY_KEY[recipe].tonic
@@ -467,10 +479,15 @@ class PowderOperator:
                 self.cancel()
                 raise
             if self.dry_run:
-                self.cancel()
+                try:
+                    gold, tonic = self.bar()            # 执行时点「强化」前后都要读这一栏，演练也读一次
+                finally:
+                    self.cancel()
                 self.consume(recipe, count, quote)      # 演练也按做了记账，好让后面的批次照样在缺时触发补给
-                trail("batch", dry_run=True, index=index, recipe=recipe, level=level, count=count, quote=quote)
-                mfaalog.info(f"[EquipPowder] 演练 {label}：设置与报价 {quote} 都对，已取消")
+                trail("batch", dry_run=True, index=index, recipe=recipe, level=level, count=count, quote=quote,
+                      bar={"gold": gold, "tonic": tonic})
+                mfaalog.info(f"[EquipPowder] 演练 {label}：设置与报价 {quote} 都对，右上读到金币 {gold:,}、"
+                             f"神药 {tonic:,}，已取消")
                 continue
             done = self.execute(recipe, level, count, quote)
             self.consume(recipe, count, quote)
@@ -703,6 +720,13 @@ def _single(texts, node):
     if len(numbers) != 1:
         raise ValueError(f"{node} 没有唯一读数: {texts!r}")
     return numbers[0]
+
+
+def _bar(subs):
+    """Agt_EquipPowder_Bar_Ocr 的四项：神药图标、金币、神药、金币图标。"""
+    if len(subs) != 4:
+        raise ValueError(f"右上没读全（可能被挡住）: {subs!r}")
+    return _single(subs[1], "金币"), _single(subs[2], "神药")
 
 
 def _total(texts):
