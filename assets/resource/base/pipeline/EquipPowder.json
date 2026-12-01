@@ -531,7 +531,7 @@
         "focus": "EM.刷粉.执行一批"
     },
     "EquipPowder_Achievement_Wait": {
-        "desc": "顶上的成就横幅（左边「成就」）：等 1 秒回来再看，直到它自己消失。它和结果框同时出来，会盖住右上的金币图标与金币首位；Python 每批点「强化」前清命中计数",
+        "desc": "顶上的成就横幅（左边「成就」）：等 1 秒回来再看，直到它自己消失（实测 3～4 秒）。做完一批或打完狩猎时弹出，会盖住右上的金币图标与金币首位、狩猎地图左上的地名；Python 每批点「强化」前清命中计数",
         "max_hit": 15,
         "recognition": "OCR",
         "roi": [
@@ -973,6 +973,7 @@
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
             "EquipPowder_Hunt_NineSelected",
             "EquipPowder_Hunt_NinePick",
             "[JumpBack]EquipPowder_Hunt_ToNine"

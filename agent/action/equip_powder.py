@@ -17,6 +17,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
@@ -187,7 +188,7 @@ class PowderOperator:
         return [[item.get("text", "") for item in ((sub.get("detail") or {}).get("filtered") or [])]
                 for sub in result.raw_detail]
 
-    def number(self, node, parse=None, subs=False):
+    def number(self, node, parse=None, subs=False) -> Any:
         """连续两张截图读到同一个数才接受。subs：节点是 And，交给 parse 的是各子识别的文字。"""
         previous, reason = None, f"{node} 没读到数"
         for attempt in range(self.read_attempts):
@@ -331,11 +332,12 @@ class PowderOperator:
             self.click("Agt_EquipPowder_Count_Slider", x)
             value = self.read_count(maximum)
             probes += 1
-            if fine_clicks(count - value) <= 2 or probes == 3:
+            step = round((count - value) * per)
+            if fine_clicks(count - value) <= 2 or probes == 3 or not step:     # 差不到一像素，再点也在原地
                 return value
-            x += round((count - value) * per)
+            x += step
 
-    def bar(self):
+    def bar(self) -> tuple[int, int]:
         """右上的（金币, 神药）。"""
         return self.number("Agt_EquipPowder_Bar_Ocr", _bar, subs=True)
 
@@ -641,9 +643,10 @@ class Hunter:
                 x = min(max(x, left), right)
                 self._tap_at((x, self.buttons()["slider_y"]))
                 current = self.read_runs(maximum)
-                if _hunt_clicks(runs - current) <= 2:
+                step = round((runs - current) * per)
+                if _hunt_clicks(runs - current) <= 2 or not step:     # 差不到一像素，再点也在原地
                     break
-                x += round((runs - current) * per)
+                x += step
         while current != runs:
             before, diff = current, runs - current
             step = min((diff // 10, -(-diff // 10)), key=lambda m: abs(m) + abs(diff - 10 * m))
