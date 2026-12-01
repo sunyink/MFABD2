@@ -332,5 +332,17 @@ class AdviceTests(unittest.TestCase):
         self.assertIn("推荐档位没算成（不影响方案）", line)
 
 
+class TraditionalTextTests(unittest.TestCase):
+    """PC 繁中客户端的原文（2026-12-01 实采）也能读出数。"""
+
+    def test_total_reads_both_counters(self):
+        self.assertEqual(powder._total(["依选择顺序强化共2000件装备。"]), 2000)
+        self.assertEqual(powder._total(["依選擇順序強化共2000個裝備。"]), 2000)
+
+    def test_owned_and_runs(self):
+        self.assertEqual(powder._owned(["持有17,225個+"]), 17225)
+        self.assertEqual(powder._times(["狩獵2870次"]), 2870)
+
+
 if __name__ == "__main__":
     unittest.main()

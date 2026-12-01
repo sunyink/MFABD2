@@ -410,12 +410,56 @@
             89
         ]
     },
-    "QuickHunt_FreeOn_HuntingGrounds": {
-        "desc": "PC 先不查「仅使用免费米饭」开关：PC 快速狩猎弹窗布局与安卓不同（NoFreeAP 等已另量框），开关位置未实测。迁移时量好 Rec_QuickHunt_FreeOnly_On/Off_Clr 的框再打开",
-        "enabled": false
+    "Rec_QuickHunt_FreeOnly_On_Clr": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 「僅使用免費白飯」开关在 (831,204)，次数超过 20 弹窗撑高后在 y≈187；框罩住两种高度（安卓框以屏幕中心缩 1.2）。",
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    812,
+                    177,
+                    40,
+                    38
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Rec_SliderSwitch_YewOn_Clr"
+        ]
     },
-    "QuickHunt_FreeOn_AdventureRoute": {
-        "desc": "同 QuickHunt_FreeOn_HuntingGrounds：PC 开关位置未实测，先关",
-        "enabled": false
+    "Rec_QuickHunt_FreeOnly_Off_Clr": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 同 Rec_QuickHunt_FreeOnly_On_Clr。",
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    812,
+                    177,
+                    40,
+                    38
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ]
     }
 }

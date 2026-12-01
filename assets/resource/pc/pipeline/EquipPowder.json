@@ -1,0 +1,544 @@
+{
+    "EquipPowder_CraftPage_Back": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 左上返回钮 (115,33)。",
+        "target": [
+            115,
+            33
+        ]
+    },
+    "EquipPowder_Tab_Weapon": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 五个页签 x≈847/916/985/1055/1124、y≈33（安卓按右上角缩 1.2）。",
+        "target": [
+            847,
+            33
+        ]
+    },
+    "EquipPowder_Tab_Armor": {
+        "target": [
+            916,
+            33
+        ]
+    },
+    "EquipPowder_Tab_Helmet": {
+        "target": [
+            985,
+            33
+        ]
+    },
+    "EquipPowder_Tab_Accessory": {
+        "target": [
+            1055,
+            33
+        ]
+    },
+    "EquipPowder_Tab_Gloves": {
+        "target": [
+            1124,
+            33
+        ]
+    },
+    "EquipPowder_Item_Sword": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] N 行两格中心 (520,482)、(604,482)，格子 77 像素；模板裁格子中央 42×42（安卓 50×50 的 1/1.2）。",
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Sword_PC.png"
+        ]
+    },
+    "EquipPowder_Item_Staff": {
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Staff_PC.png"
+        ]
+    },
+    "EquipPowder_Item_Armor": {
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Armor_PC.png"
+        ]
+    },
+    "EquipPowder_Item_Robe": {
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Robe_PC.png"
+        ]
+    },
+    "EquipPowder_Item_Circlet": {
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Circlet_PC.png"
+        ]
+    },
+    "EquipPowder_Item_Ring": {
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Ring_PC.png"
+        ]
+    },
+    "EquipPowder_Item_Necklace": {
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Necklace_PC.png"
+        ]
+    },
+    "EquipPowder_Item_Gloves": {
+        "roi": [
+            470,
+            55,
+            700,
+            610
+        ],
+        "template": [
+            "EquipPowder_N_Gloves_PC.png"
+        ]
+    },
+    "EquipPowder_CraftPage": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 制作页「強化設定」按钮 (754,674)。",
+        "roi": [
+            676,
+            656,
+            156,
+            36
+        ]
+    },
+    "Agt_EquipPowder_CraftName_Ocr": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 装备名一行 y 54–82，下一行「手套」等类别从 y 82 起，框不往下伸。",
+        "roi": [
+            140,
+            50,
+            280,
+            32
+        ]
+    },
+    "EquipPowder_Settings_Popup": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 强化设置弹窗在 PC 上是安卓弹窗以屏幕中心 (640,360) 缩小 1.2 倍，本组坐标都按这个推、逐项对过截图。",
+        "roi": [
+            390,
+            153,
+            133,
+            33
+        ]
+    },
+    "EquipPowder_Confirm": {
+        "roi": [
+            644,
+            537,
+            104,
+            32
+        ]
+    },
+    "EquipPowder_Achievement_Wait": {
+        "desc": "[PC覆盖·未实测] 成就横幅 PC 上还没见过，按安卓顶部居中缩 1.2 推、框放宽到能盖住「成就」两字可能的位置。",
+        "roi": [
+            340,
+            10,
+            300,
+            48
+        ]
+    },
+    "EquipPowder_Result": {
+        "desc": "[PC覆盖·未实测] 结果框要真做一批才看得到，按弹窗同样的中心缩放推。",
+        "roi": [
+            557,
+            177,
+            167,
+            33
+        ]
+    },
+    "EquipPowder_Result_Close": {
+        "desc": "[PC覆盖·未实测] 同 EquipPowder_Result。",
+        "roi": [
+            546,
+            517,
+            188,
+            33
+        ]
+    },
+    "Agt_EquipPowder_AutoOn_Ocr": {
+        "roi": [
+            390,
+            370,
+            167,
+            27
+        ]
+    },
+    "Agt_EquipPowder_AutoToggle": {
+        "target": [
+            865,
+            471
+        ]
+    },
+    "Agt_EquipPowder_Total_Ocr": {
+        "roi": [
+            390,
+            183,
+            367,
+            27
+        ]
+    },
+    "Agt_EquipPowder_Level_Ocr": {
+        "roi": [
+            390,
+            231,
+            50,
+            28
+        ]
+    },
+    "Agt_EquipPowder_Level_Min": {
+        "target": [
+            576,
+            260
+        ]
+    },
+    "Agt_EquipPowder_Level_3": {
+        "target": [
+            663,
+            260
+        ]
+    },
+    "Agt_EquipPowder_Level_6": {
+        "target": [
+            749,
+            260
+        ]
+    },
+    "Agt_EquipPowder_Level_Max": {
+        "target": [
+            836,
+            260
+        ]
+    },
+    "Agt_EquipPowder_Level_Minus": {
+        "target": [
+            545,
+            229
+        ]
+    },
+    "Agt_EquipPowder_Level_Plus": {
+        "target": [
+            868,
+            229
+        ]
+    },
+    "Agt_EquipPowder_Count_Ocr": {
+        "roi": [
+            390,
+            392,
+            108,
+            27
+        ]
+    },
+    "Agt_EquipPowder_Quote_Ocr": {
+        "roi": [
+            402,
+            417,
+            142,
+            28
+        ]
+    },
+    "Agt_EquipPowder_Count_Min": {
+        "target": [
+            576,
+            422
+        ]
+    },
+    "Agt_EquipPowder_Count_Minus100": {
+        "target": [
+            663,
+            422
+        ]
+    },
+    "Agt_EquipPowder_Count_Plus100": {
+        "target": [
+            749,
+            422
+        ]
+    },
+    "Agt_EquipPowder_Count_Max": {
+        "target": [
+            836,
+            422
+        ]
+    },
+    "Agt_EquipPowder_Count_Minus": {
+        "target": [
+            545,
+            391
+        ]
+    },
+    "Agt_EquipPowder_Count_Plus": {
+        "target": [
+            868,
+            391
+        ]
+    },
+    "Agt_EquipPowder_Count_Slider": {
+        "desc": "[PC覆盖·2026-12-01 实测] MAX 2000 时点 x=590/707/820 读到 117/995/1843，每像素 7.5 件，1 件落在 x≈574、2000 件落在 x≈841。",
+        "target": [
+            707,
+            391
+        ],
+        "attach": {
+            "range": [
+                574,
+                841
+            ]
+        }
+    },
+    "Agt_EquipPowder_Bar_Ocr": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 制作页与弹窗右上：金币图标 (978,38)、数字 994–1081，神药图标 (1106,38)、数字 1124–1193，靠右排。图标模板换 pc 包的 Currency/*_PC.png，偏移按 1/1.2 缩。",
+        "all_of": [
+            {
+                "sub_name": "TonicIcon",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    900,
+                    18,
+                    300,
+                    40
+                ],
+                "template": [
+                    "Currency/Tonic_PC.png"
+                ],
+                "threshold": 0.9
+            },
+            {
+                "recognition": "OCR",
+                "roi": "TonicIcon",
+                "roi_offset": [
+                    -125,
+                    -7,
+                    107,
+                    13
+                ],
+                "replace": [
+                    [
+                        "[,，.．]",
+                        ""
+                    ]
+                ],
+                "threshold": 0.7
+            },
+            {
+                "recognition": "OCR",
+                "roi": "TonicIcon",
+                "roi_offset": [
+                    17,
+                    -7,
+                    85,
+                    13
+                ],
+                "replace": [
+                    [
+                        "[,，.．]",
+                        ""
+                    ]
+                ],
+                "threshold": 0.7
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    860,
+                    18,
+                    280,
+                    40
+                ],
+                "template": [
+                    "Currency/Gold_PC.png"
+                ],
+                "threshold": 0.9
+            }
+        ]
+    },
+    "Agt_EquipPowder_Result_Ocr": {
+        "desc": "[PC覆盖·未实测] 按弹窗同样的中心缩放推。",
+        "roi": [
+            415,
+            210,
+            450,
+            92
+        ]
+    },
+    "Agt_EquipPowder_Cancel": {
+        "target": [
+            582,
+            552
+        ]
+    },
+    "EquipPowder_Hunt_Enter": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 箱庭左侧狩猎图标 (100,153)（安卓按左上角缩 1.2）。",
+        "target": [
+            101,
+            156
+        ]
+    },
+    "EquipPowder_Hunt_Gold": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 大地图左栏「金幣」(116,171)。",
+        "target": [
+            115,
+            166
+        ]
+    },
+    "EquipPowder_Hunt_Popup": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 快速狩猎弹窗同样是以屏幕中心缩 1.2：标题 (471,204)、开关 (831,204)、次数 y≈272、按钮行 y≈340、滑条 y≈388、「取消」「狩獵」y≈522；次数超过 20 撑高后标题与开关上移约 17、按钮行上移 18、底下两钮下移 18。本组框两种高度都罩得住。",
+        "roi": [
+            390,
+            164,
+            133,
+            58
+        ]
+    },
+    "Agt_EquipPowder_Hunt_Count_Ocr": {
+        "roi": [
+            540,
+            239,
+            200,
+            42
+        ]
+    },
+    "Agt_EquipPowder_Hunt_Buttons_Ocr": {
+        "desc": "[PC覆盖·2026-12-01 实测] ±1 在 x 465 / 815、MIN 行下方 48 像素；MAX 2870 时点 x=540/640/750 读到 364/1421/2591，1 次落在 x≈506、MAX 落在 x≈776。",
+        "roi": [
+            440,
+            302,
+            400,
+            54
+        ],
+        "attach": {
+            "step_dy": 48,
+            "minus_x": 465,
+            "plus_x": 815,
+            "slider_range": [
+                506,
+                776
+            ]
+        }
+    },
+    "Agt_EquipPowder_Hunt_Cost_Ocr": {
+        "roi": [
+            611,
+            502,
+            200,
+            54
+        ]
+    },
+    "EquipPowder_Hunt_Go": {
+        "roi": [
+            611,
+            502,
+            200,
+            54
+        ]
+    },
+    "EquipPowder_Hunt_Cancel": {
+        "roi": [
+            473,
+            502,
+            133,
+            54
+        ]
+    },
+    "EquipPowder_Hunt_WoodDetail": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 奖励第一格原木在 [355,637,50,50]，模板裁 37×37 避开右上角蓝标。",
+        "roi": [
+            350,
+            632,
+            217,
+            60
+        ],
+        "template": [
+            "EquipPowder_Hunt_WoodIcon_PC.png"
+        ]
+    },
+    "EquipPowder_Hunt_WoodDetail_Popup": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 名称框同 pc 包的 Rec_BagScan_Name_Ocr；「持有400,970個」落在 pc 包的 Rec_BagScan_Quantity_Ocr 框里。",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    318,
+                    213,
+                    340,
+                    43
+                ],
+                "expected": [
+                    "^原木$"
+                ]
+            },
+            "Rec_BagScan_Quantity_Ocr"
+        ]
+    },
+    "Agt_EquipPowder_Rice_Free_Ocr": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 右上米饭胶囊「0/90 +17.2K」[1089,27,106,19]。",
+        "roi": [
+            1084,
+            24,
+            116,
+            26
+        ]
+    },
+    "EquipPowder_Rice_Detail": {
+        "target": [
+            1078,
+            38
+        ]
+    },
+    "EquipPowder_Rice_Popup": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 米饭说明：「白飯」(352,236)、「持有17,225個」(383,272)、关闭 × (947,216)。",
+        "roi": [
+            305,
+            220,
+            92,
+            33
+        ]
+    },
+    "Agt_EquipPowder_Rice_Owned_Ocr": {
+        "roi": [
+            307,
+            259,
+            200,
+            27
+        ]
+    },
+    "Agt_EquipPowder_Hunt_DetailClose": {
+        "target": [
+            947,
+            216
+        ]
+    }
+}

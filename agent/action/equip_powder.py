@@ -771,8 +771,8 @@ def _bar(subs):
 
 
 def _total(texts):
-    """「总计2000件装备……」里件前的数。"""
-    match = re.search(r"(\d+)\s*件", "".join(texts))
+    """「强化共2000件装备」里的件数；繁中写作「強化共2000個裝備」。"""
+    match = re.search(r"(\d+)\s*[件個个]", "".join(texts))
     if not match:
         raise ValueError(f"没读到总计件数: {texts!r}")
     return int(match[1])
