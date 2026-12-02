@@ -504,7 +504,7 @@
         "focus": "BM.免费米饭耗尽，跳过打米饭"
     },
     "QuickHunt_FastBattleMAXTouchHuntingGrounds": {
-        "desc": "B-1.狩猎场次数选择的MAX。父节点不再直接走它,只被QuickHunt_FreeOn_HuntingGrounds(_MAX)借去认MAX:确认「仅使用免费米饭」开着才点",
+        "desc": "[识别]B-1.狩猎场次数选择的MAX。只被QuickHunt_FreeOn_HuntingGrounds(_MAX)借去认MAX,自己不点、不进管路:要确认「仅使用免费米饭」开着才点,别把它挂回父节点",
         "recognition": "OCR",
         "roi": [
             408,
@@ -514,15 +514,11 @@
         ],
         "expected": [
             "MAX"
-        ],
-        "action": "Click",
-        "next": [
-            "QuickHunt_FastBattleStart"
-        ],
-        "focus": "BM.狩猎场R1"
+        ]
     },
     "QuickHunt_FreeOn_HuntingGrounds": {
-        "desc": "B-1前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。开关开、关都认不到时父节点也不点MAX,超时出栈不打:宁可少打这一次,不拿储备米饭冒险",
+        "desc": "B-1前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。点了仍认到关着(点击被吞)就再点,整个任务里最多点3次。游戏当日记住开关,刷粉补给会把它关掉。开关开、关都认不到时父节点也不点MAX,超时出栈不打:宁可少打这一次,不拿储备米饭冒险",
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             "QuickHunt_FastBattleMAXTouchHuntingGrounds",
@@ -533,7 +529,8 @@
         "post_delay": 1000,
         "timeout": 3000,
         "next": [
-            "QuickHunt_FreeOn_HuntingGrounds_MAX"
+            "QuickHunt_FreeOn_HuntingGrounds_MAX",
+            "QuickHunt_FreeOn_HuntingGrounds"
         ],
         "focus": "BM.「仅使用免费米饭」是关着的,已打开"
     },
@@ -757,7 +754,7 @@
         "count": 10
     },
     "QuickHunt_FastBattleMAXTouchAdventureRoute": {
-        "desc": "B-2.冒险航线次数选择的MAX。父节点不再直接走它,只被QuickHunt_FreeOn_AdventureRoute(_MAX)借去认MAX:确认「仅使用免费米饭」开着才点",
+        "desc": "[识别]B-2.冒险航线次数选择的MAX。只被QuickHunt_FreeOn_AdventureRoute(_MAX)借去认MAX,自己不点、不进管路:要确认「仅使用免费米饭」开着才点,别把它挂回父节点",
         "recognition": "OCR",
         "roi": [
             402,
@@ -767,14 +764,11 @@
         ],
         "expected": [
             "MAX"
-        ],
-        "action": "Click",
-        "next": [
-            "QuickHunt_FastBattleStart"
         ]
     },
     "QuickHunt_FreeOn_AdventureRoute": {
-        "desc": "B-2前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。开关开、关都认不到时父节点也不点MAX,超时出栈不打:宁可少打这一次,不拿储备米饭冒险",
+        "desc": "B-2前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。点了仍认到关着(点击被吞)就再点,整个任务里最多点3次。游戏当日记住开关,刷粉补给会把它关掉。开关开、关都认不到时父节点也不点MAX,超时出栈不打:宁可少打这一次,不拿储备米饭冒险",
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             "QuickHunt_FastBattleMAXTouchAdventureRoute",
@@ -786,7 +780,8 @@
         "timeout": 3000,
         "next": [
             "QuickHunt_NoAP_Rice",
-            "QuickHunt_FreeOn_AdventureRoute_MAX"
+            "QuickHunt_FreeOn_AdventureRoute_MAX",
+            "QuickHunt_FreeOn_AdventureRoute"
         ],
         "focus": "BM.「仅使用免费米饭」是关着的,已打开"
     },
