@@ -1182,7 +1182,9 @@ def advice_lines(income, advice, request) -> list:
               + "、".join(f"{MATERIAL_NAMES[key]} {weekly[key]:,}" for key in MATERIAL_NAMES)
               + ("；每周没有新进材料" if ratio is None else f"；金币是每周新进材料做到 +5 所需的 {ratio:g} 倍")
               + "；存货做完："
-              + "、".join(f"+{level} {_weeks_text(advice['weeks_to_clear'][str(level)])}" for level in MODE_LEVELS["deep"]))
+              + "、".join(f"+{level} {_weeks_text(advice['weeks_to_clear'][str(level)])}" for level in MODE_LEVELS["deep"])
+              # 推荐一律按「缺的神药买来」算（规则如此）；这次关着买神药时写明，免得与方案停在神药上对不上
+              + ("" if request.get("buy_tonic", True) else "（缺的神药都按买来算，这次关着买神药）"))
     return [first, second]
 
 

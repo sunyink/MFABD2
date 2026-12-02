@@ -300,6 +300,25 @@ class PolicyTests(AccountedCase):
                          {"mercenary_gloves": 7500, RING: 7500})
         self.assertEqual(traded["powder"], 165000)
 
+    def test_ring_is_planned_next_to_recipes_that_no_staff_or_robe_could_draw_on(self):
+        zero = {"gold": 0, "wood": 0, "tonic": 0}
+
+        def made(stock, recipes):
+            plan = build_powder_plan(request(stock, "conserve", 5, reserve=zero, recipes=recipes))["plan"]
+            return {row["recipe"]: row["count"] for row in plan["rows"]}
+
+        # Neither staff nor robe planned: no three-tonic item wants the wood, so ring and circlet are both made.
+        small = dict(leather=4, cloth=4, peat=7, wood=4, iron=3, gold=405, tonic=13)
+        self.assertEqual(made(small, ["mercenary_sword", RING, "mercenary_circlet"]),
+                         {"mercenary_sword": 1, "mercenary_circlet": 1, RING: 1})
+        # Staff planned, robe not: cloth cannot meet wood, so the necklace is made next to the ring...
+        some = ["mercenary_staff", RING, "mercenary_necklace", "mercenary_gloves"]
+        self.assertEqual(made(dict(leather=3, cloth=4, peat=12, wood=7, iron=0, gold=10 ** 6, tonic=0), some),
+                         {"mercenary_staff": 1, "mercenary_necklace": 1, RING: 1})
+        # ...while gloves are not, or the staff's leather and wood would go to gloves and ring.
+        tight = dict(leather=30000, cloth=0, peat=100000, wood=30000, iron=0, gold=10 ** 9, tonic=10 ** 7)
+        self.assertEqual(made(tight, some), {"mercenary_staff": 10000})
+
     def test_five_tonic_items_can_be_disabled(self):
         plan = build_powder_plan(request(STOCK_B, "deep", 9, allow_five=False))["plan"]
         self.assertEqual(plan["slots"]["five"], 0)

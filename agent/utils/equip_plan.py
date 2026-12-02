@@ -328,9 +328,12 @@ def _column_sets(mode, level, recipes):
 
     conserve +5 is two or three tables because five-tonic items come only after every three-tonic item is
     made: three-tonic items alone at +3 to +5; all items at +5 without wood-based five-tonic recipes; all
-    items at +5 with only those. Inside each table more powder never means fewer three-tonic items, so
-    the rule holds without being a constraint. Mixing the last two would let a ring take the wood of a
-    staff, which costs more per grain than the mode allows.
+    items at +5 with those. Inside each table more powder never means fewer three-tonic items, so the
+    rule holds without being a constraint. Mixing the last two would let a ring take the wood of a staff
+    while gloves take its leather, which costs more per grain than the mode allows. So a five-tonic recipe
+    shares the ring's table only when no three-tonic recipe pairs wood with one of its materials. With
+    staff and robe both planned none does, and nothing is lost: wood left over next to leather or cloth
+    would have made another staff or robe first.
     """
     three = [recipe for recipe in recipes if recipe.tonic == 3]
     five = [recipe for recipe in recipes if recipe.tonic == 5]
@@ -338,8 +341,11 @@ def _column_sets(mode, level, recipes):
         return [[(recipe, level) for recipe in three + five]]
     sets = [[(recipe, lv) for recipe in three for lv in range(3, level + 1)]]
     if level == 5:
-        wooded = [recipe for recipe in five if recipe.materials[WOOD]]
-        for part in ([recipe for recipe in five if not recipe.materials[WOOD]], wooded):
+        beside_wood = {m for recipe in three if recipe.materials[WOOD] for m, n in enumerate(recipe.materials) if n}
+        plain = [recipe for recipe in five if not recipe.materials[WOOD]]
+        wooded = [recipe for recipe in five if recipe.materials[WOOD]
+                  or not any(n and m in beside_wood for m, n in enumerate(recipe.materials))]
+        for part in (plain, wooded if len(plain) < len(five) else []):
             if part:
                 sets.append([(recipe, 5) for recipe in three + part])
     return sets

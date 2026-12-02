@@ -549,6 +549,16 @@ class AdviceTests(unittest.TestCase):
                      "铁矿石 2,000", "倍", "存货做完：+6 ", "+9 "):
             self.assertIn(text, grounds)
 
+    def test_advice_says_it_counts_on_buying_tonic_when_buying_is_off(self):
+        # PR #621 机审：关了买神药、神药又不够时，方案停在神药上，推荐却写「现在就够」——推荐是按缺的神药买来算的，写明
+        self.closing(28, gold=10_000_000, leather=62_000, cloth=72_000, peat=26_000, wood=37_000, iron=56_000)
+        note = "（缺的神药都按买来算，这次关着买神药）"
+        for buy in (False, True):
+            with self.subTest(buy=buy):
+                self.lines.clear()
+                powder.report_advice(dict(self.STOCK), {**self.request(), "buy_tonic": buy}, now=self.NOW)
+                self.assertEqual(self.lines[1].endswith(note), not buy)
+
     def test_shrinking_gold_is_said_out_loud(self):
         self.closing(14, gold=60_000_000, leather=62_000, cloth=72_000, peat=26_000, wood=37_000, iron=56_000)
         powder.report_advice(dict(self.STOCK), self.request("conserve", 4), now=self.NOW)
