@@ -1656,22 +1656,69 @@
         "action": "Click",
         "post_delay": 5000,
         "next": [
-            "SeasonEvent_MamonoFollow_Team_UsePreset",
+            "SeasonEvent_MamonoFollow_Team_FormationTab",
             "SeasonEvent_MamonoFollow_Team_Edit"
         ]
     },
-    "SeasonEvent_MamonoFollow_Team_UsePreset": {
+    "SeasonEvent_MamonoFollow_Team_FormationTab": {
+        "desc": "编辑队伍页切到左栏第三个「管理阵形」,推荐部署只在那一页底部。刚进编辑页时底部是「恢复/取消/确认」,没有推荐部署(12-02实机,三队制版面)。认的是左上角页面标题,切过去标题变「管理阵形」,不会再命中",
         "recognition": "OCR",
         "roi": [
-            734,
-            651,
-            100,
-            37
+            200,
+            15,
+            160,
+            50
         ],
         "expected": [
-            "推荐部署",
-            "推薦配置"
+            "编辑队伍",
+            "編制隊伍"
         ],
+        "action": "Click",
+        "target": [
+            124,
+            261,
+            30,
+            30
+        ],
+        "post_delay": 2000,
+        "next": [
+            "SeasonEvent_MamonoFollow_Team_UsePreset",
+            "SeasonEvent_MamonoFollow_Team_FormationTab"
+        ],
+        "focus": "E.切到管理阵形找推荐部署"
+    },
+    "SeasonEvent_MamonoFollow_Team_UsePreset": {
+        "desc": "在「管理阵形」页点推荐部署。先认左上角标题确认已切到管理阵形,再认底部按钮:去过管理阵形再切回编辑队伍时,底部也显示推荐部署,只认按钮会在没切过去时误点",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    200,
+                    15,
+                    160,
+                    50
+                ],
+                "expected": [
+                    "管理阵形",
+                    "管理陣形"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    734,
+                    651,
+                    100,
+                    37
+                ],
+                "expected": [
+                    "推荐部署",
+                    "推薦配置"
+                ]
+            }
+        ],
+        "box_index": 1,
         "action": "Click",
         "post_delay": 8000,
         "next": [
@@ -1688,6 +1735,7 @@
             430
         ],
         "expected": "使用",
+        "order_by": "Vertical",
         "action": "Click",
         "post_delay": 8000,
         "next": [

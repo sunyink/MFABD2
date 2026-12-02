@@ -342,12 +342,50 @@
             69
         ]
     },
-    "SeasonEvent_MamonoFollow_Team_UsePreset": {
+    "SeasonEvent_MamonoFollow_Team_FormationTab": {
+        "desc": "|[PC覆盖·2026-12-02] PC 标题「編制隊伍」在 [184,19,94,29],左栏「管理陣形」图标在 (116,230),都比安卓偏左上",
         "roi": [
-            817,
-            660,
-            100,
-            37
+            160,
+            10,
+            160,
+            50
+        ],
+        "target": [
+            101,
+            215,
+            30,
+            30
+        ]
+    },
+    "SeasonEvent_MamonoFollow_Team_UsePreset": {
+        "desc": "|[PC覆盖·2026-12-02] all_of 整组换掉:PC 标题「管理陣形」在 [184,19,93,29]",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    160,
+                    10,
+                    160,
+                    50
+                ],
+                "expected": [
+                    "管理阵形",
+                    "管理陣形"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    817,
+                    660,
+                    100,
+                    37
+                ],
+                "expected": [
+                    "推荐部署",
+                    "推薦配置"
+                ]
+            }
         ]
     },
     "SeasonEvent_MamonoFollow_Team_FindPreset": {
