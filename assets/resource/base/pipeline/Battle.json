@@ -278,7 +278,7 @@
         "next": [
             "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
-            "QuickHunt_FastBattleMAXTouchAdventureRoute",
+            "QuickHunt_FreeOn_AdventureRoute_MAX",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ],
         "focus": "BM.①金币图有双倍,米饭全打金币图"
@@ -326,7 +326,7 @@
         "next": [
             "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
-            "QuickHunt_FastBattleMAXTouchAdventureRoute",
+            "QuickHunt_FreeOn_AdventureRoute_MAX",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ],
         "focus": "BM.①经验图有双倍,米饭全打经验图"
@@ -430,7 +430,7 @@
         "timeout": 5000,
         "next": [
             "QuickHunt_FreeOn_HuntingGrounds",
-            "QuickHunt_FastBattleMAXTouchHuntingGrounds",
+            "QuickHunt_FreeOn_HuntingGrounds_MAX",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ]
     },
@@ -458,7 +458,7 @@
         "timeout": 5000,
         "next": [
             "QuickHunt_FreeOn_HuntingGrounds",
-            "QuickHunt_FastBattleMAXTouchHuntingGrounds",
+            "QuickHunt_FreeOn_HuntingGrounds_MAX",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ]
     },
@@ -486,7 +486,7 @@
         "timeout": 5000,
         "next": [
             "QuickHunt_FreeOn_HuntingGrounds",
-            "QuickHunt_FastBattleMAXTouchHuntingGrounds",
+            "QuickHunt_FreeOn_HuntingGrounds_MAX",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ]
     },
@@ -504,7 +504,7 @@
         "focus": "BM.免费米饭耗尽，跳过打米饭"
     },
     "QuickHunt_FastBattleMAXTouchHuntingGrounds": {
-        "desc": "B-1.狩猎场次数选择，点击MAX",
+        "desc": "B-1.狩猎场次数选择的MAX。父节点不再直接走它,只被QuickHunt_FreeOn_HuntingGrounds(_MAX)借去认MAX:确认「仅使用免费米饭」开着才点",
         "recognition": "OCR",
         "roi": [
             408,
@@ -522,7 +522,7 @@
         "focus": "BM.狩猎场R1"
     },
     "QuickHunt_FreeOn_HuntingGrounds": {
-        "desc": "B-1前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。认不到开关时不命中,照旧走B-1",
+        "desc": "B-1前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。开关开、关都认不到时父节点也不点MAX,超时出栈不打:宁可少打这一次,不拿储备米饭冒险",
         "recognition": "And",
         "all_of": [
             "QuickHunt_FastBattleMAXTouchHuntingGrounds",
@@ -538,7 +538,7 @@
         "focus": "BM.「仅使用免费米饭」是关着的,已打开"
     },
     "QuickHunt_FreeOn_HuntingGrounds_MAX": {
-        "desc": "B-1:开关确认开着才点MAX;没开上就超时出栈,不打",
+        "desc": "B-1:开关确认开着才点MAX,父节点只经它点MAX;没开上或认不到开关就超时出栈,不打",
         "recognition": "And",
         "all_of": [
             "QuickHunt_FastBattleMAXTouchHuntingGrounds",
@@ -757,7 +757,7 @@
         "count": 10
     },
     "QuickHunt_FastBattleMAXTouchAdventureRoute": {
-        "desc": "B-2.冒险航线次数选择，点击MAX",
+        "desc": "B-2.冒险航线次数选择的MAX。父节点不再直接走它,只被QuickHunt_FreeOn_AdventureRoute(_MAX)借去认MAX:确认「仅使用免费米饭」开着才点",
         "recognition": "OCR",
         "roi": [
             402,
@@ -774,7 +774,7 @@
         ]
     },
     "QuickHunt_FreeOn_AdventureRoute": {
-        "desc": "B-2前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。认不到开关时不命中,照旧走B-2",
+        "desc": "B-2前:弹窗里「仅使用免费米饭」关着就点开,确认开了才点MAX(关着点MAX会花储备米饭)。游戏当日记住开关,刷粉补给会把它关掉。开关开、关都认不到时父节点也不点MAX,超时出栈不打:宁可少打这一次,不拿储备米饭冒险",
         "recognition": "And",
         "all_of": [
             "QuickHunt_FastBattleMAXTouchAdventureRoute",
@@ -791,7 +791,7 @@
         "focus": "BM.「仅使用免费米饭」是关着的,已打开"
     },
     "QuickHunt_FreeOn_AdventureRoute_MAX": {
-        "desc": "B-2:开关确认开着才点MAX;没开上就超时出栈,不打。打开后免费米饭为0时按钮变红,先被NoAP_Rice接走",
+        "desc": "B-2:开关确认开着才点MAX,父节点只经它点MAX;没开上或认不到开关就超时出栈,不打。打开后免费米饭为0时按钮变红,先被NoAP_Rice接走",
         "recognition": "And",
         "all_of": [
             "QuickHunt_FastBattleMAXTouchAdventureRoute",
@@ -819,7 +819,7 @@
         "next": [
             "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
-            "QuickHunt_FastBattleMAXTouchAdventureRoute",
+            "QuickHunt_FreeOn_AdventureRoute_MAX",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ],
         "focus": "BM.②平时打:米饭全打金币图"
@@ -841,7 +841,7 @@
         "next": [
             "QuickHunt_FreeOn_AdventureRoute",
             "QuickHunt_NoAP_Rice",
-            "QuickHunt_FastBattleMAXTouchAdventureRoute",
+            "QuickHunt_FreeOn_AdventureRoute_MAX",
             "[JumpBack]QuickHunt_QuickBattleButton"
         ],
         "focus": "BM.②平时打:米饭全打经验图"
