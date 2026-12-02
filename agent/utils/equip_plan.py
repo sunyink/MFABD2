@@ -517,7 +517,9 @@ def recommend(request, weekly_gold, weekly_materials):
         need, spare = max(0, backlog(level) - cash), gold - per_week(level)
         weeks[str(level)] = 0 if not need else (round(need / spare, 1) if spare > 0 else None)
     ratio = gold / per_week(5) if per_week(5) else None
-    if ratio is not None and ratio < ADVICE_CONSERVE_BELOW:
+    # No gold coming in means gold is short whatever the materials do. With no new materials but some gold
+    # (ratio None), materials are what runs out, so deep applies.
+    if gold <= 0 or (ratio is not None and ratio < ADVICE_CONSERVE_BELOW):
         suggest = {"mode": "conserve", "level": 4}
     elif ratio is not None and ratio < ADVICE_DEEP_FROM:
         suggest = {"mode": "conserve", "level": 5}

@@ -415,6 +415,10 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(recommend(request(small, None), per_week_at_5 * 3, week)["suggest"]["mode"], "deep")
         self.assertIsNone(recommend(request(small, None), 1000, none)["surplus_ratio"])
         self.assertEqual(recommend(request(small, None), 1000, none)["suggest"]["mode"], "deep")
+        # 金币不进账时一律按缺金币算：没有新进材料也不能落到「尽量多粉」（12-01 评审复现过 deep +6）
+        broke = recommend(request(small, None), 0, none)
+        self.assertEqual((broke["surplus_ratio"], broke["suggest"]), (None, {"mode": "conserve", "level": 4}))
+        self.assertEqual(recommend(request(STOCK_A, None), 0, none)["suggest"], {"mode": "conserve", "level": 4})
 
     def test_input_unchanged_and_result_detached(self):
         body = request(STOCK_B, "deep", reserve={"wood": 0})
