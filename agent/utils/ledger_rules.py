@@ -88,7 +88,8 @@ def decide(mark: str, kind: str | None, state: LedgerState, *, task_id: int, row
            quiet=(), gap: float = GAP_SECONDS) -> dict:
     """返回 {"scan", "scopes", "end_mark", "reason"}。
 
-    rows：本次 Agent 运行里框架报过的任务，按开始时刻排，每行 {"entry", "task_id", "start", "end"}（秒；还在跑的 end 为 None）。
+    rows：本次 Agent 运行里框架报过的任务，按开始时刻排，每行 {"entry", "task_id", "start", "end"}（秒；还在跑的 end 为 None）；
+    行上带 quiet 为真的，是任务自己说了这一次没动库存（刷粉只出方案、演练，或执行在动手之前就停下），与名单里的入口一样不算活动。
     quiet：没留标记也不算活动的任务入口——不动库存的，以及接了标记、没走到始标记就等于没干活的。
     end_mark：这里是不是该留正常结束标记（本任务留过同类型的始标记才留）。
     """
@@ -101,7 +102,7 @@ def decide(mark: str, kind: str | None, state: LedgerState, *, task_id: int, row
     strangers = [] if last is None else [
         row["entry"] for row in rows
         if row["start"] > last["at"] and row["task_id"] != task_id
-        and row["task_id"] not in state.seen and row["entry"] not in quiet]
+        and row["task_id"] not in state.seen and row["entry"] not in quiet and not row.get("quiet")]
     kinds = [item["kind"] for item in state.pending]
     end_mark = mark == "end" and (task_id, kind) in state.begun
 

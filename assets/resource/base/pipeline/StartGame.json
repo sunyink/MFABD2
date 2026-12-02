@@ -24,6 +24,7 @@
             "StartGame_Update_Data_DownLoading",
             "StartGame_Loading",
             "StartGame_TouchStart",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "Global_ToHomePage_Enter",
             "Global_ToSandBox_Enter",
             "StartGame_Logo",
@@ -51,6 +52,7 @@
             "StartGame_Logo",
             "StartGame_LoadingPage",
             "StartGame_TouchStart",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "Global_ToHomePage_Enter",
             "Global_ToSandBox_Enter",
             "[JumpBack]Global_WaitingForLoading"
@@ -75,6 +77,7 @@
             "StartGame_Logo",
             "StartGame_LoadingPage",
             "StartGame_TouchStart",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "Global_ToHomePage_Enter",
             "Global_ToSandBox_Enter",
             "[JumpBack]Global_WaitingForLoading"
@@ -469,6 +472,89 @@
         "action": "Click",
         "post_delay": 3000
     },
+    "StartGame_AbnormalBattle_Check": {
+        "desc": "检测启动/回主页时弹出的「恢复异常战斗」弹窗（BattleResumePopupUI）：上次战斗未正常结束被中断后重启进入主页时触发，半透明黑幕压暗背景导致 Rec_HomePage_GA_Clr 恒失配并陷入返回箭头循环。采用 And 联合校验中央标题/正文与左侧「取消」按钮（x_max=635 < 640 严避右侧「继续」），防误触其他弹窗。简体文案与 1280x720 坐标由 PC 实机日志 26 帧实测（标题 [576,292,124,25]、取消 [565,407,34,21]、继续 [678,408,36,20]），繁体按常见译法预置待实测校验。显式 on_error=['Global_Null'] 防止弹窗在进入 Cancel 前瞬间消失时中止父任务。",
+        "max_hit": 5,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "AbnormalBattle_Text",
+                "recognition": "OCR",
+                "roi": [
+                    460,
+                    265,
+                    360,
+                    125
+                ],
+                "expected": [
+                    "恢复异常战斗",
+                    "恢復異常戰鬥",
+                    "结束时发生错误的战斗",
+                    "結束時發生錯誤的戰鬥"
+                ],
+                "replace": [
+                    [
+                        " ",
+                        ""
+                    ]
+                ]
+            },
+            {
+                "sub_name": "AbnormalBattle_CancelBtn",
+                "recognition": "OCR",
+                "roi": [
+                    510,
+                    388,
+                    125,
+                    60
+                ],
+                "expected": [
+                    "^取消$"
+                ],
+                "replace": [
+                    [
+                        " ",
+                        ""
+                    ]
+                ]
+            }
+        ],
+        "action": "DoNothing",
+        "post_delay": 300,
+        "timeout": 5000,
+        "next": [
+            "StartGame_AbnormalBattle_Cancel"
+        ],
+        "on_error": [
+            "Global_Null"
+        ],
+        "focus": "SM.检测到异常战斗恢复弹窗"
+    },
+    "StartGame_AbnormalBattle_Cancel": {
+        "desc": "点击「恢复异常战斗」弹窗左侧「取消」按钮放弃异常战斗，ROI 严格限定在 x < 640 避免误点右侧「继续」按钮（实测取消中心 (582,418)、继续 x=678）。点击后直接返回主页无二次确认框。",
+        "recognition": "OCR",
+        "roi": [
+            510,
+            388,
+            125,
+            60
+        ],
+        "expected": [
+            "^取消$"
+        ],
+        "replace": [
+            [
+                " ",
+                ""
+            ]
+        ],
+        "action": "Click",
+        "post_delay": 3000,
+        "timeout": 5000,
+        "next": [],
+        "on_error": [],
+        "focus": "SM.已点击取消放弃异常战斗"
+    },
     "StartGame_TouchStart": {
         "desc": "点击进入",
         "recognition": "OCR",
@@ -504,6 +590,7 @@
             "[JumpBack]StartGame_PayFailed",
             "StartGame_TouchStart",
             "[JumpBack]StartGame_7dAD_Check",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "StartGame_MainMsgBox_Remove",
             "[JumpBack]StartGame_PVPSet",
             "[JumpBack]StartGame_Special",
@@ -608,6 +695,7 @@
             "[JumpBack]StartGame_PVPSet",
             "[JumpBack]StartGame_Special",
             "[JumpBack]StartGame_NewChar",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "Setup_Entry4",
             "[JumpBack]Setup_Entry2",
             "StartGame_MainMsgBox_Remove",
@@ -644,6 +732,7 @@
         "next": [
             "StartGame_MainMsgBox_Clean",
             "[JumpBack]StartGame_7dAD_Check",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "[JumpBack]StartGame_BackMapPage2",
             "Setup_Entry2",
             "[JumpBack]Global_ToHomePage",
@@ -693,6 +782,7 @@
             "[JumpBack]StartGame_AtPack_GlupyDiner",
             "[JumpBack]StartGame_AtPack_FantasiaSquare",
             "[JumpBack]StartGame_AtPack_GoldenColosseum",
+            "[JumpBack]StartGame_AbnormalBattle_Check",
             "StartGame_FinBackMapPage",
             "[JumpBack]StartGame_BackMapPage",
             "[JumpBack]PVP_PerPetTask",

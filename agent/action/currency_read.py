@@ -10,6 +10,7 @@ py 只清命中计数、调起链、读数、再调关闭。付费钻石只有�
 import json
 import re
 import threading
+import time
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
@@ -235,6 +236,21 @@ def read_currency(context, *, diamond_detail=None) -> dict:
         if free >= 0:
             record.update(diamond_free=free, diamond_paid=carried, diamond_paid_source="carried")
     return record
+
+
+def read_bar_stable(context, *, tries=3, wait=0.5):
+    """顶栏的金币与天赋神药，连续两次读到同样的数才算数（不点钻石弹窗）；读不稳或读不到返回 None。
+    返回确认的那次完整读数（read_currency 的结果），调用方要存档就照原样存。"""
+    previous = None
+    for attempt in range(tries):
+        if attempt:
+            time.sleep(wait)
+        record = read_currency(context, diamond_detail=False)
+        if None not in (record["gold"], record["tonic"]) and previous is not None \
+                and (record["gold"], record["tonic"]) == (previous["gold"], previous["tonic"]):
+            return record
+        previous = record
+    return None
 
 
 def _summary(record: dict) -> str:

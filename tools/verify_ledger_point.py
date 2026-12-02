@@ -173,6 +173,18 @@ class LedgerPointTests(unittest.TestCase):
         self.assertEqual([row["task_id"] for row in marks[1]["tasks"]], [101, 102])   # 上一条标记以来的任务起止
         self.assertIsNotNone(marks[1]["tasks"][0]["end"])
 
+    def test_task_that_left_stock_alone_rides_along_without_a_rescan(self):
+        # 刷粉只出方案：任务行上记了 quiet（task_journal.note），下一个位置不因它全盘，标记里那一行带着 quiet 给做账看
+        self.task("Mail_HomePage", 101)
+        self.run_point("begin", "daily", 101, "Mail_HomePage")
+        self.task("EquipPowder_Entry", 102)
+        task_journal.note(102, quiet=True)
+        self.task("Pass_HomePage", 103)
+        self.run_point("begin", "daily", 103, "Pass_HomePage")
+        self.assertEqual(len(self.scans), 1)
+        rows = self.events("ledger_mark")[-1]["tasks"]
+        self.assertEqual([(row["task_id"], row.get("quiet")) for row in rows], [(101, None), (102, True), (103, None)])
+
     def test_cutoff_marks_and_scans_only_after_crossing(self):
         self.clock[0] = T0 + 12 * 3600 - 400   # T0 是 UTC 正午：离 09:00 KST 不到 7 分钟
         self.task("Arbitrage_Start", 101)

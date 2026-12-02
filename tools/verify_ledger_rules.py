@@ -151,6 +151,20 @@ class LedgerRuleTests(unittest.TestCase):
         play.task("StartGame_Start")
         self.assertFalse(play.daily("Pass_HomePage")["scan"])
 
+    def test_k13b_task_that_says_it_left_stock_alone_does_not_count(self):
+        # 刷粉只出方案、演练：入口不在名单里，但任务自己在行上说了这一次没动库存（task_journal.note quiet）
+        play = Play()
+        play.daily("Mail_HomePage")
+        play.task("EquipPowder_Entry")
+        play.rows[-1]["quiet"] = True
+        self.assertFalse(play.daily("Pass_HomePage")["scan"])
+        # 同一个入口这次真执行了（动手前改回 quiet=False）：照旧当名单外任务，全盘
+        play.task("EquipPowder_Entry")
+        play.rows[-1]["quiet"] = False
+        decision = play.daily("Daily_HomePage")
+        self.assertEqual(decision["scopes"], FULL)
+        self.assertIn("EquipPowder_Entry", decision["reason"])
+
     def test_k14_daily_crossing_game_day_rescans(self):
         play = Play(start=NOON + 12 * 3600 - 400)          # 离 UTC 零点（09:00 KST）不到 7 分钟
         play.daily("Mail_HomePage")

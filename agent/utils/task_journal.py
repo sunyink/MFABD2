@@ -48,8 +48,10 @@ def record(entry: str, task_id: int, event: str, now: float | None = None) -> No
 def note(task_id: int, **facts) -> None:
     """给这个任务的那一行补记别的模块留下的事实，随 rows() 一起读得到；任务不在表里就不记。
 
-    现在只有记账位置在用：stock_current——这个任务最近走过的那个记账位置上，库存读数接不接得上
+    stock_current（记账位置写）：这个任务最近走过的那个记账位置上，库存读数接不接得上
     （不用盘、或盘了为 True，该盘没盘成为 False）。出售与补查据此决定认不认更早的读数（utils/arbitrage_sale_skip.py）。
+    quiet（刷粉写）：这个任务这一次没动库存——只出方案、演练，或执行在动手之前就停下。记账的位置与做账都不把它
+    当成「没接记账的任务」（utils/ledger_rules.decide、utils/inventory_ledger）；真开始消耗时改回 False。
     """
     with _LOCK:
         for row in reversed(_ROWS):

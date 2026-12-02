@@ -180,6 +180,25 @@
             ]
         },
         {
+            "name": "[执行]刷精炼粉末",
+            "label": "[手动]刷精炼粉末",
+            "entry": "EquipPowder_Entry",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "default_check": false,
+            "description": "<b>把装备制作材料换成精炼粉末</b>（手动按需跑，不进日常）：读取背包里的材料与顶栏的金币、天赋神药，按所选档位算出最优方案写进日志，再到装备制作页自动批量制作 → 强化 → 分解。需要时顺带补给：去狩猎场打原木或双倍金币（⑤），去 C4「大逃脱」卡带刷声望、到商人处买九折天赋神药（④）。只动这次新做的装备，背包里原有的不碰。<br><font size=\"4\" color=\"Crimson\"><b>执行方式（⑥）：先用「只出方案」跑一次，看日志里的计划，确认投入（金币、神药、米饭）和产出（粉）都能接受；再调到「执行」实际刷粉。</b></font><br><b>档位与等级（①②）：</b>按目前的测算，材料比金币难攒——同一份材料强化得越高，分解出的粉越多，所以长期看多花金币做高强化，粉更多。金币用不完的号选<b>尽量多粉</b>，每件做到 +8（金币长期用不完再上 +9）；金币还要留着练角色的号选<b>温存金币</b>，最高做到 +5（金币紧就选 +4）。拿不准就看「只出方案」日志里的<b>推荐档位</b>：它按这个号近 1～8 周的进账来算，历史不足一周时不给。",
+            "option": [
+                "刷粉-档位",
+                "刷粉-保留量",
+                "刷粉-买神药",
+                "刷粉-米饭补给",
+                "刷粉-执行方式"
+            ]
+        },
+        {
             "name": "[执行]白嫖抽卡",
             "label": "[日常]白嫖抽卡",
             "entry": "GachaADV_Start",
@@ -1544,6 +1563,284 @@
                 },
                 {
                     "name": "Yes"
+                }
+            ]
+        },
+        "刷粉-档位": {
+            "type": "select",
+            "label": "① 档位",
+            "default_case": "温存金币",
+            "description": "按这个号<b>长期</b>缺什么选，只看眼前的库存看不出来。<br><b>温存金币</b>：金币还要拿去练角色的号。只取便宜的粉，每颗 45 金以内。<br><b>尽量多粉</b>：金币每周花不完的号。每件做深，金币不够就少做几件，材料留到下次。",
+            "cases": [
+                {
+                    "name": "温存金币",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "mode": "conserve"
+                            }
+                        }
+                    },
+                    "option": [
+                        "刷粉-温存金币等级"
+                    ]
+                },
+                {
+                    "name": "尽量多粉",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "mode": "deep"
+                            }
+                        }
+                    },
+                    "option": [
+                        "刷粉-尽量多粉等级"
+                    ]
+                }
+            ]
+        },
+        "刷粉-温存金币等级": {
+            "type": "select",
+            "label": "② 最高做到",
+            "default_case": "+5",
+            "cases": [
+                {
+                    "name": "+5",
+                    "label": "+5：3 药件做到 +5，再做 5 药件",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "level": 5
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "+4",
+                    "label": "+4：最省，只做 3 药件，约 33 金一颗",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "level": 4
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "刷粉-尽量多粉等级": {
+            "type": "select",
+            "label": "② 每件做到",
+            "default_case": "+8",
+            "description": "括号里是最后一级每颗粉要多少金币。",
+            "cases": [
+                {
+                    "name": "+6",
+                    "label": "+6（68 金一颗）",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "level": 6
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "+7",
+                    "label": "+7（87 金一颗）",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "level": 7
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "+8",
+                    "label": "+8（112 金一颗）",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "level": 8
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "+9",
+                    "label": "+9（206 金一颗，最贵，金币长期用不完再选）",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "level": 9
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "刷粉-保留量": {
+            "type": "input",
+            "label": "③ 保留量",
+            "description": "做完之后至少留下这么多；开工时现存低于这个数的，按现存算。金币要把精炼的花费也算进去。",
+            "inputs": [
+                {
+                    "name": "刷粉金币保留量",
+                    "label": "金币至少留",
+                    "description": "别处的用量：练满一个单服装角色至少 905 万（刻印觉醒 350 万、技能满级约 35 万×3、技能爆发强化约 150 万×3），精炼也要花金币。记得留些余量。",
+                    "pipeline_type": "int",
+                    "default": "5000000",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "刷粉原木保留量",
+                    "label": "原木至少留",
+                    "description": "别处的用量：做 1 件「毒蛇之手」要 20×10×5 = 1,000 个原木。",
+                    "pipeline_type": "int",
+                    "default": "10000",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "刷粉神药保留量",
+                    "label": "天赋神药至少留",
+                    "description": "别处的用量：料理每份按星级用 1～10 瓶（1★1、2★2、3★5、4★7、5★10）。每天跑商店料理的号，实测每天净用约 5,500 瓶，默认 10 万约够两周半。",
+                    "pipeline_type": "int",
+                    "default": "100000",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "Agt_EquipPowder_Config": {
+                    "attach": {
+                        "gold_reserve": "{刷粉金币保留量}",
+                        "wood_reserve": "{刷粉原木保留量}",
+                        "tonic_reserve": "{刷粉神药保留量}"
+                    }
+                }
+            }
+        },
+        "刷粉-买神药": {
+            "type": "switch",
+            "label": "④ 神药不够时买",
+            "default_case": "Yes",
+            "description": "开启后，方案按 <b>45 金一瓶</b>（C4「大逃脱」声望良好时的九折价）把神药缺口算进去，要买几瓶开工时就定下。要买时，<b>第一批之前</b>先进 C4 看小地图的声望笑脸：<b>白脸</b>（平时都是）就去布告栏做一个每周探索把脸刷绿（绿脸维持 30 天）。然后<b>先用库存做</b>（保留量也先用着），做到库存不够下一批、或全部做完时，<b>一趟</b>去 C4 商人买齐，买完回到保留量。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>注意：</b>本周探索次数用完等原因拿不到绿脸时，在动用任何东西之前整个任务停下并报警告。</span><br>关闭时只用库存神药，用到保留量为止。",
+            "cases": [
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "buy_tonic": false
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "buy_tonic": true
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "刷粉-米饭补给": {
+            "type": "switch",
+            "label": "⑤ 米饭补给",
+            "default_case": "No",
+            "description": "开启后，储备米饭可以拿去打<b>原木</b>（第 9 号狩猎场「守山人休息处」）或<b>双倍金币</b>（哥布林遗迹），打几次开工时由方案定下，<b>做到第一次缺的那一批才去打，一趟把排的次数打满</b>（金币、原木各至多去一趟）。<br>打的时候会关掉快速狩猎的「仅使用免费米饭」用储备米饭；游戏当天记住这个开关，日常快速狩猎点 MAX 前会自己把它打开，认不出开关时那一次不打，不会动储备米饭。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>注意：</b>打金币必须当天双倍；方案要打金币而当天不是双倍时，整个任务停下并报警告。需已解锁两处的极难。</span>",
+            "cases": [
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "rice": false
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "rice": true
+                            }
+                        }
+                    },
+                    "option": [
+                        "刷粉-米饭保留量"
+                    ]
+                }
+            ]
+        },
+        "刷粉-米饭保留量": {
+            "type": "input",
+            "label": "储备米饭至少留",
+            "description": "只动高于这个数的储备米饭。免费米饭留给日常的快速狩猎，不算进来。",
+            "inputs": [
+                {
+                    "name": "刷粉米饭保留量",
+                    "label": "储备米饭至少留",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "Agt_EquipPowder_Config": {
+                    "attach": {
+                        "rice_reserve": "{刷粉米饭保留量}"
+                    }
+                }
+            }
+        },
+        "刷粉-执行方式": {
+            "type": "select",
+            "label": "⑥ 执行方式",
+            "default_case": "只出方案",
+            "description": "<b>只出方案</b>：盘点后把方案写进日志，不进制作页。<br><b>执行</b>：逐批真的制作、强化、分解。",
+            "cases": [
+                {
+                    "name": "只出方案",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "run": "plan"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "演练",
+                    "label": "演练（开发自测：逐批设好、核对报价后取消，不消耗；发布版没有这一项）",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "run": "dry_run"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "执行",
+                    "pipeline_override": {
+                        "Agt_EquipPowder_Config": {
+                            "attach": {
+                                "run": "execute"
+                            }
+                        }
+                    }
                 }
             ]
         },

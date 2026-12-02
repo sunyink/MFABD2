@@ -33,5 +33,6 @@ from .inventory_archive import *
 from .arbitrage_replenish import *
 from .loot_feed import *
 from .startup_prepare import *
+from .equip_powder import *
 # 如果以后加了别的 action 文件，比如 battle_action.py，就在这里加一行：
 # from .battle_action import *
