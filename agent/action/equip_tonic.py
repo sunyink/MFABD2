@@ -7,18 +7,18 @@ Arbitrage_Replenish_EnsureShop 会回卡带 5 的商人兜底（折扣跟柜台�
 MIN 读单价、调数、点「购买」、按金币差核对）。拿不到绿脸、或绿脸时单价仍不是 45 就停；点了「购买」却核不上的单不重买，停下等人看。
 """
 
-import time
-
 from utils import mfaalog
 
 from .arbitrage_buy_precise import execute_buy
 from .arbitrage_replenish_buy import ensure_shop
-from .currency_read import read_currency
+from .currency_read import read_bar_stable
 
 # 砍价要花神药，神药又不吃砍价折扣，所以走不砍价的入口。
 SHOP_ENTRY = "Arbitrage_Merchant_NoDiscount_Entry"
 TO_MERCHANT = "Arbitrage_Sandplay_QuickMove"
-TO_SANDBOX = "Global_ToSandBox"
+# 离店回箱庭：刷粉的回箱庭入口，成就横幅在就先等它走（之后要读顶栏复核，横幅会挡住顶栏）；它的计数每次调用前清零
+TO_SANDBOX = "EquipPowder_ToSandBox"
+ACHIEVEMENT = "EquipPowder_Achievement_Wait"
 WEEKLY_ENTRY = "WeeklyBoard_Entry"
 WEEKLY_GOOD = "WeeklyBoard_RepGood"
 DEFAULTS = {"item_name": "天赋神药", "shop_name": "大逃脱", "price": 45, "order_max": 99999}
@@ -34,10 +34,16 @@ class TonicStop(RuntimeError):
         self.discount = discount
 
 
+def shop_config(config=None) -> dict:
+    """买药用的柜台、单价与每单上限：节点 Agt_EquipPowder_Operator.attach.tonic_shop 盖在 DEFAULTS 上。
+    刷粉求方案时的神药单价也从这里取，两边是同一个数。"""
+    return {**DEFAULTS, **(config or {})}
+
+
 class TonicBuyer:
     def __init__(self, context, config=None):
         self.context = context
-        self.config = {**DEFAULTS, **(config or {})}
+        self.config = shop_config(config)
         self.in_shop = False
         self.summary = None
 
@@ -67,6 +73,7 @@ class TonicBuyer:
 
     def leave_shop(self):
         self.in_shop = False
+        self.context.clear_hit_count(ACHIEVEMENT)
         self.run(TO_SANDBOX)
 
     def weekly(self, check_only=False):
@@ -81,16 +88,8 @@ class TonicBuyer:
 
     def read_bar(self):
         """箱庭顶栏的金币与神药，连续两次一样才算数；读不到返回 None。"""
-        previous = None
-        for attempt in range(3):
-            if attempt:
-                time.sleep(0.5)
-            record = read_currency(self.context, diamond_detail=False)
-            value = (record["gold"], record["tonic"])
-            if None not in value and value == previous:
-                return {"gold": value[0], "tonic": value[1]}
-            previous = value
-        return None
+        record = read_bar_stable(self.context)
+        return None if record is None else {"gold": record["gold"], "tonic": record["tonic"]}
 
     # ---------- 买 ----------
     def buy(self, quantity, *, dry_run, gold_budget, owned=None):

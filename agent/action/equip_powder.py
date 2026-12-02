@@ -6,10 +6,13 @@ EquipPowderPlan（任务入口用）：在箱庭读顶栏金币与天赋神药�
 操作器每批：回选择页 → 页签 → N 装图标 → 制作页核对装备名 → 强化设置弹窗 → 勾自动分解 → 设目标等级与件数
 → 核对「总计 N 件」与报价（件数 × 每件期望价）→ 读金币与神药 → 点「强化」→ 结果框核对件数 → 核对扣数。
 只做本批新制作的装备，背包里已有的不动。核对不过就取消弹窗、停下；点了「强化」却没等到结果框时不重点。
+结果框一出来就把这一批记进做掉的数，之后哪一步核对不过停下，结束记录里也有它。
 点「强化」前按实读金币核对保留量，开不开米饭补给都查。
 补给的量开工时由方案定下，不再重算，每项至多去一趟：
-- 神药：先用库存做，做到库存不够下一批、或全部做完时，一趟去 C4 买齐（equip_tonic：先看声望笑脸，白脸先做每周探索）；
-- 狩猎（开了米饭补给）：做到第一次缺金币或原木的那一批，把这一项排的次数一趟打满，打完核米饭与原木的总数。
+- 神药：第一批之前先进 C4 看声望笑脸（白脸当场做一个每周探索），拿不到绿脸就在动用任何东西之前停下；
+  然后先用库存做，做到库存不够下一批、或全部做完时，一趟去 C4 买齐（equip_tonic）；
+- 狩猎（开了米饭补给）：做到第一次缺金币或原木的那一批，把这一项排的次数一趟打满，打完核米饭；
+  原木读详情弹窗、金币回箱庭读顶栏，到账按实读算。
 
 前后读数（不看库存记账开没开，一律存档）：开始读一次五种材料、精炼粉末与顶栏；执行方式为「执行」时做完回箱庭再读一次。
 执行的那次另存两条 powder_run：动手前一条（开始读数是哪次盘点、方案摘要），做完或中途停下时一条（实际做掉、买进、
@@ -42,12 +45,23 @@ from utils.inventory_store import get_events, save_currency_reading, save_powder
 from utils.persistent_store import PersistentStore
 
 from .bag_scan import run_bag_scan
-from .currency_read import read_currency
-from .equip_tonic import TonicBuyer, TonicStop
+from .currency_read import read_bar_stable
+from .equip_tonic import TonicBuyer, TonicStop, shop_config
 from .ledger_point import ledger_on, read_top_bar, refresh_report
 
 OPERATOR_CONFIG = "Agt_EquipPowder_Operator"
 USER_CONFIG = "Agt_EquipPowder_Config"
+# 回箱庭的入口（成就横幅在就先等它走；已在就退栈，不在就先回）与「到了」的判据：入口命中里有判据节点才算回到了箱庭
+TO_SANDBOX, IN_SANDBOX = "EquipPowder_ToSandBox", "Global_ToSandBox_Enter"
+# 成就横幅会挡住右上与顶栏：读这些地方之前先回跳到它等横幅走（回跳防御）。它的 max_hit 在整个任务里累计，每次调用之前清零。
+ACHIEVEMENT = "EquipPowder_Achievement_Wait"
+
+
+def to_sandbox(context):
+    """回箱庭再往下读顶栏：成就横幅在就先等它走。返回跑过的节点名；到没到看里面有没有 IN_SANDBOX。"""
+    context.clear_hit_count(ACHIEVEMENT)
+    detail = context.run_task(TO_SANDBOX)
+    return set() if detail is None else {node.name for node in detail.nodes if node.name}
 # 仓检按简中名找；求解器的材料键 → 仓检名。
 MATERIAL_NAMES = {"leather": "普通皮革", "cloth": "普通布料", "peat": "泥炭", "wood": "原木", "iron": "铁矿石"}
 # 前后读数：五种材料在扫描类型 C，精炼粉末在 B；一趟按名单找，找齐就停。粉只为记下这次实际得了多少，读不到不拦方案。
@@ -136,6 +150,15 @@ def _numbers(texts):
     return [int(n) for n in re.findall(r"\d+", "".join(texts))]
 
 
+def batch_cost(recipe, level, count, quote) -> dict:
+    """一批按报价与配方该花的金币、神药、各材料，与该得的粉。"""
+    spec = RECIPE_BY_KEY[recipe]
+    return {"recipe": recipe, "level": level, "count": count, "gold": quote, "tonic": count * spec.tonic,
+            "powder": count * POWDER_BY_LEVEL[level],
+            "materials": {MATERIAL_NAMES[key]: count * amount
+                          for key, amount in zip(MATERIALS_ORDER, spec.materials) if amount}}
+
+
 class PowderOperator:
     def __init__(self, context, config, dry_run, gold_reserve, supply=None):
         """gold_reserve：金币保留量。每批点「强化」前按实读金币核对，扣掉保留量不够报价就停（开不开米饭补给都查）。
@@ -159,6 +182,7 @@ class PowderOperator:
         # 真做掉的数留在实例上：中途停下时存摘要也拿得到。演练不记。
         self.total = {"batches": 0, "items": 0, "gold": 0, "tonic": 0, "powder": 0,
                       "materials": dict.fromkeys(MATERIAL_NAMES.values(), 0)}
+        self.unsure = None              # 点了「强化」却没等到结果框的那一批：做没做成说不准，不算进 total
         self.hunted = {}                # 打过的狩猎：{"gold" | "wood": {"runs", "rice", "got"}}
 
     def plan_tonic(self, stock, to_buy):
@@ -324,10 +348,16 @@ class PowderOperator:
         return value
 
     def set_count(self, count):
+        """设好件数，返回弹窗里读到的件数。演练里游戏给的上限不够这一批时不停：演练的狩猎、买药只记账、
+        没真到账，靠补给才够的批次在游戏里本来就做不满，按上限设好、照样核对设置与报价。"""
         self.click("Agt_EquipPowder_Count_Max")
         maximum = current = self.read_count()
         if maximum < count:
-            raise StopRun(f"制作数量最多只能到 {maximum}，本批要 {count}（材料、神药或金币不够）")
+            if not self.dry_run:
+                raise StopRun(f"制作数量最多只能到 {maximum}，本批要 {count}（材料、神药或金币不够）")
+            mfaalog.info(f"[EquipPowder] 演练：游戏里这批最多做 {maximum:,} 件，方案要 {count:,}——演练的补给只记账、"
+                         "没真到账（方案没排补给的话，就是真的不够）；按上限设好、照样核对")
+            count = maximum
         if fine_clicks(count - current) > 1 + fine_clicks(count - 1):
             self.click("Agt_EquipPowder_Count_Min")
             current = self.read_count(maximum)
@@ -361,8 +391,18 @@ class PowderOperator:
             x += step
 
     def bar(self) -> tuple[int, int]:
-        """右上的（金币, 神药）。"""
-        return self.number("Agt_EquipPowder_Bar_Ocr", _bar, subs=True)
+        """右上的（金币, 神药）。读之前先过 EquipPowder_Bar_Wait：成就横幅在就等它走（回跳防御），右上四项都认得到才往下，
+        最长 15 秒——不靠认出横幅也等得到。读不到或读不稳（结果框刚出来时数字还在滚）就整个再来一回，还不行才停。
+        强化弹窗里、结果框上、演练都走这里（12-02 PC 实跑：横幅没认出来、盖住金币图标约 3 秒，原先读半秒就停了）。"""
+        for attempt in range(2):
+            self.context.clear_hit_count(ACHIEVEMENT)
+            self.task("EquipPowder_Bar_Wait")
+            try:
+                return self.number("Agt_EquipPowder_Bar_Ocr", _bar, subs=True)
+            except StopRun:
+                if attempt:
+                    raise
+        raise AssertionError("unreachable")
 
     def check_quote(self, level, count):
         total = self.number("Agt_EquipPowder_Total_Ocr", _total)
@@ -387,29 +427,43 @@ class PowderOperator:
         if gold0 - self.gold_reserve < quote:
             self.cancel()
             raise StopRun(f"金币 {gold0:,} 扣掉保留量 {self.gold_reserve:,} 后不够本批报价 {quote:,}")
-        self.context.clear_hit_count("EquipPowder_Achievement_Wait")    # 它的 max_hit 在整个任务里累计，每批清零
+        self.context.clear_hit_count(ACHIEVEMENT)    # 它的 max_hit 在整个任务里累计，每批清零
         hits = self.task("EquipPowder_Confirm")
         if "EquipPowder_Confirm" not in hits:
             self.cancel()
             raise StopRun("没点上弹窗的「强化」")
         self.popup_open = False
+        cost = batch_cost(recipe, level, count, quote)
         if "EquipPowder_Result" not in hits:
+            self.unsure = cost      # 做没做成说不准：不算进做掉的数，记下来让算账的一方知道这一批悬着
             raise StopRun("点了「强化」没等到结果框，本批结果不明；不重做，停在这里等人看")
+        # 结果框出来了，这一批已经做了：先记进做掉的数，后面哪一步核对不过停下，结束记录里也有它
+        self.book(recipe, count, cost)
         made = _numbers(self.texts("Agt_EquipPowder_Result_Ocr", self.capture()))
         gold1, tonic1 = self.bar()
         if "EquipPowder_Result_Close" not in self.task("EquipPowder_Result_Close"):
-            raise StopRun("结果框没关掉")
-        spent_tonic = count * RECIPE_BY_KEY[recipe].tonic
+            raise StopRun("本批已执行，但结果框没关掉")
         problems = []
         if len(made) < 3 or any(n != count for n in made):
             problems.append(f"结果框件数 {made}，应全为 {count}")
         if gold0 - gold1 != quote:
             problems.append(f"金币扣了 {gold0 - gold1}，报价 {quote}")
-        if tonic0 - tonic1 != spent_tonic:
-            problems.append(f"神药扣了 {tonic0 - tonic1}，应为 {spent_tonic}")
+        if tonic0 - tonic1 != cost["tonic"]:
+            problems.append(f"神药扣了 {tonic0 - tonic1}，应为 {cost['tonic']}")
         if problems:
             raise StopRun("本批已执行，但核对不上：" + "；".join(problems))
-        return {"gold": quote, "tonic": spent_tonic, "powder": count * POWDER_BY_LEVEL[level]}
+        return {key: cost[key] for key in ("gold", "tonic", "powder")}
+
+    def book(self, recipe, count, cost):
+        """记下真做掉的一批：预计库存（补给、买药按它判缺）与这次做掉的总数。"""
+        self.consume(recipe, count, cost["gold"])
+        total = self.total
+        total["batches"] += 1
+        total["items"] += count
+        for key in ("gold", "tonic", "powder"):
+            total[key] += cost[key]
+        for name, amount in cost["materials"].items():
+            total["materials"][name] += amount
 
     # ---------- 补给：第一次缺时一趟打满 ----------
     def ensure_supply(self, recipe, level, count):
@@ -489,14 +543,35 @@ class PowderOperator:
             self.tonic["stock"] -= count * RECIPE_BY_KEY[recipe].tonic
 
     def summary(self) -> dict:
-        """这次到现在真做掉、买进、打到的数（演练不算），存进 powder_run 的结束那条。"""
+        """这次到现在真做掉、买进、打到的数（演练不算），存进 powder_run 的结束那条。
+        点了「强化」没等到结果框的那一批不算进做掉的数，放在 made.unsure：算账的一方据此知道这次有一批悬着。"""
         bought = self.tonic if self.tonic and not self.dry_run else {"bought": 0, "spent": 0}
-        return {"made": {**self.total, "materials": dict(self.total["materials"])},
-                "tonic_bought": {"bottles": bought["bought"], "gold": bought["spent"]},
+        made = {**self.total, "materials": dict(self.total["materials"])}
+        if self.unsure:
+            made["unsure"] = {**self.unsure, "materials": dict(self.unsure["materials"])}
+        return {"made": made, "tonic_bought": {"bottles": bought["bought"], "gold": bought["spent"]},
                 "hunts": {target: dict(row) for target, row in self.hunted.items()}}
 
+    def check_discount(self):
+        """方案要买神药时，第一批之前先进 C4 看声望笑脸：白脸就当场做一个每周探索刷绿（演练只看、不接任务）。
+        拿不到绿脸就在动用任何东西之前停下——不然库存神药连同保留量先被用掉，到买药那一步才发现不打折。
+        买药的时机不变：还是先用库存做，到时候一趟买齐。"""
+        self.on_page = None
+        try:
+            good = self.buyer.weekly(check_only=self.dry_run)
+        except TonicStop as exc:
+            raise tonic_stop(exc) from exc
+        if good:
+            mfaalog.info("[EquipPowder] C4 声望良好，神药按九折买；先用库存做，到时候一趟买齐")
+        elif self.dry_run:
+            mfaalog.warning("[EquipPowder] 演练：C4 是白脸，执行时会在第一批之前先去布告栏做一个每周探索把脸刷绿")
+        else:
+            raise DiscountOff("方案要买神药，但没拿到 C4 良好声望（本周布告栏次数用完、没接到 C4 任务，或任务没做完）；"
+                              "还没动用任何东西，整个任务停下")
+
     def run(self, batches):
-        total = self.total
+        if self.tonic and self.tonic["to_buy"]:
+            self.check_discount()
         for index, batch in enumerate(batches, 1):
             recipe, level, count = batch["recipe"], batch["level"], batch["count"]
             label = f"第{index}/{len(batches)}批 {RECIPE_BY_KEY[recipe].name} +{level} × {count}"
@@ -508,8 +583,8 @@ class PowderOperator:
             try:
                 self.ensure_auto()
                 self.set_level(level)
-                self.set_count(count)
-                quote = self.check_quote(level, count)
+                shown = self.set_count(count)           # 真执行时一定等于 count；演练可能按游戏的上限设
+                quote = self.check_quote(level, shown)
             except Exception:
                 self.cancel()
                 raise
@@ -518,26 +593,21 @@ class PowderOperator:
                     gold, tonic = self.bar()            # 执行时点「强化」前后都要读这一栏，演练也读一次
                 finally:
                     self.cancel()
-                self.consume(recipe, count, quote)      # 演练也按做了记账，好让后面的批次照样在缺时触发补给
-                trail("batch", dry_run=True, index=index, recipe=recipe, level=level, count=count, quote=quote,
-                      bar={"gold": gold, "tonic": tonic})
-                mfaalog.info(f"[EquipPowder] 演练 {label}：设置与报价 {quote} 都对，右上读到金币 {gold:,}、"
-                             f"神药 {tonic:,}，已取消")
+                # 演练也按方案的件数记账，好让后面的批次照样在缺时触发补给
+                self.consume(recipe, count, count * GOLD_BY_LEVEL[level])
+                trail("batch", dry_run=True, index=index, recipe=recipe, level=level, count=count, shown=shown,
+                      quote=quote, bar={"gold": gold, "tonic": tonic})
+                mfaalog.info(f"[EquipPowder] 演练 {label}：设置与报价 {quote} 都对"
+                             + ("" if shown == count else f"（按游戏上限 {shown:,} 件核的）")
+                             + f"，右上读到金币 {gold:,}、神药 {tonic:,}，已取消")
                 continue
-            done = self.execute(recipe, level, count, quote)
-            self.consume(recipe, count, quote)
+            done = self.execute(recipe, level, count, quote)       # 记进做掉的数在它里面：结果框一出来就记
             trail("batch", dry_run=False, index=index, recipe=recipe, level=level, count=count, quote=quote, **done)
-            total["batches"] += 1
-            total["items"] += count
-            for key in ("gold", "tonic", "powder"):
-                total[key] += done[key]
-            for key, amount in zip(MATERIALS_ORDER, RECIPE_BY_KEY[recipe].materials):
-                total["materials"][MATERIAL_NAMES[key]] += count * amount
             mfaalog.info(f"[EquipPowder] {label} 完成：金币 -{done['gold']}，神药 -{done['tonic']}，"
                          f"精炼粉末约 +{done['powder']}")
         if self.tonic and self.tonic["to_buy"]:
             self.buy_tonic("各批都做完了")
-        return total
+        return self.total
 
 
 class DoubleOff(StopRun):
@@ -594,6 +664,18 @@ class Hunter:
             self.op.task("EquipPowder_Hunt_Wood")
             if not self.op.hit("EquipPowder_Hunt_NineSelected"):
                 raise StopRun("没选上第 9 号狩猎场「守山人休息处」")
+
+    def gold_now(self, when):
+        """回箱庭（大地图经主界面回去）读顶栏金币，连续两次一致才算；读不到返回 None，不拦狩猎。"""
+        self.op.check_running()
+        if IN_SANDBOX not in to_sandbox(self.op.context):
+            mfaalog.warning(f"[EquipPowder] {when}没回到箱庭，顶栏金币没读")
+            return None
+        record = read_bar_stable(self.op.context)
+        if record is None:
+            mfaalog.warning(f"[EquipPowder] {when}箱庭顶栏的金币没读稳")
+            return None
+        return record["gold"]
 
     def read_wood(self):
         """选中 9 号狩猎场后点奖励里的原木图标，读详情弹窗的「拥有 N 个」（同背包详情）。"""
@@ -693,9 +775,11 @@ class Hunter:
         return current
 
     def farm(self, target, runs):
-        """打 runs 次，返回到账的金币或原木（金币按每次固定产出算，原木按原木详情前后实读）。"""
+        """打 runs 次，返回到账的金币或原木：原木按原木详情前后实读；金币按打之前、打完各回箱庭读一次顶栏
+        （产出跟账号解锁的难度走，不一定是每次 44,000）。读不全就按每次固定产出算，并在日志里提醒。"""
         farm = self.op.supply["farm"]
         name = "金币" if target == "gold" else "原木"
+        gold_before = self.gold_now("打金币之前") if target == "gold" and not self.op.dry_run else None
         self.select(target)
         wood_before = self.read_wood() if target == "wood" else None
         rice_before = self.read_rice()["stored"]
@@ -733,6 +817,14 @@ class Hunter:
             got = self.read_wood() - wood_before
             if got != runs * farm["wood"]:
                 notes.append(f"原木多了 {got}，预计 {runs * farm['wood']}")
+        else:
+            gold_after = self.gold_now("打完金币")
+            if gold_before is None or gold_after is None:
+                notes.append(f"打之前或打完的顶栏金币没读到，到账按每次 {farm['gold']:,} 算")
+            else:
+                got = gold_after - gold_before
+                if got != runs * farm["gold"]:
+                    notes.append(f"金币多了 {got:,}，预计 {runs * farm['gold']:,}（按实读算）")
         for note in notes:
             mfaalog.warning(f"[EquipPowder] 狩猎核对：{note}")
         self.op.hunted[target]["got"] = got
@@ -821,6 +913,7 @@ def _counted(record) -> dict:
 
 def read_stock(context):
     """刷粉开始的读数：仓检五种装备制作材料与精炼粉末（会先核对账号，扫完原路回箱庭），再读箱庭顶栏的金币与天赋神药。
+    顶栏要连续两次读到同样的数才算：方案的保留量、要买几瓶神药都按它定。
     盘点与顶栏读数都存档，不看库存记账开没开。材料与两样货币读不到不按 0 算，直接停；精炼粉末读不到不拦。
     返回（求解器用的库存，这次读数 {"scan_id", "powder"}）。"""
     record = run_bag_scan(context, label=OPEN_LABEL, targets=READ_TARGETS, scope=READ_SCOPE, note="EquipPowder")
@@ -828,10 +921,11 @@ def read_stock(context):
         raise StopRun(f"仓检没能执行：{record.get('error')}")
     if not record.get("returned"):
         raise StopRun("仓检后没能正常返回，页面位置未知")
-    currency = read_currency(context, diamond_detail=False)
+    to_sandbox(context)          # 人已在箱庭：成就横幅在就先等它走，再读顶栏
+    currency = read_bar_stable(context)
+    if currency is None:
+        raise StopRun("顶栏的金币或天赋神药没读到，或连读几次对不上")
     _keep_bar(currency, OPEN_LABEL, record["scan_id"])
-    if currency["gold"] is None or currency["tonic"] is None:
-        raise StopRun("顶栏的金币或天赋神药没读到")
     counted = _counted(record)
     stock = {}
     for key, name in MATERIAL_NAMES.items():
@@ -847,8 +941,8 @@ def read_closing(context):
     这是任务的最后一步，什么读不到都不算刷粉失败：返回 {"scan_id", "counted", "gold", "tonic"}，盘点没执行返回 None。"""
     if context.tasker.stopping:
         return None
-    detail = context.clone().run_task("Global_ToSandBox")
-    if detail is None or not detail.status.succeeded:
+    # 最后一步若是买药，这时已在箱庭：Global_ToSandBox 只在「不在箱庭」时命中，拿它当入口会干等它的超时，所以走模块的包装
+    if IN_SANDBOX not in to_sandbox(context.clone()):
         mfaalog.warning(f"[EquipPowder] ⚠️ {CLOSE_LABEL}：回箱庭没成功，照样试着盘")
     record = run_bag_scan(context, label=CLOSE_LABEL, targets=READ_TARGETS, scope=READ_SCOPE, note="EquipPowder")
     if not record.get("executed"):
@@ -877,6 +971,7 @@ class PowderRun:
     def __init__(self, argv, stock, opening, result):
         detail = argv.task_detail
         self.task = {"entry": getattr(detail, "entry", None) or "", "task_id": detail.task_id}
+        task_journal.note(detail.task_id, quiet=False)     # 从这里起真动库存，记账要把这个任务当作干过活
         self.run_id = uuid4().hex
         self.stock, self.opening = stock, opening
         plan, request = result["plan"], result["request"]
@@ -924,9 +1019,10 @@ RESERVE_KEYS = {"gold": "gold_reserve", "wood": "wood_reserve", "tonic": "tonic_
 RESERVE_NAMES = {"gold": "金币", "wood": "原木", "tonic": "天赋神药", "rice": "储备米饭"}
 
 
-def plan_request(stock, config, recipes, *, farm=None, buy_tonic=False):
+def plan_request(stock, config, recipes, *, farm=None, buy_tonic=False, tonic_price=None):
     """recipes：方案可以用的配方。只给操作器配方表里有的，求解器就排不出做不了的装备。
-    保留量高于开工时的库存，就按当时库存全部保留（用户 12-01）：求解器与操作器都从这份请求取保留量，两边一致。"""
+    保留量高于开工时的库存，就按当时库存全部保留（用户 12-01）：求解器与操作器都从这份请求取保留量，两边一致。
+    tonic_price：买药用的单价（equip_tonic.shop_config），给了就让求解器按同一个数排现金；不给按求解器的默认 45。"""
     mode = config.get("mode")
     if mode not in MODE_LEVELS:
         raise ValueError(f"档位设置不对: {mode!r}")
@@ -938,6 +1034,8 @@ def plan_request(stock, config, recipes, *, farm=None, buy_tonic=False):
                "buy_tonic": buy_tonic, "recipes": [key for key in KNOWN_RECIPES if key in recipes]}
     if farm is not None:
         request["farm"] = farm
+    if tonic_price is not None:
+        request["tonic_price"] = int(tonic_price)
     return request
 
 
@@ -983,7 +1081,7 @@ def report_plan(stock, result, other):
                       for g in ("three", "five") if plan["levels"][g])
     mfaalog.info(f"[EquipPowder] 方案（{MODE_NAMES[req['mode']]} +{req['level']}）：{levels or '一件也不做'}；"
                  f"精炼粉末约 {plan['powder']:,}，花金币 {plan['gold']['spent']:,}，用神药 {plan['tonic']['used']:,}"
-                 + (f"，每颗粉 {plan['cost_per_powder']} 金（神药按 45 计）" if plan["cost_per_powder"] else "")
+                 + (f"，每颗粉 {plan['cost_per_powder']} 金（神药按 {req['tonic_price']} 计）" if plan["cost_per_powder"] else "")
                  + f"；停在：{STOP_NAMES[plan['stopped_by']]}；共 {len(plan['batches'])} 批")
     trail("plan", stock=stock, request=req, plan={k: v for k, v in plan.items() if k != "batches"},
           batches=len(plan["batches"]), compare=result["compare"], hints=result["hints"],
@@ -1064,7 +1162,8 @@ def report_advice(stock, request, now=None):
                 why = (f"{names}还没有相隔 {equip_history.MIN_DAYS} 天以上的读数（{age}）。先按你选的档位做；"
                        "开着库存记账跑日常、或隔一周再刷粉时就有了")
             else:
-                why = f"{equip_history.day_of(income['at'])[5:]} 那次刷粉没留下结束记录，这段时间它在{names}上花掉多少算不出"
+                why = (f"{equip_history.day_of(income['at'])[5:]} 那次刷粉的记录不全（没留下结束记录，或狩猎、强化有一步"
+                       f"做没做成说不准），这段时间它在{names}上花掉多少算不出")
             trail("advice", ok=False, reason=income["reason"], names=income["names"])
             mfaalog.info(f"[EquipPowder] 这次不给推荐档位：{why}")
             return
@@ -1086,6 +1185,9 @@ class EquipPowderPlan(CustomAction):
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         try:
+            # 动手消耗之前，这个任务不算动过库存：只出方案、演练、开工前就停下的，库存记账都不把它当成没接记账的任务。
+            # 执行从留下开始那条记录起改回来（PowderRun）。
+            task_journal.note(argv.task_detail.task_id, quiet=True)
             config = _attach(context, USER_CONFIG)
             run_mode = config.get("run", "plan")
             if run_mode not in RUN_MODES:
@@ -1104,16 +1206,18 @@ class EquipPowderPlan(CustomAction):
             if type(buy) is not bool:
                 raise ValueError(f"买神药设置不对: {buy!r}")
             recipes = list(op_config["recipes"])
-            request = plan_request(stock, config, recipes, farm=farm, buy_tonic=buy)
+            price = shop_config(op_config.get("tonic_shop"))["price"]       # 求解器与买药用同一个单价
+            request = plan_request(stock, config, recipes, farm=farm, buy_tonic=buy, tonic_price=price)
             report_capped(config, request)
             operator.gold_reserve = request["reserve"]["gold"]
             result = build_powder_plan(request)
-            report_plan(stock, result,
-                        build_powder_plan(plan_request(stock, config, recipes, farm=farm, buy_tonic=not buy)))
+            report_plan(stock, result, build_powder_plan(
+                plan_request(stock, config, recipes, farm=farm, buy_tonic=not buy, tonic_price=price)))
             report_advice(stock, request)
             plan = result["plan"]
             for key in (k for k in KNOWN_RECIPES if k not in recipes):      # 操作器还做不了的配方：只报能多得多少
-                more = build_powder_plan(plan_request(stock, config, recipes + [key], farm=farm, buy_tonic=buy))["plan"]
+                more = build_powder_plan(plan_request(stock, config, recipes + [key], farm=farm, buy_tonic=buy,
+                                                      tonic_price=price))["plan"]
                 if more["powder"] > plan["powder"]:
                     mfaalog.info(f"[EquipPowder] 若能做{RECIPE_BY_KEY[key].name}：粉约 {more['powder']:,}"
                                  f"（多 {more['powder'] - plan['powder']:,}）；操作器还没有它的配方，这次不做")
@@ -1225,7 +1329,7 @@ class EquipPowderBuyTonic(CustomAction):
                 raise ValueError("quantity 要是正整数，dry_run 要是 true 或 false")
             reserve = _gold_reserve(context)
             buyer = TonicBuyer(context, _attach(context, OPERATOR_CONFIG).get("tonic_shop"))
-            buyer.run("Global_ToSandBox")
+            buyer.run(TO_SANDBOX)
             bar = buyer.read_bar()
             if bar is None:
                 raise StopRun("箱庭顶栏的金币或神药没读到")

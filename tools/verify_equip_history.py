@@ -169,6 +169,19 @@ class PowderSpendTests(unittest.TestCase):
         blocked = income(balance(14), scan("a0", 10, **before) + run("r1", "a0", None, "stopped", **unsure))
         self.assertEqual((blocked["ok"], blocked["reason"], blocked["names"]), (False, "unknown_run", ["金币"]))
 
+    def test_batch_with_no_result_box_blocks_what_it_would_have_used(self):
+        """点了「强化」没等到结果框：那一批做没做成说不准（made.unsure），它用到的金币与材料算不出；别的照算。"""
+        before = dict(gold=49_000_000, leather=60_000, cloth=70_000, peat=30_000, wood=40_000, iron=60_000)
+        made = {"gold": 0, "tonic": 0, "materials": {},
+                "unsure": {"recipe": "mercenary_robe", "level": 5, "count": 100, "gold": 13_500, "tonic": 300,
+                           "powder": 800, "materials": {"普通布料": 300, "原木": 300}}}
+        vouchers = scan("a0", 10, **before) + run("r1", "a0", None, "stopped", made=made, bought={}, hunts={})
+        spend = {key: history.spent(row, key, name) for row in history.powder_runs(vouchers)
+                 for key, name in (("gold", "金币"), ("cloth", "普通布料"), ("wood", "原木"), ("iron", "铁矿石"))}
+        self.assertEqual(spend, {"gold": None, "cloth": None, "wood": None, "iron": 0})
+        result = income(balance(14), vouchers)
+        self.assertEqual((result["ok"], result["reason"]), (False, "unknown_run"))
+
     def test_run_without_an_end_record_blocks(self):
         before = dict(gold=49_000_000, leather=60_000, cloth=70_000, peat=30_000, wood=40_000, iron=60_000)
         result = income(balance(14), scan("a0", 10, **before) + run("r1", "a0", outcome=None))

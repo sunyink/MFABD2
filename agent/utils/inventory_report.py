@@ -494,9 +494,9 @@ def _powder_section(ledger, day_scans, tail):
 
 def _powder_parts(powder, cash):
     """收益表里刷粉一行下面的「其中」：强化支出、买神药支出、狩猎所得，都取这几次执行记下的数；对不上的差单列。
-    有哪一次没有结束记录、或狩猎到没到账不确定，就不拆。"""
+    有哪一次没有结束记录、狩猎到没到账不确定、或有一批点了「强化」没等到结果框（made.unsure），就不拆。"""
     runs = (powder or {}).get("runs") or ()
-    if not runs or cash is None or any(run["outcome"] is None for run in runs):
+    if not runs or cash is None or any(run["outcome"] is None or run["made"].get("unsure") for run in runs):
         return []
     hunts = [(run["hunts"].get("gold") or {}) for run in runs if run["hunts"].get("gold")]
     if any(type(hunt.get("got")) is not int for hunt in hunts):

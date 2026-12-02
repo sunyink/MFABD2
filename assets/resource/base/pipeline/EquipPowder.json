@@ -34,6 +34,16 @@
         "post_delay": 0,
         "focus": "EM.刷粉结束"
     },
+    "EquipPowder_ToSandBox": {
+        "desc": "回箱庭：成就横幅在就先等它走（回跳防御：顶栏会被它挡住，这之后 Python 要读顶栏）；已在箱庭就退栈，不在就先 [JumpBack]Global_ToSandBox 回来。Python 调它当入口（开工与打金币前后读顶栏、执行做完再盘点前）：Global_ToSandBox 只在「不在箱庭」时命中，人已在箱庭时直接拿它当入口会干等它的超时再走兜底。Python 看命中里有没有 Global_ToSandBox_Enter 判到没到，调之前清成就节点的命中计数",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
+            "Global_ToSandBox_Enter",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
     "Agt_EquipPowder_Config": {
         "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、神药不够时买不买、执行方式、米饭补给与米饭保留量。由 interface 的刷粉选项改写",
         "enabled": false,
@@ -531,20 +541,39 @@
         "focus": "EM.刷粉.执行一批"
     },
     "EquipPowder_Achievement_Wait": {
-        "desc": "顶上的成就横幅（左边「成就」）：等 1 秒回来再看，直到它自己消失（实测 3～4 秒）。做完一批或打完狩猎时弹出，会盖住右上的金币图标与金币首位、狩猎地图左上的地名；Python 每批点「强化」前清命中计数",
+        "desc": "顶上的成就横幅（左边「✓ 成就」）：等 1 秒回来再看，直到它自己消失（一个约 3～4 秒，会接连弹几个）。做完一批或打完狩猎时弹出，会盖住右上的金币图标与金币首位、狩猎地图左上的地名、箱庭顶栏；读这些地方之前先回跳到它（回跳防御）。Python 每次调之前清命中计数 | ADB 12-01 实测：横幅 x≈338–945、y≈20–60，「成就」认在 [347,27,57,24]；出场、退场会上下滑，框放宽，由 OCR 检测自己找字（用户 12-02）",
         "max_hit": 15,
         "recognition": "OCR",
         "roi": [
-            345,
-            22,
-            110,
-            36
+            290,
+            8,
+            260,
+            62
         ],
         "expected": [
             "成就"
         ],
         "pre_delay": 0,
         "post_delay": 1000
+    },
+    "EquipPowder_Bar_Wait": {
+        "desc": "读右上金币、神药之前等它读得了：成就横幅在就先等它走（回跳防御），右上四项都认得到才退栈；都不中就每秒再看，最长 15 秒。不靠认出横幅也等得到（PC 12-02 实跑：横幅没认出来，盖住金币图标约 3 秒后才退）。强化弹窗里、结果框上都用；Python 每次读右上前调它，调之前清成就节点的命中计数",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 15000,
+        "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
+            "EquipPowder_Bar_Ready"
+        ]
+    },
+    "EquipPowder_Bar_Ready": {
+        "desc": "右上那一栏四项都认得到（神药图标、金币数字、神药数字、金币图标）：没被挡住，可以读；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "Agt_EquipPowder_Bar_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
     },
     "EquipPowder_Result": {
         "desc": "强化结果框（标题「强化结果」）；退栈点",

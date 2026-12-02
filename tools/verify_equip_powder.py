@@ -64,9 +64,13 @@ class Screen:
     def clone(self):
         return self
 
+    def clear_hit_count(self, node):
+        return True
+
     def run_task(self, entry, override=None):
         self.ran.append(entry)
-        return SimpleNamespace(status=SimpleNamespace(succeeded=True))
+        nodes = [SimpleNamespace(name=entry)] + ([SimpleNamespace(name=powder.IN_SANDBOX)] if entry == powder.TO_SANDBOX else [])
+        return SimpleNamespace(status=SimpleNamespace(succeeded=True), nodes=nodes)
 
 
 def argv(task_id=301, entry="EquipPowder_Entry"):
@@ -106,7 +110,7 @@ class PowderRecordTests(unittest.TestCase):
                 (store, "PersistentStore", MemoryAccountStore),
                 (store, "utc_now", self.now),
                 (powder, "run_bag_scan", self.fake_scan),
-                (powder, "read_currency", self.fake_currency),
+                (powder, "read_bar_stable", lambda context, **kwargs: self.fake_currency(context)),
                 (powder, "read_top_bar", lambda context, label, here=True: (self.fake_currency(context), ["原地"])),
                 (powder, "ledger_on", lambda: self.ledger),
                 (powder, "refresh_report", self.reports.append),
@@ -199,7 +203,7 @@ class PowderRecordTests(unittest.TestCase):
         self.spend(bought=1000, hunted=88_000)
         hunts = {"gold": {"runs": 2, "rice": 12, "got": 88_000}}
         run.finish(screen, Summary(bought=1000, hunts=hunts), "done")
-        self.assertEqual(screen.ran, ["Global_ToSandBox"])                      # 做完先回箱庭再读
+        self.assertEqual(screen.ran, [powder.TO_SANDBOX] * 2)                   # 开工读顶栏前、做完再读前各回一次箱庭
         end = self.events("powder_run")[-1]
         self.assertEqual((end["phase"], end["run"], end["outcome"], end["scan_id"]), ("end", begin["run"], "done", "scan3"))
         self.assertEqual((end["made"]["items"], end["made"]["materials"]["泥炭"], end["tonic_bought"], end["hunts"]),
@@ -228,13 +232,21 @@ class PowderRecordTests(unittest.TestCase):
         run = powder.PowderRun(argv(), stock, opening, plan_result())
         self.spend(items=500)
         run.finish(screen, Summary(items=500), "stopped", "本批已执行，但核对不上：金币扣了 1")
-        self.assertEqual((screen.ran, len(self.scans)), ([], 2))                # 中途停下：不回箱庭、不补读
+        self.assertEqual((screen.ran, len(self.scans)), ([powder.TO_SANDBOX], 2))   # 中途停下：只有开工那次，不补读
         end = self.events("powder_run")[-1]
         self.assertEqual((end["outcome"], end["scan_id"], end["made"]["items"]), ("stopped", None, 500))
         self.assertIn("核对不上", end["reason"])
         self.assertEqual(self.reports, ["刷粉停下"])
         ledger = build_ledger(self.events(), catalog=output.load_catalog(ROOT / "agent"))
         self.assertEqual((ledger["tail"]["types"], ledger["powder_runs"][0]["close"]), (["powder"], None))
+
+    def test_execution_record_marks_the_task_as_touching_stock(self):
+        task_journal.record("EquipPowder_Entry", 301, "start")
+        task_journal.note(301, quiet=True)                                      # 开工时任务自己先说没动库存
+        stock, opening = powder.read_stock(Screen())
+        powder.PowderRun(argv(), stock, opening, plan_result())
+        row, = task_journal.rows()
+        self.assertIs(row["quiet"], False)                                     # 留了开始那条：从这里起记账当它干过活
 
     def test_ledger_switch_is_recorded_and_closing_never_fails_the_run(self):
         self.ledger = False
@@ -243,7 +255,8 @@ class PowderRecordTests(unittest.TestCase):
         run = powder.PowderRun(argv(), stock, opening, plan_result())
         run.finish(screen, Summary(), "done")
         begin, end = self.events("powder_run")
-        self.assertEqual((begin["ledger"], end["outcome"], end["scan_id"], screen.ran), (False, "done", None, []))
+        self.assertEqual((begin["ledger"], end["outcome"], end["scan_id"], screen.ran),
+                         (False, "done", None, [powder.TO_SANDBOX]))                # 做完那一刻被停：只有开工那次
         # 记账关着的那次读数与记录照样在存档里，只是做账不认它
         self.assertEqual(build_ledger(self.events())["scans"], [])
 
@@ -251,9 +264,15 @@ class PowderRecordTests(unittest.TestCase):
         operator = powder.PowderOperator(Screen(), {}, dry_run=False, gold_reserve=0)
         for name in ("ensure_tonic", "ensure_supply", "open_recipe", "open_popup", "ensure_auto", "set_level", "set_count"):
             setattr(operator, name, lambda *args, **kwargs: None)
+        operator.set_count = lambda count: count
         operator.check_quote = lambda level, count: count * GOLD_BY_LEVEL[level]
-        operator.execute = lambda recipe, level, count, quote: {
-            "gold": quote, "tonic": count * powder.RECIPE_BY_KEY[recipe].tonic, "powder": count * POWDER_BY_LEVEL[level]}
+
+        def execute(recipe, level, count, quote):     # 真的 execute 在结果框出来时记账，这里只留记账那一步
+            cost = powder.batch_cost(recipe, level, count, quote)
+            operator.book(recipe, count, cost)
+            return {key: cost[key] for key in ("gold", "tonic", "powder")}
+
+        operator.execute = execute
         operator.run([{"recipe": "mercenary_sword", "level": 5, "count": 2000},
                       {"recipe": "mercenary_ring", "level": 4, "count": 10}])
         operator.hunted["wood"] = {"runs": 3, "rice": 18, "got": 1470}
@@ -268,6 +287,163 @@ class PowderRecordTests(unittest.TestCase):
         rehearsal = powder.PowderOperator(Screen(), {}, dry_run=True, gold_reserve=0)
         rehearsal.tonic = {"bought": 500, "spent": 22_500}                      # 演练里「买到」的只是调了数
         self.assertEqual(rehearsal.summary()["tonic_bought"], {"bottles": 0, "gold": 0})
+
+
+class OperatorTests(unittest.TestCase):
+    """操作器的几处收尾（12-01 评审）：哪一批算做掉、结果框后读右上、开工前看 C4 笑脸、演练按上限核、打金币按实读、
+    只出方案不算动过库存、求解器与买药同一个单价。画面全用替身。"""
+
+    QUOTE = 2000 * GOLD_BY_LEVEL[5]
+    RESULT = {"EquipPowder_Confirm": {"EquipPowder_Confirm", "EquipPowder_Result"}}
+    BEFORE, AFTER = (10_000_000, 100_000), (10_000_000 - 2000 * GOLD_BY_LEVEL[5], 100_000 - 6000)
+    SWORD = {"recipe": "mercenary_sword", "level": 5, "count": 2000}
+
+    def setUp(self):
+        task_journal.reset()
+        patcher = patch.object(powder, "trail", lambda event, **fields: None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def operator(self, bars=(), hits=None, dry_run=False):
+        """bars：读右上依次读到的（金币, 神药），给异常就抛；hits：某个入口跑完命中哪些节点（默认只有它自己）。"""
+        op = powder.PowderOperator(Screen(), {}, dry_run=dry_run, gold_reserve=0)
+        queue, op.ran = list(bars), []
+
+        def number(node, parse=None, subs=False):
+            assert node == "Agt_EquipPowder_Bar_Ocr", node
+            value = queue.pop(0)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        def task(entry):
+            op.ran.append(entry)
+            return (hits or {}).get(entry, {entry})
+
+        op.number, op.task, op.capture, op.cancel = number, task, lambda: None, lambda: None
+        op.texts = lambda node, image: ["尝试强化2000个中的2000个", "已达到目标强化值的2000个"]
+        return op
+
+    def execute(self, op):
+        return op.execute("mercenary_sword", 5, 2000, self.QUOTE)
+
+    def test_batch_is_booked_as_soon_as_the_result_box_shows(self):
+        op = self.operator([self.BEFORE, (self.AFTER[0] - 1, self.AFTER[1])], self.RESULT)
+        with self.assertRaisesRegex(powder.StopRun, "本批已执行，但核对不上"):
+            self.execute(op)
+        self.assertEqual(op.ran, ["EquipPowder_Bar_Wait", "EquipPowder_Confirm", "EquipPowder_Bar_Wait",
+                                  "EquipPowder_Result_Close"])                      # 两次读右上之前都先等
+        made = op.summary()["made"]
+        self.assertEqual((made["batches"], made["items"], made["gold"], made["tonic"], made["powder"]),
+                         (1, 2000, self.QUOTE, 6000, 2000 * POWDER_BY_LEVEL[5]))
+        self.assertEqual((made["materials"]["泥炭"], made["materials"]["铁矿石"], "unsure" in made), (6000, 6000, False))
+
+    def test_no_result_box_leaves_the_batch_unsure(self):
+        op = self.operator([self.BEFORE])                                       # 点了「强化」，3 分钟没等到结果框
+        with self.assertRaisesRegex(powder.StopRun, "结果不明"):
+            self.execute(op)
+        made = op.summary()["made"]
+        self.assertEqual(made["batches"], 0)
+        self.assertEqual(made["unsure"], {"recipe": "mercenary_sword", "level": 5, "count": 2000, "gold": self.QUOTE,
+                                          "tonic": 6000, "powder": 2000 * POWDER_BY_LEVEL[5],
+                                          "materials": {"泥炭": 6000, "铁矿石": 6000}})
+
+    def test_every_top_right_read_waits_first_and_gets_one_more_round(self):
+        covered = powder.StopRun("右上没读全（可能被挡住）")
+        op = self.operator([self.BEFORE, covered, self.AFTER], self.RESULT)
+        self.assertEqual(self.execute(op), {"gold": self.QUOTE, "tonic": 6000, "powder": 2000 * POWDER_BY_LEVEL[5]})
+        self.assertEqual(op.ran, ["EquipPowder_Bar_Wait", "EquipPowder_Confirm", "EquipPowder_Bar_Wait",
+                                  "EquipPowder_Bar_Wait", "EquipPowder_Result_Close"])
+        never = self.operator([self.BEFORE, covered, covered], self.RESULT)
+        with self.assertRaisesRegex(powder.StopRun, "右上没读全"):
+            self.execute(never)
+        self.assertEqual((never.ran.count("EquipPowder_Bar_Wait"), never.summary()["made"]["batches"]), (3, 1))
+
+    def test_discount_is_checked_before_anything_is_used(self):
+        for dry_run, green, raised in ((False, False, powder.DiscountOff), (True, False, None), (False, True, None)):
+            with self.subTest(dry_run=dry_run, green=green):
+                op, asked = self.operator(dry_run=dry_run), []
+                op.buyer = SimpleNamespace(weekly=lambda check_only=False: asked.append(check_only) or green)
+                if raised:
+                    with self.assertRaises(raised):
+                        op.check_discount()
+                else:
+                    op.check_discount()
+                self.assertEqual(asked, [dry_run])                              # 演练只看脸、不接任务
+
+        def stop(*args):
+            raise powder.StopRun("到这里就够了")
+
+        for to_buy, expected in ((100, ["C4", "batch"]), (0, ["batch"])):
+            with self.subTest(to_buy=to_buy):
+                op, order = self.operator(), []
+                op.tonic = {"to_buy": to_buy}
+                op.check_discount = lambda: order.append("C4")
+                op.ensure_tonic = lambda recipe, count: order.append("batch")
+                op.ensure_supply = stop
+                with self.assertRaises(powder.StopRun):
+                    op.run([self.SWORD])
+                self.assertEqual(order, expected)                               # 要买药才去 C4，且在第一批之前
+
+    def test_rehearsal_checks_at_the_game_cap_instead_of_stopping(self):
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                op = self.operator(dry_run=dry_run)
+                op.click = lambda node, x=None: None
+                op.read_count = lambda maximum=2000: 1500                       # 游戏里这批最多 1500
+                if dry_run:
+                    self.assertEqual(op.set_count(2000), 1500)
+                else:
+                    with self.assertRaisesRegex(powder.StopRun, "最多只能到 1500"):
+                        op.set_count(2000)
+
+    def test_gold_hunt_counts_what_the_top_bar_shows(self):
+        cases = (((1_000_000, 1_080_000), 80_000, True), ((1_000_000, 1_088_000), 88_000, False),
+                 ((None, 1_080_000), 88_000, True))
+        for readings, got, warned in cases:
+            with self.subTest(readings=readings):
+                op = powder.PowderOperator(Screen(), {}, dry_run=False, gold_reserve=0)
+                op.supply = {"farm": {"gold": 44_000, "wood": 490, "rice_per_run": 6}}
+                hunter, ran, rice = op.hunter, [], iter([1000, 988])
+                hunter.select = lambda target: None
+                hunter.read_rice = lambda: {"stored": next(rice), "free": 0}
+                hunter.open_popup = lambda: None
+                hunter.set_runs = lambda runs: runs
+                op.number = lambda node, parse=None, subs=False: 12
+
+                def task(entry):
+                    ran.append(entry)
+                    extra = {powder.TO_SANDBOX: {powder.IN_SANDBOX},
+                             "EquipPowder_Hunt_Go": {"EquipPowder_Hunt_Reward"}}.get(entry, set())
+                    return {entry} | extra
+
+                op.task = task
+                bars = iter([None if gold is None else {"gold": gold, "tonic": 5} for gold in readings])
+                warnings = []
+                with patch.object(powder, "read_bar_stable", lambda context, **kwargs: next(bars)), \
+                        patch.object(powder.mfaalog, "warning", warnings.append):
+                    self.assertEqual(hunter.farm("gold", 2), got)
+                self.assertEqual(op.hunted["gold"], {"runs": 2, "rice": 12, "got": got})
+                self.assertEqual(op.context.ran.count(powder.TO_SANDBOX), 2)     # 打之前、打完各回一次箱庭读
+                self.assertEqual(any("狩猎核对" in text for text in warnings), warned)
+
+    def test_plan_only_does_not_count_as_touching_stock(self):
+        task_journal.record("EquipPowder_Entry", 301, "start")
+        configs = {powder.USER_CONFIG: {"run": "plan"}, powder.OPERATOR_CONFIG: {}}
+        with patch.object(powder, "_attach", lambda context, node: dict(configs[node])), \
+                patch.object(powder, "read_stock", side_effect=powder.StopRun("盘点没执行")):
+            self.assertFalse(powder.EquipPowderPlan().run(Screen(), argv()))
+        row, = task_journal.rows()
+        self.assertIs(row["quiet"], True)
+
+    def test_solver_gets_the_price_the_shop_will_charge(self):
+        stock = {"leather": 0, "cloth": 0, "peat": 300, "wood": 0, "iron": 300, "gold": 10_000_000, "tonic": 0}
+        config = {"mode": "conserve", "level": 5, "gold_reserve": 0, "wood_reserve": 0, "tonic_reserve": 0}
+        self.assertNotIn("tonic_price", powder.plan_request(stock, config, ["mercenary_sword"]))
+        price = powder.shop_config({"price": 50})["price"]
+        request = powder.plan_request(stock, config, ["mercenary_sword"], buy_tonic=True, tonic_price=price)
+        self.assertEqual(request["tonic_price"], 50)
+        self.assertEqual(powder.build_powder_plan(request)["plan"]["tonic"]["price"], 50)
 
 
 class AdviceTests(unittest.TestCase):

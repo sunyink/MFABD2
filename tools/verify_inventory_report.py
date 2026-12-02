@@ -69,11 +69,13 @@ class Story:
             self.rows[-1]["end"], self.rows[-1]["status"] = self.now, "succeeded"
         return self
 
-    def task(self, entry, gap=3.0):
+    def task(self, entry, gap=3.0, quiet=False):
+        """quiet：任务自己在行上说了这一次没动库存（刷粉只出方案、演练；task_journal.note）。"""
         self.end()
         self.now += gap
         self.next_id += 1
-        self.rows.append({"entry": entry, "task_id": self.next_id, "start": self.now, "end": None, "status": None})
+        self.rows.append({"entry": entry, "task_id": self.next_id, "start": self.now, "end": None, "status": None,
+                          **({"quiet": True} if quiet else {})})
         self.now += 20
         return self
 
@@ -94,7 +96,7 @@ class Story:
                                 "observed_at": iso(self.now), "session": self.session, "task": task, "node": node,
                                 "tasks": [{"entry": item["entry"], "task_id": item["task_id"], "start": iso(item["start"]),
                                            "end": None if item["end"] is None else iso(item["end"]),
-                                           "status": item["status"]}
+                                           "status": item["status"], **({"quiet": True} if item.get("quiet") else {})}
                                           for item in self.rows if item["end"] is None or item["end"] >= self.cursor]})
             self.cursor = self.now
         if scopes:
@@ -226,7 +228,7 @@ class Story:
         self.catalog = POWDER_CATALOG
         self.stock.setdefault("原木", 50_000)
         self.stock.setdefault("精炼粉末", 100_000)
-        self.task("EquipPowder_Entry")
+        self.task("EquipPowder_Entry", quiet=not executed)     # 执行在留开始那条之前改回 quiet=False
         row = self.rows[-1]
         opened = self._powder_reading("刷粉开始")
         if not executed:
@@ -1477,6 +1479,23 @@ class PowderTests(unittest.TestCase):
         self.assertEqual(([col["key"] for col in model["cols"]], model["powder"]), (["daily", "collect", "shop"], None))
         self.assertIsNone(model["statement"]["totals"]["investing"])
         self.assertNotIn("原木", {row["name"] for row in model["items"]})
+
+    def test_plan_only_between_two_points_leaves_the_segment_alone(self):
+        # 12-01 评审：只出方案夹在两个记账位置之间，原先被当成没接记账的任务，那一段判成 mixed、报表出警告
+        story = Story()
+        story.task("Daily_HomePage").at("begin", "daily", FULL).work(精炼石=3, gold=5000)
+        story.powder(executed=False)
+        story.task("Collect_StartGame_HomePage").at("begin", "collect", FULL).work(600, 兽肉=400, 米=50)
+        story.at("end", "collect", ("A",))
+        ledger = story.end().ledger()
+        self.assertEqual([(row["kind"], row["strangers"]) for row in ledger["intervals"]], [("daily", []), ("collect", [])])
+        self.assertEqual([task["entry"] for task in ledger["intervals"][0]["tasks"]], ["Daily_HomePage"])
+        # 没带 quiet 的同一个任务（旧凭证、或执行）照旧是名单外任务
+        for event in story.events:
+            for task in event.get("tasks") or ():
+                task.pop("quiet", None)
+        first = story.ledger()["intervals"][0]
+        self.assertEqual((first["kind"], first["strangers"]), ("mixed", ["EquipPowder_Entry"]))
 
     def test_powder_with_nothing_before_it_is_not_a_boundary(self):
         story = Story().powder().end()

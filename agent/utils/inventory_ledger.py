@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from .ledger_rules import GAP_SECONDS, _connected, game_day
 
-RULE_VERSION = 10  # 3：吸取分卡产出；4：存货没盘全时退出重扫，重扫的读数并进原来那次盘点；5：回读库存确认的出售按报价记金币，取不到记未知
+RULE_VERSION = 11  # 3：吸取分卡产出；4：存货没盘全时退出重扫，重扫的读数并进原来那次盘点；5：回读库存确认的出售按报价记金币，取不到记未知
                    # 6：跨过开始那天结账盘点的一笔变化，记成补上读数那天的期初调整（inventory_report，U67-1）
                    # 7：一日的账只算到当天最后一盘，定稿等于最后一次记账；定稿的表带期末余额，下一日第一盘与它的差额
                    #    全部记成期初调整，隔夜那一段不再归上一日（inventory_report，U75、U76）
@@ -28,6 +28,8 @@ RULE_VERSION = 10  # 3：吸取分卡产出；4：存货没盘全时退出重扫
                    #    换日切点（cutoff）标记与始标记一样定区间类型；换日后的补买花费移到次日（inventory_report，U82）
                    # 10：刷粉（powder_run 指回的开始、结束两次盘点）接在当时还没结账的那一期末尾，成单独一段；
                    #     它不属于日常那条盘点链：不开新的一天、不触发结账；收益表里列投资活动、不计入损益（U86）
+                   # 11：标记带的任务行上有 quiet（任务自己说了这一次没动库存：刷粉只出方案、演练，或执行在动手前就停下），
+                   #     与免记名单里的入口一样不算名单外任务、不进区间的任务列表（用户 12-01：只出方案本来就不用在报表体现）
 # 顶栏货币在账里的名字 → 货币读数里的字段。
 CURRENCY = (("金币", "gold"), ("钻石", "diamond"), ("钻石（免费）", "diamond_free"),
             ("钻石（付费）", "diamond_paid"), ("天赋神药", "tonic"))
@@ -272,7 +274,9 @@ def _task_rows(marks, scans) -> dict:
             key = (mark["session"], row.get("task_id"))
             task = tasks.setdefault(key, {"session": mark["session"], "task_id": row.get("task_id"),
                                           "entry": row.get("entry") or "", "start": None, "end": None,
-                                          "status": None, "marks": []})
+                                          "status": None, "marks": [], "quiet": None})
+            # 每次出现都说自己没动库存才算（标记替自己带的那一行不带 quiet，留过标记的任务本来就不会被当成名单外的）
+            task["quiet"] = bool(row.get("quiet")) and task["quiet"] is not False
             start, end = ts(row.get("start")), ts(row.get("end"))
             if start is not None and (task["start"] is None or start < task["start"]):
                 task["start"] = start
@@ -520,9 +524,9 @@ def _intervals(scans, marks, tasks, events, quiet, gap, visits=(), bars=None):
                        if (task["session"], task["task_id"]) in active
                        or (task["from"] < upper and task["to"] > opening["at"])
                        or (task["from"] == task["to"] and opening["at"] < task["from"] < upper)]   # 只知道一个时刻的
-        strangers = [task for task in overlapping if not task["marks"] and task["entry"] not in quiet]
+        strangers = [task for task in overlapping if not task["marks"] and task["entry"] not in quiet and not task["quiet"]]
         shown = sorted((task for task in overlapping
-                        if (task["session"], task["task_id"]) in active or task["entry"] not in quiet),
+                        if (task["session"], task["task_id"]) in active or (task["entry"] not in quiet and not task["quiet"])),
                        key=lambda task: task["from"])
         types = list(dict.fromkeys(mark["type"] for mark in begins))
         brief = [{"entry": task["entry"], "task_id": task["task_id"], "session": task["session"],
@@ -661,7 +665,7 @@ def build_ledger(vouchers, *, catalog=None, quiet=(), gap: float = GAP_SECONDS) 
     """凭证 → 账。
 
     catalog：物品名 → {"category", "scope", "kind"}，决定科目与「这次盘点扫不扫它」；没列的物品照样进账，科目记 other。
-    quiet：没留标记也不算活动的任务入口（与运行时同一份名单）。gap：判连续的阈值，秒。
+    quiet：没留标记也不算活动的任务入口（与运行时同一份名单）；标记带的任务行上有 quiet 的，那一次也不算。gap：判连续的阈值，秒。
     """
     events = dedupe(vouchers)
     currencies = {}

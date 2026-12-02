@@ -388,8 +388,9 @@ def _run(context: Context, argv: CustomAction.RunArg) -> None:
             "mark": mark, "type": kind, "at": utc_now(), "session": task_journal.SESSION, "task": task,
             "node": argv.node_name, **({"cards": _cycle_marks()} if kind == "collect" else {}),
             "tasks": [{"entry": row["entry"], "task_id": row["task_id"], "start": _iso(row["start"]),
-                       "end": _iso(row["end"]), "status": row["status"]}
-                      for row in rows if row["end"] is None or row["end"] >= since]})   # 上一条标记之后还在跑过的
+                       "end": _iso(row["end"]), "status": row["status"], **({"quiet": True} if row.get("quiet") else {})}
+                      for row in rows if row["end"] is None or row["end"] >= since]})   # 上一条标记之后还在跑过的；
+                      # quiet：任务自己说了没动库存（task_journal.note），做账与运行时一样不把它当名单外任务
         if not saved:
             mfaalog.warning(f"[Ledger] ⚠️ {label}：标记没写进存档")
         with _LOCK:

@@ -7,7 +7,8 @@
 2. 刷粉自己的前后读数（退路）：每次刷粉开始、结束存下的盘点与顶栏读数，不看记账开没开都有。
 首端是相隔 MIN_DAYS 天以上、MAX_DAYS 天以内最早的一个点；末端是这次刷粉的开始读数。
 每周净进 = (末端 − 首端 + 这段时间各次刷粉净花掉的) ÷ 周数。刷粉净花取它前后两次读数之差（狩猎得到的已在里面抵掉）；
-中途停下、没有结束读数的那次，取它记下的做掉、买进与狩猎所得；连记录都没有就算不出，不给数。
+中途停下、没有结束读数的那次，取它记下的做掉、买进与狩猎所得；连记录都没有、或有一步做没做成说不准（狩猎没等到奖励页、
+点了「强化」没等到结果框），那几样就算不出，不给数。
 """
 
 from datetime import datetime, timezone
@@ -113,6 +114,9 @@ def spent(run, key, name):
     if run["outcome"] is None:
         return None   # 进程中途没了：做掉多少没有记录
     made, hunt = run["made"] or {}, (run["hunts"] or {}).get(key if key in ("gold", "wood") else "")
+    unsure = made.get("unsure") or {}
+    if unsure and (key == "gold" or name in (unsure.get("materials") or {})):
+        return None   # 点了「强化」没等到结果框：那一批做没做成说不准
     got = 0 if not hunt else hunt.get("got")
     if type(got) is not int:
         return None   # 点了「狩猎」没等到奖励页：到没到账不确定
