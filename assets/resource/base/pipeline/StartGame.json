@@ -106,6 +106,8 @@
         "cmd": "am start -n $(cmd package resolve-activity --brief com.neowizgames.game.browndust2 | tail -1)"
     },
     "StartGame_Logo": {
+        "desc": "开场 NEO Logo，等它过去。|自循环上限按 5 分钟折算：每轮约 8.7 秒（post_delay 8 秒 + 识别），34 轮；用完仍停在这里由 StartGame_Stuck 收尾。",
+        "max_hit": 34,
         "recognition": "OCR",
         "roi": [
             530,
@@ -122,11 +124,14 @@
             "[JumpBack]StartGame_PayFailed",
             "StartGame_LoadingPage",
             "StartGame_TouchStart",
-            "StartGame_Logo"
+            "StartGame_Logo",
+            "StartGame_Stuck"
         ],
         "focus": "NEO"
     },
     "StartGame_LoadingPage": {
+        "desc": "标题页（认右上 Logo），等它往下走。|Logo 一直在，盖着没认出的弹窗时会一直命中自己（2026-12-02 安卓实录卡 3.8 小时）。自循环上限按 5 分钟折算：每轮约 8.7 秒（实测，pre_wait_freezes 3 秒 + post_delay 5 秒 + 识别），34 轮；用完由 StartGame_Stuck 收尾。正常启动只命中 1 次。数据下载中途掉进来时交回 StartGame_Update_Data_DownLoading 去等，不占这里的上限。",
+        "max_hit": 34,
         "recognition": "OCR",
         "roi": [
             791,
@@ -147,6 +152,7 @@
             "StartGame_GameIsMaint",
             "StartGame_Update_PGM",
             "StartGame_Update_Data",
+            "StartGame_Update_Data_DownLoading",
             "[JumpBack]StartGame_PayFailed",
             "[JumpBack]StartGame_Terms",
             "StartGame_Error_API",
@@ -154,7 +160,8 @@
             "StartGame_TouchStart",
             "StartGame_Loading",
             "StartGame_LoadingPage",
-            "[JumpBack]StartGame_ModMsg"
+            "[JumpBack]StartGame_ModMsg",
+            "StartGame_Stuck"
         ],
         "focus": "SM.main"
     },
@@ -399,7 +406,8 @@
         }
     },
     "StartGame_Loading": {
-        "desc": "游戏启动中",
+        "desc": "游戏启动中，等它过去。|自循环上限按 5 分钟折算：每轮约 5.7 秒（post_delay 5 秒 + 识别），52 轮；用完仍停在这里由 StartGame_Stuck 收尾。",
+        "max_hit": 52,
         "recognition": "OCR",
         "roi": [
             820,
@@ -417,11 +425,13 @@
             "StartGame_GameIsMaint",
             "StartGame_Update_PGM",
             "StartGame_Update_Data",
+            "StartGame_Update_Data_DownLoading",
             "[JumpBack]StartGame_PayFailed",
             "[JumpBack]StartGame_LinkDown",
             "StartGame_TouchStart",
             "StartGame_LoadingPage",
-            "StartGame_Loading"
+            "StartGame_Loading",
+            "StartGame_Stuck"
         ],
         "focus": "SM.ORC游戏启动中"
     },
@@ -1002,7 +1012,7 @@
         "post_delay": 1500
     },
     "StartGame_Terms": {
-        "desc": "游戏条款同意弹窗：没勾就勾「全部同意」，再点「开始游戏」。|冷启动时盖在标题页上，背后的 Logo 照样让 StartGame_LoadingPage 命中自己，不处理就无限自循环（2026-12-02 安卓实录卡 3.8 小时）。目前只有简体实采，繁体字样待采。max_hit 防勾选来回翻转。",
+        "desc": "游戏条款同意弹窗：没勾就勾「全部同意」，再点「开始游戏」。|冷启动时盖在标题页上，背后的 Logo 照样让 StartGame_LoadingPage 命中自己，不处理就一直自循环（2026-12-02 安卓实录卡 3.8 小时）。简体为实采；繁体取自语言库 IntroTextTable 115418「同意棕色塵埃2使用條款」、115421「開始遊戲」，未实采。PC 有没有这个弹窗、位置是否相同未知。max_hit 防勾选来回翻转。",
         "max_hit": 5,
         "recognition": "OCR",
         "roi": [
@@ -1012,7 +1022,8 @@
             54
         ],
         "expected": [
-            "使用条款"
+            "使用条款",
+            "使用條款"
         ],
         "next": [
             "StartGame_Terms_AgreeAll",
@@ -1063,9 +1074,29 @@
             40
         ],
         "expected": [
-            "开始游戏"
+            "开始游戏",
+            "開始遊戲"
         ],
         "action": "Click",
         "post_delay": 3000
+    },
+    "StartGame_Stuck": {
+        "desc": "启动画面卡住的收尾：Logo、标题页、游戏启动中任一自循环用完上限（约 5 分钟）后仍停在原画面，就停掉本任务并提示。|多半盖着没认出的弹窗。停法同 StartGame_GameIsMaint：StopTask 只停当前任务，队列后面的任务照跑。",
+        "recognition": "Or",
+        "any_of": [
+            "StartGame_LoadingPage",
+            "StartGame_Logo",
+            "StartGame_Loading"
+        ],
+        "action": "StopTask",
+        "focus": {
+            "start": [
+                "[color:red][WRN] 启动画面卡住超过 5 分钟，多半有没认出的弹窗，已停止启动任务。请看一眼游戏画面。[/color]"
+            ],
+            "toast": [
+                "启动卡住",
+                "启动画面超过 5 分钟没有进展，已停止启动任务"
+            ]
+        }
     }
 }
