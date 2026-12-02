@@ -46,22 +46,20 @@ from utils.persistent_store import PersistentStore
 
 from .bag_scan import run_bag_scan
 from .currency_read import read_bar_stable
-from .equip_tonic import TonicBuyer, TonicStop, shop_config
+from .equip_tonic import ACHIEVEMENT, TonicBuyer, TonicStop, shop_config, to_sandbox
 from .ledger_point import ledger_on, read_top_bar, refresh_report
 
 OPERATOR_CONFIG = "Agt_EquipPowder_Operator"
 USER_CONFIG = "Agt_EquipPowder_Config"
-# 回箱庭的入口（成就横幅在就先等它走；已在就退栈，不在就先回）与「到了」的判据：入口命中里有判据节点才算回到了箱庭
-TO_SANDBOX, IN_SANDBOX = "EquipPowder_ToSandBox", "Global_ToSandBox_Enter"
-# 成就横幅会挡住右上与顶栏：读这些地方之前先回跳到它等横幅走（回跳防御）。它的 max_hit 在整个任务里累计，每次调用之前清零。
-ACHIEVEMENT = "EquipPowder_Achievement_Wait"
+# 回箱庭走 equip_tonic.to_sandbox（成就横幅在就先等它走，顶栏读得了才退）。「到了」的判据：入口命中里有这两个之一——
+# 顶栏读得了（TOPBAR_READY），或等满了顶栏仍读不了、但人确实在箱庭（IN_SANDBOX）。
+TO_SANDBOX, IN_SANDBOX, TOPBAR_READY = "EquipPowder_ToSandBox", "Global_ToSandBox_Enter", "EquipPowder_TopBar_Ready"
 
 
-def to_sandbox(context):
-    """回箱庭再往下读顶栏：成就横幅在就先等它走。返回跑过的节点名；到没到看里面有没有 IN_SANDBOX。"""
-    context.clear_hit_count(ACHIEVEMENT)
-    detail = context.run_task(TO_SANDBOX)
-    return set() if detail is None else {node.name for node in detail.nodes if node.name}
+def in_sandbox(hits) -> bool:
+    return bool({IN_SANDBOX, TOPBAR_READY} & set(hits))
+
+
 # 仓检按简中名找；求解器的材料键 → 仓检名。
 MATERIAL_NAMES = {"leather": "普通皮革", "cloth": "普通布料", "peat": "泥炭", "wood": "原木", "iron": "铁矿石"}
 # 前后读数：五种材料在扫描类型 C，精炼粉末在 B；一趟按名单找，找齐就停。粉只为记下这次实际得了多少，读不到不拦方案。
@@ -184,6 +182,7 @@ class PowderOperator:
                       "materials": dict.fromkeys(MATERIAL_NAMES.values(), 0)}
         self.unsure = None              # 点了「强化」却没等到结果框的那一批：做没做成说不准，不算进 total
         self.hunted = {}                # 打过的狩猎：{"gold" | "wood": {"runs", "rice", "got"}}
+        self.discount_seen = False      # 要买药时：C4 笑脸看过了（任务主体在留开始记录之前先看，run 就不再看）
 
     def plan_tonic(self, stock, to_buy):
         """方案开工时定下要买 to_buy 瓶；这个数之后不再重算。"""
@@ -268,7 +267,10 @@ class PowderOperator:
             raise StopRun(f"点击失败: {node}")
 
     def task(self, entry):
+        """调起一条链，返回命中过的节点名。成就横幅那个等待节点的 max_hit 在整个任务里累计，每条链之前都清零：
+        哪条链回跳到它（读右上、点「强化」、选 9 号狩猎场），都从头有 15 次。"""
         self.check_running()
+        self.context.clear_hit_count(ACHIEVEMENT)
         detail = self.context.run_task(entry)
         return set() if detail is None else {node.name for node in detail.nodes if node.name}
 
@@ -395,7 +397,6 @@ class PowderOperator:
         最长 15 秒——不靠认出横幅也等得到。读不到或读不稳（结果框刚出来时数字还在滚）就整个再来一回，还不行才停。
         强化弹窗里、结果框上、演练都走这里（12-02 PC 实跑：横幅没认出来、盖住金币图标约 3 秒，原先读半秒就停了）。"""
         for attempt in range(2):
-            self.context.clear_hit_count(ACHIEVEMENT)
             self.task("EquipPowder_Bar_Wait")
             try:
                 return self.number("Agt_EquipPowder_Bar_Ocr", _bar, subs=True)
@@ -427,7 +428,6 @@ class PowderOperator:
         if gold0 - self.gold_reserve < quote:
             self.cancel()
             raise StopRun(f"金币 {gold0:,} 扣掉保留量 {self.gold_reserve:,} 后不够本批报价 {quote:,}")
-        self.context.clear_hit_count(ACHIEVEMENT)    # 它的 max_hit 在整个任务里累计，每批清零
         hits = self.task("EquipPowder_Confirm")
         if "EquipPowder_Confirm" not in hits:
             self.cancel()
@@ -561,16 +561,17 @@ class PowderOperator:
             good = self.buyer.weekly(check_only=self.dry_run)
         except TonicStop as exc:
             raise tonic_stop(exc) from exc
-        if good:
-            mfaalog.info("[EquipPowder] C4 声望良好，神药按九折买；先用库存做，到时候一趟买齐")
-        elif self.dry_run:
-            mfaalog.warning("[EquipPowder] 演练：C4 是白脸，执行时会在第一批之前先去布告栏做一个每周探索把脸刷绿")
-        else:
+        if not good and not self.dry_run:
             raise DiscountOff("方案要买神药，但没拿到 C4 良好声望（本周布告栏次数用完、没接到 C4 任务，或任务没做完）；"
                               "还没动用任何东西，整个任务停下")
+        self.discount_seen = True
+        if good:
+            mfaalog.info("[EquipPowder] C4 声望良好，神药按九折买；先用库存做，到时候一趟买齐")
+        else:
+            mfaalog.warning("[EquipPowder] 演练：C4 是白脸，执行时会在第一批之前先去布告栏做一个每周探索把脸刷绿")
 
     def run(self, batches):
-        if self.tonic and self.tonic["to_buy"]:
+        if self.tonic and self.tonic["to_buy"] and not self.discount_seen:
             self.check_discount()
         for index, batch in enumerate(batches, 1):
             recipe, level, count = batch["recipe"], batch["level"], batch["count"]
@@ -668,7 +669,7 @@ class Hunter:
     def gold_now(self, when):
         """回箱庭（大地图经主界面回去）读顶栏金币，连续两次一致才算；读不到返回 None，不拦狩猎。"""
         self.op.check_running()
-        if IN_SANDBOX not in to_sandbox(self.op.context):
+        if not in_sandbox(to_sandbox(self.op.context)):
             mfaalog.warning(f"[EquipPowder] {when}没回到箱庭，顶栏金币没读")
             return None
         record = read_bar_stable(self.op.context)
@@ -803,10 +804,10 @@ class Hunter:
         if "EquipPowder_Hunt_Go" not in hits:
             self.cancel()
             raise StopRun("没点上「狩猎」")
+        # 到账先留空，读到实数（或读不到、明说按固定产出算）才填：中途停下时算账的一方按「到账不确定」处理，不拿估算当实数
+        self.op.hunted[target] = {"runs": runs, "rice": cost, "got": None}
         if "EquipPowder_Hunt_Reward" not in hits:
-            self.op.hunted[target] = {"runs": runs, "rice": cost, "got": None}      # 花没花、到没到账都不确定
             raise StopRun("点了「狩猎」没等到奖励页，米饭花没花不确定；不重做，停在这里等人看")
-        self.op.hunted[target] = {"runs": runs, "rice": cost, "got": runs * farm[target]}
         rice_after = self.read_rice()["stored"]
         got = runs * farm[target]
         notes = []
@@ -921,7 +922,7 @@ def read_stock(context):
         raise StopRun(f"仓检没能执行：{record.get('error')}")
     if not record.get("returned"):
         raise StopRun("仓检后没能正常返回，页面位置未知")
-    to_sandbox(context)          # 人已在箱庭：成就横幅在就先等它走，再读顶栏
+    to_sandbox(context)          # 人已在箱庭：成就横幅在就先等它走、等顶栏读得了，再读
     currency = read_bar_stable(context)
     if currency is None:
         raise StopRun("顶栏的金币或天赋神药没读到，或连读几次对不上")
@@ -942,7 +943,7 @@ def read_closing(context):
     if context.tasker.stopping:
         return None
     # 最后一步若是买药，这时已在箱庭：Global_ToSandBox 只在「不在箱庭」时命中，拿它当入口会干等它的超时，所以走模块的包装
-    if IN_SANDBOX not in to_sandbox(context.clone()):
+    if not in_sandbox(to_sandbox(context.clone())):
         mfaalog.warning(f"[EquipPowder] ⚠️ {CLOSE_LABEL}：回箱庭没成功，照样试着盘")
     record = run_bag_scan(context, label=CLOSE_LABEL, targets=READ_TARGETS, scope=READ_SCOPE, note="EquipPowder")
     if not record.get("executed"):
@@ -1135,7 +1136,7 @@ def advice_lines(income, advice, request) -> list:
     first = (f"推荐档位：{MODE_NAMES[suggest['mode']]} +{suggest['level']}"
              + ("，与你选的一致" if same else f"（你选的是{MODE_NAMES[request['mode']]} +{request['level']}，不会替你改）"))
     if weekly["gold"] <= 0:
-        first += "；这段时间金币净减少"
+        first += "；这段时间金币" + ("净减少" if weekly["gold"] < 0 else "没有净进")
     sources = {item["source"] for item in income["items"].values()}
     where = "日常记账的期末数" if sources == {"daily"} else "刷粉自己的前后读数" if sources == {"powder"} \
         else "日常记账的期末数，缺的用刷粉自己的读数"
@@ -1240,6 +1241,16 @@ class EquipPowderPlan(CustomAction):
             if run_mode != "execute":
                 operate(context, batches, dry_run=True, operator=operator)
                 return True
+            if operator.tonic:
+                # 看 C4 笑脸排在开始记录之前：只看了脸就停的，这次不算刷粉（任务行仍是 quiet、不留记录）；
+                # 当场做完过一个每周探索、奖励已入库的才留一次 0 批的记录（用户 12-02）
+                try:
+                    operator.check_discount()
+                except Exception as exc:
+                    if operator.buyer.rewarded:
+                        PowderRun(argv, stock, opening, result).finish(
+                            context, operator, "stopped" if isinstance(exc, StopRun) else "error", str(exc))
+                    raise
             run = PowderRun(argv, stock, opening, result)       # 从这里开始真消耗：先留开始那条
             try:
                 operate(context, batches, dry_run=False, operator=operator)
@@ -1329,7 +1340,7 @@ class EquipPowderBuyTonic(CustomAction):
                 raise ValueError("quantity 要是正整数，dry_run 要是 true 或 false")
             reserve = _gold_reserve(context)
             buyer = TonicBuyer(context, _attach(context, OPERATOR_CONFIG).get("tonic_shop"))
-            buyer.run(TO_SANDBOX)
+            to_sandbox(context)
             bar = buyer.read_bar()
             if bar is None:
                 raise StopRun("箱庭顶栏的金币或神药没读到")

@@ -370,20 +370,79 @@ class OperatorTests(unittest.TestCase):
                 else:
                     op.check_discount()
                 self.assertEqual(asked, [dry_run])                              # 演练只看脸、不接任务
+                self.assertIs(op.discount_seen, raised is None)
 
         def stop(*args):
             raise powder.StopRun("到这里就够了")
 
-        for to_buy, expected in ((100, ["C4", "batch"]), (0, ["batch"])):
-            with self.subTest(to_buy=to_buy):
+        # 任务主体在留开始记录之前已经看过脸（seen）的，第一批之前不再看第二次
+        for to_buy, seen, expected in ((100, False, ["C4", "batch"]), (0, False, ["batch"]), (100, True, ["batch"])):
+            with self.subTest(to_buy=to_buy, seen=seen):
                 op, order = self.operator(), []
-                op.tonic = {"to_buy": to_buy}
+                op.tonic, op.discount_seen = {"to_buy": to_buy}, seen
                 op.check_discount = lambda: order.append("C4")
                 op.ensure_tonic = lambda recipe, count: order.append("batch")
                 op.ensure_supply = stop
                 with self.assertRaises(powder.StopRun):
                     op.run([self.SWORD])
                 self.assertEqual(order, expected)                               # 要买药才去 C4，且在第一批之前
+
+    def test_face_check_alone_leaves_no_run_record(self):
+        """执行、要买药、拿不到绿脸：只看了脸就停的不留记录、任务行仍是 quiet；当场做完过一个每周探索（奖励已入库）的
+        才留一次 0 批的记录（用户 12-02）。"""
+        stock = {"leather": 0, "cloth": 0, "peat": 300, "wood": 0, "iron": 300, "gold": 10_000_000, "tonic": 0}
+        configs = {powder.USER_CONFIG: {"run": "execute", "mode": "conserve", "level": 5, "gold_reserve": 0,
+                                        "wood_reserve": 0, "tonic_reserve": 0, "buy_tonic": True},
+                   powder.OPERATOR_CONFIG: {"recipes": {"mercenary_sword": {}}}}
+        for rewarded, phases, quiet in ((False, [], True), (True, ["begin", "end"], False)):
+            with self.subTest(rewarded=rewarded):
+                task_journal.reset()
+                task_journal.record("EquipPowder_Entry", 301, "start")
+                saved = []
+
+                def weekly(buyer, check_only=False):
+                    buyer.rewarded = rewarded
+                    return False                                                # 白脸，做没做任务都没变绿
+
+                with patch.object(powder, "_attach", lambda context, node: dict(configs[node])),                         patch.object(powder, "read_stock", lambda context: (dict(stock), {"scan_id": "scan1", "powder": 0})),                         patch.object(powder, "report_advice", lambda stock, request: None),                         patch.object(powder, "save_powder_run", lambda record: saved.append(record) or True),                         patch.object(powder, "refresh_report", lambda label: None),                         patch.object(powder, "ledger_on", lambda: True),                         patch.object(powder.TonicBuyer, "weekly", weekly):
+                    self.assertFalse(powder.EquipPowderPlan().run(Screen(), argv()))
+                self.assertEqual([record["phase"] for record in saved], phases)
+                row, = task_journal.rows()
+                self.assertIs(row["quiet"], quiet)
+                if saved:
+                    self.assertEqual((saved[-1]["outcome"], saved[-1]["made"]["batches"]), ("stopped", 0))
+
+    def test_back_to_sandbox_resets_both_waits_and_every_chain_resets_the_banner_wait(self):
+        screen, cleared = Screen(), []
+        screen.clear_hit_count = lambda node: cleared.append(node) or True
+        hits = powder.to_sandbox(screen)
+        self.assertEqual(cleared, ["EquipPowder_Achievement_Wait", "EquipPowder_TopBar_Wait"])
+        self.assertTrue(powder.in_sandbox(hits))                                # 等满了顶栏仍读不了，但人在箱庭
+        self.assertTrue(powder.in_sandbox({powder.TO_SANDBOX, "EquipPowder_TopBar_Ready"}))
+        self.assertFalse(powder.in_sandbox({powder.TO_SANDBOX}))
+        del cleared[:]
+        op = powder.PowderOperator(screen, {}, dry_run=False, gold_reserve=0)
+        op.task("EquipPowder_Hunt_Wood")                                        # 选 9 号狩猎场这条链原先漏清
+        self.assertEqual(cleared, ["EquipPowder_Achievement_Wait"])
+
+    def test_hunt_income_stays_unknown_until_it_is_read(self):
+        op = powder.PowderOperator(Screen(), {}, dry_run=False, gold_reserve=0)
+        op.supply = {"farm": {"gold": 44_000, "wood": 490, "rice_per_run": 6}}
+        hunter, rice = op.hunter, iter([{"stored": 1000, "free": 0}])
+
+        def read_rice():
+            try:
+                return next(rice)
+            except StopIteration:
+                raise powder.StopRun("米饭说明没打开")                             # 打完核米饭这一步停下
+
+        hunter.select, hunter.read_rice, hunter.open_popup = lambda target: None, read_rice, lambda: None
+        hunter.set_runs, hunter.gold_now = lambda runs: runs, lambda when: 1_000_000
+        op.number = lambda node, parse=None, subs=False: 36
+        op.task = lambda entry: {entry, "EquipPowder_Hunt_Reward"} if entry == "EquipPowder_Hunt_Go" else {entry}
+        with self.assertRaisesRegex(powder.StopRun, "米饭说明没打开"):
+            hunter.farm("gold", 6)
+        self.assertEqual(op.hunted["gold"], {"runs": 6, "rice": 36, "got": None})   # 不拿「次数 × 固定产出」当实数
 
     def test_rehearsal_checks_at_the_game_cap_instead_of_stopping(self):
         for dry_run in (True, False):

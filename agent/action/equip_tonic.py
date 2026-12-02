@@ -16,14 +16,24 @@ from .currency_read import read_bar_stable
 # 砍价要花神药，神药又不吃砍价折扣，所以走不砍价的入口。
 SHOP_ENTRY = "Arbitrage_Merchant_NoDiscount_Entry"
 TO_MERCHANT = "Arbitrage_Sandplay_QuickMove"
-# 离店回箱庭：刷粉的回箱庭入口，成就横幅在就先等它走（之后要读顶栏复核，横幅会挡住顶栏）；它的计数每次调用前清零
+# 回箱庭：刷粉的回箱庭入口——成就横幅在就先等它走，在箱庭但顶栏还读不了就每秒再看（之后都要读顶栏，横幅会挡住它）。
+# 两个等待节点的 max_hit 在整个任务里累计，每次调用之前清零。
 TO_SANDBOX = "EquipPowder_ToSandBox"
-ACHIEVEMENT = "EquipPowder_Achievement_Wait"
+ACHIEVEMENT, TOPBAR_WAIT = "EquipPowder_Achievement_Wait", "EquipPowder_TopBar_Wait"
 WEEKLY_ENTRY = "WeeklyBoard_Entry"
 WEEKLY_GOOD = "WeeklyBoard_RepGood"
+WEEKLY_REWARD = "WeeklyBoard_Reward"        # 每周探索的完成页：命中过说明做完了一个，奖励已入库
 DEFAULTS = {"item_name": "天赋神药", "shop_name": "大逃脱", "price": 45, "order_max": 99999}
 _KEPT = ("status", "unit_price", "selected", "actual_quantity", "actual_spent", "gold", "gold_after",
          "owned", "owned_after", "reason")
+
+
+def to_sandbox(context):
+    """回箱庭并等顶栏读得了，再往下读顶栏（刷粉与买药共用这一份）。返回跑过的节点名。"""
+    for node in (ACHIEVEMENT, TOPBAR_WAIT):
+        context.clear_hit_count(node)
+    detail = context.run_task(TO_SANDBOX)
+    return set() if detail is None else {node.name for node in detail.nodes if node.name}
 
 
 class TonicStop(RuntimeError):
@@ -46,6 +56,7 @@ class TonicBuyer:
         self.config = shop_config(config)
         self.in_shop = False
         self.summary = None
+        self.rewarded = False           # 这次看脸时做完过一个每周探索（奖励已入库）
 
     # ---------- 页面 ----------
     def check_running(self):
@@ -73,15 +84,17 @@ class TonicBuyer:
 
     def leave_shop(self):
         self.in_shop = False
-        self.context.clear_hit_count(ACHIEVEMENT)
-        self.run(TO_SANDBOX)
+        self.check_running()
+        to_sandbox(self.context)
 
     def weekly(self, check_only=False):
         """跑一次 WeeklyBoard_Entry（进 C4 看笑脸，白脸就做一个每周探索）；认到绿色笑脸（它在那里打标）才算良好。
         check_only（演练用）：到布告栏旁只再看一次笑脸，不开布告栏、不接任务——接任务会用掉本周次数。"""
         self.in_shop = False
         override = {"WeeklyBoard_Board_Arrive": {"next": [WEEKLY_GOOD]}} if check_only else None
-        return WEEKLY_GOOD in self.run(WEEKLY_ENTRY, override)
+        hits = self.run(WEEKLY_ENTRY, override)
+        self.rewarded = self.rewarded or WEEKLY_REWARD in hits
+        return WEEKLY_GOOD in hits
 
     def order(self, request):
         return execute_buy(self.context, request)

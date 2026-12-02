@@ -35,14 +35,37 @@
         "focus": "EM.刷粉结束"
     },
     "EquipPowder_ToSandBox": {
-        "desc": "回箱庭：成就横幅在就先等它走（回跳防御：顶栏会被它挡住，这之后 Python 要读顶栏）；已在箱庭就退栈，不在就先 [JumpBack]Global_ToSandBox 回来。Python 调它当入口（开工与打金币前后读顶栏、执行做完再盘点前）：Global_ToSandBox 只在「不在箱庭」时命中，人已在箱庭时直接拿它当入口会干等它的超时再走兜底。Python 看命中里有没有 Global_ToSandBox_Enter 判到没到，调之前清成就节点的命中计数",
+        "desc": "回箱庭并等顶栏读得了（这之后 Python 要读顶栏）：成就横幅在就先等它走（回跳防御）；已在箱庭且顶栏的金币、神药图标都认得到就退栈；在箱庭但顶栏还读不了（横幅没被认出来、或晚半拍才弹出）就回跳到 EquipPowder_TopBar_Wait 每秒再看，最多 15 次，用完照样从 Global_ToSandBox_Enter 退栈、交给 Python 去读；不在箱庭就先 [JumpBack]Global_ToSandBox 回来。Python 调它当入口（开工与打金币前后读顶栏、执行做完再盘点前、买药离店后）：Global_ToSandBox 只在「不在箱庭」时命中，人已在箱庭时直接拿它当入口会干等它的超时再走兜底。Python 看命中里有没有 EquipPowder_TopBar_Ready 或 Global_ToSandBox_Enter 判到没到，调之前清成就节点与 EquipPowder_TopBar_Wait 的命中计数",
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
             "[JumpBack]EquipPowder_Achievement_Wait",
+            "EquipPowder_TopBar_Ready",
+            "[JumpBack]EquipPowder_TopBar_Wait",
             "Global_ToSandBox_Enter",
             "[JumpBack]Global_ToSandBox"
         ]
+    },
+    "EquipPowder_TopBar_Ready": {
+        "desc": "在箱庭，且顶栏的金币、神药图标都认得到：没被挡住，可以读；退栈点。图标借货币读数那两个模板节点（箱庭那排居中、会整排挪，框是整条顶栏）",
+        "recognition": "And",
+        "all_of": [
+            "Global_ToSandBox_Enter",
+            "Agt_Currency_Gold_Icon_Tpl",
+            "Agt_Currency_Tonic_Icon_Tpl"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_TopBar_Wait": {
+        "desc": "在箱庭但顶栏的图标还没认全（排在 EquipPowder_TopBar_Ready 后面，轮到它就是还读不了）：等 1 秒回去再看，最多 15 次——成就横幅一个约 3～4 秒、会接连弹几个，不靠认出横幅也等得到。次数在整个任务里累计，Python 每次调 EquipPowder_ToSandBox 之前清零",
+        "max_hit": 15,
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 1000
     },
     "Agt_EquipPowder_Config": {
         "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、神药不够时买不买、执行方式、米饭补给与米饭保留量。由 interface 的刷粉选项改写",
