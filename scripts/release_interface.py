@@ -112,6 +112,25 @@ def pretask_anchor(install: Path) -> Path:
 # 每一步只改内存里的 dict，签名统一为 (interface, target)。挪选项的两步与目标无关，
 # target 可省，测试直接拿文档调用。
 
+# 开发自测用的选项值：源 interface 留着给 VS Code 与开发机上的客户端用，发出去的包一律删掉
+# （用户 12-01：刷粉执行方式的「演练」只在开发时用）。没有这个选项的文档原样放过（测试用的最小文档、发布形态再改写一遍）；
+# 改了名而这里没跟上时，verify_release_interface 读真源文件的那条测试会失败。选项的说明不提这些值，删掉后不留话头。
+DEV_ONLY_CASES = {"刷粉-执行方式": ("演练",)}
+
+
+def drop_dev_cases(interface, target=None):
+    """Remove the development-only option cases listed in DEV_ONLY_CASES, in place."""
+    for name, dev in DEV_ONLY_CASES.items():
+        option = interface.get("option", {}).get(name)
+        if option is None:
+            continue
+        if option.get("default_case") in dev:
+            raise ValueError(f"Option {name!r} defaults to a development-only case")
+        option["cases"] = [case for case in option.get("cases", []) if case.get("name") not in dev]
+        if not option["cases"]:
+            raise ValueError(f"Option {name!r} has nothing left once development-only cases are dropped")
+
+
 # The source keeps the multi-save switch in global_option: VS Code MaaSupport stores global
 # values per task, so a single task run can pick its account, injected into the Agt_ node.
 # MFAA shares global values across instances, so releases move the switch into the
@@ -341,9 +360,10 @@ def stamp_version(interface, target):
         interface["title"] = title
 
 
-# 顺序即执行顺序：先挪选项（与平台无关，且要在裁剪前按名字核对 Win32 控制器），再按目标
-# 裁剪，然后定启动方式（要看裁剪后还剩哪些控制器），最后是图标与版本号。
+# 顺序即执行顺序：先删开发自测用的选项值、再挪选项（都与平台无关，挪选项要在裁剪前按名字核对 Win32 控制器），
+# 再按目标裁剪，然后定启动方式（要看裁剪后还剩哪些控制器），最后是图标与版本号。
 STEPS = (
+    drop_dev_cases,
     relocate_multi_save_switch,
     relocate_pc_window_options,
     narrow_to_android,
@@ -497,6 +517,12 @@ def verify(written: dict, target: Target, on_disk: bool = True) -> None:
                 print(f"⚠️ 跳过 pretask exec 存在性检查（{install / 'python'} 尚未就绪）：{resolved}")
         elif not resolved.is_file():
             raise ValueError(f"pretask exec 在 {PRETASK_ANCHOR} 锚点下不存在: {resolved}")
+
+    for name, dev in DEV_ONLY_CASES.items():
+        left = [case.get("name") for case in (written.get("option", {}).get(name) or {}).get("cases", [])
+                if case.get("name") in dev]
+        if left:
+            raise ValueError(f"option {name!r} still ships development-only cases {left}")
 
     # Unreferenced options are harmless to the clients, so they warn (once, at install time).
     orphans = check_options(written, android=target.platform == "android")
