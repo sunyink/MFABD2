@@ -148,6 +148,7 @@
             "StartGame_Update_PGM",
             "StartGame_Update_Data",
             "[JumpBack]StartGame_PayFailed",
+            "[JumpBack]StartGame_Terms",
             "StartGame_Error_API",
             "[JumpBack]StartGame_Setup_SoundTurnOff_Start",
             "StartGame_TouchStart",
@@ -999,5 +1000,72 @@
         ],
         "action": "Click",
         "post_delay": 1500
+    },
+    "StartGame_Terms": {
+        "desc": "游戏条款同意弹窗：没勾就勾「全部同意」，再点「开始游戏」。|冷启动时盖在标题页上，背后的 Logo 照样让 StartGame_LoadingPage 命中自己，不处理就无限自循环（2026-12-02 安卓实录卡 3.8 小时）。目前只有简体实采，繁体字样待采。max_hit 防勾选来回翻转。",
+        "max_hit": 5,
+        "recognition": "OCR",
+        "roi": [
+            470,
+            200,
+            340,
+            54
+        ],
+        "expected": [
+            "使用条款"
+        ],
+        "next": [
+            "StartGame_Terms_AgreeAll",
+            "StartGame_Terms_Start"
+        ],
+        "focus": "SM.同意游戏条款"
+    },
+    "StartGame_Terms_AgreeAll": {
+        "desc": "「开始游戏」还是灰底（没勾同意）时，点「全部同意」的勾选框。|判据是按钮底色而不是勾选框：勾上后按钮变色就不再命中，重复进来也不会把勾点掉。灰底实测 RGB(84,84,82)。",
+        "recognition": "ColorMatch",
+        "roi": [
+            525,
+            482,
+            70,
+            24
+        ],
+        "method": 40,
+        "lower": [
+            0,
+            0,
+            74
+        ],
+        "upper": [
+            180,
+            25,
+            94
+        ],
+        "count": 1200,
+        "action": "Click",
+        "target": [
+            459,
+            280,
+            17,
+            17
+        ],
+        "post_delay": 1000,
+        "next": [
+            "StartGame_Terms_Start"
+        ]
+    },
+    "StartGame_Terms_Start": {
+        "desc": "条款弹窗点「开始游戏」，退回标题页继续。按钮仍是灰的（勾选被吞）时点了无效，下一轮再从勾选做起。",
+        "recognition": "OCR",
+        "roi": [
+            516,
+            474,
+            248,
+            40
+        ],
+        "expected": [
+            "开始游戏"
+        ],
+        "action": "Click",
+        "post_delay": 3000
     }
 }
