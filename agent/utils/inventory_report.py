@@ -459,6 +459,9 @@ def _powder_booked(run) -> dict:
             booked[name] = booked.get(name, 0) + hunt["got"]
         else:
             booked.pop(name, None)
+    if bought.get("unsure"):        # 点了「购买」核不上的那一单：金币与神药都算不出
+        booked.pop(GOLD, None)
+        booked.pop(TONIC, None)
     return booked
 
 
@@ -494,9 +497,12 @@ def _powder_section(ledger, day_scans, tail):
 
 def _powder_parts(powder, cash):
     """收益表里刷粉一行下面的「其中」：强化支出、买神药支出、狩猎所得，都取这几次执行记下的数；对不上的差单列。
-    有哪一次没有结束记录、狩猎到没到账不确定、或有一批点了「强化」没等到结果框（made.unsure），就不拆。"""
+    有哪一次没有结束记录、狩猎到没到账不确定、有一批点了「强化」没等到结果框（made.unsure）、有一单买药核不上
+    （tonic_bought.unsure），就不拆。账尾还有没盘掉的刷粉（pending）也不拆：那次的数已在这几次里，现金却还没算进来，
+    拆了会凭空多出一行「未分清的金币」（PR #621 机审）。"""
     runs = (powder or {}).get("runs") or ()
-    if not runs or cash is None or any(run["outcome"] is None or run["made"].get("unsure") for run in runs):
+    if not runs or cash is None or powder.get("pending") or any(
+            run["outcome"] is None or run["made"].get("unsure") or run["tonic_bought"].get("unsure") for run in runs):
         return []
     hunts = [(run["hunts"].get("gold") or {}) for run in runs if run["hunts"].get("gold")]
     if any(type(hunt.get("got")) is not int for hunt in hunts):

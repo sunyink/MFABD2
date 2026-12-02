@@ -31,7 +31,7 @@ with patch.object(AgentServer, "custom_action", _keep), patch.object(AgentServer
     from action import equip_powder as powder  # noqa: E402
 from utils import arbitrage_store as store  # noqa: E402
 from utils import inventory_report_output as output  # noqa: E402
-from utils import inventory_store, task_journal  # noqa: E402
+from utils import equip_history, inventory_store, task_journal  # noqa: E402
 from utils.equip_data import GOLD_BY_LEVEL, POWDER_BY_LEVEL  # noqa: E402
 from utils.inventory_ledger import build_ledger  # noqa: E402
 from utils.inventory_report import build_report  # noqa: E402
@@ -457,9 +457,11 @@ class OperatorTests(unittest.TestCase):
                         op.set_count(2000)
 
     def test_gold_hunt_counts_what_the_top_bar_shows(self):
-        cases = (((1_000_000, 1_080_000), 80_000, True), ((1_000_000, 1_088_000), 88_000, False),
-                 ((None, 1_080_000), 88_000, True))
-        for readings, got, warned in cases:
+        # 读不到顶栏时返回估算（只给后面判缺用），存档里到账留空、估算另记（PR #621 机审：估算不能记成实收）
+        cases = (((1_000_000, 1_080_000), 80_000, True, {"got": 80_000}),
+                 ((1_000_000, 1_088_000), 88_000, False, {"got": 88_000}),
+                 ((None, 1_080_000), 88_000, True, {"got": None, "estimate": 88_000}))
+        for readings, got, warned, row in cases:
             with self.subTest(readings=readings):
                 op = powder.PowderOperator(Screen(), {}, dry_run=False, gold_reserve=0)
                 op.supply = {"farm": {"gold": 44_000, "wood": 490, "rice_per_run": 6}}
@@ -482,7 +484,7 @@ class OperatorTests(unittest.TestCase):
                 with patch.object(powder, "read_bar_stable", lambda context, **kwargs: next(bars)), \
                         patch.object(powder.mfaalog, "warning", warnings.append):
                     self.assertEqual(hunter.farm("gold", 2), got)
-                self.assertEqual(op.hunted["gold"], {"runs": 2, "rice": 12, "got": got})
+                self.assertEqual(op.hunted["gold"], {"runs": 2, "rice": 12, **row})
                 self.assertEqual(op.context.ran.count(powder.TO_SANDBOX), 2)     # 打之前、打完各回一次箱庭读
                 self.assertEqual(any("狩猎核对" in text for text in warnings), warned)
 
@@ -610,6 +612,160 @@ class ReserveCapTests(unittest.TestCase):
         operator, farmed = self.operator(400_970)
         with self.assertRaisesRegex(powder.StopRun, "原木差 30"):
             operator.cover({"wood": 30})
+
+
+class ReviewFixTests(unittest.TestCase):
+    """PR #621 机审落实（12-02 S42）：识别抖动不取最后一张、取消弹窗不受点按上限、买药丢账与核不上的单、
+    补写开始记录、测试入口不做补给、保留量设 0 一样也不留。画面全用替身。"""
+
+    def setUp(self):
+        task_journal.reset()
+        patcher = patch.object(powder, "trail", lambda event, **fields: None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def operator(self, **config):
+        return powder.PowderOperator(Screen(), {"read_interval_ms": 0, **config}, dry_run=False, gold_reserve=0)
+
+    def test_hit_needs_two_agreeing_frames(self):
+        for frames, expected in (((True, True), True), ((True, False, False), False), ((True, False, True), None)):
+            with self.subTest(frames=frames):
+                op, queue = self.operator(), iter(frames)
+                op.capture = lambda: None
+                op.recognize = lambda node, image: SimpleNamespace(hit=next(queue))
+                if expected is None:            # 真 / 假 / 真：原先取最后一张当「真」
+                    with self.assertRaisesRegex(powder.StopRun, "来回变"):
+                        op.hit("Agt_EquipPowder_Hunt_Double")
+                else:
+                    self.assertIs(op.hit("Agt_EquipPowder_Hunt_Double"), expected)
+
+    def test_cancel_still_clicks_after_the_batch_used_up_its_clicks(self):
+        op, clicked = self.operator(max_adjustments=2), []
+        op.context.run_action = lambda node, pipeline_override=None: clicked.append(node) or SimpleNamespace(success=True)
+        op.adjustments, op.popup_open = 2, True
+        with self.assertRaisesRegex(powder.StopRun, "点按次数超过上限"):
+            op.click("Agt_EquipPowder_Count_Plus")
+        closed = iter([False])
+        op.hit = lambda node: next(closed)
+        op.cancel()
+        self.assertEqual((clicked, op.popup_open), (["Agt_EquipPowder_Cancel"], False))
+        op.popup_open, op.hit = True, lambda node: True                         # 没关掉：标记留着，下次还会去关
+        with self.assertRaisesRegex(powder.StopRun, "没关掉"):
+            op.cancel()
+        self.assertTrue(op.popup_open)
+
+    def test_failed_cancel_does_not_hide_why_the_batch_stopped(self):
+        op = self.operator()
+        op.ensure_tonic = op.ensure_supply = op.open_recipe = op.open_popup = lambda *args: None
+        op.ensure_auto = lambda: None
+
+        def set_level(level):
+            raise powder.StopRun("目标强化值读数越界: 99")
+
+        def cancel():
+            raise powder.StopRun("强化设置弹窗没关掉")
+
+        op.set_level, op.cancel = set_level, cancel
+        with patch.object(powder.mfaalog, "warning", lambda text: None):
+            with self.assertRaisesRegex(powder.StopRun, "读数越界"):
+                op.run([{"recipe": "mercenary_sword", "level": 5, "count": 10}])
+
+    def buyer(self, orders):
+        """orders：依次下单的结果，给异常就抛。"""
+        buyer, queue = powder.TonicBuyer(Screen()), list(orders)
+        buyer.weekly = lambda check_only=False: True
+        buyer.enter_shop = lambda at_merchant=False: setattr(buyer, "in_shop", True)
+
+        def order(request):
+            value = queue.pop(0)
+            if isinstance(value, Exception):
+                raise value
+            return {"status": "confirmed", "actual_quantity": request["target"], "actual_spent": request["target"] * 45,
+                    "owned_after": 1000 + request["target"]} if value == "ok" else {"status": value}
+
+        buyer.order = order
+        return buyer
+
+    def test_bought_tonic_is_kept_when_the_recheck_cannot_take_a_screenshot(self):
+        tonic_module = sys.modules[powder.TonicBuyer.__module__]
+        buyer = self.buyer(["ok"])
+
+        def broken(context, **kwargs):
+            raise RuntimeError("截图失败")
+
+        with patch.object(tonic_module, "read_bar_stable", broken), \
+                patch.object(tonic_module.mfaalog, "warning", lambda text: None):
+            got = buyer.buy(100, dry_run=False, gold_budget=10 ** 6, owned=1000)
+        self.assertEqual((got["bought"], got["spent"], got["bar"]), (100, 4500, None))
+
+    def tonic_operator(self, buyer):
+        op = self.operator()
+        op.plan_tonic({"tonic": 1000, "gold": 10 ** 7}, 200)
+        op.buyer = buyer
+        op.buyer.config["order_max"] = 100
+        return op
+
+    def test_unsure_order_is_kept_and_its_gold_is_not_counted_as_known(self):
+        op = self.tonic_operator(self.buyer(["ok", "unknown"]))
+        with patch.object(powder.mfaalog, "info", lambda text: None):
+            with self.assertRaisesRegex(powder.StopRun, "说不准"):
+                op.buy_tonic("测试")
+        bought = op.summary()["tonic_bought"]
+        self.assertEqual(bought, {"bottles": 100, "gold": 4500, "unsure": {"bottles": 100, "gold": 4500}})
+        run = {"open": {}, "close": None, "outcome": "stopped", "hunts": {}, "tonic_bought": bought,
+               "made": {"gold": 0, "materials": {"泥炭": 30}}}
+        self.assertIsNone(equip_history.spent(run, "gold", "金币"))            # 原先当成确定只花了 4,500
+        self.assertEqual(equip_history.spent(run, "peat", "泥炭"), 30)          # 材料不受影响
+
+    def test_orders_done_before_any_other_error_are_still_booked(self):
+        op = self.tonic_operator(self.buyer(["ok", RuntimeError("识别未执行")]))
+        with patch.object(powder.mfaalog, "info", lambda text: None):
+            with self.assertRaisesRegex(RuntimeError, "识别未执行"):
+                op.buy_tonic("测试")
+        self.assertEqual(op.summary()["tonic_bought"], {"bottles": 100, "gold": 4500})
+
+    def test_begin_record_is_written_again_at_the_end_when_it_failed(self):
+        saved, results = [], iter([False, True, True])
+
+        def save(record):
+            ok = next(results)
+            if ok:
+                saved.append(record)
+            return ok
+
+        stock = {key: 1000 for key in ("gold", "tonic", *powder.MATERIAL_NAMES)}
+        with patch.object(powder, "save_powder_run", save), patch.object(powder, "ledger_on", lambda: True), \
+                patch.object(powder, "refresh_report", lambda label: None), \
+                patch.object(powder.mfaalog, "warning", lambda text: None):
+            run = powder.PowderRun(argv(), stock, {"scan_id": "scan1", "powder": 0}, plan_result())
+            begun_at = run.begin["at"]
+            run.finish(Screen(), Summary(), "stopped", "测试")
+        self.assertEqual([(record["phase"], record["run"]) for record in saved], [("begin", run.run_id), ("end", run.run_id)])
+        self.assertEqual(saved[0]["at"], begun_at)                               # 补写的开始那条沿用当初的时刻
+
+    def test_test_entry_refuses_a_plan_that_needs_hunting_or_buying(self):
+        stock = {"gold": 10 ** 7, "tonic": 0, "leather": 0, "cloth": 0, "peat": 30, "wood": 0, "iron": 30}
+        request = {"schema_version": 3, "mode": "conserve", "level": 5, "stock": stock, "recipes": ["mercenary_sword"],
+                   "reserve": dict.fromkeys(stock, 0)}
+        with self.assertRaisesRegex(ValueError, "不做补给"):
+            powder.parse_request({"request": request}, ["mercenary_sword"])
+        enough = {**request, "stock": {**stock, "tonic": 100}}
+        batches, dry_run = powder.parse_request({"request": enough}, ["mercenary_sword"])
+        self.assertEqual((batches, dry_run), ([{"recipe": "mercenary_sword", "level": 5, "count": 10}], True))
+
+    def test_zero_reserve_keeps_nothing(self):
+        stock = {"gold": 10 ** 6, "tonic": 100, "leather": 0, "cloth": 0, "peat": 30, "wood": 0, "iron": 30, "rice": 50}
+        config = {"mode": "conserve", "level": 5, "gold_reserve": "0", "wood_reserve": "0", "tonic_reserve": "0",
+                  "rice_reserve": "0"}                                          # 界面输入框给的是字符串
+        request = powder.plan_request(dict(stock), config, ["mercenary_sword"], farm={"gold": 44_000, "wood": 490,
+                                                                                    "rice_per_run": 6})
+        self.assertEqual(request["reserve"], {"gold": 0, "wood": 0, "tonic": 0, "rice": 0})
+        lines = []
+        with patch.object(powder.mfaalog, "info", lines.append):
+            powder.report_capped(config, request)
+        self.assertEqual(lines, [])
+        remaining = powder.build_powder_plan(request)["plan"]["remaining"]
+        self.assertEqual((remaining["peat"], remaining["iron"], remaining["tonic"]), (0, 0, 70))   # 10 把剑，料用光
 
 
 class TraditionalTextTests(unittest.TestCase):

@@ -119,7 +119,13 @@ def parse_request(raw, recipes):
     if params.get("request") is not None:
         if params.get("batches"):
             raise ValueError("batches 与 request 只能给一个")
-        batches = build_powder_plan(params["request"])["plan"]["batches"]
+        plan = build_powder_plan(params["request"])["plan"]
+        farm = plan.get("farm") or {}
+        if plan["tonic"]["purchased"] or farm.get("gold_runs") or farm.get("wood_runs"):
+            # 这里只按批次做：要狩猎或买药的方案照批次做，会先用掉现货、到缺的那批才停
+            raise ValueError("这份方案要狩猎或买神药，测试入口不做补给；请走任务主体 EquipPowderPlan，"
+                             "或在 request 里关掉买药、不给 farm")
+        batches = plan["batches"]
     else:
         batches = params.get("batches") or []
     if not isinstance(batches, list):
@@ -215,7 +221,8 @@ class PowderOperator:
         return [item.get("text", "") if isinstance(item, dict) else getattr(item, "text", "") for item in items]
 
     def hit(self, node):
-        """连续两张截图结论一致才算数。"""
+        """连续两张截图结论一致才算数；读满 read_attempts 张都没有相邻两张一致就停，不拿最后一张当结论
+        （判双倍、勾自动分解都靠它，真 / 假 / 真时取哪个都可能做错事）。"""
         previous = None
         for attempt in range(self.read_attempts):
             if attempt:
@@ -224,7 +231,7 @@ class PowderOperator:
             if value == previous:
                 return value
             previous = value
-        return previous
+        raise StopRun(f"{node} 认得到认不到来回变，连读 {self.read_attempts} 张没有相邻两张一致")
 
     def sub_texts(self, node, image):
         """And 节点每项子识别过滤后的文字，按 all_of 的顺序；没命中返回空。"""
@@ -252,9 +259,10 @@ class PowderOperator:
             previous = value
         raise StopRun(reason if previous is None else f"{node} 读数不稳定")
 
-    def click(self, node, x=None):
+    def click(self, node, x=None, *, capped=True):
+        """capped：受本批点按上限约束。取消弹窗那一下不受：调数点满了也得关得上。"""
         self.check_running()
-        if self.adjustments >= self.max_adjustments:
+        if capped and self.adjustments >= self.max_adjustments:
             raise StopRun("本批点按次数超过上限")
         override = {}
         if x is not None:
@@ -307,12 +315,13 @@ class PowderOperator:
         self.popup_open = True
 
     def cancel(self):
+        """取消强化设置弹窗；确认关掉了才清标记。"""
         if not self.popup_open:
             return
-        self.popup_open = False
-        self.click("Agt_EquipPowder_Cancel")
+        self.click("Agt_EquipPowder_Cancel", capped=False)
         if self.hit("EquipPowder_Settings_Popup"):
             raise StopRun("强化设置弹窗没关掉")
+        self.popup_open = False
 
     # ---------- 弹窗里的设置 ----------
     def ensure_auto(self):
@@ -510,13 +519,19 @@ class PowderOperator:
         try:
             got = self.buyer.buy(quantity, dry_run=self.dry_run, gold_budget=tonic["gold"] - self.gold_reserve,
                                  owned=tonic["stock"])
-        except TonicStop as exc:
-            partial = self.buyer.summary or {}      # 停下之前已经买成的几单
+        except Exception as exc:
+            # 停下之前已经买成的几单照记（不论停在哪种错上）；点了「购买」核不上的那一单记进 unsure，结束记录据此把
+            # 买药的金币当作算不出
+            partial = self.buyer.summary or {}
             tonic.update(bought=tonic["bought"] + (partial.get("bought") or 0),
                          spent=tonic["spent"] + (partial.get("spent") or 0))
-            trail("tonic", dry_run=self.dry_run, quantity=quantity, why=why, stop=str(exc),
-                  orders=partial.get("orders"))
-            raise tonic_stop(exc) from exc
+            if partial.get("unsure"):
+                tonic["unsure"] = dict(partial["unsure"])
+            trail("tonic", dry_run=self.dry_run, quantity=quantity, why=why,
+                  stop=str(exc) if isinstance(exc, TonicStop) else repr(exc), orders=partial.get("orders"))
+            if isinstance(exc, TonicStop):
+                raise tonic_stop(exc) from exc
+            raise
         trail("tonic", dry_run=self.dry_run, quantity=quantity, why=why,
               **{k: got[k] for k in ("bought", "spent", "simulated", "weekly", "bar", "orders")})
         amount = got["bought"] + got["simulated"]
@@ -544,12 +559,16 @@ class PowderOperator:
 
     def summary(self) -> dict:
         """这次到现在真做掉、买进、打到的数（演练不算），存进 powder_run 的结束那条。
-        点了「强化」没等到结果框的那一批不算进做掉的数，放在 made.unsure：算账的一方据此知道这次有一批悬着。"""
+        点了「强化」没等到结果框的那一批不算进做掉的数，放在 made.unsure：算账的一方据此知道这次有一批悬着。
+        买药同理：点了「购买」核不上的那一单不算进买进的数，放在 tonic_bought.unsure。"""
         bought = self.tonic if self.tonic and not self.dry_run else {"bought": 0, "spent": 0}
         made = {**self.total, "materials": dict(self.total["materials"])}
         if self.unsure:
             made["unsure"] = {**self.unsure, "materials": dict(self.unsure["materials"])}
-        return {"made": made, "tonic_bought": {"bottles": bought["bought"], "gold": bought["spent"]},
+        tonic_bought = {"bottles": bought["bought"], "gold": bought["spent"]}
+        if bought.get("unsure"):
+            tonic_bought["unsure"] = dict(bought["unsure"])
+        return {"made": made, "tonic_bought": tonic_bought,
                 "hunts": {target: dict(row) for target, row in self.hunted.items()}}
 
     def check_discount(self):
@@ -587,7 +606,10 @@ class PowderOperator:
                 shown = self.set_count(count)           # 真执行时一定等于 count；演练可能按游戏的上限设
                 quote = self.check_quote(level, shown)
             except Exception:
-                self.cancel()
+                try:
+                    self.cancel()
+                except Exception as cleanup:        # 关不上弹窗只记一笔，停下的原因仍报原来那个
+                    mfaalog.warning(f"[EquipPowder] 停下前没关掉强化设置弹窗：{cleanup}")
                 raise
             if self.dry_run:
                 try:
@@ -777,7 +799,8 @@ class Hunter:
 
     def farm(self, target, runs):
         """打 runs 次，返回到账的金币或原木：原木按原木详情前后实读；金币按打之前、打完各回箱庭读一次顶栏
-        （产出跟账号解锁的难度走，不一定是每次 44,000）。读不全就按每次固定产出算，并在日志里提醒。"""
+        （产出跟账号解锁的难度走，不一定是每次 44,000）。金币读不全时先按每次固定产出估着返回，只给后面判缺用；
+        存档里到账留空、估算另记 estimate，算账的一方按到账不确定处理（用户 12-01：不按每次 44,000 记）。"""
         farm = self.op.supply["farm"]
         name = "金币" if target == "gold" else "原木"
         gold_before = self.gold_now("打金币之前") if target == "gold" and not self.op.dry_run else None
@@ -804,12 +827,12 @@ class Hunter:
         if "EquipPowder_Hunt_Go" not in hits:
             self.cancel()
             raise StopRun("没点上「狩猎」")
-        # 到账先留空，读到实数（或读不到、明说按固定产出算）才填：中途停下时算账的一方按「到账不确定」处理，不拿估算当实数
+        # 到账先留空，读到实数才填：中途停下、或读不到只能估的，算账的一方都按「到账不确定」处理，不拿估算当实数
         self.op.hunted[target] = {"runs": runs, "rice": cost, "got": None}
         if "EquipPowder_Hunt_Reward" not in hits:
             raise StopRun("点了「狩猎」没等到奖励页，米饭花没花不确定；不重做，停在这里等人看")
         rice_after = self.read_rice()["stored"]
-        got = runs * farm[target]
+        got, estimated = runs * farm[target], False
         notes = []
         if rice_before - rice_after != cost:
             notes.append(f"储备米饭少了 {rice_before - rice_after}，应为 {cost}")
@@ -821,16 +844,22 @@ class Hunter:
         else:
             gold_after = self.gold_now("打完金币")
             if gold_before is None or gold_after is None:
-                notes.append(f"打之前或打完的顶栏金币没读到，到账按每次 {farm['gold']:,} 算")
+                estimated = True
+                notes.append(f"打之前或打完的顶栏金币没读到：先按每次 {farm['gold']:,} 估着判缺，记账记作到账不确定")
             else:
                 got = gold_after - gold_before
                 if got != runs * farm["gold"]:
                     notes.append(f"金币多了 {got:,}，预计 {runs * farm['gold']:,}（按实读算）")
         for note in notes:
             mfaalog.warning(f"[EquipPowder] 狩猎核对：{note}")
-        self.op.hunted[target]["got"] = got
-        trail("farm", dry_run=False, target=target, runs=runs, rice=cost, got=got, notes=notes)
-        mfaalog.info(f"[EquipPowder] 打{name} {runs} 次：米饭 -{cost}，{name} +{got:,}")
+        row = self.op.hunted[target]
+        if estimated:
+            row["estimate"] = got       # got 仍留空
+        else:
+            row["got"] = got
+        trail("farm", dry_run=False, target=target, runs=runs, rice=cost, got=row["got"], estimate=row.get("estimate"),
+              notes=notes)
+        mfaalog.info(f"[EquipPowder] 打{name} {runs} 次：米饭 -{cost}，{name} {'约 ' if estimated else ''}+{got:,}")
         return got
 
 
@@ -977,23 +1006,30 @@ class PowderRun:
         self.stock, self.opening = stock, opening
         plan, request = result["plan"], result["request"]
         farm = plan.get("farm") or {}
-        self._save({"phase": "begin", "ledger": ledger_on(), "scan_id": opening["scan_id"],
-                    "setting": {"mode": request["mode"], "level": request["level"]},
-                    "plan": {"batches": len(plan["batches"]), "items": sum(b["count"] for b in plan["batches"]),
-                             "powder": plan["powder"], "gold": plan["gold"]["upgrade"], "tonic": plan["tonic"]["used"],
-                             "tonic_to_buy": plan["tonic"]["purchased"], "gold_runs": farm.get("gold_runs", 0),
-                             "wood_runs": farm.get("wood_runs", 0)}})
+        self.begin = {"phase": "begin", "at": utc_now(), "ledger": ledger_on(), "scan_id": opening["scan_id"],
+                      "setting": {"mode": request["mode"], "level": request["level"]},
+                      "plan": {"batches": len(plan["batches"]), "items": sum(b["count"] for b in plan["batches"]),
+                               "powder": plan["powder"], "gold": plan["gold"]["upgrade"], "tonic": plan["tonic"]["used"],
+                               "tonic_to_buy": plan["tonic"]["purchased"], "gold_runs": farm.get("gold_runs", 0),
+                               "wood_runs": farm.get("wood_runs", 0)}}
+        self.begun = self._save(self.begin)
 
-    def _save(self, fields):
+    def _save(self, fields) -> bool:
+        """fields 里给了 at 就用它（补写开始那条时沿用当初的时刻），没给按现在。"""
         try:
-            if not save_powder_run({"run": self.run_id, "at": utc_now(), "session": task_journal.SESSION,
-                                    "task": self.task, **fields}):
-                mfaalog.warning(f"[EquipPowder] ⚠️ 这次刷粉的{'开始' if fields['phase'] == 'begin' else '结束'}记录没写进存档")
+            if save_powder_run({"run": self.run_id, "at": utc_now(), "session": task_journal.SESSION,
+                                "task": self.task, **fields}):
+                return True
+            mfaalog.warning(f"[EquipPowder] ⚠️ 这次刷粉的{'开始' if fields['phase'] == 'begin' else '结束'}记录没写进存档")
         except Exception as exc:
             mfaalog.warning(f"[EquipPowder] ⚠️ 这次刷粉的记录没存成：{exc}")
+        return False
 
     def finish(self, context, operator, outcome, reason=None):
         """做完：读结束读数、存结束那条、把前后对比写进日志、重出记账报表。中途停下：只存结束那条，页面不动。"""
+        if not self.begun:
+            # 开始那条当初没写成：先补上（时刻沿用当初的）。只剩结束那条的，记账配不成一行，这次会在统计里整次消失
+            self.begun = self._save(self.begin)
         closing = None
         if outcome == "done":
             try:
@@ -1163,7 +1199,7 @@ def report_advice(stock, request, now=None):
                 why = (f"{names}还没有相隔 {equip_history.MIN_DAYS} 天以上的读数（{age}）。先按你选的档位做；"
                        "开着库存记账跑日常、或隔一周再刷粉时就有了")
             else:
-                why = (f"{equip_history.day_of(income['at'])[5:]} 那次刷粉的记录不全（没留下结束记录，或狩猎、强化有一步"
+                why = (f"{equip_history.day_of(income['at'])[5:]} 那次刷粉的记录不全（没留下结束记录，或狩猎、强化、买药有一步"
                        f"做没做成说不准），这段时间它在{names}上花掉多少算不出")
             trail("advice", ok=False, reason=income["reason"], names=income["names"])
             mfaalog.info(f"[EquipPowder] 这次不给推荐档位：{why}")

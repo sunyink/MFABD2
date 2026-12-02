@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 from utils import inventory_report_output as output  # noqa: E402
 from utils.inventory_ledger import build_ledger, dedupe  # noqa: E402
-from utils.inventory_report import build_report  # noqa: E402
+from utils.inventory_report import _powder_parts, build_report  # noqa: E402
 from utils.inventory_report_render import render_day_html, render_index_html  # noqa: E402
 from utils.ledger_rules import QUIET  # noqa: E402
 
@@ -1532,6 +1532,34 @@ class PowderTests(unittest.TestCase):
         self.assertEqual((stone["deltas"].get("powder"), [span["cols"] for span in stone["spans"]]), (None, [["daily", "outside"]]))
         self.assertEqual(moved(model, "兽肉"), {"collect": 400})
         self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
+
+    def test_run_still_in_the_tail_keeps_the_split_from_inventing_gold(self):
+        # PR #621 机审：同一期先做完一次、又中途停下一次且之后没再盘点。现金只含第一次，拆分却把两次都算进去，
+        # 多出一行「未分清的金币」；账尾还有没盘掉的刷粉时不拆，等下一盘再说
+        story = preset_run(Story()).restart(1800).powder().powder(outcome="stopped").end()
+        model = story.report()
+        self.assertEqual(([run["outcome"] for run in model["powder"]["runs"]], model["powder"]["pending"]),
+                         (["done", "stopped"], True))
+        rows = [(row["label"], row["cash"], row["part"]) for row in model["statement"]["rows"] if row["group"] == "investing"]
+        self.assertEqual(rows, [("刷精炼粉末", -270_000, False)])
+        cash = rows[0][1]
+        old = [label for label, _, _ in _powder_parts({**model["powder"], "pending": False}, cash)]
+        self.assertIn("未分清的金币", old)                                       # 不看 pending 时就是机审说的那一行
+
+    def test_unsure_tonic_order_and_estimated_hunt_are_not_booked_as_known(self):
+        story = preset_run(Story()).restart(1800).powder(outcome="stopped")
+        end = [event for event in story.events if event.get("kind") == "powder_run"][-1]
+        end["tonic_bought"]["unsure"] = {"bottles": 100, "gold": 4500}
+        end["hunts"] = {"gold": {"runs": 2, "rice": 12, "got": None, "estimate": 88_000}}
+        story.restart(900).task("Daily_HomePage").at("begin", "daily", FULL).end()
+        model = story.report()
+        run, = model["powder"]["runs"]
+        booked = {row["name"]: row["booked"] for row in run["rows"]}
+        self.assertEqual((booked["金币"], booked["天赋神药"]), (None, None))      # 买药那一单说不准：两样都算不出
+        self.assertFalse([row for row in model["statement"]["rows"] if row["part"] and row["group"] == "investing"])
+        page = render_day_html(model)
+        self.assertIn("买神药有一单（100 瓶）买没买成说不准", page)
+        self.assertIn("到账没读到，估约 金币 +88,000", page)
 
     def test_readings_that_disagree_with_the_run_are_reported(self):
         story = preset_run(Story()).restart(1800).powder(booked_gold=260_000).end()

@@ -100,14 +100,20 @@ class TonicBuyer:
         return execute_buy(self.context, request)
 
     def read_bar(self):
-        """箱庭顶栏的金币与神药，连续两次一样才算数；读不到返回 None。"""
-        record = read_bar_stable(self.context)
+        """箱庭顶栏的金币与神药，连续两次一样才算数；读不到返回 None。买完之后的复核用：截图失败也只返回 None，
+        不让已成交的单因为复核出错而没进账（PR #621 机审）。"""
+        try:
+            record = read_bar_stable(self.context)
+        except RuntimeError as exc:
+            mfaalog.warning(f"[EquipTonic] 读顶栏出错：{exc}")
+            return None
         return None if record is None else {"gold": record["gold"], "tonic": record["tonic"]}
 
     # ---------- 买 ----------
     def buy(self, quantity, *, dry_run, gold_budget, owned=None):
         """买 quantity 瓶。gold_budget：这次最多能花的金币（金币扣掉保留量）；owned：进店前的神药数，真买时
-        用来核对购买页的「拥有」。返回 bought / spent / owned（买完的神药数）/ orders / weekly / simulated / bar。"""
+        用来核对购买页的「拥有」。返回 bought / spent / owned（买完的神药数）/ orders / weekly / simulated / bar。
+        中途停下时调用方从 self.summary 取已成交的数；点了「购买」核不上的那一单在 summary["unsure"]。"""
         price, order_max = self.config["price"], self.config["order_max"]
         summary = {"bought": 0, "spent": 0, "owned": owned, "orders": [], "weekly": False, "simulated": 0,
                    "bar": None}
@@ -158,6 +164,8 @@ class TonicBuyer:
                 if status == "skipped" and type(unit) is int and unit > price:
                     raise TonicStop(f"C4 笑脸是绿的，神药单价却是 {unit}，不是 {price}", discount=True)
                 if status == "unknown":
+                    # 这一单买没买成说不准：记下单子的瓶数与金额，调用方据此在结束记录里标「说不准」（同强化的 made.unsure）
+                    summary["unsure"] = {"bottles": target, "gold": target * price}
                     raise TonicStop("点了「购买」但金币核不上，这一单买没买成说不准；不重买，停在这里等人看"
                                     + (f"（{reason}）" if reason else ""))
                 raise TonicStop(f"这一单没买（{status}）" + (f"：{reason}" if reason else ""))

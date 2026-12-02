@@ -119,7 +119,9 @@ def spent(run, key, name):
         return None   # 点了「强化」没等到结果框：那一批做没做成说不准
     got = 0 if not hunt else hunt.get("got")
     if type(got) is not int:
-        return None   # 点了「狩猎」没等到奖励页：到没到账不确定
+        return None   # 点了「狩猎」没等到奖励页，或到账没读到实数：到没到账、到了多少不确定
+    if key == "gold" and (run["tonic_bought"] or {}).get("unsure"):
+        return None   # 点了「购买」核不上：那一单买没买成说不准
     if key == "gold":
         return _number(made.get("gold")) + _number((run["tonic_bought"] or {}).get("gold")) - got
     return _number((made.get("materials") or {}).get(name)) - got

@@ -37,10 +37,17 @@ def _powder_block(model, show):
         done = [f'{_num(made.get("batches"))} 批 {_num(made.get("items"))} 件'] if run["outcome"] else []
         if bought.get("bottles"):
             done.append(f'买神药 {_num(bought["bottles"])} 瓶')
+        if bought.get("unsure"):
+            done.append(f'买神药有一单（{_num(bought["unsure"].get("bottles"))} 瓶）买没买成说不准')
         for target, name in (("gold", "金币"), ("wood", "原木")):
             hunt = hunts.get(target)
             if hunt:
-                got = "到账不确定" if hunt.get("got") is None else f'{name} +{_num(hunt["got"])}'
+                if hunt.get("got") is not None:
+                    got = f'{name} +{_num(hunt["got"])}'
+                elif hunt.get("estimate") is not None:
+                    got = f'到账没读到，估约 {name} +{_num(hunt["estimate"])}'
+                else:
+                    got = "到账不确定"
                 done.append(f'打{name} {_num(hunt.get("runs"))} 次（米饭 {_num(hunt.get("rice"))}，{got}）')
         out.append(f'<div class="segc powder"><div class="hd"><span class="tag powder">刷粉</span><b>{when}</b>'
                    f'<span class="mut small">{esc(title)} · 盘点 {esc(run["open"])}→{esc(run["close"] or "?")}</span>'
