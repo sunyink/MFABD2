@@ -409,5 +409,57 @@
             96,
             89
         ]
+    },
+    "Rec_QuickHunt_FreeOnly_On_Clr": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 「僅使用免費白飯」开关在 (831,204)，次数超过 20 弹窗撑高后在 y≈187；框罩住两种高度（安卓框以屏幕中心缩 1.2）。",
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    812,
+                    177,
+                    40,
+                    38
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Rec_SliderSwitch_YewOn_Clr"
+        ]
+    },
+    "Rec_QuickHunt_FreeOnly_Off_Clr": {
+        "desc": "[PC覆盖·2026-12-01 截图实测] 同 Rec_QuickHunt_FreeOnly_On_Clr。",
+        "all_of": [
+            {
+                "sub_name": "Clr",
+                "recognition": "ColorMatch",
+                "roi": [
+                    812,
+                    177,
+                    40,
+                    38
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Rec_SliderSwitch_GryOff_Clr"
+        ]
     }
 }

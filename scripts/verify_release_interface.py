@@ -59,6 +59,36 @@ class RealSourceTest(unittest.TestCase):
                 ri.verify(release, ri.target_for(target, "v0.0.0", self.install), on_disk=False)
                 self.assertEqual(ri.check_options(release, android=target == "android"), [])
 
+    def test_development_only_cases_stay_in_the_source_and_never_ship(self):
+        # 刷粉的「演练」只给开发时用：源文件里有，发出去的每个包都没有，默认值不受影响。
+        for name, dev in ri.DEV_ONLY_CASES.items():
+            source_cases = [case["name"] for case in self.source["option"][name]["cases"]]
+            self.assertTrue(set(dev) <= set(source_cases), name)
+            self.assertNotIn(self.source["option"][name]["default_case"], dev)
+            for target in (*DESKTOP, "android"):
+                with self.subTest(name=name, target=target):
+                    option = self.build(target)["option"][name]
+                    self.assertEqual([case["name"] for case in option["cases"]],
+                                     [case for case in source_cases if case not in dev])
+                    self.assertEqual(option["default_case"], self.source["option"][name]["default_case"])
+
+    def test_development_only_cases_are_checked_both_ways(self):
+        name, dev = next(iter(ri.DEV_ONLY_CASES.items()))
+        release = self.build("win")
+        leaked = deepcopy(release)
+        leaked["option"][name]["cases"].append({"name": dev[0]})
+        with self.assertRaisesRegex(ValueError, "development-only"):
+            ri.verify(leaked, ri.target_for("win", "v0.0.0", self.install), on_disk=False)
+        missing = deepcopy(self.source)
+        del missing["option"][name]
+        unchanged = deepcopy(missing)
+        ri.drop_dev_cases(missing)
+        self.assertEqual(missing, unchanged)
+        defaulted = deepcopy(self.source)
+        defaulted["option"][name]["default_case"] = dev[0]
+        with self.assertRaisesRegex(ValueError, "defaults to"):
+            ri.drop_dev_cases(defaulted)
+
     def test_android_drops_options_for_controllers_it_does_not_have(self):
         release = self.build("android")
         for name in ri.PC_WINDOW_OPTIONS:
@@ -89,6 +119,9 @@ class RealSourceTest(unittest.TestCase):
         controllers["PC客户端"]["option"] = ["PC窗口分辨率", "PC启动最小化"]
         controllers["PC客户端(Cursor)"]["option"] = ["PC窗口分辨率"]
         next(task for task in expected["task"] if task["entry"] == ri.MULTI_SAVE_ENTRY)["option"] = ["启用多存档"]
+        for name, dev in ri.DEV_ONLY_CASES.items():
+            option = expected["option"][name]
+            option["cases"] = [case for case in option["cases"] if case["name"] not in dev]
         del expected["option"]["存档名称"]["pipeline_override"]
         del next(case for case in expected["option"]["启用多存档"]["cases"] if case["name"] == "No")["pipeline_override"]
         for target in DESKTOP:

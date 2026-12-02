@@ -1,0 +1,19 @@
+{
+    "schema_version": 3,
+    "stock": {
+        "leather": 60000,
+        "cloth": 70000,
+        "peat": 35000,
+        "wood": 45000,
+        "iron": 60000,
+        "gold": 50000000,
+        "tonic": 400000
+    },
+    "reserve": {
+        "gold": 5000000,
+        "wood": 10000,
+        "tonic": 100000
+    },
+    "mode": "deep",
+    "level": 8
+}

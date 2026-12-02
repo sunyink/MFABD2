@@ -1,0 +1,1385 @@
+{
+    "EquipPowder_Entry": {
+        "desc": "刷精炼粉末任务入口：回箱庭后读库存、出方案，按「执行方式」只出方案、演练或执行",
+        "next": [
+            "Env_AgentLost_Stop",
+            "EquipPowder_Plan",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "focus": "EM.刷粉开始"
+    },
+    "EquipPowder_Plan": {
+        "desc": "在箱庭：读顶栏金币与天赋神药、仓检五种装备制作材料，按 Agt_EquipPowder_Config 求方案；执行方式为演练或执行时接着交给操作器逐批做",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderPlan",
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_End",
+            "[JumpBack]Global_ToSandBox"
+        ],
+        "focus": "EM.刷粉：读库存、出方案"
+    },
+    "EquipPowder_End": {
+        "desc": "刷粉正常做完（只出方案、演练或执行）回到箱庭再结束：认到箱庭就退栈；不在箱庭（制作页、快速狩猎大地图）由上一层 [JumpBack]Global_ToSandBox 回来再认。中途停下不经过这里",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "EM.刷粉结束"
+    },
+    "EquipPowder_ToSandBox": {
+        "desc": "回箱庭并等顶栏读得了（这之后 Python 要读顶栏）：成就横幅在就先等它走（回跳防御）；已在箱庭且顶栏的金币、神药图标都认得到就退栈；在箱庭但顶栏还读不了（横幅没被认出来、或晚半拍才弹出）就回跳到 EquipPowder_TopBar_Wait 每秒再看，最多 15 次，用完照样从 Global_ToSandBox_Enter 退栈、交给 Python 去读；不在箱庭就先 [JumpBack]Global_ToSandBox 回来。Python 调它当入口（开工与打金币前后读顶栏、执行做完再盘点前、买药离店后）：Global_ToSandBox 只在「不在箱庭」时命中，人已在箱庭时直接拿它当入口会干等它的超时再走兜底。Python 看命中里有没有 EquipPowder_TopBar_Ready 或 Global_ToSandBox_Enter 判到没到，调之前清成就节点与 EquipPowder_TopBar_Wait 的命中计数",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
+            "EquipPowder_TopBar_Ready",
+            "[JumpBack]EquipPowder_TopBar_Wait",
+            "Global_ToSandBox_Enter",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "EquipPowder_TopBar_Ready": {
+        "desc": "在箱庭，且顶栏的金币、神药图标都认得到：没被挡住，可以读；退栈点。图标借货币读数那两个模板节点（箱庭那排居中、会整排挪，框是整条顶栏）",
+        "recognition": "And",
+        "all_of": [
+            "Global_ToSandBox_Enter",
+            "Agt_Currency_Gold_Icon_Tpl",
+            "Agt_Currency_Tonic_Icon_Tpl"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_TopBar_Wait": {
+        "desc": "在箱庭但顶栏的图标还没认全（排在 EquipPowder_TopBar_Ready 后面，轮到它就是还读不了）：等 1 秒回去再看，最多 15 次——成就横幅一个约 3～4 秒、会接连弹几个，不靠认出横幅也等得到。次数在整个任务里累计，Python 每次调 EquipPowder_ToSandBox 之前清零",
+        "max_hit": 15,
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 1000
+    },
+    "Agt_EquipPowder_Config": {
+        "desc": "【Py引用·配置载荷，勿挂进管路】刷粉的用户设置：档位、档内等级、三项保留量、神药不够时买不买、执行方式、米饭补给与米饭保留量。由 interface 的刷粉选项改写",
+        "enabled": false,
+        "attach": {
+            "mode": "conserve",
+            "level": 5,
+            "gold_reserve": 5000000,
+            "wood_reserve": 10000,
+            "tonic_reserve": 100000,
+            "buy_tonic": true,
+            "run": "plan",
+            "rice": false,
+            "rice_reserve": 0
+        }
+    },
+    "Agt_EquipPowder_Operator": {
+        "desc": "【Py引用·配置载荷，勿挂进管路】操作器配置：配方 → 页签节点、图标节点、简繁装备名；读数次数与点按上限；狩猎产出；买神药的柜台（按 Arbitrage 采购目录的柜台名选卡）、单价上限与每单上限",
+        "enabled": false,
+        "attach": {
+            "recipes": {
+                "mercenary_sword": {
+                    "tab": "EquipPowder_Tab_Weapon",
+                    "item": "EquipPowder_Item_Sword",
+                    "names": [
+                        "佣兵剑",
+                        "傭兵劍"
+                    ]
+                },
+                "mercenary_staff": {
+                    "tab": "EquipPowder_Tab_Weapon",
+                    "item": "EquipPowder_Item_Staff",
+                    "names": [
+                        "佣兵手杖",
+                        "傭兵杖",
+                        "傭兵手杖"
+                    ]
+                },
+                "mercenary_armor": {
+                    "tab": "EquipPowder_Tab_Armor",
+                    "item": "EquipPowder_Item_Armor",
+                    "names": [
+                        "佣兵盔甲",
+                        "傭兵盔甲"
+                    ]
+                },
+                "mercenary_robe": {
+                    "tab": "EquipPowder_Tab_Armor",
+                    "item": "EquipPowder_Item_Robe",
+                    "names": [
+                        "佣兵长袍",
+                        "傭兵長袍"
+                    ]
+                },
+                "mercenary_circlet": {
+                    "tab": "EquipPowder_Tab_Helmet",
+                    "item": "EquipPowder_Item_Circlet",
+                    "names": [
+                        "佣兵环饰",
+                        "傭兵頭環",
+                        "傭兵環飾"
+                    ]
+                },
+                "mercenary_ring": {
+                    "tab": "EquipPowder_Tab_Accessory",
+                    "item": "EquipPowder_Item_Ring",
+                    "names": [
+                        "佣兵戒指",
+                        "傭兵戒指"
+                    ]
+                },
+                "mercenary_necklace": {
+                    "tab": "EquipPowder_Tab_Accessory",
+                    "item": "EquipPowder_Item_Necklace",
+                    "names": [
+                        "佣兵项链",
+                        "傭兵項鍊",
+                        "傭兵項鏈"
+                    ]
+                },
+                "mercenary_gloves": {
+                    "tab": "EquipPowder_Tab_Gloves",
+                    "item": "EquipPowder_Item_Gloves",
+                    "names": [
+                        "佣兵手套",
+                        "傭兵手套"
+                    ]
+                }
+            },
+            "read_attempts": 3,
+            "read_interval_ms": 150,
+            "max_adjustments": 60,
+            "farm": {
+                "gold": 44000,
+                "wood": 490,
+                "rice_per_run": 6
+            },
+            "tonic_shop": {
+                "item_name": "天赋神药",
+                "shop_name": "大逃脱",
+                "price": 45,
+                "order_max": 99999
+            }
+        }
+    },
+    "EquipPowder_RunBatches": {
+        "desc": "直接按批次执行（测试与调试用，不经过仓检和求解器）：custom_action_param 给 batches 或求解请求 request；dry_run 为真时核对完点取消，不消耗",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderRun",
+        "custom_action_param": {
+            "batches": [],
+            "dry_run": true
+        },
+        "post_delay": 0
+    },
+    "EquipPowder_BuyTonic": {
+        "desc": "直接买天赋神药（测试与调试用，不经过仓检和求解器）：custom_action_param 给瓶数 quantity；dry_run 为真时只调数、不点购买。回箱庭读顶栏 → WeeklyBoard 进 C4 看笑脸（白脸做任务；演练只看不做）→ C4 寻路到商人 → C4 柜台按 45 金分单买",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderBuyTonic",
+        "custom_action_param": {
+            "quantity": 1,
+            "dry_run": true
+        },
+        "post_delay": 0
+    },
+    "EquipPowder_Farm": {
+        "desc": "直接快速狩猎（测试与调试用，不经过仓检和求解器）：custom_action_param 给 target（wood / gold）、runs；dry_run 为真时设好次数、核对米饭后取消，不消耗",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "EquipPowderFarm",
+        "custom_action_param": {
+            "target": "wood",
+            "runs": 1,
+            "dry_run": true
+        },
+        "post_delay": 0
+    },
+    "EquipPowder_Open": {
+        "desc": "回到装备制作的选择页：已在就退栈；在某件装备的制作页就点返回；否则从箱庭第 3 组技能进",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_SelectPage",
+            "EquipPowder_CraftPage_Back",
+            "EquipPowder_Skill_Call",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "EquipPowder_SelectPage": {
+        "desc": "装备制作的选择页（右下「立刻前往装备」）；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "Equip_EquipMakeGui"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_CraftPage_Back": {
+        "desc": "在某件装备的制作页：点左上返回到选择页；最多试 5 次",
+        "max_hit": 5,
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_CraftPage"
+        ],
+        "action": "Click",
+        "target": [
+            116,
+            40
+        ],
+        "post_delay": 1500,
+        "next": [
+            "EquipPowder_SelectPage",
+            "EquipPowder_CraftPage_Back"
+        ]
+    },
+    "EquipPowder_Skill_Call": {
+        "desc": "箱庭第 3 组技能栏；装备制作技能不在栏上时交给 Setup 安放（锚点同 Equip_Skill_Call）",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_SandBox_Pin3_Tpl"
+        ],
+        "anchor": {
+            "SetSkill": "EquipPowder_Skill",
+            "SkillList_ReLift": "",
+            "SkillList_Right": "Setup_SetSkill_4to5_Swip"
+        },
+        "post_delay": 800,
+        "next": [
+            "EquipPowder_Skill",
+            "Setup_SetSkill_Per"
+        ]
+    },
+    "EquipPowder_Skill": {
+        "desc": "点技能「装备制作」进选择页",
+        "recognition": "Or",
+        "any_of": [
+            "Equip_Skill"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "EquipPowder_SelectPage",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "EquipPowder_Tab_Weapon": {
+        "desc": "选择页：点第 1 个页签（武器类：佣兵剑、佣兵手杖）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            757,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Armor": {
+        "desc": "选择页：点第 2 个页签（铠甲类：佣兵盔甲、佣兵长袍）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            840,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Helmet": {
+        "desc": "选择页：点第 3 个页签（头盔类：佣兵环饰在 N 行第 2 格）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            924,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Accessory": {
+        "desc": "选择页：点第 4 个页签（饰品类：佣兵戒指在 N 行第 1 格，佣兵项链在第 2 格）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            1008,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Tab_Gloves": {
+        "desc": "选择页：点第 5 个页签（手套类：佣兵手套在 N 行第 1 格）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_SelectPage"
+        ],
+        "action": "Click",
+        "target": [
+            1091,
+            39
+        ],
+        "post_delay": 1500
+    },
+    "EquipPowder_Item_Sword": {
+        "desc": "第 1 个页签里的 N 佣兵剑。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Sword.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Staff": {
+        "desc": "第 1 个页签里的 N 佣兵手杖。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Staff.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Armor": {
+        "desc": "第 2 个页签里的 N 佣兵盔甲。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Armor.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Robe": {
+        "desc": "第 2 个页签里的 N 佣兵长袍。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Robe.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Circlet": {
+        "desc": "第 3 个页签里的 N 佣兵环饰。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Circlet.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Ring": {
+        "desc": "第 4 个页签里的 N 佣兵戒指（同页 R 行银戒指模板分 0.58）。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Ring.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Necklace": {
+        "desc": "第 4 个页签里的 N 佣兵项链。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Necklace.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_Item_Gloves": {
+        "desc": "第 5 个页签里的 N 佣兵手套。页签是开关式的，点错会回到「全部」看不到 N 行，所以 5 秒没找到就交回 Python 再点一次页签",
+        "recognition": "TemplateMatch",
+        "roi": [
+            570,
+            60,
+            620,
+            570
+        ],
+        "template": [
+            "EquipPowder_N_Gloves.png"
+        ],
+        "threshold": 0.8,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_CraftPage"
+        ]
+    },
+    "EquipPowder_CraftPage": {
+        "desc": "某件装备的制作页（底部「强化设置」按钮）；退栈点。强化设置弹窗开着时也认得到，调用方要先关弹窗",
+        "recognition": "OCR",
+        "roi": [
+            680,
+            645,
+            195,
+            40
+        ],
+        "expected": [
+            "强化设置",
+            "強化設定"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Settings_Open": {
+        "desc": "制作页：点「强化设置」打开弹窗",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_CraftPage"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "EquipPowder_Settings_Popup"
+        ]
+    },
+    "EquipPowder_Settings_Popup": {
+        "desc": "强化设置弹窗已打开（左上标题）；退栈点",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            112,
+            160,
+            40
+        ],
+        "expected": [
+            "强化设置",
+            "強化設定"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Confirm": {
+        "desc": "弹窗「强化」：制作+强化+分解一次执行，等结果框最长 3 分钟（每 100 件一轮，2000 件要等一阵）。没等到不重点，交给 Python 停下",
+        "recognition": "OCR",
+        "roi": [
+            645,
+            572,
+            125,
+            38
+        ],
+        "expected": [
+            "^强化$",
+            "^強化$"
+        ],
+        "action": "Click",
+        "timeout": 180000,
+        "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
+            "EquipPowder_Result"
+        ],
+        "focus": "EM.刷粉.执行一批"
+    },
+    "EquipPowder_Achievement_Wait": {
+        "desc": "顶上的成就横幅（左边「✓ 成就」）：等 1 秒回来再看，直到它自己消失（一个约 3～4 秒，会接连弹几个）。做完一批或打完狩猎时弹出，会盖住右上的金币图标与金币首位、狩猎地图左上的地名、箱庭顶栏；读这些地方之前先回跳到它（回跳防御）。Python 每次调之前清命中计数 | ADB 12-01 实测：横幅 x≈338–945、y≈20–60，「成就」认在 [347,27,57,24]；出场、退场会上下滑，框放宽，由 OCR 检测自己找字（用户 12-02）",
+        "max_hit": 15,
+        "recognition": "OCR",
+        "roi": [
+            290,
+            8,
+            260,
+            62
+        ],
+        "expected": [
+            "成就"
+        ],
+        "pre_delay": 0,
+        "post_delay": 1000
+    },
+    "EquipPowder_Bar_Wait": {
+        "desc": "读右上金币、神药之前等它读得了：成就横幅在就先等它走（回跳防御），右上四项都认得到才退栈；都不中就每秒再看，最长 15 秒。不靠认出横幅也等得到（PC 12-02 实跑：横幅没认出来，盖住金币图标约 3 秒后才退）。强化弹窗里、结果框上都用；Python 每次读右上前调它，调之前清成就节点的命中计数",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 15000,
+        "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
+            "EquipPowder_Bar_Ready"
+        ]
+    },
+    "EquipPowder_Bar_Ready": {
+        "desc": "右上那一栏四项都认得到（神药图标、金币数字、神药数字、金币图标）：没被挡住，可以读；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "Agt_EquipPowder_Bar_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Result": {
+        "desc": "强化结果框（标题「强化结果」）；退栈点",
+        "recognition": "OCR",
+        "roi": [
+            540,
+            140,
+            200,
+            40
+        ],
+        "expected": [
+            "强化结果",
+            "強化結果"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Result_Close": {
+        "desc": "结果框「确认」关掉，回到制作页",
+        "recognition": "OCR",
+        "roi": [
+            527,
+            548,
+            226,
+            40
+        ],
+        "expected": [
+            "确认",
+            "確認"
+        ],
+        "action": "Click",
+        "post_delay": 1500
+    },
+    "Agt_EquipPowder_CraftName_Ocr": {
+        "desc": "【Py引用·纯识别】制作页左上的装备名，Python 按包含关系核对配方（OCR 常把前面的 N 图标读进来）",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            60,
+            320,
+            40
+        ]
+    },
+    "Agt_EquipPowder_AutoOn_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗里「装备制作数量」行：只有勾上自动分解才出现。繁中是「製作裝備數量」，「裝備」夹在中间",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            372,
+            200,
+            32
+        ],
+        "expected": [
+            "制作数量",
+            "製作數量",
+            "製作数量",
+            "製作[裝装]備數量"
+        ]
+    },
+    "Agt_EquipPowder_AutoToggle": {
+        "desc": "【Py引用·单次动作】点自动分解开关，之后必须重读「装备制作数量」行确认状态",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            909,
+            493
+        ],
+        "post_delay": 800
+    },
+    "Agt_EquipPowder_Total_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗第二行「总计 N 件装备」，与制作数量互相核对",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            148,
+            440,
+            32
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Level_Ocr": {
+        "desc": "【Py引用·纯识别】单个目标强化值的数字",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            205,
+            60,
+            34
+        ]
+    },
+    "Agt_EquipPowder_Level_Min": {
+        "desc": "【Py引用·单次动作】目标强化值 MIN（=1）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            563,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_3": {
+        "desc": "【Py引用·单次动作】目标强化值快捷档 3",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            668,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_6": {
+        "desc": "【Py引用·单次动作】目标强化值快捷档 6",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            771,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_Max": {
+        "desc": "【Py引用·单次动作】目标强化值 MAX，读回来才算数",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            875,
+            240
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_Minus": {
+        "desc": "【Py引用·单次动作】目标强化值减 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            526,
+            203
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Level_Plus": {
+        "desc": "【Py引用·单次动作】目标强化值加 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            913,
+            203
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Ocr": {
+        "desc": "【Py引用·纯识别】装备制作数量（自动分解勾上时才有这一行）",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            398,
+            130,
+            32
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Quote_Ocr": {
+        "desc": "【Py引用·纯识别】数量下面的金币报价，应为 件数 × 每件期望价",
+        "recognition": "OCR",
+        "roi": [
+            355,
+            428,
+            170,
+            34
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Count_Min": {
+        "desc": "【Py引用·单次动作】制作数量 MIN（=1）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            563,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Minus100": {
+        "desc": "【Py引用·单次动作】制作数量 -100",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            668,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Plus100": {
+        "desc": "【Py引用·单次动作】制作数量 +100（不取整，1→101）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            771,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Max": {
+        "desc": "【Py引用·单次动作】制作数量 MAX（上限 2000，资源不够时更少），读回来才算数",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            875,
+            434
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Minus": {
+        "desc": "【Py引用·单次动作】制作数量减 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            526,
+            397
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Plus": {
+        "desc": "【Py引用·单次动作】制作数量加 1",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            913,
+            397
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Count_Slider": {
+        "desc": "【Py引用·单次动作】制作数量滑条粗调：点滑条直接跳到对应数量，Python 注入 x 后重读。attach.range 是滑条两端的 x（1 与 MAX）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            720,
+            397
+        ],
+        "post_delay": 300,
+        "attach": {
+            "range": [
+                549,
+                891
+            ]
+        }
+    },
+    "Agt_EquipPowder_Bar_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗与结果框开着时右上的金币与神药，执行前后各读一次核扣款与用量；四项依次是神药图标、金币、神药、金币图标。这一栏靠右排、位数多了整排左移，所以先认神药图标，左边是金币、右边是神药；金币图标认不到说明被挡住（成就横幅等），整项不算命中，宁可读不到也不读错；两个数字项只收带数字的字，横幅只挡住数字时也算没读到，读右上前的等待不提前放行",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "TonicIcon",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    900,
+                    20,
+                    260,
+                    56
+                ],
+                "template": [
+                    "Currency/Tonic.png"
+                ],
+                "threshold": 0.9
+            },
+            {
+                "recognition": "OCR",
+                "roi": "TonicIcon",
+                "roi_offset": [
+                    -150,
+                    -8,
+                    128,
+                    16
+                ],
+                "expected": [
+                    "\\d"
+                ],
+                "replace": [
+                    [
+                        "[,，.．]",
+                        ""
+                    ]
+                ],
+                "threshold": 0.7
+            },
+            {
+                "recognition": "OCR",
+                "roi": "TonicIcon",
+                "roi_offset": [
+                    20,
+                    -8,
+                    102,
+                    16
+                ],
+                "expected": [
+                    "\\d"
+                ],
+                "replace": [
+                    [
+                        "[,，.．]",
+                        ""
+                    ]
+                ],
+                "threshold": 0.7
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": [
+                    840,
+                    20,
+                    240,
+                    56
+                ],
+                "template": [
+                    "Currency/Gold.png"
+                ],
+                "threshold": 0.9
+            }
+        ]
+    },
+    "Agt_EquipPowder_Result_Ocr": {
+        "desc": "【Py引用·纯识别】结果框中段两行：尝试强化 N 个中的 N 个、已达到目标强化值的 N 个",
+        "recognition": "OCR",
+        "roi": [
+            370,
+            180,
+            540,
+            110
+        ]
+    },
+    "Agt_EquipPowder_Cancel": {
+        "desc": "【Py引用·单次动作】弹窗「取消」：丢弃本次设置，演练或核对不过时用",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            571,
+            590
+        ],
+        "post_delay": 1000
+    },
+    "EquipPowder_Hunt_Open": {
+        "desc": "到快速狩猎的大地图：已在就退栈；在箱庭就点狩猎图标（不认红点，免费米饭用完时也进得去）；否则先回箱庭",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_Hunt_Map",
+            "EquipPowder_Hunt_Enter",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "EquipPowder_Hunt_Map": {
+        "desc": "快速狩猎大地图（左侧有「狩猎场」）；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_UIEnter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Hunt_Enter": {
+        "desc": "箱庭：点小地图左下的狩猎图标进大地图；最多 3 次",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToSandBox_Enter"
+        ],
+        "action": "Click",
+        "target": [
+            122,
+            188
+        ],
+        "post_delay": 3000,
+        "next": [
+            "EquipPowder_Hunt_Map",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "EquipPowder_Hunt_Gold": {
+        "desc": "大地图：点左侧「金币」选哥布林遗迹，等奖励角标加载（有无双倍都认）；退栈后由 Python 查双倍",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Hunt_Map"
+        ],
+        "action": "Click",
+        "target": [
+            138,
+            200
+        ],
+        "post_delay": 2000,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_Hunt_GoldReady"
+        ]
+    },
+    "EquipPowder_Hunt_GoldReady": {
+        "desc": "哥布林遗迹已选中且奖励角标已加载；退栈点",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_AdventureRoute_GoldReady"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Agt_EquipPowder_Hunt_Double": {
+        "desc": "【Py引用·纯识别】哥布林遗迹奖励角标是双倍",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_CollectMapAdventureRouteDoubleCk1"
+        ]
+    },
+    "EquipPowder_Hunt_Wood": {
+        "desc": "大地图：选第 9 号狩猎场「守山人休息处」（打原木）。已选中就退栈；画面里找得到就点；都不行就复位到哥布林遗迹再往东北滑一下，最多 2 轮",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Hunt_Map"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]EquipPowder_Achievement_Wait",
+            "EquipPowder_Hunt_NineSelected",
+            "EquipPowder_Hunt_NinePick",
+            "[JumpBack]EquipPowder_Hunt_ToNine"
+        ]
+    },
+    "EquipPowder_Hunt_NineSelected": {
+        "desc": "左上标题是「守山人休息处」：第 9 号已选中；退栈点。繁中是「守山人的休息處」，备用式要求「守山人」与「休息」连着出现，免得「廢棄的礦山」这类同样含「山」「的」的名字也算",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            20,
+            330,
+            40
+        ],
+        "expected": [
+            "守山人休息处",
+            "守山人.{0,2}休息"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Hunt_NinePick": {
+        "desc": "大地图上认第 9 号狩猎场的名牌并点它。PC 视野宽，2 号「廢棄的礦山」常与它同屏，所以备用式只认「守山人…休息」",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            90,
+            1100,
+            540
+        ],
+        "expected": [
+            "守山人休息处",
+            "守山人.{0,2}休息"
+        ],
+        "action": "Click",
+        "target_offset": [
+            0,
+            -5,
+            0,
+            0
+        ],
+        "post_delay": 1500,
+        "next": [
+            "EquipPowder_Hunt_NineSelected"
+        ]
+    },
+    "EquipPowder_Hunt_ToNine": {
+        "desc": "复位大地图到哥布林遗迹后往东北滑，让第 9 号进画面；最多 2 轮",
+        "max_hit": 2,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "EquipPowder_Hunt_SwipeNine",
+            "[JumpBack]QuickHunt_CollectMap_Initialize"
+        ]
+    },
+    "EquipPowder_Hunt_SwipeNine": {
+        "desc": "地图停在哥布林遗迹时往东北滑（同 QuickHunt_CollectMap_SwipNoth）",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_CollectMap_Initialize_Out_Ty2"
+        ],
+        "action": "Swipe",
+        "begin": [
+            974,
+            26
+        ],
+        "end": [
+            161,
+            570
+        ],
+        "end_hold": 600,
+        "duration": 800,
+        "post_delay": 2000
+    },
+    "EquipPowder_Hunt_Popup_Open": {
+        "desc": "大地图：点右下「快速狩猎」打开弹窗",
+        "recognition": "Or",
+        "any_of": [
+            "QuickHunt_QuickBattleButton"
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "post_delay": 500,
+        "next": [
+            "EquipPowder_Hunt_Popup"
+        ]
+    },
+    "EquipPowder_Hunt_Popup": {
+        "desc": "快速狩猎弹窗（左上标题），接着确保「仅使用免费米饭」关着（刷粉打的是储备米饭）。次数超过 20 时弹窗上下撑高、按钮移位，所以按钮由 Python 现找",
+        "recognition": "OCR",
+        "roi": [
+            370,
+            125,
+            160,
+            70
+        ],
+        "expected": [
+            "快速狩猎",
+            "快速狩獵"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "EquipPowder_Hunt_FreeOff_Ok",
+            "EquipPowder_Hunt_FreeOff"
+        ]
+    },
+    "EquipPowder_Hunt_FreeOff_Ok": {
+        "desc": "「仅使用免费米饭」关着（灰）；退栈点。Python 以它在不在命中里判开关关没关上",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_QuickHunt_FreeOnly_Off_Clr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "EquipPowder_Hunt_FreeOff": {
+        "desc": "「仅使用免费米饭」开着（黄）：点它关掉。改动只在真打后保存，点「取消」丢弃；游戏当日记住，日常快速狩猎点 MAX 前自己打开",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_QuickHunt_FreeOnly_On_Clr"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 3000,
+        "next": [
+            "EquipPowder_Hunt_FreeOff_Ok"
+        ]
+    },
+    "Agt_EquipPowder_Hunt_Count_Ocr": {
+        "desc": "【Py引用·纯识别】弹窗里「狩猎 N 次」。次数超过 20 弹窗撑高，框里会多出下一行「5N次一般怪物 N次首领怪物」（每次 6 碗米饭固定 5 小怪 1 首领），而且它更靠左、排在前面，所以只收「狩猎…次」那一行",
+        "recognition": "OCR",
+        "roi": [
+            520,
+            215,
+            240,
+            50
+        ],
+        "expected": [
+            "狩[猎獵]\\s*[\\d,，.．]+\\s*次"
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "Agt_EquipPowder_Hunt_Buttons_Ocr": {
+        "desc": "【Py引用·纯识别】快速狩猎弹窗 MIN / -10 / +10 / MAX 一行，Python 按读到的框点（次数超过 20 弹窗撑高、整行移位，所以现找）。attach 是按这一行推的位置：step_dy 是 ±1 与滑条在 MIN 下方多少像素，minus_x / plus_x 是 -1、+1 的 x，slider_range 是滑条两端的 x（1 与 MAX）",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            290,
+            480,
+            65
+        ],
+        "attach": {
+            "step_dy": 58,
+            "minus_x": 430,
+            "plus_x": 849,
+            "slider_range": [
+                478,
+                802
+            ]
+        }
+    },
+    "Agt_EquipPowder_Hunt_Tap": {
+        "desc": "【Py引用·单次动作】按 Python 注入的坐标点一下（次数按钮、±1、滑条）",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            640,
+            360
+        ],
+        "post_delay": 300
+    },
+    "Agt_EquipPowder_Hunt_Cost_Ocr": {
+        "desc": "【Py引用·纯识别】「狩猎」按钮上的米饭数，应为 6 × 次数",
+        "recognition": "OCR",
+        "roi": [
+            585,
+            530,
+            240,
+            65
+        ],
+        "replace": [
+            [
+                "[,，.．]",
+                ""
+            ]
+        ]
+    },
+    "EquipPowder_Hunt_Go": {
+        "desc": "弹窗「狩猎」：开打，等奖励页最长 10 分钟（每 20 次一轮）。没等到不重点，交给 Python 停下",
+        "recognition": "OCR",
+        "roi": [
+            585,
+            530,
+            240,
+            65
+        ],
+        "expected": [
+            "狩猎",
+            "狩獵"
+        ],
+        "action": "Click",
+        "timeout": 600000,
+        "next": [
+            "EquipPowder_Hunt_Reward"
+        ],
+        "focus": "EM.刷粉.快速狩猎补给"
+    },
+    "EquipPowder_Hunt_Reward": {
+        "desc": "奖励页：点左上角空白关掉，回大地图",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_Reward_Ocr"
+        ],
+        "action": "Click",
+        "target": [
+            1,
+            1
+        ],
+        "post_delay": 1500,
+        "next": [
+            "EquipPowder_Hunt_Map"
+        ]
+    },
+    "EquipPowder_Hunt_Cancel": {
+        "desc": "弹窗「取消」：不打；开关等改动一并丢弃",
+        "recognition": "OCR",
+        "roi": [
+            440,
+            530,
+            160,
+            65
+        ],
+        "expected": [
+            "取消"
+        ],
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "EquipPowder_Hunt_WoodDetail": {
+        "desc": "选中 9 号狩猎场后：点下方「可获得奖励」里的原木图标，打开原木详情（「拥有 N 个」是精确库存，右上下拉面板会缩写）",
+        "recognition": "TemplateMatch",
+        "roi": [
+            420,
+            615,
+            260,
+            72
+        ],
+        "template": [
+            "EquipPowder_Hunt_WoodIcon.png"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 3000,
+        "next": [
+            "EquipPowder_Hunt_WoodDetail_Popup"
+        ]
+    },
+    "EquipPowder_Hunt_WoodDetail_Popup": {
+        "desc": "原木详情弹窗：名称是原木、数量行读到完整的「拥有 N 个」；退栈点。名称与数量的框同背包详情（11-30 模拟器实测）",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    262,
+                    183,
+                    370,
+                    51
+                ],
+                "expected": [
+                    "^原木$"
+                ]
+            },
+            "Rec_BagScan_Quantity_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Agt_EquipPowder_Rice_Free_Ocr": {
+        "desc": "【Py引用·纯识别】大地图右上米饭胶囊的免费米饭「当前/上限」",
+        "recognition": "OCR",
+        "roi": [
+            1040,
+            33,
+            111,
+            27
+        ]
+    },
+    "EquipPowder_Rice_Detail": {
+        "desc": "大地图：点米饭图标打开米饭说明（「拥有 N 个」是储备米饭的精确数）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Hunt_Map"
+        ],
+        "action": "Click",
+        "target": [
+            1026,
+            46
+        ],
+        "post_delay": 1000,
+        "next": [
+            "EquipPowder_Rice_Popup"
+        ]
+    },
+    "EquipPowder_Rice_Popup": {
+        "desc": "米饭说明弹窗（左上标题「米饭」）；退栈点",
+        "recognition": "OCR",
+        "roi": [
+            262,
+            192,
+            110,
+            40
+        ],
+        "expected": [
+            "^米饭$",
+            "^白飯$",
+            "^米飯$"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0
+    },
+    "Agt_EquipPowder_Rice_Owned_Ocr": {
+        "desc": "【Py引用·纯识别】米饭说明里的「拥有 N 个」",
+        "recognition": "OCR",
+        "roi": [
+            265,
+            238,
+            240,
+            32
+        ]
+    },
+    "Agt_EquipPowder_Hunt_DetailClose": {
+        "desc": "【Py引用·单次动作】关物品详情弹窗（右上 X）：米饭说明、原木详情同一个位置",
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            1007,
+            188
+        ],
+        "post_delay": 800
+    }
+}

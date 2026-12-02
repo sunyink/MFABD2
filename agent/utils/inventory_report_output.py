@@ -173,6 +173,21 @@ def _balance(model) -> dict | None:
     return {name: row for name, row in rows.items() if isinstance(row, dict) and type(row.get("quantity")) is int}
 
 
+def final_balances(store_dir, account, *, since: str | None = None) -> dict:
+    """该账号已定稿日表的期末余额：{游戏日: {物品: {"quantity", "at", …}}}。since：只读这一天及以后的。
+    还没定稿的、没有余额块的旧表不在里面。刷粉的推荐档位拿它当历史线（utils/equip_history.py）。"""
+    folder, result = report_dir(store_dir, account), {}
+    if folder.is_dir():
+        for path in sorted(folder.glob("*.json")):
+            if not _DAY.fullmatch(path.stem) or (since and path.stem < since):
+                continue
+            model = _read_json(path)
+            balance = _balance(model) if isinstance(model, dict) and model.get("game_day") == path.stem else None
+            if balance is not None:
+                result[path.stem] = balance
+    return result
+
+
 def _carry(saved, day) -> tuple[dict | None, bool]:
     """day 之前最近一张定稿表的期末余额：这一天的上日期末以它为准。返回 (余额, 是不是旧表)。
     没有定稿的表 → (None, False)，改从账里推；那张是没有余额块的旧表 → (None, True)，同样从账里推，
