@@ -188,9 +188,9 @@
         "recognition": "TemplateMatch",
         "roi": [
             26,
-            573,
+            541,
             1248,
-            114
+            119
         ],
         "template": [
             "Pack_LastNight.png"

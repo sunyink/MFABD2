@@ -79,28 +79,28 @@
         "focus": "GO.调出快速卡带"
     },
     "Global_QuickCart_MenuReset_Ocr": {
-        "desc": "[识别]快速卡带列表已打开：页签行认到「最近」或任一类别名即算。调出快速卡带2/2,核对。选中活动等第二页类别时页签行左滑，「最近」会移出画面，所以整行都认。",
+        "desc": "[识别]快速卡带列表已打开：页签行认到「最近」或任一类别名即算。调出快速卡带2/2,核对。2026-12-03 起页签行在卡片上方 y≈510（PC≈545），活动页签已取消、新增「每周奖励」。",
         "recognition": "OCR",
         "roi": [
             15,
-            506,
+            473,
             1125,
             125
         ],
         "expected": [
             "最近",
+            "每周奖励",
             "店长游戏卡",
             "剧情游戏卡",
             "角色游戏卡",
             "战斗玩法游戏卡",
             "生活玩法游戏卡",
-            "活动游戏卡",
+            "每週獎勵",
             "店長遊戲卡",
             "故事遊戲卡",
             "角色遊戲卡",
             "戰鬥遊戲卡",
-            "生活遊戲卡",
-            "活動遊戲卡"
+            "生活遊戲卡"
         ],
         "focus": "GO.快速卡带调出成功"
     },
@@ -113,11 +113,11 @@
         "action": "Swipe",
         "begin": [
             905,
-            554
+            521
         ],
         "end": [
             50,
-            554
+            521
         ],
         "end_hold": 500,
         "duration": 600,
@@ -130,7 +130,7 @@
     "Global_QuickCart_SwipTo_2P_Enter": {
         "recognition": "Or",
         "any_of": [
-            "Collect_QuickCart_SelectType_EventPack"
+            "Collect_QuickCart_SelectType_LifeplayPack"
         ]
     },
     "Global_ToHomePage": {
@@ -859,7 +859,7 @@
                 "recognition": "ColorMatch",
                 "roi": [
                     1135,
-                    551,
+                    679,
                     35,
                     13
                 ],
@@ -1039,7 +1039,7 @@
         "recognition": "TemplateMatch",
         "roi": [
             51,
-            582,
+            550,
             873,
             133
         ],

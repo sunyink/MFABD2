@@ -17,6 +17,9 @@ _EvenPack 上游写死 max_hit:1 —— 一个 task 内每个分类**只能进�
   4. 2026-10-11 名单维护链 + 目标选择器：调度器只执行；排除 → 自选采集范围(全局) / 调试直采 汇到
      Collect_PackType_Select，它按「运行态启用的具名卡带 − 本周已完成」关掉没活的类别入口。
   5. 探针入口先初始化本类收尾，具名卡身份读成功载荷；每周一次在成功打标并禁用后停止。
+  6. 2026-12-03 游戏更新：卡带列表新增「每周奖励」页签（本周没采完的卡都在这页，剧情、角色混排），
+     活动游戏卡并入角色页签、活动页签取消。普通采集只扫每周奖励；剧情、角色两个入口默认关闭，
+     只在调试直采时由 interface 打开（已完成的卡不在每周奖励页）；活动入口停用、移出调度器。
 
 跑法(仓库根):  python -m unittest tools.test_qc_scan_gate
 """
@@ -36,13 +39,23 @@ LAUNCHER = "assets/resource/base/pipeline/Collect_Launcher.json"
 
 # (分支节点, 本轮扫描标记, 分类准备节点, 置位节点)
 BRANCHES = [
+    ("Collect_FeatureSwitch_WeeklyPack", "QC_Weekly_Scanned",
+     "Collect_WeeklyPack_PrepareScan", "Collect_QC_Scan_Mark_Weekly"),
     ("Collect_FeatureSwitch_StoryPack", "QC_Story_Scanned",
      "Collect_StoryPack_PrepareScan", "Collect_QC_Scan_Mark_Story"),
     ("Collect_FeatureSwitch_CharacterPack", "QC_Char_Scanned",
      "Collect_CharacterPack_PrepareScan", "Collect_QC_Scan_Mark_Character"),
-    ("Collect_FeatureSwitch_EvenPack", "QC_Event_Scanned",
-     "Collect_EventPack_PrepareScan", "Collect_QC_Scan_Mark_Event"),
 ]
+# 各分支对应的页签节点（与 BRANCHES 同序）
+SELECT_TYPES = [
+    "Collect_QuickCart_SelectType_WeeklyPack",
+    "Collect_QuickCart_SelectType_StoryPack",
+    "Collect_QuickCart_SelectType_CharacterPack",
+]
+# 普通采集走每周奖励；剧情、角色只给调试直采
+DEBUG_ONLY = ("Collect_FeatureSwitch_StoryPack", "Collect_FeatureSwitch_CharacterPack")
+RETIRED = "Collect_FeatureSwitch_EvenPack"
+INTERFACE = "assets/interface.json"
 
 ENTRIES = ["Collect_StartGame_HomePage", "Collect_StartGame_HomePage_OnlyOnce"]
 PACK_NAME_RE = re.compile(r"^Collect_Pack_(Story|Character|Event)_\d+$")
@@ -121,12 +134,7 @@ class StaticWiringTests(unittest.TestCase):
 
     def test_scan_exits_only_mark_current_round(self):
         """触底和达到滑动上限共用本类出口，收尾只更新本轮标记，不写周完成记录。"""
-        select_types = [
-            "Collect_QuickCart_SelectType_StoryPack",
-            "Collect_QuickCart_SelectType_CharacterPack",
-            "Collect_QuickCart_SelectType_EventPack",
-        ]
-        for (name, _tag, setup, mark), select_type in zip(BRANCHES, select_types):
+        for (name, _tag, setup, mark), select_type in zip(BRANCHES, SELECT_TYPES):
             with self.subTest(node=setup):
                 self.assertEqual(self.d[name]["next"], ["[JumpBack]Global_QuickCart_MenuReset", setup])
                 self.assertEqual(
@@ -169,7 +177,7 @@ class StaticWiringTests(unittest.TestCase):
         self.assertEqual(budget["anchor"], {"PackScroll_Next": "Collect_PackScroll_ToPage2"})
         self.assertEqual(budget["next"], ["Collect_FirstBootPack"])
 
-        for pack in ("StoryPack", "CharacterPack", "EventPack"):
+        for pack in ("WeeklyPack", "StoryPack", "CharacterPack"):
             with self.subTest(pack=pack):
                 check = self.d[f"Collect_QuickCart_{pack}_OcrCheck"]
                 # 预算归零只能在退出锚之后，否则重开列表会丢掉页位。
@@ -206,7 +214,7 @@ class StaticWiringTests(unittest.TestCase):
                 self.assertEqual(node["custom_action_param"].get("value"), 1)
 
     def test_reset_node_shape(self):
-        """清零节点:三个 tag 齐全 + max_hit 1(一轮只清一次，不洗掉新打的标记)。"""
+        """清零节点:各分支 tag 齐全 + max_hit 1(一轮只清一次，不洗掉新打的标记)。"""
         node = self.d["Collect_QC_Scan_Reset"]
         self.assertEqual(node.get("custom_action"), "ResetTag")
         self.assertEqual(sorted(node["custom_action_param"]["tags"]),
@@ -260,12 +268,30 @@ class StaticWiringTests(unittest.TestCase):
         """
         self.assertEqual(self.d["Collect_QuickCart_Menu"]["next"], [
             "[JumpBack]Collect_QC_RewardSwitch_Off_Click",
+            "[JumpBack]Collect_FeatureSwitch_WeeklyPack",
             "[JumpBack]Collect_FeatureSwitch_StoryPack",
             "[JumpBack]Collect_FeatureSwitch_CharacterPack",
-            "[JumpBack]Collect_FeatureSwitch_EvenPack",
             "[JumpBack]Collect_FeatureSwitch_ManagerPack",
             "Collect_QC_All_Done",
         ])
+
+    def test_weekly_is_the_only_default_category(self):
+        """2026-12-03:普通采集只扫每周奖励；剧情、角色默认关、调试直采才开；活动入口停用且不在调度器。"""
+        self.assertIs(self.d["Collect_FeatureSwitch_WeeklyPack"].get("enabled"), True)
+        for name in DEBUG_ONLY:
+            with self.subTest(node=name):
+                self.assertIs(self.d[name].get("enabled"), False)
+        self.assertIs(self.d[RETIRED].get("enabled"), False)
+        self.assertNotIn(f"[JumpBack]{RETIRED}", self.d["Collect_QuickCart_Menu"]["next"])
+
+        option = json.loads((ROOT / INTERFACE).read_text(encoding="utf-8"))["option"]["采集卡带调试直采"]
+        cases = {c["name"]: c["pipeline_override"] for c in option["cases"]}
+        self.assertEqual(cases["Yes"]["Collect_FeatureSwitch_WeeklyPack"], {"enabled": False})
+        self.assertEqual(cases["No"]["Collect_FeatureSwitch_WeeklyPack"], {"enabled": True})
+        for name in DEBUG_ONLY:
+            with self.subTest(node=name):
+                self.assertEqual(cases["Yes"][name], {"enabled": True})
+                self.assertEqual(cases["No"][name], {"enabled": False})
 
     def test_exit_node_shape(self):
         """出口不设 max_hit；先到库存记账的吸取正常结束位置，再停任务。
@@ -342,9 +368,14 @@ class StaticWiringTests(unittest.TestCase):
         for t in types_:
             with self.subTest(type=t["label"]):
                 self.assertIn(f"[JumpBack]{t['switch']}", menu)
-                prefix = t["pack_prefix"]
-                self.assertTrue(any(k.startswith(prefix) and k[len(prefix):].isdigit() for k in self.d))
+                prefixes = t["pack_prefix"] if isinstance(t["pack_prefix"], list) else [t["pack_prefix"]]
+                for prefix in prefixes:
+                    self.assertTrue(any(k.startswith(prefix) and k[len(prefix):].isdigit() for k in self.d))
         self.assertEqual({t["switch"] for t in types_}, {n for n, _t, _s, _m in BRANCHES})
+        # 每周奖励页混排全部具名卡，前缀必须覆盖三种节点
+        weekly = next(t for t in types_ if t["switch"] == "Collect_FeatureSwitch_WeeklyPack")
+        self.assertEqual(sorted(weekly["pack_prefix"]),
+                         ["Collect_Pack_Character_", "Collect_Pack_Event_", "Collect_Pack_Story_"])
 
     def test_old_gate_chain_removed(self):
         for name in ("Collect_QC_Skip_Story", "Collect_QC_Skip_Character",
@@ -550,9 +581,23 @@ class SelectorTests(unittest.TestCase):
         return result, context.patches
 
     def test_default_story_and_event_pending(self):
-        """角色全部已完成 -> 只关角色；剧情、活动有未完成 -> 保留。"""
-        _r, patches = self._run(done=[c for n, c in self.char.items() if n <= 7])
+        """角色页签(含原活动卡)全部已完成 -> 只关角色；剧情有未完成 -> 剧情与每周奖励保留。"""
+        done = [c for n, c in self.char.items() if n <= 7] + list(self.event.values())
+        _r, patches = self._run(done=done)
         self.assertEqual(patches, {"Collect_FeatureSwitch_CharacterPack": {"enabled": False}})
+
+    def test_former_event_card_keeps_character_open(self):
+        """原活动卡并入角色页签:角色 1~7 完成但原活动卡还有未完成 -> 角色类不关。"""
+        _r, patches = self._run(done=[c for n, c in self.char.items() if n <= 7])
+        self.assertEqual(patches, {})
+
+    def test_weekly_closes_only_when_everything_done(self):
+        """每周奖励页混排全部具名卡:全部完成才关；剩一张没完成就保留。"""
+        all_done = list(self.story.values()) + list(self.char.values()) + list(self.event.values())
+        _r, patches = self._run(done=all_done)
+        self.assertEqual(patches.get("Collect_FeatureSwitch_WeeklyPack"), {"enabled": False})
+        _r, patches = self._run(done=all_done[1:])
+        self.assertNotIn("Collect_FeatureSwitch_WeeklyPack", patches)
 
     def test_legacy_category_marks_do_not_close_pending_types(self):
         """旧存档里的类别标记可以留存；没有单卡完成记录时，三类仍需检查。"""
@@ -562,17 +607,18 @@ class SelectorTests(unittest.TestCase):
         self.assertEqual(patches, {})
 
     def test_blacklisted_undone_card_does_not_keep_type_open(self):
-        """★用户的例子:角色 1~6 已完成，7 未完成但被屏蔽 -> 角色整类不进。"""
-        done = [c for n, c in self.char.items() if n <= 6]
+        """★用户的例子:角色 1~6(及原活动卡)已完成，7 未完成但被屏蔽 -> 角色整类不进。"""
+        done = [c for n, c in self.char.items() if n <= 6] + list(self.event.values())
         _r, patches = self._run(done=done, disabled={"Collect_Pack_Character_7"})
         self.assertIn("Collect_FeatureSwitch_CharacterPack", patches)
         _r, patches = self._run(done=done)
         self.assertNotIn("Collect_FeatureSwitch_CharacterPack", patches)
 
     def test_type_with_no_enabled_card_is_closed(self):
-        """活动 1~5 全被名单关掉 -> 活动整类不进。"""
-        _r, patches = self._run(done=[], disabled={f"Collect_Pack_Event_{n}" for n in self.event})
-        self.assertEqual(patches, {"Collect_FeatureSwitch_EvenPack": {"enabled": False}})
+        """角色与原活动卡全被名单关掉 -> 角色整类不进；剧情仍有卡，每周奖励保留。"""
+        disabled = {f"Collect_Pack_Event_{n}" for n in self.event} | {f"Collect_Pack_Character_{n}" for n in self.char}
+        _r, patches = self._run(done=[], disabled=disabled)
+        self.assertEqual(patches, {"Collect_FeatureSwitch_CharacterPack": {"enabled": False}})
 
     def test_debug_card_keeps_type_open_even_if_done(self):
         """调试名单内的卡即使本周已完成也算待采。"""
@@ -590,7 +636,8 @@ class SelectorTests(unittest.TestCase):
         """读不到卡名就不关该类(宁可多扫，不可漏采)。"""
         all_done = list(self.story.values()) + list(self.char.values()) + list(self.event.values())
         _r, patches = self._run(done=all_done, broken={"Collect_Pack_Event_2"})
-        self.assertNotIn("Collect_FeatureSwitch_EvenPack", patches)
+        self.assertNotIn("Collect_FeatureSwitch_CharacterPack", patches)
+        self.assertNotIn("Collect_FeatureSwitch_WeeklyPack", patches)
         self.assertIn("Collect_FeatureSwitch_StoryPack", patches)
 
     def test_sync_failure_stops_without_patching(self):
@@ -673,14 +720,14 @@ class ListPatchTests(unittest.TestCase):
         self.assertEqual(ctx.patches["Collect_Pack_Unnamed"], {"enabled": False})
 
     def test_range_then_selector(self):
-        """串联:范围只填剧情 3(未完成) -> 目标选择器保留剧情，角色与活动因无启用卡带整类关闭。"""
+        """串联:范围只填剧情 3(未完成) -> 目标选择器保留剧情与每周奖励，角色(含原活动卡)因无启用卡带整类关闭。"""
         ctx = self._run("WhiteListPatch", "Collect_WhiteList_User", {"StoryPack": "3"})
         node = self.d["Collect_PackType_Select"]
         argv = types.SimpleNamespace(custom_action_param=json.dumps(node["custom_action_param"]))
         load_selector(set()).PackTypeSelect().run(ctx, argv)
         self.assertNotIn("Collect_FeatureSwitch_StoryPack", ctx.patches)
+        self.assertNotIn("Collect_FeatureSwitch_WeeklyPack", ctx.patches)
         self.assertEqual(ctx.patches["Collect_FeatureSwitch_CharacterPack"], {"enabled": False})
-        self.assertEqual(ctx.patches["Collect_FeatureSwitch_EvenPack"], {"enabled": False})
 
 
 # ------------------------------------------------------------------ 状态机

@@ -1277,7 +1277,7 @@
             "label": "【调试】仅采集指定卡带（含已完成）",
             "type": "switch",
             "default_case": "No",
-            "description": "调试用：只进入下面填写的卡带，本周已完成或暂不支持采集的也会进入。<br>此时「自选采集卡带范围」与「排除卡带」不生效；没填写的卡带一律不进入。",
+            "description": "调试用：只进入下面填写的卡带，本周已完成或暂不支持采集的也会进入。<br>此时「自选采集卡带范围」与「排除卡带」不生效；没填写的卡带一律不进入。<br>已完成的卡不在「每周奖励」页，调试时改从剧情、角色两个页签找卡（原活动卡已并入角色页签）。",
             "cases": [
                 {
                     "name": "No",
@@ -1286,6 +1286,15 @@
                             "enabled": false
                         },
                         "Collect_PackScan_DebugMode": {
+                            "enabled": false
+                        },
+                        "Collect_FeatureSwitch_WeeklyPack": {
+                            "enabled": true
+                        },
+                        "Collect_FeatureSwitch_StoryPack": {
+                            "enabled": false
+                        },
+                        "Collect_FeatureSwitch_CharacterPack": {
                             "enabled": false
                         }
                     }
@@ -1301,6 +1310,15 @@
                         },
                         "Collect_Skill3_2_Depleted": {
                             "enabled": false
+                        },
+                        "Collect_FeatureSwitch_WeeklyPack": {
+                            "enabled": false
+                        },
+                        "Collect_FeatureSwitch_StoryPack": {
+                            "enabled": true
+                        },
+                        "Collect_FeatureSwitch_CharacterPack": {
+                            "enabled": true
                         }
                     },
                     "option": [

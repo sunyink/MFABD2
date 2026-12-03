@@ -36,9 +36,9 @@
         "recognition": "TemplateMatch",
         "roi": [
             28,
-            585,
+            553,
             1214,
-            97
+            100
         ],
         "template": [
             "Cartridges_EvilCas.png"

@@ -897,9 +897,9 @@
         "recognition": "TemplateMatch",
         "roi": [
             18,
-            588,
+            556,
             1227,
-            79
+            84
         ],
         "template": [
             "Qcard_Square.png"

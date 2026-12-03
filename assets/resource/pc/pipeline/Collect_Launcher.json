@@ -2,13 +2,13 @@
     "Collect_QC_RewardSwitch_Off_Click": {
         "roi": [
             1150,
-            570,
+            676,
             46,
             27
         ],
         "target": [
             1169,
-            582,
+            688,
             3,
             3
         ]
@@ -16,7 +16,7 @@
     "Collect_QuickCart_SelectType_StoryPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -24,7 +24,7 @@
     "Collect_QuickCart_SelectType_CharacterPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -32,7 +32,15 @@
     "Collect_QuickCart_SelectType_EventPack": {
         "roi": [
             15,
-            563,
+            535,
+            1105,
+            49
+        ]
+    },
+    "Collect_QuickCart_SelectType_WeeklyPack": {
+        "roi": [
+            15,
+            535,
             1105,
             49
         ]
@@ -40,7 +48,7 @@
     "Collect_QuickCart_SelectType_ManagerPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -48,7 +56,7 @@
     "Collect_QuickCart_SelectType_BattleplayPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -56,7 +64,7 @@
     "Collect_QuickCart_SelectType_LifeplayPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -80,9 +88,9 @@
     "Rec_Collect_PackBadgesReady_Tpl": {
         "roi": [
             0,
-            678,
+            651,
             1240,
-            32
+            29
         ],
         "template": [
             "Pack_Pickup_PC.png",
@@ -92,7 +100,7 @@
     "Rec_Collect_PackFrames_Tpl": {
         "roi": [
             0,
-            600,
+            573,
             1240,
             90
         ],
@@ -118,9 +126,9 @@
                                 "recognition": "TemplateMatch",
                                 "roi": [
                                     0,
-                                    678,
+                                    651,
                                     1240,
-                                    32
+                                    29
                                 ],
                                 "template": [
                                     "Pack_Pickup_PC.png",
@@ -436,7 +444,7 @@
         "custom_action_param": {
             "detect_roi": [
                 1068,
-                622,
+                595,
                 212,
                 53
             ],
@@ -447,12 +455,12 @@
                 "action": "Swipe",
                 "begin": [
                     1252,
-                    662
+                    635
                 ],
                 "duration": 500,
                 "end": [
                     55,
-                    662
+                    635
                 ],
                 "end_hold": 800,
                 "post_delay": 1000
@@ -465,7 +473,7 @@
     "Collect_LocatePackFrame_Loc1_ResetLoc": {
         "roi": [
             0,
-            609,
+            582,
             16,
             75
         ],
@@ -474,13 +482,13 @@
         ],
         "begin": [
             49,
-            659,
+            632,
             1,
             1
         ],
         "end": [
             64,
-            659,
+            632,
             1,
             1
         ]
