@@ -188,6 +188,29 @@
         ],
         "post_delay": 1500
     },
+    "PVP_BgResult_Close": {
+        "desc": "镜中之战/黄金竞技场「后台模式」打完的「反复战斗结果」弹窗：点右上 X 关掉。弹出时机随机（还在镜中之战卡带里时按返回会冒出来，换了卡带则要从主页「完成·自动战斗」图标点开），挂在回主页、回箱庭的异常处理里，各任务遇到都能顺手清掉。",
+        "recognition": "OCR",
+        "roi": [
+            500,
+            170,
+            280,
+            80
+        ],
+        "expected": [
+            "反复战斗结果",
+            "重複戰鬥結果"
+        ],
+        "action": "Click",
+        "target": [
+            814,
+            163,
+            20,
+            20
+        ],
+        "post_delay": 1500,
+        "focus": "PM.PVP.关闭后台战斗结算弹窗"
+    },
     "PVP_Errmsg1#_Clear": {
         "desc": "以防万一,PVP防守分误点",
         "recognition": "OCR",
@@ -284,9 +307,48 @@
             "血之雞尾酒"
         ],
         "next": [
-            "PVP_JustUseFree"
+            "PVP_Background_Check"
         ],
         "focus": "PM.PVP.自动战斗(关键节点)-菜单ck"
+    },
+    "PVP_Background_Check": {
+        "desc": "后台模式开关锚点（2026-12-03 弹窗新增）：本节点 roi 即 anchor「SliderSwitchColor」。开着就先关掉——后台模式下点战斗开始后战斗转到后台，本流程等不到前台的结果页；结算弹窗还会在之后随机冒出来。确认关着再去查免费鸡尾酒开关。",
+        "recognition": "ColorMatch",
+        "roi": [
+            893,
+            324,
+            40,
+            25
+        ],
+        "lower": [
+            0,
+            0,
+            0
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "pre_delay": 0,
+        "anchor": "SliderSwitchColor",
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PVP_Background_To_Off",
+            "PVP_JustUseFree"
+        ],
+        "focus": "PM.PVP.确认后台模式关闭"
+    },
+    "PVP_Background_To_Off": {
+        "desc": "后台模式开着（黄）就点一下关掉；最多点两次，关不掉也照旧往下走免费鸡尾酒检查。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Anc_SliderSwitch_YewOn_Clr"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "focus": "PM.PVP.关闭后台模式"
     },
     "PVP_SeasonSettling": {
         "desc": "镜中之战赛季结算期间,自动战斗菜单被'可在赛季结算完成后确认'弹窗替代,PVP无法进行(奖励顺延至结算),优雅退出避免死循环 | 繁体沿用 PC 原文，有待实测。",
@@ -312,12 +374,13 @@
         "focus": "PB.[WRN]镜中之战赛季结算中,跳过PVP"
     },
     "PVP_JustUseFree": {
+        "desc": "免费鸡尾酒开关锚点：本节点 roi 即 anchor「SliderSwitchColor」，子判定 To_On（灰 off）/OK（黄 on）在此区内检色。2026-12-03 自动战斗弹窗改版，开关挪到标题行右侧「仅使用免费鲜血鸡尾酒」后面（黄条约 [895,136,25,19]）；原位置 y≈252 现在是新增的「自动跳过战斗」开关，不能再看那里。",
         "recognition": "ColorMatch",
         "roi": [
-            895,
-            252,
-            37,
-            20
+            893,
+            133,
+            40,
+            25
         ],
         "lower": [
             0,
