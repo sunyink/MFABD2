@@ -50,14 +50,6 @@
             38
         ]
     },
-    "Rec_DailySettle_Row1Min_Ocr": {
-        "roi": [
-            685,
-            100,
-            80,
-            35
-        ]
-    },
     "Rec_DailySettle_Row1Max_Ocr": {
         "roi": [
             1030,
@@ -72,14 +64,6 @@
             148,
             200,
             38
-        ]
-    },
-    "Rec_DailySettle_Row2Min_Ocr": {
-        "roi": [
-            685,
-            180,
-            80,
-            35
         ]
     },
     "Rec_DailySettle_Row2Max_Ocr": {
@@ -98,14 +82,6 @@
             38
         ]
     },
-    "Rec_DailySettle_Row3Min_Ocr": {
-        "roi": [
-            685,
-            260,
-            80,
-            35
-        ]
-    },
     "Rec_DailySettle_Row3Max_Ocr": {
         "roi": [
             1030,
@@ -120,14 +96,6 @@
             308,
             200,
             38
-        ]
-    },
-    "Rec_DailySettle_Row4Min_Ocr": {
-        "roi": [
-            685,
-            339,
-            80,
-            35
         ]
     },
     "Rec_DailySettle_Row4Max_Ocr": {
