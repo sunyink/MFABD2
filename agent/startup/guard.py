@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from functools import partial
+from threading import Lock, RLock
 
 from .common import Budget, Cancelled, Prepared, PreparationError
 from .options import PCOptions
@@ -22,14 +23,16 @@ class StartupGuard:
         self.warn = warn or report
         self.budget_factory = budget_factory
         self.adb_prepare = adb_prepare
-        self.pc_prepare = pc_prepare or partial(self._pc_prepare, watch=self._keep_minimized)
+        self.pc_prepare = pc_prepare
+        self.windows = {}
+        self.owners = {}
+        self.window_locks = {}
+        self.state_lock = Lock()
         self.tasks = OrderedDict()
         self.failures = {}
-        # 当前「最小化保持」线程的停止信号；新任务或任务结束时置位。
-        self.minimize_watch = None
 
     @staticmethod
-    def _pc_prepare(controller, info, budget, options, watch=None):
+    def _pc_prepare(controller, info, budget, options, watch=None, capture=None):
         # controller 保留在注入契约中；窗口准备本身只使用原生窗口接口。
         del controller
         from .pc import prepare
@@ -44,22 +47,31 @@ class StartupGuard:
         # 但多个控制器可能把彼此制造的透明状态保存成原始状态，inactive 也会恢复成
         # 透明。应避免重复截图控制器，不能在每个任务中靠 inactive 掩盖该生命周期问题。
         with WindowsAPI() as api:
+            state = capture(api, hwnd) if capture else None
+            if state is not None:
+                # 真最小化时客户区可能为 0×0。同队列已按相同配置准备过时，
+                # 不为重新量尺寸而把窗口弹出再最小化。
+                if state.get("background_options") == options and api.minimized(hwnd):
+                    return Prepared()
+                StartupGuard._stop_watch(state)
+                state.pop("background_options", None)
             result = prepare(api, budget, hwnd=hwnd, options=options)
             # 只在 sink 真的把窗口压下去之后盯；它判定「本次不最小化」时窗口本来就该亮着。
             if watch and options.minimize and (api.minimized(hwnd) or api.pseudo_minimized(hwnd)):
+                if state is not None:
+                    state["background_options"] = options
                 watch(hwnd)
         return result
 
-    def _keep_minimized(self, hwnd):
-        """后台线程跑 pc.keep_minimized，不阻塞 pipeline；任务结束（task_finished）即停。"""
+    def _keep_minimized(self, hwnd, state):
+        """后台线程跑 pc.keep_minimized，不阻塞 pipeline；队列 inactive 后停止。"""
         import threading
         import time
 
         from .pc import keep_minimized
         from .win32 import WindowsAPI
 
-        self.task_finished()
-        stop = self.minimize_watch = threading.Event()
+        stop = threading.Event()
 
         def run():
             try:
@@ -69,11 +81,74 @@ class StartupGuard:
             except Exception as exc:
                 self.warn(f"[PC窗口] 最小化保持检查出错（{str(exc) or type(exc).__name__}），不影响任务")
 
-        threading.Thread(target=run, name="PCKeepMinimized", daemon=True).start()
+        thread = threading.Thread(target=run, name="PCKeepMinimized", daemon=True)
+        state['watch'] = stop, thread
+        thread.start()
 
-    def task_finished(self):
-        if self.minimize_watch is not None:
-            self.minimize_watch.set()
+    def _window_lock(self, hwnd):
+        with self.state_lock:
+            return self.window_locks.setdefault(hwnd, RLock())
+
+    def _prepare_window(self, controller, info, budget, options, owner):
+        hwnd = info.get('hwnd')
+        hwnd = int(hwnd, 0) if isinstance(hwnd, str) else hwnd
+        with self._window_lock(hwnd):
+            def capture(api, handle):
+                with self.state_lock:
+                    state = self.windows.get(handle)
+                    pid = api.window_pid(handle)
+                    if state is None or state['pid'] != pid or state.get('restore_pending'):
+                        if state is not None:
+                            self._stop_watch(state)
+                            for old_owner in state['owners']:
+                                self.owners.pop(old_owner, None)
+                            del self.windows[handle]
+                        state = self.windows[handle] = {'placement': api.placement(handle), 'pid': pid,
+                                                        'owners': set(), 'uuids': set()}
+                    state['owners'].add(owner)
+                    state['uuids'].add(owner[0])
+                    self.owners[owner] = handle
+                    return state
+
+            return self._pc_prepare(controller, info, budget, options, capture=capture,
+                                    watch=lambda handle: self._keep_minimized(handle, self.windows[handle]))
+
+    def task_finished(self, uuid, task_id):
+        owner = (uuid, task_id)
+        with self.state_lock:
+            hwnd = self.owners.pop(owner, None)
+            if hwnd is not None:
+                self.windows[hwnd]['owners'].discard(owner)
+
+    def controller_inactive(self, uuid, hwnd):
+        hwnd = int(hwnd, 0) if isinstance(hwnd, str) else hwnd
+        with self._window_lock(hwnd):
+            with self.state_lock:
+                state = self.windows.get(hwnd)
+                if not state or uuid not in state['uuids'] or state['owners']:
+                    return
+            self._stop_watch(state)
+            state.pop("background_options", None)
+            from .win32 import WindowsAPI
+            try:
+                with WindowsAPI() as api:
+                    if api.window_pid(hwnd) != state['pid']:
+                        del self.windows[hwnd]
+                        return
+                    api.restore_placement(hwnd, state['placement'])
+                del self.windows[hwnd]
+                self.report("[PC窗口] 队列结束，已恢复队列开始前的窗口位置和大小")
+            except (OSError, PreparationError) as exc:
+                # 空闲通知可以重试；下一轮开始时按当时的窗口位置重新采样。
+                state['restore_pending'] = True
+                self.warn(f"[PC窗口] 恢复窗口位置失败：{exc}")
+
+    @staticmethod
+    def _stop_watch(state):
+        if watch := state.pop('watch', None):
+            stop, thread = watch
+            stop.set()
+            thread.join()
 
     @staticmethod
     def stop(tasker):
@@ -112,6 +187,7 @@ class StartupGuard:
                 raise PreparationError("无法取得控制器的稳定身份")
             # key 必须先补全再判 latch：否则重放的失败会带着不完整的 key 落进
             # except，被当成「身份查询失败」而报出错误的收场文案。
+            owner = (uuid, task_id)
             key = (kind, uuid, task_id)
             if kind in PERSIST_FAILURE_KINDS and (kind, uuid) in self.failures:
                 raise PreparationError(self.failures[(kind, uuid)])
@@ -129,7 +205,8 @@ class StartupGuard:
                 budget = self.budget_factory(self.report, lambda: tasker.stopping,
                                              timeout=PC_TASK_TIMEOUT, warn=self.warn)
                 options = PCOptions.from_context(context)
-                result = self.pc_prepare(controller, info, budget, options)
+                prepare = self.pc_prepare or partial(self._prepare_window, owner=owner)
+                result = prepare(controller, info, budget, options)
             budget.success()
             return self._remember(key, result)
         except Cancelled as exc:

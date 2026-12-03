@@ -22,6 +22,7 @@ from .arbitrage_buy_list import *
 from .shop_buy_fav_controller import *
 from .pc_window import *
 from .startup_prepare import *
+from .quick_story_run import QuickStoryRun
 from .cooking_stock import *
 from .currency_read import *
 from .bag_scan import *

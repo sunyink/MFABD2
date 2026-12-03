@@ -620,8 +620,11 @@ class GuardTests(ContractTest):
 
     def test_uuid_and_task_id_deduplicate_across_controller_objects(self):
         gate = self.make_guard()
-        first = gate.ensure(Context(Controller(uuid="same"), 10))
-        second = gate.ensure(Context(Controller(uuid="same"), 10))
+        ctx1 = Context(Controller(uuid="same"), 10)
+        ctx2 = Context(Controller(uuid="same"), 10)
+        ctx1.tasker._handle, ctx2.tasker._handle = 123, 456
+        first = gate.ensure(ctx1)
+        second = gate.ensure(ctx2)
         self.assertIs(first, second)
         self.assertEqual(len(self.calls), 1)
         gate.ensure(Context(Controller(uuid="other"), 10))
