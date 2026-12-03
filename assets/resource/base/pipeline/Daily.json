@@ -191,8 +191,8 @@
         "focus": "GOM.公会签到完成,已记录"
     },
     "Daily_Busin_Hub": {
-        "desc": "餐馆日结jb1入口。enabled是interface的抓手,判据在Daily_Busin_Switch。timeout必写——next只剩这一项,闸不命中时不写就会空转到默认20秒才退栈",
-        "enabled": true,
+        "desc": "餐馆日结jb1入口。enabled是interface的抓手,判据在Daily_Busin_Switch。timeout必写——next只剩这一项,闸不命中时不写就会空转到默认20秒才退栈。【2026-12-03 默认关】主页「经营管理」按钮换成了「每日结算」，本链从主页进餐馆的入口不存在，跑也只会空等超时；营业额与常客圣石改由「每日结算」任务的一键进行领取。装饰币、自动升级要进餐馆，新入口待实机确认后再接。",
+        "enabled": false,
         "max_hit": 1,
         "timeout": 1,
         "next": [
