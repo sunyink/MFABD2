@@ -1,0 +1,710 @@
+{
+    "DailySettle_Start": {
+        "desc": "每日结算 task 入口：先排除 Agent 失联、留库存记账始标记，再打开每日结算页。",
+        "next": [
+            "Env_AgentLost_Stop",
+            "[JumpBack]Ledger_Begin_Daily",
+            "DailySettle_Open"
+        ]
+    },
+    "DailySettle_Open": {
+        "desc": "打开每日结算页并停在「每日结算」页签 | 已在页签内直接往下走；停在「挑战玩法」页签先点回；在主页点左侧入口；都不是先回主页。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "DailySettle_Page",
+            "[JumpBack]DailySettle_Tutorial",
+            "[JumpBack]DailySettle_TabSwitch",
+            "[JumpBack]DailySettle_HomeEntry",
+            "[JumpBack]Global_ToHomePage"
+        ],
+        "focus": "DS.打开每日结算"
+    },
+    "DailySettle_HomeEntry": {
+        "desc": "主页左侧「每日结算」按钮（2026-12-03 起占了原「经营管理」的位置），点开每日结算页。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            85,
+            228,
+            91,
+            29
+        ],
+        "expected": [
+            "每日[结結]算"
+        ],
+        "action": "Click",
+        "post_delay": 2500
+    },
+    "DailySettle_TabSwitch": {
+        "desc": "页面停在「挑战玩法」页签：点左侧灰着的每日结算图标切回。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_ChallengeTitle_Ocr",
+            "Rec_DailySettle_TabDaily_Off_Tpl"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1500
+    },
+    "Rec_DailySettle_Title_Ocr": {
+        "desc": "[识别]每日结算页签的标题（左上）。",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            10,
+            165,
+            55
+        ],
+        "expected": [
+            "每日[结結]算"
+        ]
+    },
+    "Rec_DailySettle_ChallengeTitle_Ocr": {
+        "desc": "[识别]挑战玩法页签的标题（简体「挑战玩法」，繁体 PC「挑戰內容」）。",
+        "recognition": "OCR",
+        "roi": [
+            180,
+            10,
+            165,
+            55
+        ],
+        "expected": [
+            "挑[战戰](玩法|[內内]容)"
+        ]
+    },
+    "Rec_DailySettle_TabDaily_Off_Tpl": {
+        "desc": "[识别]左侧每日结算页签图标的未点亮态（灰色剪贴板）。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            112,
+            92,
+            58,
+            60
+        ],
+        "template": [
+            "DailySettle/TabDaily_Off.png"
+        ],
+        "threshold": 0.8
+    },
+    "Rec_DailySettle_TabDaily_On_Clr": {
+        "desc": "[识别]左侧每日结算页签图标点亮（白色）。实测点亮约 300 像素、未点亮 0。",
+        "recognition": "ColorMatch",
+        "roi": [
+            127,
+            105,
+            28,
+            35
+        ],
+        "lower": [
+            200,
+            200,
+            200
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "count": 100
+    },
+    "DailySettle_Page": {
+        "desc": "已停在每日结算页签（标题与点亮的页签图标都在）。先关掉首次进入的新手气泡，再把列表滑回顶部。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Title_Ocr",
+            "Rec_DailySettle_TabDaily_On_Clr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 500,
+        "next": [
+            "[JumpBack]DailySettle_Tutorial",
+            "DailySettle_ScrollTop"
+        ]
+    },
+    "DailySettle_Tutorial": {
+        "desc": "首次进入每日结算时贝拉的新手气泡（「在这里可以一键完成各项玩法」），点一下关掉。气泡在时整页变暗，页签判定认不到，所以打开页面那一步也挂着它。OCR 常漏掉「一」，只认「键完成」。",
+        "max_hit": 5,
+        "recognition": "OCR",
+        "roi": [
+            450,
+            250,
+            550,
+            300
+        ],
+        "expected": [
+            "[键鍵]完成"
+        ],
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "DailySettle_ScrollTop": {
+        "desc": "列表往下拖一次回到顶部：页面若停在下滚位置，狩猎四行不在画面里，后面的清零与 MAX 会全部落空、一键进行照旧打掉上次留下的次数。已在顶部时拖动不改变画面。",
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            600,
+            200,
+            1,
+            1
+        ],
+        "end": [
+            600,
+            640,
+            1,
+            1
+        ],
+        "duration": 400,
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Hunt_ResetGrounds",
+            "DailySettle_Hunt_ResetGold",
+            "DailySettle_Hunt_ResetExp",
+            "DailySettle_Hunt_ResetCave",
+            "DailySettle_Hunt_DoubleExpBefore",
+            "DailySettle_Hunt_DoubleGold",
+            "DailySettle_Hunt_DoubleExpAfter",
+            "DailySettle_Hunt_NormalGrounds",
+            "DailySettle_Hunt_NormalGold",
+            "DailySettle_Hunt_NormalExp",
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ]
+    },
+    "Rec_DailySettle_Row1_Ocr": {
+        "desc": "[识别]第 1 行「狩猎场」的标题。",
+        "recognition": "OCR",
+        "roi": [
+            195,
+            80,
+            200,
+            45
+        ],
+        "expected": [
+            "狩[猎獵][场場]"
+        ]
+    },
+    "Rec_DailySettle_Row1Min_Ocr": {
+        "desc": "[识别]第 1 行（狩猎场）的 MIN 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            795,
+            122,
+            90,
+            40
+        ],
+        "expected": [
+            "MIN"
+        ]
+    },
+    "Rec_DailySettle_Row1Max_Ocr": {
+        "desc": "[识别]第 1 行（狩猎场）的 MAX 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            1015,
+            122,
+            100,
+            40
+        ],
+        "expected": [
+            "MAX"
+        ]
+    },
+    "Rec_DailySettle_Row2_Ocr": {
+        "desc": "[识别]第 2 行「哥布林遗迹」的标题。",
+        "recognition": "OCR",
+        "roi": [
+            195,
+            178,
+            200,
+            45
+        ],
+        "expected": [
+            "哥布林[遗遺][迹跡]"
+        ]
+    },
+    "Rec_DailySettle_Row2Min_Ocr": {
+        "desc": "[识别]第 2 行（哥布林遗迹）的 MIN 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            795,
+            218,
+            90,
+            40
+        ],
+        "expected": [
+            "MIN"
+        ]
+    },
+    "Rec_DailySettle_Row2Max_Ocr": {
+        "desc": "[识别]第 2 行（哥布林遗迹）的 MAX 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            1015,
+            218,
+            100,
+            40
+        ],
+        "expected": [
+            "MAX"
+        ]
+    },
+    "Rec_DailySettle_Row3_Ocr": {
+        "desc": "[识别]第 3 行「史莱姆王国」的标题。",
+        "recognition": "OCR",
+        "roi": [
+            195,
+            274,
+            200,
+            45
+        ],
+        "expected": [
+            "史[莱萊]姆王[国國]"
+        ]
+    },
+    "Rec_DailySettle_Row3Min_Ocr": {
+        "desc": "[识别]第 3 行（史莱姆王国）的 MIN 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            795,
+            314,
+            90,
+            40
+        ],
+        "expected": [
+            "MIN"
+        ]
+    },
+    "Rec_DailySettle_Row3Max_Ocr": {
+        "desc": "[识别]第 3 行（史莱姆王国）的 MAX 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            1015,
+            314,
+            100,
+            40
+        ],
+        "expected": [
+            "MAX"
+        ]
+    },
+    "Rec_DailySettle_Row4_Ocr": {
+        "desc": "[识别]第 4 行「圣石洞穴」的标题。",
+        "recognition": "OCR",
+        "roi": [
+            195,
+            370,
+            200,
+            45
+        ],
+        "expected": [
+            "[圣聖]石洞穴"
+        ]
+    },
+    "Rec_DailySettle_Row4Min_Ocr": {
+        "desc": "[识别]第 4 行（圣石洞穴）的 MIN 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            795,
+            410,
+            90,
+            40
+        ],
+        "expected": [
+            "MIN"
+        ]
+    },
+    "Rec_DailySettle_Row4Max_Ocr": {
+        "desc": "[识别]第 4 行（圣石洞穴）的 MAX 按钮。",
+        "recognition": "OCR",
+        "roi": [
+            1015,
+            410,
+            100,
+            40
+        ],
+        "expected": [
+            "MAX"
+        ]
+    },
+    "Rec_DailySettle_Row2Double_Ocr": {
+        "desc": "[识别]第 2 行（哥布林遗迹）右上的「+100%」双倍角标。",
+        "recognition": "OCR",
+        "roi": [
+            1125,
+            170,
+            80,
+            30
+        ],
+        "expected": [
+            "100%"
+        ]
+    },
+    "Rec_DailySettle_Row3Double_Ocr": {
+        "desc": "[识别]第 3 行（史莱姆王国）右上的「+100%」双倍角标。",
+        "recognition": "OCR",
+        "roi": [
+            1125,
+            266,
+            80,
+            30
+        ],
+        "expected": [
+            "100%"
+        ]
+    },
+    "DailySettle_Hunt_ResetGrounds": {
+        "desc": "先把「狩猎场」行的次数点 MIN 清零：上次执行留下的次数会保留，不清零后面的 MAX 会少分，关掉狩猎时也会被一键进行照旧打掉。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row1_Ocr",
+            "Rec_DailySettle_Row1Min_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_ResetGold",
+            "DailySettle_Hunt_ResetExp",
+            "DailySettle_Hunt_ResetCave",
+            "DailySettle_Hunt_DoubleExpBefore",
+            "DailySettle_Hunt_DoubleGold",
+            "DailySettle_Hunt_DoubleExpAfter",
+            "DailySettle_Hunt_NormalGrounds",
+            "DailySettle_Hunt_NormalGold",
+            "DailySettle_Hunt_NormalExp",
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ]
+    },
+    "DailySettle_Hunt_ResetGold": {
+        "desc": "先把「哥布林遗迹」行的次数点 MIN 清零：上次执行留下的次数会保留，不清零后面的 MAX 会少分，关掉狩猎时也会被一键进行照旧打掉。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row2_Ocr",
+            "Rec_DailySettle_Row2Min_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_ResetExp",
+            "DailySettle_Hunt_ResetCave",
+            "DailySettle_Hunt_DoubleExpBefore",
+            "DailySettle_Hunt_DoubleGold",
+            "DailySettle_Hunt_DoubleExpAfter",
+            "DailySettle_Hunt_NormalGrounds",
+            "DailySettle_Hunt_NormalGold",
+            "DailySettle_Hunt_NormalExp",
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ]
+    },
+    "DailySettle_Hunt_ResetExp": {
+        "desc": "先把「史莱姆王国」行的次数点 MIN 清零：上次执行留下的次数会保留，不清零后面的 MAX 会少分，关掉狩猎时也会被一键进行照旧打掉。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row3_Ocr",
+            "Rec_DailySettle_Row3Min_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_ResetCave",
+            "DailySettle_Hunt_DoubleExpBefore",
+            "DailySettle_Hunt_DoubleGold",
+            "DailySettle_Hunt_DoubleExpAfter",
+            "DailySettle_Hunt_NormalGrounds",
+            "DailySettle_Hunt_NormalGold",
+            "DailySettle_Hunt_NormalExp",
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ]
+    },
+    "DailySettle_Hunt_ResetCave": {
+        "desc": "先把「圣石洞穴」行的次数点 MIN 清零：上次执行留下的次数会保留，不清零后面的 MAX 会少分，关掉狩猎时也会被一键进行照旧打掉。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row4_Ocr",
+            "Rec_DailySettle_Row4Min_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_DoubleExpBefore",
+            "DailySettle_Hunt_DoubleGold",
+            "DailySettle_Hunt_DoubleExpAfter",
+            "DailySettle_Hunt_NormalGrounds",
+            "DailySettle_Hunt_NormalGold",
+            "DailySettle_Hunt_NormalExp",
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ]
+    },
+    "Cpt_DailySettle_DoubleGoldMax": {
+        "desc": "[运算]哥布林遗迹（金币）行有 +100% 角标时，取该行 MAX 按钮框。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row2_Ocr",
+            "Rec_DailySettle_Row2Double_Ocr",
+            "Rec_DailySettle_Row2Max_Ocr"
+        ],
+        "box_index": 2
+    },
+    "Cpt_DailySettle_DoubleExpMax": {
+        "desc": "[运算]史莱姆王国（经验）行有 +100% 角标时，取该行 MAX 按钮框。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row3_Ocr",
+            "Rec_DailySettle_Row3Double_Ocr",
+            "Rec_DailySettle_Row3Max_Ocr"
+        ],
+        "box_index": 2
+    },
+    "DailySettle_Hunt_DoubleExpBefore": {
+        "desc": "①双倍时先打（经验排在金币前）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。",
+        "enabled": false,
+        "recognition": "Or",
+        "any_of": [
+            "Cpt_DailySettle_DoubleExpMax"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ],
+        "focus": "DS.双倍：米饭全给史莱姆王国"
+    },
+    "DailySettle_Hunt_DoubleGold": {
+        "desc": "①双倍时先打（金币）：哥布林遗迹有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①开关。",
+        "enabled": true,
+        "recognition": "Or",
+        "any_of": [
+            "Cpt_DailySettle_DoubleGoldMax"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ],
+        "focus": "DS.双倍：米饭全给哥布林遗迹"
+    },
+    "DailySettle_Hunt_DoubleExpAfter": {
+        "desc": "①双倍时先打（经验排在金币后或单独）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。",
+        "enabled": false,
+        "recognition": "Or",
+        "any_of": [
+            "Cpt_DailySettle_DoubleExpMax"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ],
+        "focus": "DS.双倍：米饭全给史莱姆王国"
+    },
+    "DailySettle_Hunt_NormalGrounds": {
+        "desc": "②平时打·狩猎场：狩猎场行点 MAX，剩下的免费米饭全打狩猎场（关卡与难度按游戏内「狩猎场设定」）。",
+        "enabled": true,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row1_Ocr",
+            "Rec_DailySettle_Row1Max_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ],
+        "focus": "DS.平时：米饭给狩猎场"
+    },
+    "DailySettle_Hunt_NormalGold": {
+        "desc": "②平时打·冒险航线金币：哥布林遗迹行点 MAX，剩下的免费米饭全打它。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row2_Ocr",
+            "Rec_DailySettle_Row2Max_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ],
+        "focus": "DS.平时：米饭给哥布林遗迹"
+    },
+    "DailySettle_Hunt_NormalExp": {
+        "desc": "②平时打·冒险航线经验：史莱姆王国行点 MAX，剩下的免费米饭全打它。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row3_Ocr",
+            "Rec_DailySettle_Row3Max_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Hunt_Cave",
+            "DailySettle_Run"
+        ],
+        "focus": "DS.平时：米饭给史莱姆王国"
+    },
+    "DailySettle_Hunt_Cave": {
+        "desc": "圣石洞穴行点 MAX，免费火把全打（属性与难度按游戏内设定）。",
+        "enabled": true,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row4_Ocr",
+            "Rec_DailySettle_Row4Max_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "next": [
+            "DailySettle_Run"
+        ]
+    },
+    "DailySettle_Run": {
+        "desc": "点「一键进行」：狩猎、餐馆、渔笼、助手、免费抽抽乐、玩法奖励、任务奖励一次做完，不逐项点。OCR 常漏掉「一」，只认「键进行」。",
+        "recognition": "OCR",
+        "roi": [
+            880,
+            650,
+            250,
+            45
+        ],
+        "expected": [
+            "[键鍵][进進]行"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 2500,
+        "next": [
+            "DailySettle_Running",
+            "DailySettle_Reward",
+            "DailySettle_RunSettle"
+        ],
+        "focus": "DS.一键进行"
+    },
+    "DailySettle_Running": {
+        "desc": "「正在进行每日结算」弹层还在：等它逐项跑完。max_hit 兜住弹层一直不消失的情况（约两分钟）。",
+        "max_hit": 120,
+        "recognition": "OCR",
+        "roi": [
+            480,
+            240,
+            320,
+            60
+        ],
+        "expected": [
+            "正在[进進]行每日"
+        ],
+        "pre_delay": 0,
+        "post_delay": 1000,
+        "next": [
+            "DailySettle_Reward",
+            "DailySettle_Running",
+            "DailySettle_RunSettle"
+        ]
+    },
+    "Rec_DailySettle_RewardTip_Ocr": {
+        "desc": "[识别]REWARD 全屏底部的「点击画面将回到上一个画面」。",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            620,
+            480,
+            60
+        ],
+        "expected": [
+            "[回][到]上一[个個][画畫]面"
+        ]
+    },
+    "Rec_DailySettle_RewardTitle_Ocr": {
+        "desc": "[识别]REWARD 全屏的大标题。",
+        "recognition": "OCR",
+        "roi": [
+            480,
+            180,
+            320,
+            80
+        ],
+        "expected": [
+            "REWARD"
+        ]
+    },
+    "DailySettle_Reward": {
+        "desc": "一键进行跑完的 REWARD 全屏：点一下回到每日结算页。",
+        "max_hit": 10,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_DailySettle_RewardTip_Ocr",
+            "Rec_DailySettle_RewardTitle_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1500,
+        "next": [
+            "DailySettle_Reward",
+            "DailySettle_Running",
+            "DailySettle_RunSettle"
+        ],
+        "focus": "DS.领取一键进行的奖励"
+    },
+    "DailySettle_RunSettle": {
+        "desc": "弹层与 REWARD 都没认到：等 2 秒再看一次，免得点完一键进行、弹层还没出来，或两项之间的空档被当成结束。",
+        "max_hit": 10,
+        "pre_delay": 0,
+        "post_delay": 2000,
+        "next": [
+            "DailySettle_Reward",
+            "DailySettle_Running",
+            "DailySettle_AfterRun"
+        ]
+    },
+    "DailySettle_AfterRun": {
+        "desc": "等过一轮仍只看到每日结算页：一键进行已跑完（或本来就没有可做的项目），收尾。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_DailySettle_Title_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_End"
+        ]
+    },
+    "DailySettle_End": {
+        "desc": "每日结算正常出口：回主页。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Global_ToHomePage_Enter",
+            "Global_ToHomePage"
+        ],
+        "focus": "DS.每日结算完成"
+    }
+}

@@ -1,0 +1,157 @@
+{
+    "DailySettle_HomeEntry": {
+        "roi": [
+            80,
+            190,
+            70,
+            25
+        ]
+    },
+    "Rec_DailySettle_TabDaily_Off_Tpl": {
+        "roi": [
+            97,
+            79,
+            42,
+            46
+        ],
+        "template": [
+            "DailySettle/TabDaily_Off_PC.png"
+        ]
+    },
+    "Rec_DailySettle_TabDaily_On_Clr": {
+        "desc": "[识别]PC：点亮约 200 像素、未点亮 0。",
+        "roi": [
+            105,
+            87,
+            24,
+            30
+        ],
+        "count": 80
+    },
+    "DailySettle_ScrollTop": {
+        "begin": [
+            560,
+            170,
+            1,
+            1
+        ],
+        "end": [
+            560,
+            640,
+            1,
+            1
+        ]
+    },
+    "Rec_DailySettle_Row1_Ocr": {
+        "roi": [
+            160,
+            68,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_Row1Min_Ocr": {
+        "roi": [
+            685,
+            100,
+            80,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row1Max_Ocr": {
+        "roi": [
+            1030,
+            100,
+            90,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row2_Ocr": {
+        "roi": [
+            160,
+            148,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_Row2Min_Ocr": {
+        "roi": [
+            685,
+            180,
+            80,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row2Max_Ocr": {
+        "roi": [
+            1030,
+            180,
+            90,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row3_Ocr": {
+        "roi": [
+            160,
+            228,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_Row3Min_Ocr": {
+        "roi": [
+            685,
+            260,
+            80,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row3Max_Ocr": {
+        "roi": [
+            1030,
+            260,
+            90,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row4_Ocr": {
+        "roi": [
+            160,
+            308,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_Row4Min_Ocr": {
+        "roi": [
+            685,
+            339,
+            80,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row4Max_Ocr": {
+        "roi": [
+            1030,
+            339,
+            90,
+            35
+        ]
+    },
+    "Rec_DailySettle_Row2Double_Ocr": {
+        "roi": [
+            1137,
+            140,
+            80,
+            30
+        ]
+    },
+    "Rec_DailySettle_Row3Double_Ocr": {
+        "roi": [
+            1137,
+            219,
+            80,
+            30
+        ]
+    }
+}

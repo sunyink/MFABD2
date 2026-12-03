@@ -141,6 +141,22 @@
             ]
         },
         {
+            "name": "[执行]每日结算",
+            "label": "[日常]每日结算",
+            "entry": "DailySettle_Start",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
+                "PlayCover"
+            ],
+            "default_check": true,
+            "option": [
+                "每日结算-狩猎"
+            ],
+            "description": "游戏 12-03 版主页左侧的「每日结算」：先按选项把免费米饭、火把填进狩猎各行，再点<b>一键进行</b>，一次做完狩猎、餐馆营业额与常客、渔笼、助手、免费抽抽乐、玩法奖励（含广场女神像祈祷）、任务奖励。<br>餐馆装饰币不在这里，仍需进餐馆领。"
+        },
+        {
             "name": "[执行]快速狩猎扫荡",
             "label": "[日常]快速狩猎扫荡",
             "entry": "QuickHunt_Start",
@@ -11961,6 +11977,215 @@
                     "pipeline_override": {
                         "TokenShop_Monthly_Anytime": {
                             "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-狩猎": {
+            "type": "switch",
+            "label": "狩猎（免费米饭与火把）",
+            "default_case": "Yes",
+            "description": "开：按下面三项把免费米饭、火把填进狩猎各行，再随「一键进行」一起打掉。<br>关：狩猎四行全部清零，一键进行只领其他项目，米饭、火把留着。<br>狩猎场的关卡与难度、圣石洞穴的属性按游戏内设定——在每日结算页点该行右侧的 ≡ 设一次即可。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {},
+                    "option": [
+                        "每日结算-双倍时先打",
+                        "每日结算-平时打",
+                        "每日结算-圣石洞穴"
+                    ]
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_Cave": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-双倍时先打": {
+            "type": "select",
+            "label": "①双倍时先打",
+            "default_case": "金币双倍",
+            "description": "按箭头顺序看哥布林遗迹（金币）、史莱姆王国（经验）右上有没有 +100% 角标，第一个有双倍的拿走全部免费米饭；都没有，就交给<b>②平时打</b>。",
+            "cases": [
+                {
+                    "name": "不管双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "金币双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "经验双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "金币双倍 → 经验双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "经验双倍 → 金币双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-平时打": {
+            "type": "select",
+            "label": "②平时打",
+            "default_case": "狩猎场",
+            "description": "没碰上双倍时，免费米饭全部打这一行；①选了<b>不管双倍</b>就是每天都打这里。<br>每日任务对狩猎场和冒险航线都认。",
+            "cases": [
+                {
+                    "name": "狩猎场",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "冒险航线·金币（哥布林遗迹）",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "冒险航线·经验（史莱姆王国）",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "不打（米饭留着）",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-圣石洞穴": {
+            "type": "switch",
+            "label": "③圣石洞穴打光火把",
+            "default_case": "Yes",
+            "description": "开：圣石洞穴行点 MAX，免费火把全打（属性按游戏内设定）。关：火把留着。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_Cave": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_Cave": {
+                            "enabled": false
                         }
                     }
                 }
