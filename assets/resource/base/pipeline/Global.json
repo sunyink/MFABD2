@@ -1436,7 +1436,7 @@
         ],
         "method": 40,
         "lower": [
-            0,
+            25,
             0,
             10
         ],
@@ -1445,7 +1445,8 @@
             20,
             150
         ],
-        "count": 25
+        "connected": true,
+        "count": 40
     },
     "Sub_Ocr_Red_Clr": {
         "desc": "[检测]Ocr按钮背景/文字,红色",

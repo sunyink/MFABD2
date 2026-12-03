@@ -1,5 +1,5 @@
 {
-    "DailySettle_HomeEntry": {
+    "DailySettle_HomeEntry_OCR": {
         "roi": [
             80,
             190,
@@ -7,26 +7,70 @@
             25
         ]
     },
-    "Rec_DailySettle_TabDaily_Off_Tpl": {
+    "DailySettle_HomeEntry_Tpl": {
         "roi": [
-            97,
-            79,
-            42,
-            46
+            80,
+            142,
+            63,
+            59
         ],
-        "template": [
-            "DailySettle/TabDaily_Off_PC.png"
+        "template": "DailySettle_Entry_PC.png"
+    },
+    "DailySettle_TabSwitch_Day": {
+        "target": [
+            117,
+            102
+        ]
+    },
+    "Rec_DailySettle_TabDaily_Batt_Clr": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    92,
+                    142,
+                    50,
+                    50
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
         ]
     },
     "Rec_DailySettle_TabDaily_On_Clr": {
-        "desc": "[识别]PC：点亮约 200 像素、未点亮 0。",
-        "roi": [
-            105,
-            87,
-            24,
-            30
-        ],
-        "count": 80
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    105,
+                    87,
+                    24,
+                    30
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
     },
     "DailySettle_ScrollTop": {
         "begin": [
@@ -50,28 +94,12 @@
             38
         ]
     },
-    "Rec_DailySettle_Row1Max_Ocr": {
-        "roi": [
-            1030,
-            100,
-            90,
-            35
-        ]
-    },
     "Rec_DailySettle_Row2_Ocr": {
         "roi": [
             160,
             148,
             200,
             38
-        ]
-    },
-    "Rec_DailySettle_Row2Max_Ocr": {
-        "roi": [
-            1030,
-            180,
-            90,
-            35
         ]
     },
     "Rec_DailySettle_Row3_Ocr": {
@@ -82,14 +110,6 @@
             38
         ]
     },
-    "Rec_DailySettle_Row3Max_Ocr": {
-        "roi": [
-            1030,
-            260,
-            90,
-            35
-        ]
-    },
     "Rec_DailySettle_Row4_Ocr": {
         "roi": [
             160,
@@ -98,28 +118,19 @@
             38
         ]
     },
-    "Rec_DailySettle_Row4Max_Ocr": {
-        "roi": [
-            1030,
-            339,
-            90,
-            35
+    "Rec_DailySettle_RiceIcon_Tpl": {
+        "template": [
+            "DailySettle/RiceIcon_PC.png"
         ]
     },
-    "Rec_DailySettle_Row2Double_Ocr": {
-        "roi": [
-            1137,
-            140,
-            80,
-            30
+    "Rec_DailySettle_TorchIcon_Tpl": {
+        "template": [
+            "DailySettle/TorchIcon_PC.png"
         ]
     },
-    "Rec_DailySettle_Row3Double_Ocr": {
-        "roi": [
-            1137,
-            219,
-            80,
-            30
+    "Sub_DailySettle_RowDouble_Tpl": {
+        "template": [
+            "DailySettle/DoubleMark_PC.png"
         ]
     }
 }
