@@ -104,7 +104,7 @@
         "focus": "GO.快速卡带调出成功"
     },
     "Global_ToHomePage": {
-        "desc": "[通用复位]复位到主界面模块,开始,中继调用",
+        "desc": "[通用复位]复位到主界面模块,开始,中继调用 | 入口只做两件事：清掉 Reset 等节点的单轮次数，再交给 Global_ToHomePage_Round 跑一轮。连续 4 轮回不到主页就重启游戏（每个任务最多 2 次），再不行停任务，见 Round / Restart / Stuck。",
         "recognition": "And",
         "all_of": [
             "Rec_HomePage_GA_Ocr",
@@ -124,10 +124,23 @@
             ]
         },
         "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Global_ToHomePage_Round",
+            "Global_ToHomePage_Restart",
+            "Global_ToHomePage_Stuck"
+        ],
+        "focus": "GO.复位到主菜单-开始"
+    },
+    "Global_ToHomePage_Round": {
+        "desc": "回主页的一轮：原入口的候选与兜底都在这里，连续 4 轮回不到主页（约 3 分钟）就让位给 Restart | 每进一次 Global_ToHomePage 命中一次；处理弹窗的 [JumpBack] 回来只重判列表，不再计数。只在 Global_ToHomePage_Arrived 回到主页时清零，入口不清：入口清的单轮次数每次重进都补满，回不到主页时会一直退栈、重进（2026-12-04 ADB 日志 22:09 起 13 轮）。一轮约 50 秒（同一份日志：返回键一直认得到，点满 10 次再等 10 秒超时）。",
+        "max_hit": 4,
+        "pre_delay": 0,
+        "post_delay": 0,
         "timeout": 10000,
         "rate_limit": 0,
         "next": [
-            "Global_ToHomePage_Enter",
+            "Global_ToHomePage_Arrived",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]StartGame_PackAD_Check",
@@ -148,8 +161,48 @@
             "[JumpBack]Global_ToSandBox_AllNot",
             "Global_Null_Exception",
             "Global_Null_Panic"
+        ]
+    },
+    "Global_ToHomePage_Restart": {
+        "desc": "回主页连续 4 轮失败：清掉轮数，重启游戏 | 每个任务最多 2 次，用完由 Stuck 停任务。重启交给 Global_Null_Panic：启动链走完会退栈，回到最近一个 [JumpBack] 调复位的节点接着跑，本来就要回主页的调用方能接上；接不上的会再超时退栈或再进复位计数，最终由 Stuck 收尾。先清 Round 再重启：启动链回到主页未必经过 Arrived，不清的话重启后第一次复位就直接判失败。Panic 用完或被禁用（PC）时直接落到 Stuck。",
+        "max_hit": 2,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_ToHomePage_Round"
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_Null_Panic",
+            "Global_ToHomePage_Stuck"
+        ]
+    },
+    "Global_ToHomePage_Stuck": {
+        "desc": "回主页多轮失败、重启也没解决：停掉本任务并提示 | 多半盖着没认出的弹窗。停法同 StartGame_Stuck：StopTask 只停当前任务，队列后面的任务照跑。PC 不重启，4 轮失败后直接到这里。",
+        "action": "StopTask",
+        "focus": {
+            "start": [
+                "[color:red][WRN] 连续多轮回不到主页，已停止本任务。多半有没认出的弹窗，请看一眼游戏画面。[/color]"
+            ],
+            "toast": [
+                "回不到主页",
+                "连续多轮复位失败，已停止本任务"
+            ]
+        }
+    },
+    "Global_ToHomePage_Arrived": {
+        "desc": "回主页这条链的到达点：认到主页就把 Round 的轮数清零 | 识别借 Global_ToHomePage_Enter。只放在复位链自己的候选里；各模块直接接 Enter 的地方不清，免得每次到主页都多调一次 Agent。",
+        "recognition": "And",
+        "all_of": [
+            "Global_ToHomePage_Enter"
         ],
-        "focus": "GO.复位到主菜单-开始"
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_ToHomePage_Round"
+        },
+        "focus": "GO.复位到主菜单-已确认"
     },
     "Global_ToHomePage_HomeButton": {
         "desc": "找到run-点击返回主页",
@@ -167,7 +220,7 @@
         "post_delay": 3000,
         "timeout": 10000,
         "next": [
-            "Global_ToHomePage_Enter",
+            "Global_ToHomePage_Arrived",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]StartGame_PackAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
@@ -189,7 +242,7 @@
         "post_delay": 3000,
         "timeout": 10000,
         "next": [
-            "Global_ToHomePage_Enter",
+            "Global_ToHomePage_Arrived",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]Arbitrage_Merchant_Close_Ck",
             "[JumpBack]StartGame_AbnormalBattle_Check",
@@ -256,7 +309,7 @@
         "focus": "GO.复位到主菜单-已确认"
     },
     "Global_ToSandBox": {
-        "desc": "[通用复位]复位到箱庭模块,开始,中继调用",
+        "desc": "[通用复位]复位到箱庭模块,开始,中继调用 | 入口只做两件事：清掉 Reset 等节点的单轮次数，再交给 Global_ToSandBox_Round 跑一轮。连续 3 轮回不到箱庭就重启游戏（每个任务最多 2 次），再不行停任务，见 Round / Restart / Stuck。",
         "recognition": "Or",
         "any_of": [
             "Global_ToSandBox_Enter"
@@ -273,11 +326,24 @@
             ]
         },
         "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Global_ToSandBox_Round",
+            "Global_ToSandBox_Restart",
+            "Global_ToSandBox_Stuck"
+        ],
+        "focus": "GO.复位到箱庭-开始"
+    },
+    "Global_ToSandBox_Round": {
+        "desc": "回箱庭的一轮：原入口的候选与兜底都在这里，连续 3 轮回不到箱庭（约 3 分钟）就让位给 Restart | 计数规则同 Global_ToHomePage_Round；到达点有两个：Global_ToSandBox_Arrived（就地认到箱庭）和快速卡带链的 Global_BackToQC_Fin（从主页经快速卡带回来，不回到本列表）。一轮约 60 秒是估算，没有实测：返回键一直认得到时 Reset 每次等 4 秒、点满 10 次，再等它默认的 20 秒超时。",
+        "max_hit": 3,
+        "pre_delay": 0,
+        "post_delay": 0,
         "timeout": 10000,
         "rate_limit": 0,
         "next": [
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
-            "Global_ToSandBox_Enter",
+            "Global_ToSandBox_Arrived",
             "[JumpBack]StartGame_PackAD_Check",
             "Global_ToSandBox_Reset",
             "[JumpBack]Global_WaitingForLoading"
@@ -299,8 +365,48 @@
             "[JumpBack]Global_ToSandBox_AllNot",
             "Global_Null_Exception",
             "Global_Null_Panic"
+        ]
+    },
+    "Global_ToSandBox_Restart": {
+        "desc": "回箱庭连续 3 轮失败：清掉轮数，重启游戏 | 每个任务最多 2 次，用完由 Stuck 停任务。重启后落在主页，退栈回到调复位的节点；它再调回箱庭就从主页经快速卡带回去。其余同 Global_ToHomePage_Restart。",
+        "max_hit": 2,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_ToSandBox_Round"
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_Null_Panic",
+            "Global_ToSandBox_Stuck"
+        ]
+    },
+    "Global_ToSandBox_Stuck": {
+        "desc": "回箱庭多轮失败、重启也没解决：停掉本任务并提示 | 停法同 StartGame_Stuck：StopTask 只停当前任务，队列后面的任务照跑。PC 不重启，3 轮失败后直接到这里。",
+        "action": "StopTask",
+        "focus": {
+            "start": [
+                "[color:red][WRN] 连续多轮回不到箱庭，已停止本任务。多半有没认出的弹窗，请看一眼游戏画面。[/color]"
+            ],
+            "toast": [
+                "回不到箱庭",
+                "连续多轮复位失败，已停止本任务"
+            ]
+        }
+    },
+    "Global_ToSandBox_Arrived": {
+        "desc": "回箱庭这条链的到达点：认到箱庭就把 Round 的轮数清零 | 识别借 Global_ToSandBox_Enter。只放在复位链自己的候选里，各模块直接接 Enter 的地方不清。",
+        "recognition": "And",
+        "all_of": [
+            "Global_ToSandBox_Enter"
         ],
-        "focus": "GO.复位到箱庭-开始"
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_ToSandBox_Round"
+        },
+        "focus": "GO.复位到箱庭-已确认"
     },
     "Global_ToSandBox_Reset": {
         "desc": "其他页面，返回按钮",
@@ -314,7 +420,7 @@
         "next": [
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
-            "Global_ToSandBox_Enter",
+            "Global_ToSandBox_Arrived",
             "[JumpBack]StartGame_PackAD_Check",
             "Global_ToSandBox_Reset"
         ],
@@ -987,13 +1093,18 @@
         ]
     },
     "Global_BackToQC_Fin": {
-        "desc": "找到图钉-点击返回主页",
+        "desc": "找到图钉-点击返回主页 | 也是回箱庭从主页经快速卡带回来的到达点：顺手把 Global_ToSandBox_Round 的轮数清零。",
         "doc": "【快速卡带识别链-终点】",
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
             "Rec_SandBox_Run_Tpl"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_ToSandBox_Round"
+        },
         "post_delay": 1000,
         "focus": "GO.卡带复位成功"
     },

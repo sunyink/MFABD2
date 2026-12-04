@@ -234,25 +234,19 @@ class AbnormalBattleStaticTests(unittest.TestCase):
                 ("StartGame_FinBackMapPage", "StartGame_BackMapPage", "PVP_PVPMes"),
             ),
             (
-                "Global_ToHomePage",
+                "Global_ToHomePage_Round",
                 "next",
-                ("Global_ToHomePage_Enter", "StartGame_7dAD_Check"),
+                ("Global_ToHomePage_Arrived", "StartGame_7dAD_Check"),
                 ("Global_ToHomePage_Reset",),
             ),
             (
                 "Global_ToHomePage_Reset",
                 "next",
-                ("Global_ToHomePage_Enter",),
+                ("Global_ToHomePage_Arrived",),
                 ("Global_ToHomePage_Reset", "Global_BackPageHub_Once"),
             ),
             (
-                "Global_ToHomePage",
-                "on_error",
-                (),
-                ("PVP_PVPMes", "Global_ToSandBox_AllNot"),
-            ),
-            (
-                "Global_ToSandBox",
+                "Global_ToSandBox_Round",
                 "on_error",
                 (),
                 ("PVP_PVPMes", "Global_ToSandBox_AllNot"),
@@ -268,6 +262,9 @@ class AbnormalBattleStaticTests(unittest.TestCase):
         for label, nodes in self.stacks.items():
             for node_name, field_name, after, before in common_rules:
                 self._assert_mounted(nodes, node_name, field_name, after=after, before=before, stack_label=label)
+            # 回主页这一轮的 next 里已经挂了它，on_error 不再重复挂（同一目标不得两边都写，b5cfefc4）。
+            on_error = [strip_prefix(x) for x in nodes["Global_ToHomePage_Round"]["on_error"]]
+            self.assertNotIn(CHECK_NODE, on_error, label)
 
         # ADB / PlayCover running-app probe entry
         for label in ("base", "playcover"):
@@ -280,7 +277,7 @@ class AbnormalBattleStaticTests(unittest.TestCase):
                 stack_label=label,
             )
 
-        # PC dedicated entry & synced Global_ToHomePage.next
+        # PC dedicated entry & synced Global_ToHomePage_Round.next
         self._assert_mounted(
             self.stacks["pc"],
             "StartGame_Check_Win32_SetSize",
@@ -291,9 +288,9 @@ class AbnormalBattleStaticTests(unittest.TestCase):
         )
         self._assert_mounted(
             self.stacks["pc"],
-            "Global_ToHomePage",
+            "Global_ToHomePage_Round",
             "next",
-            after=("Global_ToHomePage_Enter", "StartGame_7dAD_Check", "Global_ToHomePage_TapScreen_PC"),
+            after=("Global_ToHomePage_Arrived", "StartGame_7dAD_Check", "Global_ToHomePage_TapScreen_PC"),
             before=("Global_ToHomePage_Reset",),
             stack_label="pc",
         )
@@ -308,8 +305,14 @@ class AbnormalBattleStaticTests(unittest.TestCase):
         ):
             self.assertNotIn("next", self.pc_sg.get(name, {}), name)
 
-        self.assertNotIn("on_error", self.pc_gl.get("Global_ToHomePage", {}))
-        for name in ("Global_ToHomePage_Reset", "Global_ToSandBox", "Global_ToSandBox_Reset"):
+        self.assertNotIn("on_error", self.pc_gl.get("Global_ToHomePage_Round", {}))
+        for name in (
+            "Global_ToHomePage",
+            "Global_ToHomePage_Reset",
+            "Global_ToSandBox",
+            "Global_ToSandBox_Round",
+            "Global_ToSandBox_Reset",
+        ):
             self.assertNotIn(name, self.pc_gl, name)
 
         # Keep max_hit: 5 fuse intact instead of resetting it on Global_ToHomePage entry.
@@ -653,8 +656,8 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
             CANCEL_NODE: {"post_delay": 0, "timeout": 2000},
             "StartGame_MainMsgBox_Remove": {"post_delay": 0},
             "StartGame_MainMsgBox_Clean": {"next": [], "on_error": []},
-            "Global_ToHomePage": {"timeout": 1500, "post_delay": 0},
-            "Global_ToSandBox": {"timeout": 500, "post_delay": 0},
+            "Global_ToHomePage_Round": {"timeout": 1500, "post_delay": 0},
+            "Global_ToSandBox_Round": {"timeout": 500, "post_delay": 0},
         }
         if extra:
             for k, v in extra.items():
@@ -788,7 +791,7 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
         self.assertTrue(ok, f"nodes={nodes}, clicks={clicks}")
         self.assertEqual(nodes, ["StartGame_MainMsgBox_Remove", CHECK_NODE, CANCEL_NODE, "StartGame_MainMsgBox_Clean"])
 
-        # 3. Global_ToHomePage -> JumpBack Check -> Cancel -> Enter
+        # 3. Global_ToHomePage -> Round -> JumpBack Check -> Cancel -> Arrived
         ok, nodes, clicks = self._run_e2e(
             "Global_ToHomePage",
             [self.popup_sc_bgr, self.clean_home_bgr],
@@ -796,7 +799,10 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
             self._fast_overrides(),
         )
         self.assertTrue(ok, f"nodes={nodes}, clicks={clicks}")
-        self.assertEqual(nodes, ["Global_ToHomePage", CHECK_NODE, CANCEL_NODE, "Global_ToHomePage_Enter"])
+        self.assertEqual(
+            nodes,
+            ["Global_ToHomePage", "Global_ToHomePage_Round", CHECK_NODE, CANCEL_NODE, "Global_ToHomePage_Arrived"],
+        )
         self.assertEqual(len(clicks), 1)
         self.assertTrue(532 <= clicks[0][0] <= 632 and 398 <= clicks[0][1] <= 438, clicks)
 
@@ -823,7 +829,7 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
         self.assertTrue(ok, f"nodes={nodes}, clicks={clicks}")
         self.assertIn(CHECK_NODE, nodes)
         self.assertIn(CANCEL_NODE, nodes)
-        self.assertIn("Global_ToSandBox_Enter", nodes)
+        self.assertIn("Global_ToSandBox_Arrived", nodes)
         self.assertNotIn("PVP_PVPMes", nodes)
         self.assertEqual(len(clicks), 1)
         self.assertTrue(532 <= clicks[0][0] <= 632 and 398 <= clicks[0][1] <= 438, clicks)
@@ -887,6 +893,155 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
         self.assertIn("StartGame_MainMsgBox_Clean", nodes)
         self.assertNotIn(CANCEL_NODE, nodes)
         self.assertEqual(ctrl.clicks, [(60, 460)])
+
+
+if HAS_MAA:
+
+    class _RealClearHitCount(CustomAction):
+        """ClearNodeHitCount 的离线真实现：与 agent/action/clear_node_hit_count.py 一样调 context.clear_hit_count。"""
+
+        def run(self, context, argv):
+            raw = argv.custom_action_param
+            params = raw if isinstance(raw, dict) else json.loads(str(raw))
+            names = params["node_name"]
+            for name in [names] if isinstance(names, str) else names:
+                context.clear_hit_count(name)
+            return True
+
+
+@unittest.skipUnless(HAS_MAA, "Requires maa, numpy, and Pillow")
+class GlobalResetCapNativeTests(unittest.TestCase):
+    """回主页 / 回箱庭的轮数上限：调用方在回不到的画面上反复重进，连续 N 轮后重启（每任务 2 次），再不行停任务。
+
+    计数用真实的命中计数清零；重启（Global_Null_Panic）换成什么都不做的桩，只看它被走到几次。
+    """
+
+    CALLER = "test_reset_cap_caller"
+    KICK = "test_reset_cap_kick"
+    ALLNOT_ZONE = (128, 31, 143, 46)  # Global_ToSandBox_AllNot 点 [133,36,5,5]
+    KICK_ZONE = (5, 5, 15, 15)
+
+    @classmethod
+    def setUpClass(cls):
+        cls._log_dir = tempfile.TemporaryDirectory(prefix="reset_cap_maa_logs_", ignore_cleanup_errors=True)
+        if binary_path := os.environ.get("MAAFW_BINARY_PATH"):
+            Library.open(Path(binary_path))
+        Toolkit.init_option(
+            Path(cls._log_dir.name),
+            {"logging": False, "stdout_level": 0, "save_on_error": False, "save_draw": False},
+        )
+        cls.ocr_ready = (RESOURCE / "base/model/ocr/det.onnx").is_file()
+        cls.font_sc, _ = _find_cjk_fonts()
+        cls.resources = {}
+        cls.merged = {}
+        for label, layers in (("base", ("base",)), ("pc", ("base", "pc"))):
+            res = Resource()
+            for layer in layers:
+                assert res.post_bundle(RESOURCE / layer).wait().succeeded, layer
+            assert res.register_custom_action("ClearNodeHitCount", _RealClearHitCount())
+            assert res.register_custom_recognition("NotRecognition", _OfflineNotRecognition())
+            cls.resources[label] = res
+            cls.merged[label] = merge_packs(*layers)
+        # 中灰空白帧：纯黑会被 Global_WaitingForLoading 的大块黑色判成转场画面，回箱庭那一轮就一直等加载。
+        cls.blank = np.full((720, 1280, 3), 60, dtype=np.uint8)
+        if cls.font_sc is not None:
+            cls.home = np.asarray(_synthesize_homepage_rgb(cls.font_sc))[:, :, ::-1].copy()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.resources = None
+        gc.collect()
+        cls._log_dir.cleanup()
+
+    def setUp(self):
+        if not self.ocr_ready or self.font_sc is None:
+            self.skipTest("OCR model or CJK font not available")
+
+    def _overrides(self, stack: str, entry: str, *, stub_panic: bool) -> dict:
+        # 一轮里挂的弹窗处理（[JumpBack]）与计数无关，空白帧上也都认不到；
+        # 它们多是大范围 OCR，每个 0.3~0.4 秒，留着一条用例要跑几分钟，所以关掉。AllNot 是本用例让每轮收尾的那一项，保留。
+        overrides = {}
+        for round_name in ("Global_ToHomePage_Round", "Global_ToSandBox_Round"):
+            node = self.merged[stack][round_name]
+            for ref in node.get("next", []) + node.get("on_error", []):
+                name = strip_prefix(ref)
+                if ref.startswith("[JumpBack]") and name != "Global_ToSandBox_AllNot":
+                    overrides[name] = {"enabled": False}
+        overrides |= {
+            self.CALLER: {
+                "recognition": "DirectHit",
+                "pre_delay": 0,
+                "post_delay": 0,
+                "timeout": 300,
+                "next": [f"[JumpBack]{entry}", self.KICK],
+            },
+            self.KICK: {
+                "recognition": "DirectHit",
+                "max_hit": 1,
+                "pre_delay": 0,
+                "action": "Click",
+                "target": [10, 10, 1, 1],
+                "post_delay": 0,
+                "next": [self.CALLER],
+            },
+            "Global_ToHomePage_Round": {"timeout": 200},
+            "Global_ToSandBox_Round": {"timeout": 200},
+            "Global_ToSandBox_AllNot": {"post_delay": 0},
+        }
+        if stub_panic:
+            overrides["Global_Null_Panic"] = {
+                "enabled": True,
+                "action": "DoNothing",
+                "pre_delay": 0,
+                "post_delay": 0,
+                "next": [],
+            }
+        return overrides
+
+    def _run(self, stack: str, entry: str, frames, zones, *, stub_panic: bool) -> list[str]:
+        ctrl = _ScriptedPopupController(frames, advance_zones=zones)
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        tasker = Tasker()
+        self.assertTrue(tasker.bind(self.resources[stack], ctrl))
+        job = tasker.post_task(self.CALLER, self._overrides(stack, entry, stub_panic=stub_panic)).wait()
+        detail = tasker.get_task_detail(job.job_id)
+        self.assertEqual(ctrl.rejected_ops, [])
+        return [n.name for n in detail.nodes] if detail else []
+
+    @staticmethod
+    def _watch(nodes: list[str], prefix: str) -> list[str]:
+        short = {
+            f"{prefix}_Round": "Round",
+            f"{prefix}_Arrived": "Arrived",
+            f"{prefix}_Restart": "Restart",
+            f"{prefix}_Stuck": "Stuck",
+            "Global_Null_Panic": "Panic",
+        }
+        return [short[n] for n in nodes if n in short]
+
+    def test_homepage_cap_restarts_twice_then_stops_and_arrival_clears(self):
+        # 前 3 轮回不到主页（每轮 AllNot 点 3 下就换下一帧），第 9 下之后变成干净主页 → Arrived 清零；
+        # 调用方再点一下（KICK）回到空白帧，之后一直回不到：4 轮 → 重启，共 2 次，再 4 轮 → 停。
+        # 用 pc 包：合成主页的白字只有一百来个像素，过得了 pc 的 Rec_HomePage_GA_Clr（count 50），过不了 base 的 120。
+        # pc 禁用了 Panic，这里用桩把它重新打开，走重启那条路。
+        frames = [self.blank] * 9 + [self.home, self.blank]
+        zones = [self.ALLNOT_ZONE] * 9 + [self.KICK_ZONE]
+        nodes = self._run("pc", "Global_ToHomePage", frames, zones, stub_panic=True)
+        expected = ["Round"] * 3 + ["Arrived"] + (["Round"] * 4 + ["Restart", "Panic"]) * 2 + ["Round"] * 4 + ["Stuck"]
+        self.assertEqual(self._watch(nodes, "Global_ToHomePage"), expected, nodes)
+        self.assertEqual(nodes[-1], "Global_ToHomePage_Stuck")
+
+    def test_homepage_cap_on_pc_skips_restart(self):
+        # PC 包禁用了 Panic：4 轮后 Restart 只清计数，直接落到 Stuck。
+        nodes = self._run("pc", "Global_ToHomePage", [self.blank], [], stub_panic=False)
+        self.assertEqual(self._watch(nodes, "Global_ToHomePage"), ["Round"] * 4 + ["Restart", "Stuck"], nodes)
+        self.assertNotIn("Global_Null_Panic", nodes)
+
+    def test_sandbox_cap_restarts_twice_then_stops(self):
+        nodes = self._run("base", "Global_ToSandBox", [self.blank], [], stub_panic=True)
+        expected = (["Round"] * 3 + ["Restart", "Panic"]) * 2 + ["Round"] * 3 + ["Stuck"]
+        self.assertEqual(self._watch(nodes, "Global_ToSandBox"), expected, nodes)
+        self.assertEqual(nodes[-1], "Global_ToSandBox_Stuck")
 
 
 if __name__ == "__main__":

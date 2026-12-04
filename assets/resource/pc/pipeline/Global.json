@@ -36,10 +36,10 @@
         ],
         "focus": "G=1.餐馆场景,点Home退出"
     },
-    "Global_ToHomePage": {
-        "desc": "[PC覆盖] base 原列表在 Reset 前插入「点击画面」结算提示的处理;base 改这里的 next 时要同步",
+    "Global_ToHomePage_Round": {
+        "desc": "[PC覆盖] base 原列表在 Reset 前插入「点击画面」结算提示的处理;base 改这里的 next 时要同步（2026-12-04 起回主页的候选从 Global_ToHomePage 挪到了 Round）",
         "next": [
-            "Global_ToHomePage_Enter",
+            "Global_ToHomePage_Arrived",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]StartGame_PackAD_Check",
