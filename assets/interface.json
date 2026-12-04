@@ -141,7 +141,7 @@
             ]
         },
         {
-            "name": "[执行]白嫖抽卡",
+            "name": "[日常]白嫖抽卡",
             "label": "[日常]白嫖抽卡",
             "entry": "GachaADV_Start",
             "controller": [
@@ -174,7 +174,7 @@
             "description": "游戏 12-03 版主页左侧的「每日结算」：先按选项把免费米饭、火把填进狩猎各行，再点<b>一键进行</b>，一次做完狩猎、餐馆营业额与常客、渔笼、助手、免费抽抽乐、玩法奖励（含广场女神像祈祷）、任务奖励。<br>餐馆装饰币不在这里，需进餐馆领，暂不执行。"
         },
         {
-            "name": "[执行]快速狩猎扫荡",
+            "name": "[旧流程]快速狩猎扫荡",
             "label": "[日常]快速狩猎扫荡",
             "entry": "QuickHunt_Start",
             "controller": [
@@ -183,7 +183,7 @@
                 "PC客户端(Cursor)",
                 "PlayCover"
             ],
-            "default_check": true,
+            "default_check": false,
             "option": [
                 "快速狩猎日常-强制重跑",
                 "快速狩猎-双倍时先打",
@@ -12398,7 +12398,7 @@
                     "enabled": true
                 },
                 {
-                    "name": "[执行]白嫖抽卡",
+                    "name": "[日常]白嫖抽卡",
                     "enabled": true
                 },
                 {
@@ -12492,7 +12492,7 @@
                     "enabled": true
                 },
                 {
-                    "name": "[执行]白嫖抽卡",
+                    "name": "[日常]白嫖抽卡",
                     "enabled": true,
                     "option": {
                         "一键速抽": "No",
