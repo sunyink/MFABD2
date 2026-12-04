@@ -243,14 +243,25 @@ class StaticWiringTests(unittest.TestCase):
     def test_card_exit_guards_1204(self):
         """12-04 ADB 试跑：S18 回程子菜单点不动要回箱庭重试；重叠三角只在区域地图上认，失败收尾退栈后不许在卡带列表上误点。"""
         nav = json.loads((ROOT / "assets/resource/base/pipeline/Collect_Navigation.json").read_text(encoding="utf-8"))
+        # 神殿回阵：寻路指定旅館（就在儿童房），不让通用寻路挑到同在神殿的艾琳，也不翻导航地图点别页的阵（用户 12-04 更正）
         ret = nav["Collect_S18_ReturnOnce"]
-        self.assertEqual(ret["anchor"], {"IntSubMenu_ErrReturn": "Collect_S18_Return_OpenMap"})
-        self.assertLessEqual(nav["Collect_S18_Return_OpenMap"]["max_hit"], 3)
-        # 繁体客户端儿童房叫「孩子們的房間」（12-04 PC 实机），简繁原名都要认，不做字形转换
-        import re
-        nursery = nav["Collect_S18_Return_Nursery"]["expected"]
-        for title, hit in (("安全儿童房", True), ("安全孩子們的房間", True), ("戰鬥I科庫托斯聖域出现暗屬性怪物", False), ("安全記憶岔路", False)):
-            self.assertEqual(any(re.search(e, title) for e in nursery), hit, title)
+        self.assertEqual(ret["next"], ["Collect_QuickMove_Entry"])
+        self.assertEqual(
+            ret["anchor"],
+            {
+                "QuickMove_Target": "Collect_QuickMove_ToInn",
+                "QuickMove_Success": "Collect_S18_Return_AtInn",
+                "QuickMove_Failure": "Collect_S18_Abort",
+            },
+        )
+        # 到旅馆后交通用旅馆后段；子菜单点不动回 Arrived_OnFoot 原地重开，不再快速移动，计次先清零
+        at_inn = nav["Collect_S18_Return_AtInn"]
+        self.assertEqual(at_inn["next"], ["Collect_WayPoint_Arrived_OnFoot"])
+        self.assertEqual(at_inn["anchor"].get("IntSubMenu_ErrReturn"), "Collect_WayPoint_Arrived_OnFoot")
+        self.assertEqual(at_inn["anchor"].get("QuickMove_Success"), "")
+        self.assertIn("Collect_WayPoint_Arrived_OnFoot", at_inn["custom_action_param"]["node_name"])
+        for gone in ("Collect_S18_Return_OpenMap", "Collect_S18_Return_PageRight", "Collect_S18_Return_Nursery"):
+            self.assertNotIn(gone, nav)
         # 进卡清掉上一张卡留下的重试去处
         self.assertEqual(self.d["Collect_Pack_Click"]["anchor"].get("IntSubMenu_ErrReturn"), "")
 

@@ -2040,7 +2040,7 @@
         ],
         "action": "Click",
         "post_delay": 800,
-        "timeout": 5000,
+        "timeout": 4000,
         "next": [
             "[JumpBack]Collect_IM_Move_MGS",
             "Collect_ForceTelepor_FindTeleporCircle",
@@ -2062,7 +2062,7 @@
                 "custom_recognition": "CheckTag",
                 "custom_recognition_param": {
                     "tag": "NviMap_Sub_Err",
-                    "max": 5
+                    "max": 3
                 }
             }
         ],
