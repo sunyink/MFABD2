@@ -1,15 +1,12 @@
 {
     "Daily_HomePage": {
-        "desc": "日常枢纽。保留base子项顺序与Daily_Square_Switch存档判据、选项开关,只在Global_Hub_End前追加PC广场收尾归位。#462后不可直连Daily_Square_Hub,否则会绕过今日已完成检查、广场关闭和强制指定子项设置。",
+        "desc": "日常枢纽。保留base子项顺序,只在Global_Hub_End前追加PC广场收尾归位。小屋、餐馆、广场的入口已随base摘除(业务节点保留),恢复时base与本覆盖同步加回;广场须经Daily_Square_Switch进,#462后不可直连Daily_Square_Hub,否则会绕过今日已完成检查、广场关闭和强制指定子项设置。",
         "next": [
             "Env_AgentLost_Stop",
             "[JumpBack]Ledger_Begin_Daily",
             "[JumpBack]Daily_HomePage_Hub",
             "[JumpBack]Daily_Union_Hub",
-            "[JumpBack]Daily_VisitCabin_Hub",
-            "[JumpBack]Daily_Busin_Hub",
             "[JumpBack]Daily_Intimacy_HUB",
-            "[JumpBack]Daily_Square_Switch",
             "[JumpBack]Daily_End_CassetteHome_PC",
             "Global_Hub_End"
         ]

@@ -171,7 +171,7 @@
             "option": [
                 "每日结算-狩猎"
             ],
-            "description": "游戏 12-03 版主页左侧的「每日结算」：先按选项把免费米饭、火把填进狩猎各行，再点<b>一键进行</b>，一次做完狩猎、餐馆营业额与常客、渔笼、助手、免费抽抽乐、玩法奖励（含广场女神像祈祷）、任务奖励。<br>餐馆装饰币不在这里，仍需进餐馆领。"
+            "description": "游戏 12-03 版主页左侧的「每日结算」：先按选项把免费米饭、火把填进狩猎各行，再点<b>一键进行</b>，一次做完狩猎、餐馆营业额与常客、渔笼、助手、免费抽抽乐、玩法奖励（含广场女神像祈祷）、任务奖励。<br>餐馆装饰币不在这里，需进餐馆领，暂不执行。"
         },
         {
             "name": "[执行]快速狩猎扫荡",
@@ -272,10 +272,9 @@
             "option": [
                 "周常-强制只跑指定子项",
                 "末日之书",
-                "小屋点赞",
                 "周常钓鱼"
             ],
-            "description": "每周执行：访问<code>街机页面</code>、在<code>我的小屋</code>对随机访客点赞4次、打1轮<code>末日之书</code>、<code>钓鱼</code>1条。<br>周期触发器已实装，同周期内不会重复执行。"
+            "description": "每周执行：打1轮<code>末日之书</code>、<code>钓鱼</code>1条。<br>周期触发器已实装，同周期内不会重复执行。"
         },
         {
             "name": "[领取]日常任务",
@@ -289,12 +288,9 @@
             ],
             "option": [
                 "日常-强制只跑指定子项",
-                "餐馆领装饰币",
-                "餐馆自动升级",
-                "广场每日祈求",
                 "亲密度谈心"
             ],
-            "description": "依次执行：<code>公会每日签到</code>、<code>小屋访问</code>、<code>亲密度谈心</code>、<code>广场-神像许愿抽奖</code>。<br>餐馆营业额与常客圣石已移到<b>每日结算</b>任务；进餐馆领装饰币、自动升级暂停（12-03 版主页入口改版，待接新入口）。"
+            "description": "依次执行：<code>公会每日签到</code>、<code>亲密度谈心</code>。<br>餐馆营业额与常客圣石、广场女神像祈祷已并入<b>每日结算</b>任务；小屋访问、进餐馆领装饰币与自动升级暂不执行。"
         },
         {
             "name": "[领取]任务页(每日/每周)",
@@ -564,16 +560,7 @@
                         "Daily_Union_Hub": {
                             "enabled": false
                         },
-                        "Daily_VisitCabin_Hub": {
-                            "enabled": false
-                        },
-                        "Daily_Busin_Hub": {
-                            "enabled": false
-                        },
                         "Daily_Intimacy_HUB": {
-                            "enabled": false
-                        },
-                        "Daily_Square_Switch": {
                             "enabled": false
                         }
                     }
@@ -598,28 +585,6 @@
                     }
                 },
                 {
-                    "name": "小屋访问",
-                    "pipeline_override": {
-                        "Daily_VisitCabin_Hub": {
-                            "enabled": true
-                        },
-                        "Daily_VisitCabin_Hub_Post": {
-                            "recognition": "DirectHit"
-                        }
-                    }
-                },
-                {
-                    "name": "餐馆日结",
-                    "pipeline_override": {
-                        "Daily_Busin_Hub": {
-                            "enabled": true
-                        },
-                        "Daily_Busin_Switch": {
-                            "recognition": "DirectHit"
-                        }
-                    }
-                },
-                {
                     "name": "亲密度谈心",
                     "pipeline_override": {
                         "Daily_Intimacy_HUB": {
@@ -635,15 +600,6 @@
                             "recognition": "DirectHit"
                         },
                         "Daily_Intimacy_Band20_Switch": {
-                            "recognition": "DirectHit"
-                        }
-                    }
-                },
-                {
-                    "name": "广场祈求",
-                    "pipeline_override": {
-                        "Daily_Square_Switch": {
-                            "enabled": true,
                             "recognition": "DirectHit"
                         }
                     }
@@ -665,12 +621,6 @@
                         "周常-指定子项"
                     ],
                     "pipeline_override": {
-                        "Weekly_Arcade_Hub": {
-                            "enabled": false
-                        },
-                        "Weekly_VisitCabin_Hub": {
-                            "enabled": false
-                        },
                         "Weekly_LastNight_Hub": {
                             "enabled": false
                         },
@@ -687,28 +637,6 @@
             "default_case": [],
             "description": "勾选的子项无视存档记录强制执行，本周做过也会再做一遍；未勾选的一律不跑。<br>注意：被<b>功能开关</b>（如〈末日之书〉选 No）关掉的子项，在这里勾了也不会跑。",
             "cases": [
-                {
-                    "name": "街机游戏",
-                    "pipeline_override": {
-                        "Weekly_Arcade_Hub": {
-                            "enabled": true
-                        },
-                        "Weekly_Arcade_Start": {
-                            "action": "DoNothing"
-                        }
-                    }
-                },
-                {
-                    "name": "小屋点赞",
-                    "pipeline_override": {
-                        "Weekly_VisitCabin_Hub": {
-                            "enabled": true
-                        },
-                        "Weekly_VisitCabin_Start": {
-                            "action": "DoNothing"
-                        }
-                    }
-                },
                 {
                     "name": "末日之书",
                     "pipeline_override": {
@@ -2320,24 +2248,6 @@
                 }
             ]
         },
-        "小屋点赞": {
-            "type": "switch",
-            "description": "在<code>我的小屋</code>对随机访客点赞4次。账号未解锁小屋时请关闭。",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Weekly_VisitCabin_Hub": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
         "周常钓鱼": {
             "description": "钓鱼1条，满足每周任务计数。关闭后跳过此项。",
             "type": "switch",
@@ -2350,62 +2260,6 @@
                     "name": "No",
                     "pipeline_override": {
                         "Weekly_Flishing_Hub": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
-        "餐馆领装饰币": {
-            "type": "switch",
-            "description": "餐馆内等待片刻,NPC头上会有气泡,点击可领取装饰币若干,每日上限20枚。<br><span style=\"color:Crimson\">12-03 版主页「经营管理」入口改成了「每日结算」，进餐馆的链路待改，本项暂不生效。</span>",
-            "cases": [
-                {
-                    "name": "Yes"
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Daily_Busin_DecorCoin_Hub": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
-        "餐馆自动升级": {
-            "description": "餐馆升级时会播放一次性小动画，按个人体验偏好决定是否启用。<br><span style=\"color:Crimson\">12-03 版主页「经营管理」入口改成了「每日结算」，进餐馆的链路待改，本项暂不生效。</span>",
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Daily_Busin_StageUp": {
-                            "enabled": false
-                        },
-                        "Daily_Busin_LevelUp": {
-                            "enabled": false
-                        }
-                    }
-                },
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                }
-            ]
-        },
-        "广场每日祈求": {
-            "description": "在梦幻广场神像处进行每日许愿抽奖。关闭后跳过广场环节。",
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Daily_Square_Switch": {
                             "enabled": false
                         }
                     }
@@ -12552,10 +12406,6 @@
                     "enabled": true
                 },
                 {
-                    "name": "[执行]快速狩猎扫荡",
-                    "enabled": true
-                },
-                {
                     "name": "[执行]装备制作&炼制日常",
                     "enabled": true,
                     "option": {
@@ -12654,10 +12504,6 @@
                     "enabled": true
                 },
                 {
-                    "name": "[执行]快速狩猎扫荡",
-                    "enabled": true
-                },
-                {
                     "name": "[执行]装备制作&炼制日常",
                     "enabled": true,
                     "option": {
@@ -12682,10 +12528,7 @@
                 },
                 {
                     "name": "[领取]日常任务",
-                    "enabled": true,
-                    "option": {
-                        "餐馆自动升级": "Yes"
-                    }
+                    "enabled": true
                 },
                 {
                     "name": "[领取]任务页(每日/每周)",
