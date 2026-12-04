@@ -37,7 +37,6 @@
     },
     "StartGame_RunApp": {
         "desc": "ADB 调用框架 StartApp，失败转 Shell 兜底；其他平台保留各自启动方式。登录和更新仍由下游节点处理。",
-        "pre_wait_freezes": 500,
         "action": "Custom",
         "custom_action": "StartupRunApp",
         "post_delay": 8000,

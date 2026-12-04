@@ -93,7 +93,7 @@
         "post_delay": 0
     },
     "Global_Null_Panic": {
-        "desc": "【非空on_error,手动替换,紧跟Exception】如果Exception反复运行超过maxhit,认定为死循环。重启游戏后抛弃本任务，让队列其他任务继续跑",
+        "desc": "【非空on_error,手动替换,紧跟Exception】如果Exception反复运行超过maxhit,认定为死循环。重启游戏，不会抛弃本任务 | StopApp 后接启动链，启动链走完是空 next 退栈，回到最近一个 [JumpBack] 调用方重判它的列表、接着跑（按框架退栈机制推断，未实机）：本来就要回主页的调用方能接上，接不上的会层层超时退栈。要停任务得另接 StopTask（如 Global_ToHomePage_Stuck）。",
         "max_hit": 3,
         "recognition": "DirectHit",
         "action": "StopApp",
