@@ -290,12 +290,8 @@
         "desc": "剧情页签色核。|[PC覆盖·2026-07-12日志实测] PC高亮白像素214~295(本节点色下限203较严故基数小),base count:200贴地飞行(最低仅高出14px,任意抗锯齿/动画抖动就翻车)。count降150留~30%余量。",
         "count": 150
     },
-    "Global_BackToQC_EventCor": {
-        "desc": "活动页签色核。|[PC覆盖·2026-07-12] 无PC实测样本,但与玩法页签同字数(5字)同色下限[167,167,165],高亮像素预期同为~380量级,base count:500必挂。随玩法页签同步降300。",
-        "count": 300
-    },
     "Global_BackToQC_ManagerCor": {
-        "desc": "店长页签色核。|[PC覆盖·2026-07-12] 同EventCor:与玩法页签同字数同色下限,base count:500在PC预期必挂,随组降300。(CharacterCor base本为300≈实测安全线,不动)",
+        "desc": "店长页签色核。|[PC覆盖·2026-07-12] 无PC实测样本,但与玩法页签同字数同色下限[167,167,165],高亮像素预期~380量级,base count:500在PC预期必挂,随玩法页签同步降300。(CharacterCor base本为300≈实测安全线,不动)",
         "count": 300
     },
     "Global_BackToQC_BattleplayCor": {

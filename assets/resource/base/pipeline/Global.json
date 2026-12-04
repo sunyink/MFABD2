@@ -9,7 +9,6 @@
             "Global_BackToQC1_Menu",
             "Global_BackToQC_Story_Anc",
             "Global_BackToQC_Character_Anc",
-            "Global_BackToQC_Event_Anc",
             "Global_BackToQC_Manager_Anc",
             "Global_BackToQC_Battleplay_Anc",
             "Global_BackToQC_Lifeplay_Anc",
@@ -103,35 +102,6 @@
             "生活遊戲卡"
         ],
         "focus": "GO.快速卡带调出成功"
-    },
-    "Global_QuickCart_SwipTo_2P": {
-        "desc": "QC滑动到第二页",
-        "recognition": "Or",
-        "any_of": [
-            "Global_QuickCart_MenuReset_Ocr"
-        ],
-        "action": "Swipe",
-        "begin": [
-            905,
-            521
-        ],
-        "end": [
-            50,
-            521
-        ],
-        "end_hold": 500,
-        "duration": 600,
-        "timeout": 5000,
-        "next": [
-            "Global_QuickCart_SwipTo_2P_Enter",
-            "Global_QuickCart_SwipTo_2P"
-        ]
-    },
-    "Global_QuickCart_SwipTo_2P_Enter": {
-        "recognition": "Or",
-        "any_of": [
-            "Collect_QuickCart_SelectType_LifeplayPack"
-        ]
     },
     "Global_ToHomePage": {
         "desc": "[通用复位]复位到主界面模块,开始,中继调用",
@@ -697,24 +667,6 @@
         ],
         "focus": "GO.快速卡带复位开始"
     },
-    "Global_BackToQC_Event_Anc": {
-        "desc": "【快速卡带识别链-活动页签入口_必须先声明Anc出口'QCPack' & Anc出口记得复位锚点'QCPack'】不许Patch。('QCPack_Regress'为预设复位链专用优先锚,业务方勿声明)",
-        "recognition": "Or",
-        "any_of": [
-            "Global_QuickCart_MenuReset"
-        ],
-        "action": "Click",
-        "post_delay": 1500,
-        "next": [
-            "[JumpBack]Global_BackToQC_RewardBubble_TurnOFF",
-            "Global_BackToQC_SelectEvent",
-            "[JumpBack]Global_QuickCart_SwipTo_2P",
-            "[JumpBack]Global_QuickCart_MenuReset",
-            "[JumpBack]Global_WaitingForLoading",
-            "Global_BackToQC_Event_Anc"
-        ],
-        "focus": "GO.快速卡带复位开始"
-    },
     "Global_BackToQC_Manager_Anc": {
         "desc": "【快速卡带识别链-店长页签入口_必须先声明Anc出口'QCPack' & Anc出口记得复位锚点'QCPack'】不许Patch。('QCPack_Regress'为预设复位链专用优先锚,业务方勿声明)",
         "recognition": "Or",
@@ -743,7 +695,6 @@
         "next": [
             "[JumpBack]Global_BackToQC_RewardBubble_TurnOFF",
             "Global_BackToQC_SelectBattleplay",
-            "[JumpBack]Global_QuickCart_SwipTo_2P",
             "[JumpBack]Global_QuickCart_MenuReset",
             "[JumpBack]Global_WaitingForLoading",
             "Global_BackToQC_Battleplay_Anc"
@@ -761,7 +712,6 @@
         "next": [
             "[JumpBack]Global_BackToQC_RewardBubble_TurnOFF",
             "Global_BackToQC_SelectLifeplay",
-            "[JumpBack]Global_QuickCart_SwipTo_2P",
             "[JumpBack]Global_QuickCart_MenuReset",
             "[JumpBack]Global_WaitingForLoading",
             "Global_BackToQC_Lifeplay_Anc"
@@ -795,20 +745,6 @@
             "Global_BackToQC_SelectCharacter"
         ],
         "focus": "GO.QC.角色页签"
-    },
-    "Global_BackToQC_SelectEvent": {
-        "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点活动页签",
-        "recognition": "Or",
-        "any_of": [
-            "Collect_QuickCart_SelectType_EventPack"
-        ],
-        "action": "Click",
-        "post_delay": 500,
-        "next": [
-            "Global_BackToQC_EventCor",
-            "Global_BackToQC_SelectEvent"
-        ],
-        "focus": "GO.QC.活动页签"
     },
     "Global_BackToQC_SelectManager": {
         "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点店长页签",
@@ -951,27 +887,6 @@
             "[Anchor]QCPack"
         ],
         "focus": "GO.QC.角色页签-色核通过"
-    },
-    "Global_BackToQC_EventCor": {
-        "desc": "【快速卡带识别链-结束.】活动页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处",
-        "recognition": "ColorMatch",
-        "roi": "Global_BackToQC_SelectEvent",
-        "lower": [
-            167,
-            167,
-            165
-        ],
-        "upper": [
-            255,
-            255,
-            255
-        ],
-        "count": 500,
-        "next": [
-            "[Anchor]QCPack_Regress",
-            "[Anchor]QCPack"
-        ],
-        "focus": "GO.QC.活动页签-色核通过"
     },
     "Global_BackToQC_ManagerCor": {
         "desc": "【快速卡带识别链-结束.】店长页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处",

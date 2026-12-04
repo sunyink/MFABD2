@@ -19,7 +19,7 @@ _EvenPack 上游写死 max_hit:1 —— 一个 task 内每个分类**只能进�
   5. 探针入口先初始化本类收尾，具名卡身份读成功载荷；每周一次在成功打标并禁用后停止。
   6. 2026-12-03 游戏更新：卡带列表新增「每周奖励」页签（本周没采完的卡都在这页，剧情、角色混排），
      活动游戏卡并入角色页签、活动页签取消。普通采集只扫每周奖励；剧情、角色两个入口默认关闭，
-     只在调试直采时由 interface 打开（已完成的卡不在每周奖励页）；活动入口停用、移出调度器。
+     只在调试直采时由 interface 打开（已完成的卡不在每周奖励页）；活动页签已取消，整条链已删除。
 
 跑法(仓库根):  python -m unittest tools.test_qc_scan_gate
 """
@@ -54,7 +54,14 @@ SELECT_TYPES = [
 ]
 # 普通采集走每周奖励；剧情、角色只给调试直采
 DEBUG_ONLY = ("Collect_FeatureSwitch_StoryPack", "Collect_FeatureSwitch_CharacterPack")
-RETIRED = "Collect_FeatureSwitch_EvenPack"
+# 2026-12-03 活动页签取消，整条链已删除
+RETIRED = (
+    "Collect_FeatureSwitch_EvenPack",
+    "Collect_EventPack_PrepareScan",
+    "Collect_QuickCart_SelectType_EventPack",
+    "Collect_QuickCart_EventPack_OcrCheck",
+    "Collect_QC_Scan_Mark_Event",
+)
 INTERFACE = "assets/interface.json"
 
 ENTRIES = ["Collect_StartGame_HomePage", "Collect_StartGame_HomePage_OnlyOnce"]
@@ -285,13 +292,14 @@ class StaticWiringTests(unittest.TestCase):
         ])
 
     def test_weekly_is_the_only_default_category(self):
-        """2026-12-03:普通采集只扫每周奖励；剧情、角色默认关、调试直采才开；活动入口停用且不在调度器。"""
+        """2026-12-03:普通采集只扫每周奖励；剧情、角色默认关、调试直采才开；活动页签链已删除。"""
         self.assertIs(self.d["Collect_FeatureSwitch_WeeklyPack"].get("enabled"), True)
         for name in DEBUG_ONLY:
             with self.subTest(node=name):
                 self.assertIs(self.d[name].get("enabled"), False)
-        self.assertIs(self.d[RETIRED].get("enabled"), False)
-        self.assertNotIn(f"[JumpBack]{RETIRED}", self.d["Collect_QuickCart_Menu"]["next"])
+        for name in RETIRED:
+            with self.subTest(retired=name):
+                self.assertNotIn(name, self.d)
 
         option = json.loads((ROOT / INTERFACE).read_text(encoding="utf-8"))["option"]["采集卡带调试直采"]
         cases = {c["name"]: c["pipeline_override"] for c in option["cases"]}

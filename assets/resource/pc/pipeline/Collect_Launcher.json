@@ -29,14 +29,6 @@
             49
         ]
     },
-    "Collect_QuickCart_SelectType_EventPack": {
-        "roi": [
-            15,
-            535,
-            1105,
-            49
-        ]
-    },
     "Collect_QuickCart_SelectType_WeeklyPack": {
         "roi": [
             15,
@@ -69,20 +61,16 @@
             49
         ]
     },
-    "Collect_QuickCart_EventPack_OcrCheck": {
-        "desc": "PC:选中态页签文字框仅65x12=780px,base的count 500需64%覆盖率,PC字形上限约48%(实测373/374)恒判负->SelectType自环无界;下调至300(与CharacterPack同lower同值,PC实测406通过),未选中态实测0,分离度充足",
-        "count": 300
-    },
     "Collect_QuickCart_ManagerPack_OcrCheck": {
-        "desc": "PC:同EventPack,base count 500在PC不可达,预防性下调300",
+        "desc": "PC:base 的 count 500 在 PC 预期不可达,预防性下调300(与 CharacterPack 同 lower 同值)。依据是已删除的活动页签同字数同色下限的实测:字形上限约48%,373/374 恒判负 -> SelectType 自环无界;降到300后实测406通过。店长页签本身无PC实测",
         "count": 300
     },
     "Collect_QuickCart_BattleplayPack_OcrCheck": {
-        "desc": "PC:同EventPack,base count 500在PC不可达,预防性下调300",
+        "desc": "PC:同 Collect_QuickCart_ManagerPack_OcrCheck,base count 500在PC不可达,预防性下调300",
         "count": 300
     },
     "Collect_QuickCart_LifeplayPack_OcrCheck": {
-        "desc": "PC:同EventPack,base count 500在PC不可达,预防性下调300",
+        "desc": "PC:同 Collect_QuickCart_ManagerPack_OcrCheck,base count 500在PC不可达,预防性下调300",
         "count": 300
     },
     "Rec_Collect_PackBadgesReady_Tpl": {
