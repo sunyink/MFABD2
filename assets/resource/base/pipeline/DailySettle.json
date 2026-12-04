@@ -361,6 +361,138 @@
         ],
         "threshold": 0.8
     },
+    "Sub_DailySettle_RowTop_Ocr": {
+        "desc": "[检测]该行副标题是最高难度（简体「极难」、繁体「超困難」）。调用方须先产出 sub_name 为 Title 的该行标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "极难",
+            "超困難"
+        ]
+    },
+    "Sub_DailySettle_GroundsC7_Ocr": {
+        "desc": "[检测]狩猎场副标题是第 7 关（按编号认，简繁通用）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "(^|[^0-9])7\\s*[.．]"
+        ]
+    },
+    "Sub_DailySettle_GroundsC9_Ocr": {
+        "desc": "[检测]狩猎场副标题是第 9 关（按编号认，简繁通用）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "(^|[^0-9])9\\s*[.．]"
+        ]
+    },
+    "Sub_DailySettle_GroundsC1_Ocr": {
+        "desc": "[检测]狩猎场副标题是第 1 关（按编号认，简繁通用）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "(^|[^0-9])1\\s*[.．]"
+        ]
+    },
+    "Sub_DailySettle_CaveFire_Ocr": {
+        "desc": "[检测]圣石洞穴副标题是「火之洞穴」（繁体「火的洞穴」）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "火之洞穴",
+            "火的洞穴"
+        ]
+    },
+    "Sub_DailySettle_CaveWater_Ocr": {
+        "desc": "[检测]圣石洞穴副标题是「水之洞穴」（繁体「水的洞穴」）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "水之洞穴",
+            "水的洞穴"
+        ]
+    },
+    "Sub_DailySettle_CaveWind_Ocr": {
+        "desc": "[检测]圣石洞穴副标题是「风之洞穴」（繁体「風的洞穴」）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "风之洞穴",
+            "風的洞穴"
+        ]
+    },
+    "Sub_DailySettle_CaveLight_Ocr": {
+        "desc": "[检测]圣石洞穴副标题是「光明洞穴」（繁体「光的洞穴」）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "光明洞穴",
+            "光的洞穴"
+        ]
+    },
+    "Sub_DailySettle_CaveDark_Ocr": {
+        "desc": "[检测]圣石洞穴副标题是「黑暗洞穴」（繁体「暗的洞穴」）。调用方须先产出 sub_name 为 Title 的标题框。",
+        "recognition": "OCR",
+        "roi": "Title",
+        "roi_offset": [
+            -40,
+            28,
+            150,
+            6
+        ],
+        "expected": [
+            "黑暗洞穴",
+            "暗的洞穴"
+        ]
+    },
     "DailySettle_Hunt_ResetGrounds": {
         "desc": "「狩猎场」行次数不为 0 时点 MIN 清零，回跳 Day_Ck 重看；已是 0 次就不命中。上次执行留下的次数会保留，不清零后面的 MAX 会少分，关掉狩猎时也会被一键进行照旧打掉。",
         "max_hit": 3,
@@ -442,11 +574,13 @@
         "post_delay": 2000
     },
     "DailySettle_Hunt_Assign": {
-        "desc": "清零做完后分配米饭与火把：两段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。",
+        "desc": "清零做完后先按选项设好狩猎场章节、圣石洞穴属性，再分配米饭与火把：四段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。",
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
+            "[JumpBack]DailySettle_Grounds_Set",
             "[JumpBack]DailySettle_Hunt_Rice",
+            "[JumpBack]DailySettle_Cave_Set",
             "[JumpBack]DailySettle_Hunt_Torch",
             "DailySettle_Run",
             "DailySettle_Done_Pre"
@@ -557,6 +691,969 @@
         "post_delay": 0,
         "focus": "DS.免费火把已用完，不打圣石洞穴"
     },
+    "Rec_DailySettle_PopGrounds_Ocr": {
+        "desc": "[识别]狩猎场设定弹窗的标题。",
+        "recognition": "OCR",
+        "roi": [
+            500,
+            110,
+            280,
+            90
+        ],
+        "expected": [
+            "狩猎场",
+            "狩獵場"
+        ]
+    },
+    "Rec_DailySettle_PopCave_Ocr": {
+        "desc": "[识别]圣石洞穴设定弹窗的标题。",
+        "recognition": "OCR",
+        "roi": [
+            500,
+            110,
+            280,
+            90
+        ],
+        "expected": [
+            "圣石洞穴",
+            "聖石洞穴"
+        ]
+    },
+    "Rec_DailySettle_PopTop_Ocr": {
+        "desc": "[识别]设定弹窗「难度」后的 +100%：当前页签是最高难度（困难是 +50%，最低档没有标）。",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            165,
+            140,
+            70
+        ],
+        "expected": [
+            "100%"
+        ]
+    },
+    "Rec_DailySettle_PopTopTab_Ocr": {
+        "desc": "[识别]设定弹窗的最高难度页签（简体「极难」、繁体「超困難」）。",
+        "recognition": "OCR",
+        "roi": [
+            760,
+            160,
+            170,
+            80
+        ],
+        "expected": [
+            "极难",
+            "超困難"
+        ]
+    },
+    "Rec_DailySettle_PopConfirm_Ocr": {
+        "desc": "[识别]设定弹窗的确认按钮。",
+        "recognition": "OCR",
+        "roi": [
+            630,
+            520,
+            180,
+            80
+        ],
+        "expected": [
+            "确认",
+            "確認"
+        ]
+    },
+    "Rec_DailySettle_PopCancel_Ocr": {
+        "desc": "[识别]设定弹窗的取消按钮。",
+        "recognition": "OCR",
+        "roi": [
+            460,
+            520,
+            180,
+            80
+        ],
+        "expected": [
+            "取消"
+        ]
+    },
+    "Rec_DailySettle_GroundsTop_Ocr": {
+        "desc": "[识别]狩猎场关卡列表已到顶：第 1 关露出来。",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "(^|[^0-9])1\\s*[.．]"
+        ]
+    },
+    "Rec_DailySettle_GroundsBottom_Ocr": {
+        "desc": "[识别]狩猎场关卡列表已触底：第 10 关露出来。",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "(^|[^0-9])10\\s*[.．]"
+        ]
+    },
+    "Rec_DailySettle_CaveTop_Ocr": {
+        "desc": "[识别]圣石洞穴属性列表已到顶：火之洞穴露出来。",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "火之洞穴",
+            "火的洞穴"
+        ]
+    },
+    "Rec_DailySettle_CaveBottom_Ocr": {
+        "desc": "[识别]圣石洞穴属性列表已触底：黑暗洞穴（繁体「暗的洞穴」）露出来。",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "黑暗洞穴",
+            "暗的洞穴"
+        ]
+    },
+    "DailySettle_Grounds_Set": {
+        "desc": "狩猎场设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。只做一次，出问题退回分配接着做下一段。",
+        "enabled": true,
+        "max_hit": 1,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 1,
+        "next": [
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Grounds_Ok_C7",
+            "DailySettle_Grounds_Ok_C9",
+            "DailySettle_Grounds_Ok_C1",
+            "DailySettle_Grounds_Open"
+        ]
+    },
+    "DailySettle_Grounds_Open": {
+        "desc": "点狩猎场那行的 ≡ 打开设定弹窗。没有免费米饭时点不开，等不到弹窗就退回。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row1_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            540,
+            128,
+            24,
+            22
+        ],
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "DailySettle_Grounds_Popup"
+        ]
+    },
+    "DailySettle_Grounds_Popup": {
+        "desc": "狩猎场设定弹窗：先把难度切到最高（「难度」后出现 +100%），再找目标。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopGrounds_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_DiffOk",
+            "[JumpBack]DailySettle_Grounds_DiffSet",
+            "DailySettle_Grounds_DiffFail"
+        ]
+    },
+    "DailySettle_Grounds_DiffSet": {
+        "desc": "点最高难度页签（简体「极难」、繁体「超困難」），回去再看 +100%。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopTopTab_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "DailySettle_Grounds_DiffFail": {
+        "desc": "点了两次最高难度页签仍不见 +100%：告警并取消弹窗。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopGrounds_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]狩猎场设定切不到最高难度，已取消设定。狩猎场只在最高难度时才打。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Grounds_DiffOk": {
+        "desc": "难度已是最高：先把列表拉到顶再往下找（切页签后滚动位置会变）。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_AtTop",
+            "[JumpBack]DailySettle_Grounds_ListUp",
+            "DailySettle_Grounds_Scan"
+        ]
+    },
+    "DailySettle_Grounds_AtTop": {
+        "desc": "列表顶上那一项露出来了：开始往下找。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_GroundsTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_Scan"
+        ]
+    },
+    "DailySettle_Grounds_ListUp": {
+        "desc": "列表往下拖一次，露出上面的项。",
+        "max_hit": 3,
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            640,
+            300,
+            1,
+            1
+        ],
+        "end": [
+            640,
+            470,
+            1,
+            1
+        ],
+        "duration": 500,
+        "post_delay": 800
+    },
+    "DailySettle_Grounds_ListDown": {
+        "desc": "列表往上拖一次，露出下面的项。",
+        "max_hit": 4,
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            640,
+            470,
+            1,
+            1
+        ],
+        "end": [
+            640,
+            300,
+            1,
+            1
+        ],
+        "duration": 500,
+        "post_delay": 800
+    },
+    "DailySettle_Grounds_Scan": {
+        "desc": "在列表里找所选目标；没有就往上拖一次再找，触底还没有就放弃。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_Pick_C7",
+            "DailySettle_Grounds_Pick_C9",
+            "DailySettle_Grounds_Pick_C1",
+            "DailySettle_Grounds_Bottom",
+            "[JumpBack]DailySettle_Grounds_ListDown",
+            "DailySettle_Grounds_Miss"
+        ]
+    },
+    "DailySettle_Grounds_Bottom": {
+        "desc": "列表已触底还没找到所选目标：告警并取消。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_GroundsBottom_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]狩猎场设定弹窗里没找到所选目标，已取消设定。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Grounds_Miss": {
+        "desc": "拖满次数还没找到所选目标（也没认到触底项）：告警并取消。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]狩猎场设定弹窗里没找到所选目标，已取消设定。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Grounds_Confirm": {
+        "desc": "点确认，回到结算页核对副标题。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopConfirm_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1500,
+        "next": [
+            "DailySettle_Grounds_Ok_C7",
+            "DailySettle_Grounds_Ok_C9",
+            "DailySettle_Grounds_Ok_C1",
+            "DailySettle_Grounds_Unset"
+        ]
+    },
+    "DailySettle_Grounds_Unset": {
+        "desc": "确认后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "DailySettle_Grounds_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]狩猎场没能设成所选目标的最高难度（多半是还没打通该难度）。狩猎场只在最高难度时才打，打通后会自动切过去。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Grounds_Cancel": {
+        "desc": "点取消关掉设定弹窗，设定保持原样。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopCancel_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "DailySettle_Grounds_Ok_C7": {
+        "desc": "狩猎场副标题已是第 7 关·最高难度。由「狩猎场章节」选项开关。",
+        "enabled": true,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row1_Ocr"
+                ]
+            },
+            "Sub_DailySettle_GroundsC7_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.狩猎场：第 7 关·最高难度"
+    },
+    "DailySettle_Grounds_Pick_C7": {
+        "desc": "在狩猎场关卡列表里点第 7 关（按编号认，简繁通用）。由「狩猎场章节」选项开关。",
+        "enabled": true,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "(^|[^0-9])7\\s*[.．]"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Grounds_Confirm"
+        ]
+    },
+    "DailySettle_Grounds_Ok_C9": {
+        "desc": "狩猎场副标题已是第 9 关·最高难度。由「狩猎场章节」选项开关。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row1_Ocr"
+                ]
+            },
+            "Sub_DailySettle_GroundsC9_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.狩猎场：第 9 关·最高难度"
+    },
+    "DailySettle_Grounds_Pick_C9": {
+        "desc": "在狩猎场关卡列表里点第 9 关（按编号认，简繁通用）。由「狩猎场章节」选项开关。",
+        "enabled": false,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "(^|[^0-9])9\\s*[.．]"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Grounds_Confirm"
+        ]
+    },
+    "DailySettle_Grounds_Ok_C1": {
+        "desc": "狩猎场副标题已是第 1 关·最高难度。由「狩猎场章节」选项开关。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row1_Ocr"
+                ]
+            },
+            "Sub_DailySettle_GroundsC1_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.狩猎场：第 1 关·最高难度"
+    },
+    "DailySettle_Grounds_Pick_C1": {
+        "desc": "在狩猎场关卡列表里点第 1 关（按编号认，简繁通用）。由「狩猎场章节」选项开关。",
+        "enabled": false,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "(^|[^0-9])1\\s*[.．]"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Grounds_Confirm"
+        ]
+    },
+    "DailySettle_Cave_Set": {
+        "desc": "圣石洞穴设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。只做一次，出问题退回分配接着做下一段。",
+        "enabled": true,
+        "max_hit": 1,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 1,
+        "next": [
+            "DailySettle_Hunt_NoTorch",
+            "DailySettle_Cave_Smart",
+            "DailySettle_Cave_Ok_Fire",
+            "DailySettle_Cave_Ok_Water",
+            "DailySettle_Cave_Ok_Wind",
+            "DailySettle_Cave_Ok_Light",
+            "DailySettle_Cave_Ok_Dark",
+            "DailySettle_Cave_Open"
+        ]
+    },
+    "DailySettle_Cave_Open": {
+        "desc": "点圣石洞穴那行的 ≡ 打开设定弹窗。没有免费火把时点不开，等不到弹窗就退回。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row4_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            540,
+            416,
+            24,
+            22
+        ],
+        "post_delay": 1500,
+        "timeout": 3000,
+        "next": [
+            "DailySettle_Cave_Popup"
+        ]
+    },
+    "DailySettle_Cave_Popup": {
+        "desc": "圣石洞穴设定弹窗：先把难度切到最高（「难度」后出现 +100%），再找目标。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopCave_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_DiffOk",
+            "[JumpBack]DailySettle_Cave_DiffSet",
+            "DailySettle_Cave_DiffFail"
+        ]
+    },
+    "DailySettle_Cave_DiffSet": {
+        "desc": "点最高难度页签（简体「极难」、繁体「超困難」），回去再看 +100%。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopTopTab_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "DailySettle_Cave_DiffFail": {
+        "desc": "点了两次最高难度页签仍不见 +100%：告警并取消弹窗。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopCave_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]圣石洞穴设定切不到最高难度，已取消设定。圣石洞穴只在最高难度时才打。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Cave_DiffOk": {
+        "desc": "难度已是最高：先把列表拉到顶再往下找（切页签后滚动位置会变）。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_AtTop",
+            "[JumpBack]DailySettle_Cave_ListUp",
+            "DailySettle_Cave_Scan"
+        ]
+    },
+    "DailySettle_Cave_AtTop": {
+        "desc": "列表顶上那一项露出来了：开始往下找。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_CaveTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Scan"
+        ]
+    },
+    "DailySettle_Cave_ListUp": {
+        "desc": "列表往下拖一次，露出上面的项。",
+        "max_hit": 3,
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            640,
+            300,
+            1,
+            1
+        ],
+        "end": [
+            640,
+            470,
+            1,
+            1
+        ],
+        "duration": 500,
+        "post_delay": 800
+    },
+    "DailySettle_Cave_ListDown": {
+        "desc": "列表往上拖一次，露出下面的项。",
+        "max_hit": 4,
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            640,
+            470,
+            1,
+            1
+        ],
+        "end": [
+            640,
+            300,
+            1,
+            1
+        ],
+        "duration": 500,
+        "post_delay": 800
+    },
+    "DailySettle_Cave_Scan": {
+        "desc": "在列表里找所选目标；没有就往上拖一次再找，触底还没有就放弃。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Pick_Fire",
+            "DailySettle_Cave_Pick_Water",
+            "DailySettle_Cave_Pick_Wind",
+            "DailySettle_Cave_Pick_Light",
+            "DailySettle_Cave_Pick_Dark",
+            "DailySettle_Cave_Bottom",
+            "[JumpBack]DailySettle_Cave_ListDown",
+            "DailySettle_Cave_Miss"
+        ]
+    },
+    "DailySettle_Cave_Bottom": {
+        "desc": "列表已触底还没找到所选目标：告警并取消。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_CaveBottom_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]圣石洞穴设定弹窗里没找到所选目标，已取消设定。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Cave_Miss": {
+        "desc": "拖满次数还没找到所选目标（也没认到触底项）：告警并取消。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]圣石洞穴设定弹窗里没找到所选目标，已取消设定。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Cave_Confirm": {
+        "desc": "点确认，回到结算页核对副标题。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopConfirm_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1500,
+        "next": [
+            "DailySettle_Cave_Ok_Fire",
+            "DailySettle_Cave_Ok_Water",
+            "DailySettle_Cave_Ok_Wind",
+            "DailySettle_Cave_Ok_Light",
+            "DailySettle_Cave_Ok_Dark",
+            "DailySettle_Cave_Unset"
+        ]
+    },
+    "DailySettle_Cave_Unset": {
+        "desc": "确认后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "DailySettle_Cave_Cancel"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]圣石洞穴没能设成所选目标的最高难度（多半是还没打通该难度）。圣石洞穴只在最高难度时才打，打通后会自动切过去。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "DailySettle_Cave_Cancel": {
+        "desc": "点取消关掉设定弹窗，设定保持原样。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_PopCancel_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 1000
+    },
+    "DailySettle_Cave_Smart": {
+        "desc": "补短：按仓检（库存记账）当天的期初数挑最少的圣石，打开对应属性的核对与点选节点。五种没读全就不改设定。由「圣石洞穴属性」选项开关。",
+        "enabled": true,
+        "max_hit": 1,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "DailySettleStoneShort",
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Ok_Fire",
+            "DailySettle_Cave_Ok_Water",
+            "DailySettle_Cave_Ok_Wind",
+            "DailySettle_Cave_Ok_Light",
+            "DailySettle_Cave_Ok_Dark",
+            "DailySettle_Cave_Open"
+        ]
+    },
+    "DailySettle_Cave_Ok_Fire": {
+        "desc": "圣石洞穴副标题已是「火之洞穴」·最高难度。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
+            "Sub_DailySettle_CaveFire_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.圣石洞穴：火·最高难度"
+    },
+    "DailySettle_Cave_Pick_Fire": {
+        "desc": "在圣石洞穴属性列表里点「火之洞穴」（繁体「火的洞穴」）。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "火之洞穴",
+            "火的洞穴"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Cave_Confirm"
+        ]
+    },
+    "DailySettle_Cave_Ok_Water": {
+        "desc": "圣石洞穴副标题已是「水之洞穴」·最高难度。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
+            "Sub_DailySettle_CaveWater_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.圣石洞穴：水·最高难度"
+    },
+    "DailySettle_Cave_Pick_Water": {
+        "desc": "在圣石洞穴属性列表里点「水之洞穴」（繁体「水的洞穴」）。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "水之洞穴",
+            "水的洞穴"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Cave_Confirm"
+        ]
+    },
+    "DailySettle_Cave_Ok_Wind": {
+        "desc": "圣石洞穴副标题已是「风之洞穴」·最高难度。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
+            "Sub_DailySettle_CaveWind_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.圣石洞穴：风·最高难度"
+    },
+    "DailySettle_Cave_Pick_Wind": {
+        "desc": "在圣石洞穴属性列表里点「风之洞穴」（繁体「風的洞穴」）。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "风之洞穴",
+            "風的洞穴"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Cave_Confirm"
+        ]
+    },
+    "DailySettle_Cave_Ok_Light": {
+        "desc": "圣石洞穴副标题已是「光明洞穴」·最高难度。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
+            "Sub_DailySettle_CaveLight_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.圣石洞穴：光·最高难度"
+    },
+    "DailySettle_Cave_Pick_Light": {
+        "desc": "在圣石洞穴属性列表里点「光明洞穴」（繁体「光的洞穴」）。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "光明洞穴",
+            "光的洞穴"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Cave_Confirm"
+        ]
+    },
+    "DailySettle_Cave_Ok_Dark": {
+        "desc": "圣石洞穴副标题已是「黑暗洞穴」·最高难度。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
+            "Sub_DailySettle_CaveDark_Ocr",
+            "Sub_DailySettle_RowTop_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.圣石洞穴：暗·最高难度"
+    },
+    "DailySettle_Cave_Pick_Dark": {
+        "desc": "在圣石洞穴属性列表里点「黑暗洞穴」（繁体「暗的洞穴」）。由「圣石洞穴属性」选项或补短开关。",
+        "enabled": false,
+        "recognition": "OCR",
+        "roi": [
+            340,
+            235,
+            600,
+            300
+        ],
+        "expected": [
+            "黑暗洞穴",
+            "暗的洞穴"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 800,
+        "next": [
+            "DailySettle_Cave_Confirm"
+        ]
+    },
     "Cpt_DailySettle_DoubleGoldMax": {
         "desc": "[运算]哥布林遗迹（金币）行左上角有↑双倍书签时，取该行 MAX 按钮框。",
         "recognition": "And",
@@ -643,7 +1740,7 @@
         "focus": "DS.双倍：米饭全给史莱姆王国"
     },
     "DailySettle_Hunt_NormalGrounds": {
-        "desc": "②平时打·狩猎场：狩猎场行点 MAX，剩下的免费米饭全打狩猎场（关卡与难度按游戏内「狩猎场设定」）。",
+        "desc": "②平时打·狩猎场：副标题是最高难度才点 MAX，剩下的免费米饭全打狩猎场（章节按「狩猎场章节」选项自动设定）。",
         "enabled": true,
         "recognition": "And",
         "all_of": [
@@ -654,10 +1751,11 @@
                     "Rec_DailySettle_Row1_Ocr"
                 ]
             },
+            "Sub_DailySettle_RowTop_Ocr",
             "Sub_DailySettle_RowNum_Ocr",
             "Sub_DailySettle_RowMax_Ocr"
         ],
-        "box_index": 2,
+        "box_index": 3,
         "pre_delay": 0,
         "action": "Click",
         "post_delay": 500,
@@ -721,7 +1819,7 @@
         "focus": "DS.平时：米饭给史莱姆王国"
     },
     "DailySettle_Hunt_Cave": {
-        "desc": "圣石洞穴行点 MAX，免费火把全打（属性与难度按游戏内设定）。",
+        "desc": "圣石洞穴行副标题是最高难度才点 MAX，免费火把全打（属性按「圣石洞穴属性」选项自动设定）。",
         "enabled": true,
         "recognition": "And",
         "all_of": [
@@ -732,10 +1830,11 @@
                     "Rec_DailySettle_Row4_Ocr"
                 ]
             },
+            "Sub_DailySettle_RowTop_Ocr",
             "Sub_DailySettle_RowNum_Ocr",
             "Sub_DailySettle_RowMax_Ocr"
         ],
-        "box_index": 2,
+        "box_index": 3,
         "pre_delay": 0,
         "action": "Click",
         "post_delay": 500,
@@ -947,8 +2046,7 @@
         "max_hit": 10,
         "recognition": "Or",
         "any_of": [
-            "Rec_DailySettle_RewardTip_Ocr",
-            "Rec_DailySettle_RewardTitle_Ocr"
+            "Rec_Reward_Ocr"
         ],
         "pre_delay": 0,
         "action": "Click",

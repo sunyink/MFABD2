@@ -11967,7 +11967,7 @@
             "type": "switch",
             "label": "狩猎（免费米饭与火把）",
             "default_case": "Yes",
-            "description": "开：按下面三项把免费米饭、火把填进狩猎各行，再随「一键进行」一起打掉。<br>关：狩猎四行全部清零，一键进行只领其他项目，米饭、火把留着。<br>狩猎场的关卡与难度、圣石洞穴的属性按游戏内设定——在每日结算页点该行右侧的 ≡ 设一次即可。",
+            "description": "开：按下面三项把免费米饭、火把填进狩猎各行，再随「一键进行」一起打掉。<br>关：狩猎四行全部清零，一键进行只领其他项目，米饭、火把留着。<br>狩猎场章节、圣石洞穴属性由下面的选项自动设定，<b>只打最高难度</b>（简体「极难」、繁体「超困難」）；所选目标还没打通最高难度时不打，并弹窗提醒。",
             "cases": [
                 {
                     "name": "Yes",
@@ -12000,6 +12000,12 @@
                             "enabled": false
                         },
                         "DailySettle_Hunt_Cave": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Set": {
                             "enabled": false
                         }
                     }
@@ -12101,8 +12107,14 @@
                         },
                         "DailySettle_Hunt_NormalExp": {
                             "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": true
                         }
-                    }
+                    },
+                    "option": [
+                        "每日结算-狩猎场章节"
+                    ]
                 },
                 {
                     "name": "冒险航线·金币（哥布林遗迹）",
@@ -12114,6 +12126,9 @@
                             "enabled": true
                         },
                         "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
                             "enabled": false
                         }
                     }
@@ -12129,6 +12144,9 @@
                         },
                         "DailySettle_Hunt_NormalExp": {
                             "enabled": true
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": false
                         }
                     }
                 },
@@ -12143,6 +12161,9 @@
                         },
                         "DailySettle_Hunt_NormalExp": {
                             "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": false
                         }
                     }
                 }
@@ -12152,21 +12173,343 @@
             "type": "switch",
             "label": "③圣石洞穴打光火把",
             "default_case": "Yes",
-            "description": "开：圣石洞穴行点 MAX，免费火把全打（属性按游戏内设定）。关：火把留着。",
+            "description": "开：按「圣石洞穴属性」设好属性、切到最高难度，再点 MAX 打光免费火把。关：火把留着。",
             "cases": [
                 {
                     "name": "Yes",
                     "pipeline_override": {
                         "DailySettle_Hunt_Cave": {
                             "enabled": true
+                        },
+                        "DailySettle_Cave_Set": {
+                            "enabled": true
                         }
-                    }
+                    },
+                    "option": [
+                        "每日结算-圣石洞穴属性"
+                    ]
                 },
                 {
                     "name": "No",
                     "pipeline_override": {
                         "DailySettle_Hunt_Cave": {
                             "enabled": false
+                        },
+                        "DailySettle_Cave_Set": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-狩猎场章节": {
+            "type": "select",
+            "label": "狩猎场章节",
+            "default_case": "矿石·章节7",
+            "description": "打哪一章的狩猎场，自动切到该章的最高难度。中期一般缺木，后期一般缺矿。<br>该章最高难度还没打通时，狩猎场不打并弹窗提醒。",
+            "cases": [
+                {
+                    "name": "矿石·章节7",
+                    "pipeline_override": {
+                        "DailySettle_Grounds_Ok_C7": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Ok_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C1": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C7": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Pick_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C1": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "木材·章节9",
+                    "pipeline_override": {
+                        "DailySettle_Grounds_Ok_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C9": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Ok_C1": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C9": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Pick_C1": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "低练度·章节1",
+                    "pipeline_override": {
+                        "DailySettle_Grounds_Ok_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C1": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Pick_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C1": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-圣石洞穴属性": {
+            "type": "select",
+            "label": "圣石洞穴属性",
+            "default_case": "补短",
+            "description": "打哪种属性的圣石洞穴，自动切到最高难度。<br><b>补短：</b>按库存记账当天盘到的数，打存量最少的那种（库存记账没开、五种没盘全时按游戏内原设定）。",
+            "cases": [
+                {
+                    "name": "补短",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "火",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "水",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "风",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "光",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "暗",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": true
                         }
                     }
                 }

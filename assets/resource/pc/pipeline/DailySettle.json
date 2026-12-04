@@ -132,5 +132,21 @@
         "template": [
             "DailySettle/DoubleMark_PC.png"
         ]
+    },
+    "DailySettle_Grounds_Open": {
+        "target": [
+            449,
+            108,
+            22,
+            18
+        ]
+    },
+    "DailySettle_Cave_Open": {
+        "target": [
+            449,
+            347,
+            22,
+            18
+        ]
     }
 }
