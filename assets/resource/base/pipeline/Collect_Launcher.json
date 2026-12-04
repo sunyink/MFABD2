@@ -564,13 +564,12 @@
         ],
         "count": 150,
         "next": [
-            "[Anchor]PackScan_ReselectExit",
-            "Collect_PackScan_ResetBudget"
+            "Collect_PackScroll_ToLeftEnd"
         ],
         "focus": "CM.L.每周奖励-卡带调取完毕"
     },
     "Collect_QuickCart_StoryPack_OcrCheck": {
-        "desc": "确认分类已选中；重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",
+        "desc": "确认分类已选中，再把列表推到最左端；之后重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",
         "recognition": "ColorMatch",
         "roi": "Collect_QuickCart_SelectType_StoryPack",
         "lower": [
@@ -585,13 +584,12 @@
         ],
         "count": 200,
         "next": [
-            "[Anchor]PackScan_ReselectExit",
-            "Collect_PackScan_ResetBudget"
+            "Collect_PackScroll_ToLeftEnd"
         ],
         "focus": "CM.L.剧情-卡带调取完毕"
     },
     "Collect_QuickCart_CharacterPack_OcrCheck": {
-        "desc": "确认分类已选中；重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",
+        "desc": "确认分类已选中，再把列表推到最左端；之后重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",
         "recognition": "ColorMatch",
         "roi": "Collect_QuickCart_SelectType_CharacterPack",
         "lower": [
@@ -606,8 +604,7 @@
         ],
         "count": 300,
         "next": [
-            "[Anchor]PackScan_ReselectExit",
-            "Collect_PackScan_ResetBudget"
+            "Collect_PackScroll_ToLeftEnd"
         ],
         "focus": "CM.L.角色-卡带调取完毕"
     },
@@ -691,6 +688,41 @@
             "Collect_PackScan_ResetBudget"
         ],
         "focus": "CM.L.生活玩法-卡带调取完毕"
+    },
+    "Collect_PackScroll_ToLeftEnd": {
+        "desc": "把卡带列表推到最左端再开扫：游戏打开列表或切页签时会自动滚到当前所在的卡，不推回去，当前卡左边的卡这一轮都扫不到。往右连划三次，约合 23 张卡；已在最左端时多划只会回弹。重开列表时也经过这里，后面按滑动预算补滑才能从左端算起。",
+        "pre_delay": 0,
+        "action": "Swipe",
+        "begin": [
+            106,
+            605,
+            1,
+            1
+        ],
+        "end": [
+            1234,
+            605,
+            1,
+            1
+        ],
+        "duration": 300,
+        "repeat": 3,
+        "repeat_delay": 300,
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                0,
+                549,
+                1280,
+                110
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "[Anchor]PackScan_ReselectExit",
+            "Collect_PackScan_ResetBudget"
+        ],
+        "focus": "CM.L.列表推到最左端"
     },
     "Collect_PackScan_ResetBudget": {
         "desc": "新类别开扫：目标滑动预算归零、下一次推进从第2页起算，再从列表左端开始探测；不预先进第一张卡。",

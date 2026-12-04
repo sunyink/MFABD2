@@ -180,10 +180,19 @@ class StaticWiringTests(unittest.TestCase):
         for pack in ("WeeklyPack", "StoryPack", "CharacterPack"):
             with self.subTest(pack=pack):
                 check = self.d[f"Collect_QuickCart_{pack}_OcrCheck"]
-                # 预算归零只能在退出锚之后，否则重开列表会丢掉页位。
+                # 色核之后先把列表推回最左端：游戏开列表、切页签会自动滚到当前所在的卡。
                 self.assertNotIn("action", check)
                 self.assertNotIn("anchor", check)
-                self.assertEqual(check["next"], ["[Anchor]PackScan_ReselectExit", "Collect_PackScan_ResetBudget"])
+                self.assertEqual(check["next"], ["Collect_PackScroll_ToLeftEnd"])
+
+        to_left = self.d["Collect_PackScroll_ToLeftEnd"]
+        self.assertEqual(to_left["action"], "Swipe")
+        # 列表往右划才是回到左端；连划次数要覆盖一整页签的卡（每次约 8 张）。
+        self.assertLess(to_left["begin"][0], to_left["end"][0])
+        self.assertGreaterEqual(to_left.get("repeat", 1), 3)
+        self.assertNotIn("anchor", to_left)
+        # 预算归零只能在退出锚之后，否则重开列表会丢掉页位。
+        self.assertEqual(to_left["next"], ["[Anchor]PackScan_ReselectExit", "Collect_PackScan_ResetBudget"])
 
     def test_only_once_stops_after_success_and_disable(self):
         """单卡模式仍先写完成记录、落盘这张卡的掉落、禁用当前卡，随后才写每周一次记录并停止。"""

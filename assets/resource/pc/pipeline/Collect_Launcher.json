@@ -440,6 +440,21 @@
             }
         ]
     },
+    "Collect_PackScroll_ToLeftEnd": {
+        "desc": "[PC覆盖] 卡带行 y≈635，划动起止点照 Collect_PackScroll_Restore 的 PC 值左右对调。",
+        "begin": [
+            55,
+            635,
+            1,
+            1
+        ],
+        "end": [
+            1252,
+            635,
+            1,
+            1
+        ]
+    },
     "Collect_PackScroll_Restore": {
         "custom_action_param": {
             "detect_roi": [
