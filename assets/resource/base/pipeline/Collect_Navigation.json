@@ -743,13 +743,16 @@
         ]
     },
     "Collect_S18_ReturnOnce": {
-        "desc": "从暗黑神殿回到传送阵，每次进卡只调用一次 | 走本卡专用回程：导航地图往右翻到儿童房，点那一页的传送阵快速移动过去。不借通用步行回阵——暗黑神殿是本卡最左一张图、这一页没有阵，通用回阵只会往左翻，在这里两头落空（2026-11-21 PC 实机两次各等 40 秒后整体复位，本卡常规图没采）。 | 本节点 max_hit 1 由 Collect_S18_Entry 清零。",
+        "desc": "从暗黑神殿回到传送阵，每次进卡只调用一次 | 走本卡专用回程：导航地图往右翻到儿童房，点那一页的传送阵快速移动过去。不借通用步行回阵——暗黑神殿是本卡最左一张图、这一页没有阵，通用回阵只会往左翻，在这里两头落空（2026-11-21 PC 实机两次各等 40 秒后整体复位，本卡常规图没采）。 | 本节点 max_hit 1 由 Collect_S18_Entry 清零。 | 设 IntSubMenu_ErrReturn 指回 Collect_S18_Return_OpenMap：儿童房点阵时折叠子菜单点不动（游戏 bug），公共错误链回箱庭后重新开图、翻页、点阵，次数由 Return_OpenMap 的 max_hit 3 封顶；到阵后 Collect_ForceTelepor_FindTeleporCircle 清锚。原先没设，失败即退栈、整卡跳过且不写完成，每轮都会重选（12-04 ADB 实跑 13:23）。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
             "Global_ToSandBox_Enter"
         ],
         "pre_delay": 0,
+        "anchor": {
+            "IntSubMenu_ErrReturn": "Collect_S18_Return_OpenMap"
+        },
         "post_delay": 0,
         "next": [
             "Collect_S18_Return_OpenMap"
@@ -797,7 +800,7 @@
         "focus": "S18.回阵-导航地图往右翻"
     },
     "Collect_S18_Return_Nursery": {
-        "desc": "翻到儿童房：点这一页的传送阵快速移动回阵 | 标题只认子串「儿童房」，roi 同 Collect_S18_InTemple。找阵、点阵、确认弹框、行路与到阵判据都借通用的 Collect_TeleporCircle_OnFoot_TPIco 一串；到阵后退栈回 InTemple / Entry_Done，由 Collect_S18_Rehome_Ck 认手标后交通用流程。",
+        "desc": "翻到儿童房：点这一页的传送阵快速移动回阵 | 标题只认子串：简体「儿童房」，繁体客户端叫「孩子們的房間」（12-04 PC 实机，原先只认儿童房，繁体一路翻过去用完翻页额度），roi 同 Collect_S18_InTemple。找阵、点阵、确认弹框、行路与到阵判据都借通用的 Collect_TeleporCircle_OnFoot_TPIco 一串；到阵后退栈回 InTemple / Entry_Done，由 Collect_S18_Rehome_Ck 认手标后交通用流程。",
         "recognition": "OCR",
         "roi": [
             171,
@@ -806,7 +809,8 @@
             48
         ],
         "expected": [
-            "[儿兒]童房"
+            "[儿兒]童房",
+            "孩子們的房間"
         ],
         "post_delay": 0,
         "timeout": 5000,
@@ -1436,22 +1440,12 @@
         "focus": "CM.N.[WRN]区域地图传送阵没有激活!"
     },
     "Collect_ClickTelepor_Abnormal_Overlap": {
-        "desc": "当传送阵地图中存在重叠时的处理,找三角(无法处理紫色情况) | 注意:特征太泛,少用",
-        "recognition": "TemplateMatch",
-        "roi": [
-            100,
-            71,
-            1133,
-            534
+        "desc": "当传送阵地图中存在重叠时的处理,找三角(无法处理紫色情况) | 注意:特征太泛,少用 | 三角借 Rec_Collect_OverlapArrow_Tpl，另借 Collect_OperationsMain_ToAreaMap 认到区域地图标题「移动魔法阵」才算：末页没有右箭头时失败收尾先调出卡带列表、再退栈回 Collect_TargetMap*，本节点排在 Collect_MapRight_NoFind 前，12-03 改版后三角在卡带列表上以 0.821 误中，点到页签并自循环（12-04 ADB 实跑 18:44）。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_Collect_OverlapArrow_Tpl",
+            "Collect_OperationsMain_ToAreaMap"
         ],
-        "template": [
-            "map_tcArrowGE.png"
-        ],
-        "green_mask": true,
-        "threshold": [
-            0.82
-        ],
-        "order_by": "Score",
         "action": "Click",
         "target_offset": [
             0,
@@ -1468,6 +1462,24 @@
             "Collect_ClickTelepor_Abnormal_Overlap"
         ],
         "focus": "CM.N.区域地图.tp1.找到传送阵图标"
+    },
+    "Rec_Collect_OverlapArrow_Tpl": {
+        "desc": "[识别]区域地图上重叠传送阵的三角箭头 | 特征太泛，只在 Collect_ClickTelepor_Abnormal_Overlap 里配区域地图标题一起用。PC 换模板在覆盖包。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            100,
+            71,
+            1133,
+            534
+        ],
+        "template": [
+            "map_tcArrowGE.png"
+        ],
+        "green_mask": true,
+        "threshold": [
+            0.82
+        ],
+        "order_by": "Score"
     },
     "Collect_ClickBackOnSecureMap": {
         "desc": "详细地图确定位置",

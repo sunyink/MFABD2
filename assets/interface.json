@@ -1312,6 +1312,9 @@
                         },
                         "Collect_FeatureSwitch_CharacterPack": {
                             "enabled": false
+                        },
+                        "Collect_PackScan_WeeklyReset": {
+                            "enabled": true
                         }
                     }
                 },
@@ -1335,6 +1338,9 @@
                         },
                         "Collect_FeatureSwitch_CharacterPack": {
                             "enabled": true
+                        },
+                        "Collect_PackScan_WeeklyReset": {
+                            "enabled": false
                         }
                     },
                     "option": [

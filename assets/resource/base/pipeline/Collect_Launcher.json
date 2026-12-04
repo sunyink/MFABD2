@@ -497,7 +497,7 @@
         "focus": "CM.L.生活玩法游戏卡带集"
     },
     "Collect_QuickCart_WeeklyPack_OcrCheck": {
-        "desc": "每周奖励页签选中态色核：选中后文字变白加粗，未选中为灰。",
+        "desc": "每周奖励页签选中态色核：选中后文字变白加粗，未选中为灰。重选页签时经退出锚退栈；首次选中才推左端、初始化扫描。命中即给 QC_Weekly_TabSet +1，表示本页签已选好，挡住 Collect_PackScan_WeeklyReset 重复复位；进卡时清零。",
         "recognition": "ColorMatch",
         "roi": "Collect_QuickCart_SelectType_WeeklyPack",
         "lower": [
@@ -511,13 +511,20 @@
             255
         ],
         "count": 150,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "QC_Weekly_TabSet",
+            "value": 1
+        },
         "next": [
+            "[Anchor]PackScan_ReselectExit",
             "Collect_PackScroll_ToLeftEnd"
         ],
         "focus": "CM.L.每周奖励-卡带调取完毕"
     },
     "Collect_QuickCart_StoryPack_OcrCheck": {
-        "desc": "确认分类已选中，再把列表推到最左端；之后重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",
+        "desc": "确认分类已选中；重开列表点回页签时经退出锚点退栈续扫，否则先把列表推到最左端、再进入本类扫描初始化。",
         "recognition": "ColorMatch",
         "roi": "Collect_QuickCart_SelectType_StoryPack",
         "lower": [
@@ -532,12 +539,13 @@
         ],
         "count": 200,
         "next": [
+            "[Anchor]PackScan_ReselectExit",
             "Collect_PackScroll_ToLeftEnd"
         ],
         "focus": "CM.L.剧情-卡带调取完毕"
     },
     "Collect_QuickCart_CharacterPack_OcrCheck": {
-        "desc": "确认分类已选中，再把列表推到最左端；之后重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",
+        "desc": "确认分类已选中；重开列表点回页签时经退出锚点退栈续扫，否则先把列表推到最左端、再进入本类扫描初始化。",
         "recognition": "ColorMatch",
         "roi": "Collect_QuickCart_SelectType_CharacterPack",
         "lower": [
@@ -552,6 +560,7 @@
         ],
         "count": 300,
         "next": [
+            "[Anchor]PackScan_ReselectExit",
             "Collect_PackScroll_ToLeftEnd"
         ],
         "focus": "CM.L.角色-卡带调取完毕"
@@ -617,7 +626,7 @@
         "focus": "CM.L.生活玩法-卡带调取完毕"
     },
     "Collect_PackScroll_ToLeftEnd": {
-        "desc": "把卡带列表推到最左端再开扫：游戏打开列表或切页签时会自动滚到当前所在的卡，不推回去，当前卡左边的卡这一轮都扫不到。往右连划三次，约合 23 张卡；已在最左端时多划只会回弹。重开列表时也经过这里，后面按滑动预算补滑才能从左端算起。",
+        "desc": "本类首次开扫前把卡带列表推到最左端：游戏开列表、切页签会自动滚到当前所在的卡，不推回去当前卡左边的卡就看不到。往右连划三次，约合 23 张卡；已在最左端时多划只会回弹。只在首次选页签时走：重开列表点回页签时左边的卡这一轮已处理过，每周奖励页采完的卡还会直接移出，不必再推（12-04 用户裁决）。",
         "pre_delay": 0,
         "action": "Swipe",
         "begin": [
@@ -646,7 +655,6 @@
         },
         "post_delay": 0,
         "next": [
-            "[Anchor]PackScan_ReselectExit",
             "Collect_PackScan_ResetBudget"
         ],
         "focus": "CM.L.列表推到最左端"
@@ -793,7 +801,7 @@
         ]
     },
     "Collect_PackScan_Prepare": {
-        "desc": "返回选卡列表：列表已开时保留页位；确实需要重新打开时才清本次已滑计数。 | 动作是库存记账的吸取换日切点：吸取次数随 09:00 KST 刷新，每次回选卡列表（换卡）时，上一次记账盘点之后跨过了游戏日就全盘一次，之后的卡算新的一天（U82-4）；没跨日什么都不做。盘了列表会被关掉，由 next 末位的 OpenList 重开。",
+        "desc": "返回选卡列表：采完一张卡后列表已被成功收尾调出时，先经 Collect_PackScan_WeeklyReset 复位到每周奖励；列表已开且页签未被换过时保留页位；确实需要重新打开时才清本次已滑计数。 | 动作是库存记账的吸取换日切点：吸取次数随 09:00 KST 刷新，每次回选卡列表（换卡）时，上一次记账盘点之后跨过了游戏日就全盘一次，之后的卡算新的一天（U82-4）；没跨日什么都不做。盘了列表会被关掉，由 next 末位的 OpenList 重开。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "LedgerPoint",
@@ -804,6 +812,7 @@
         "post_delay": 0,
         "timeout": 5000,
         "next": [
+            "[JumpBack]Collect_PackScan_WeeklyReset",
             "Collect_PackScan_ListReady",
             "[JumpBack]Collect_PackScan_OpenList"
         ],
@@ -813,7 +822,7 @@
         ]
     },
     "Collect_PackScan_OpenList": {
-        "desc": "重开列表并点回本类页签：重开后游戏选中的是当前所在卡带的类别，不一定是正在扫的这一类。经回入锚重走本类准备、选页签与色核，色核后由退出锚点退栈；列表回到最左端，先清本次计数，目标滑动预算保留。未设回入锚时由末项「列表已开」直接退栈。",
+        "desc": "重开列表并点回本类页签：重开后游戏选中的是当前所在卡带的类别，不一定是正在扫的这一类。经回入锚重走本类准备、选页签与色核，色核后由退出锚点退栈；先清本次计数，列表停在游戏滚到的当前卡处、目标滑动预算归零（见 Collect_PackScan_ReselectDone）。未设回入锚时由末项「列表已开」直接退栈。",
         "recognition": "Or",
         "any_of": [
             "Global_QuickCart_MenuReset"
@@ -837,10 +846,50 @@
         ]
     },
     "Collect_PackScan_ReselectDone": {
-        "desc": "重开列表后本类页签已选中，退栈回 Collect_PackScan_Prepare 续扫；不经 Collect_PackScan_ResetBudget，目标滑动预算保留。",
+        "desc": "重选页签后从游戏滚到的位置续扫，退栈回 Collect_PackScan_Prepare | 重开列表或采完回列表时，游戏会滚到当前所在的卡，它左边的卡这一轮已处理过（每周奖励页采完的卡还会直接移出），所以不推左端、目标滑动预算归零，免得按旧预算再往右补滑而漏掉中间的卡。由退出锚 PackScan_ReselectExit 指来，设锚的是重开列表 Collect_PackScan_OpenList 与采完回列表复位 Collect_PackScan_WeeklyReset。",
         "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "RestorePipeline",
+        "custom_action_param": {
+            "target": "Collect_PackScroll_Restore"
+        },
+        "anchor": {
+            "PackScroll_Next": "Collect_PackScroll_ToPage2"
+        },
         "post_delay": 0,
         "focus": "CM.L.重开列表后已点回本类页签"
+    },
+    "Collect_PackScan_WeeklyReset": {
+        "desc": "采完一张卡回到列表后复位到「每周奖励」 | 成功收尾会自己调出列表，游戏调出时选中当前卡所在类别并滚到当前卡；本节点在列表已开、且自上次进卡后还没重选过每周奖励页签时命中，设好退出锚后走每周奖励的准备、选页签、色核，由 Collect_PackScan_ReselectDone 退栈回 Collect_PackScan_Prepare 续扫，从游戏滚到的位置开始、目标滑动预算归零。闸门标签 QC_Weekly_TabSet：每周奖励色核与本节点各 +1，进卡时 Collect_Pack_Prepare 清零。调试直采不走每周奖励页，由 interface 关闭本入口。",
+        "enabled": true,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "WeeklyTabStale",
+                "recognition": "Custom",
+                "custom_recognition": "CheckTag",
+                "custom_recognition_param": {
+                    "tag": "QC_Weekly_TabSet",
+                    "max": 1
+                }
+            },
+            "Global_QuickCart_MenuReset_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "UpdateTag",
+        "custom_action_param": {
+            "tag": "QC_Weekly_TabSet",
+            "value": 1
+        },
+        "anchor": {
+            "PackScan_ReselectExit": "Collect_PackScan_ReselectDone"
+        },
+        "post_delay": 0,
+        "next": [
+            "Collect_WeeklyPack_PrepareScan"
+        ],
+        "focus": "CM.L.采完回列表-复位到每周奖励"
     },
     "Collect_PackScan_ListReady": {
         "desc": "确认列表已开，必要时开启战场奖励显示，再等待徽章形状出现。",
@@ -1666,7 +1715,7 @@
         "focus": "CM.L.达到翻页上限，结束当前类别"
     },
     "Collect_Pack_Prepare": {
-        "desc": "仅在真正选中具名卡后复位本次IM尝试标签；保留已确认完成的S06分层进度。",
+        "desc": "仅在真正选中具名卡后复位本次IM尝试标签；保留已确认完成的S06分层进度。同时清 QC_Weekly_TabSet：进卡后再回列表，游戏会换到当前卡所在页签，需要重新复位到每周奖励。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ResetTag",
@@ -1674,7 +1723,8 @@
             "tags": [
                 "IM_Skill_OnlyOnec",
                 "IM_Skill_1",
-                "IM_Skill_End"
+                "IM_Skill_End",
+                "QC_Weekly_TabSet"
             ]
         },
         "post_delay": 0,
@@ -2852,7 +2902,7 @@
         ]
     },
     "Collect_Pack_Click": {
-        "desc": "可复用地点击已决定卡带 | 进卡时清两个路由锚点：ExplorationBoard_Arrived（寻路回阵告示板分支）；AreaMap_Return（套利借选图传送时由 Arbitrage_OperationsMain_Sandplay 设、Collect_TargetMap1-2 消费，采集从不设，这里在流程开头再清一次作双保险）。",
+        "desc": "可复用地点击已决定卡带 | 进卡时清两个路由锚点：ExplorationBoard_Arrived（寻路回阵告示板分支）；AreaMap_Return（套利借选图传送时由 Arbitrage_OperationsMain_Sandplay 设、Collect_TargetMap1-2 消费，采集从不设，这里在流程开头再清一次作双保险）。 IntSubMenu_ErrReturn（折叠子菜单点不动后的重试去处，S18 回程等设）也在这里清，免得上一张卡失败时留下的去处被下一张卡用到。",
         "recognition": "Or",
         "any_of": [
             "Collect_QuickCart_Menu"
@@ -2867,7 +2917,8 @@
         ],
         "anchor": {
             "ExplorationBoard_Arrived": "",
-            "AreaMap_Return": ""
+            "AreaMap_Return": "",
+            "IntSubMenu_ErrReturn": ""
         },
         "post_delay": 5000,
         "next": [

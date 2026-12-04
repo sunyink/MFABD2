@@ -159,8 +159,40 @@ class StaticWiringTests(unittest.TestCase):
                 self.assertEqual(self.d[exit_node]["next"], ["[Anchor]PackScan_End"])
                 self.assertNotIn("custom_action", self.d[exit_node])
 
+    def test_card_return_resets_to_weekly_tab(self):
+        """2026-12-04:成功收尾自己调出列表，游戏会选中当前卡所在类别；回 Prepare 时先复位到每周奖励再续扫。"""
+        entry_name = "Collect_PackScan_WeeklyReset"
+        tag = "QC_Weekly_TabSet"
+        prepare = self.d["Collect_PackScan_Prepare"]
+        self.assertEqual(prepare["next"][0], f"[JumpBack]{entry_name}")
+        self.assertIn("Collect_PackScan_ListReady", prepare["next"])
+
+        entry = self.d[entry_name]
+        self.assertIs(entry.get("enabled"), True)
+        self.assertEqual(entry["recognition"], "And")
+        gate, list_open = entry["all_of"]
+        self.assertEqual(gate["custom_recognition"], "CheckTag")
+        self.assertEqual(gate["custom_recognition_param"], {"tag": tag, "max": 1})
+        self.assertEqual(list_open, "Global_QuickCart_MenuReset_Ocr")
+        # 自身也置闸门：即便色核失败，这一轮也不会反复命中
+        self.assertEqual(entry["custom_action_param"], {"tag": tag, "value": 1})
+        self.assertEqual(entry["anchor"], {"PackScan_ReselectExit": "Collect_PackScan_ReselectDone"})
+        self.assertEqual(entry["next"], ["Collect_WeeklyPack_PrepareScan"])
+
+        # 首次选页签、重开列表点回、本组复位都经过每周奖励色核，由它置闸门
+        check = self.d["Collect_QuickCart_WeeklyPack_OcrCheck"]
+        self.assertEqual(check["custom_action"], "UpdateTag")
+        self.assertEqual(check["custom_action_param"], {"tag": tag, "value": 1})
+        # 进卡清闸门
+        self.assertIn(tag, self.d["Collect_Pack_Prepare"]["custom_action_param"]["tags"])
+
+        option = json.loads((ROOT / INTERFACE).read_text(encoding="utf-8"))["option"]["采集卡带调试直采"]
+        cases = {c["name"]: c["pipeline_override"] for c in option["cases"]}
+        self.assertEqual(cases["No"][entry_name], {"enabled": True})
+        self.assertEqual(cases["Yes"][entry_name], {"enabled": False})
+
     def test_reopen_list_reselects_current_category(self):
-        """重开列表后经本类准备节点点回页签；色核由退出锚点退栈，不清目标滑动预算。"""
+        """重开列表后经本类准备节点点回页签；色核由退出锚点退栈，不推左端、目标滑动预算归零（12-04 用户裁决）。"""
         open_list = self.d["Collect_PackScan_OpenList"]
         # 回入锚不能加 [JumpBack]：准备节点必中，退栈回来会再次命中而死循环。
         self.assertEqual(
@@ -176,7 +208,10 @@ class StaticWiringTests(unittest.TestCase):
         done = self.d["Collect_PackScan_ReselectDone"]
         self.assertEqual(done.get("recognition", "DirectHit"), "DirectHit")
         self.assertNotIn("next", done)
-        self.assertNotIn("action", done)
+        # 游戏重开列表会滚到当前卡，左边的卡已处理过；按旧预算再补滑会漏掉中间的卡，所以重选后预算归零。
+        self.assertEqual(done["custom_action"], "RestorePipeline")
+        self.assertEqual(done["custom_action_param"], {"target": "Collect_PackScroll_Restore"})
+        self.assertEqual(done["anchor"], {"PackScroll_Next": "Collect_PackScroll_ToPage2"})
 
         budget = self.d["Collect_PackScan_ResetBudget"]
         self.assertEqual(budget["custom_action"], "RestorePipeline")
@@ -187,10 +222,14 @@ class StaticWiringTests(unittest.TestCase):
         for pack in ("WeeklyPack", "StoryPack", "CharacterPack"):
             with self.subTest(pack=pack):
                 check = self.d[f"Collect_QuickCart_{pack}_OcrCheck"]
-                # 色核之后先把列表推回最左端：游戏开列表、切页签会自动滚到当前所在的卡。
-                self.assertNotIn("action", check)
+                # 重选页签先走退出锚退栈；首次选页签才推左端（游戏开列表、切页签会自动滚到当前所在的卡）。
+                # 色核不动画面；每周奖励色核只额外置复位闸门标签
+                if pack == "WeeklyPack":
+                    self.assertEqual(check["custom_action"], "UpdateTag")
+                else:
+                    self.assertNotIn("action", check)
                 self.assertNotIn("anchor", check)
-                self.assertEqual(check["next"], ["Collect_PackScroll_ToLeftEnd"])
+                self.assertEqual(check["next"], ["[Anchor]PackScan_ReselectExit", "Collect_PackScroll_ToLeftEnd"])
 
         to_left = self.d["Collect_PackScroll_ToLeftEnd"]
         self.assertEqual(to_left["action"], "Swipe")
@@ -198,8 +237,31 @@ class StaticWiringTests(unittest.TestCase):
         self.assertLess(to_left["begin"][0], to_left["end"][0])
         self.assertGreaterEqual(to_left.get("repeat", 1), 3)
         self.assertNotIn("anchor", to_left)
-        # 预算归零只能在退出锚之后，否则重开列表会丢掉页位。
-        self.assertEqual(to_left["next"], ["[Anchor]PackScan_ReselectExit", "Collect_PackScan_ResetBudget"])
+        # 推左端只在首次开扫：之后直接初始化本类扫描。
+        self.assertEqual(to_left["next"], ["Collect_PackScan_ResetBudget"])
+
+    def test_card_exit_guards_1204(self):
+        """12-04 ADB 试跑：S18 回程子菜单点不动要回箱庭重试；重叠三角只在区域地图上认，失败收尾退栈后不许在卡带列表上误点。"""
+        nav = json.loads((ROOT / "assets/resource/base/pipeline/Collect_Navigation.json").read_text(encoding="utf-8"))
+        ret = nav["Collect_S18_ReturnOnce"]
+        self.assertEqual(ret["anchor"], {"IntSubMenu_ErrReturn": "Collect_S18_Return_OpenMap"})
+        self.assertLessEqual(nav["Collect_S18_Return_OpenMap"]["max_hit"], 3)
+        # 繁体客户端儿童房叫「孩子們的房間」（12-04 PC 实机），简繁原名都要认，不做字形转换
+        import re
+        nursery = nav["Collect_S18_Return_Nursery"]["expected"]
+        for title, hit in (("安全儿童房", True), ("安全孩子們的房間", True), ("戰鬥I科庫托斯聖域出现暗屬性怪物", False), ("安全記憶岔路", False)):
+            self.assertEqual(any(re.search(e, title) for e in nursery), hit, title)
+        # 进卡清掉上一张卡留下的重试去处
+        self.assertEqual(self.d["Collect_Pack_Click"]["anchor"].get("IntSubMenu_ErrReturn"), "")
+
+        ov = nav["Collect_ClickTelepor_Abnormal_Overlap"]
+        self.assertEqual(ov["recognition"], "And")
+        # 三角特征太泛，另借区域地图标题「移动魔法阵」正向限定在传送地图上（用户 12-04 改）
+        self.assertEqual(ov["all_of"], ["Rec_Collect_OverlapArrow_Tpl", "Collect_OperationsMain_ToAreaMap"])
+        # PC 只换模板，换到 Rec_ 上；覆盖包里本节点不能再写 template（And 不认）
+        pc = json.loads((ROOT / "assets/resource/pc/pipeline/Collect_Navigation.json").read_text(encoding="utf-8"))
+        self.assertNotIn("template", pc["Collect_ClickTelepor_Abnormal_Overlap"])
+        self.assertIn("template", pc["Rec_Collect_OverlapArrow_Tpl"])
 
     def test_only_once_stops_after_success_and_disable(self):
         """单卡模式仍先写完成记录、落盘这张卡的掉落、禁用当前卡，随后才写每周一次记录并停止。"""
@@ -770,6 +832,19 @@ class GateStateMachineTests(unittest.TestCase):
         argv = types.SimpleNamespace(
             custom_action_param=json.dumps({"tag": tag, "value": value}))
         return act.run(None, argv)
+
+    def test_card_return_weekly_gate(self):
+        """采完回列表复位闸门:初选后关、进卡清零后开、复位入口与色核各 +1 后再关。"""
+        tag = "QC_Weekly_TabSet"
+        self._update_tag(tag)                      # 首次选中每周奖励(色核)
+        self.assertFalse(self._check_tag(tag, 1))
+        self.c.ResetTag().run(None, types.SimpleNamespace(
+            custom_action_param=json.dumps({"tags": [tag]})))  # 进卡(Collect_Pack_Prepare)
+        self.assertTrue(self._check_tag(tag, 1))
+        self._update_tag(tag)                      # 复位入口自身
+        self.assertFalse(self._check_tag(tag, 1))
+        self._update_tag(tag)                      # 色核
+        self.assertFalse(self._check_tag(tag, 1))
 
     def _reset_all(self):
         act = self.c.ResetTag()
