@@ -321,11 +321,39 @@
             "Sub_HomePage_GA_Bright_Clr"
         ],
         "next": [
+            "GachaADV_Daily_MarkKept",
             "[JumpBack]GachaADV_Daily_MarkComplete",
             "GachaADV_Recheck",
             "GachaADV_Recheck_Quick",
             "Global_ToSandBox"
         ]
+    },
+    "GachaADV_Daily_MarkKept": {
+        "desc": "本游戏日已有一类卡池因「5星必出保留」整类跳过（Gacha_GuaranteeKept 有记录）：抽抽乐红点是故意留下的，不再进去补查，直接记当天完成后回箱庭。排在 MarkComplete 前面，免得红点恰好没了时重复记账。",
+        "max_hit": 1,
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "targets": [
+                {
+                    "card_name": "Gacha_GuaranteeKept",
+                    "cycle_type": "g_daily"
+                }
+            ],
+            "match": "all_done"
+        },
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Gacha_Daily",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_ToSandBox"
+        ],
+        "focus": "GA.本轮保留了保底,抽抽乐红点留着不再补查,当天完成已记录"
     },
     "GachaADV_Recheck": {
         "desc": "两类走完回到首页，抽抽乐图标还有红点：再进去，只走页签还有红点的那一类，整个任务最多补查 2 次。按固定格位顺序走时列表一滚就会漏池（11-19 PC 实机服装第 2 池），靠这里补。",
@@ -1176,6 +1204,7 @@
         ]
     },
     "GachaADV_Special_SaveGuaranteed": {
+        "desc": "卡池页读到保底 99/100 就不抽：同一类卡池（服装／装备各自）共用保底计数，这一类剩下的池子也都是 99，整类跳过——回首页退到 AREA*#_Enter，由 AREA*#_Post 接着走另一类。同时记下 Gacha_GuaranteeKept（按游戏日刷新），收尾走 GachaADV_Daily_MarkKept 不再补查，当天的每日结算也由 DailySettle_GuaranteeKept_Skip 拦下——一键进行会把这一发顺手抽掉。",
         "enabled": false,
         "recognition": "OCR",
         "roi": [
@@ -1206,10 +1235,28 @@
                 ""
             ]
         ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Gacha_GuaranteeKept",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
         "next": [
-            "[Anchor]GachaADV_NextPool"
+            "Global_ToHomePage"
         ],
-        "focus": "GAM.必中5星保留功能触发，无视并跳过此池免费抽"
+        "focus": {
+            "Node.Recognition.Succeeded": {
+                "content": "GAM.必中5星保留：这一类卡池保底已到99/100，今天这一类的免费抽全部跳过。代价：今天的「一键每日结算」也不执行（它会把这一发顺手抽掉），狩猎、餐馆营业额与常客、渔笼、助手、玩法奖励、任务奖励今天都不领。保底没抽掉、开关没关，之后每天都会这样。",
+                "display": [
+                    "log",
+                    "dialog",
+                    "notification"
+                ],
+                "trace": false
+            }
+        }
     },
     "GachaADV_Slip": {
         "desc": "下滑寻找免费抽卡",

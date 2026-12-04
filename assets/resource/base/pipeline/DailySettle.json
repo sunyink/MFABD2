@@ -1,11 +1,29 @@
 {
     "DailySettle_Start": {
-        "desc": "每日结算 task 入口：先排除 Agent 失联、留库存记账始标记，再打开每日结算页。",
+        "desc": "每日结算 task 入口：先排除 Agent 失联、留库存记账始标记；今天白嫖抽卡保留了 5 星保底就整个不跑，否则打开每日结算页。",
         "next": [
             "Env_AgentLost_Stop",
             "[JumpBack]Ledger_Begin_Daily",
+            "DailySettle_GuaranteeKept_Skip",
             "DailySettle_Open"
         ]
+    },
+    "DailySettle_GuaranteeKept_Skip": {
+        "desc": "本游戏日白嫖抽卡因「5星必出保留」留下了一类卡池的免费抽（Gacha_GuaranteeKept 有记录，由 GachaADV_Special_SaveGuaranteed 写）：一键进行会把它顺手抽掉，所以今天整个每日结算不跑，命中即退栈结束本任务。弹窗已在抽卡那边给过，这里只留日志。",
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "targets": [
+                {
+                    "card_name": "Gacha_GuaranteeKept",
+                    "cycle_type": "g_daily"
+                }
+            ],
+            "match": "all_done"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "DS.[WRN]今天白嫖抽卡保留了5星保底，每日结算不执行（一键进行会把它抽掉）：狩猎、餐馆、渔笼、助手、玩法与任务奖励今天都没领"
     },
     "DailySettle_Open": {
         "desc": "打开每日结算页并停在「每日结算」页签 | 已在页签内直接往下走；停在「挑战玩法」页签先点回；在主页点左侧入口；都不是先回主页。",
