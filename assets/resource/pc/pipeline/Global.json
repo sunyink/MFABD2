@@ -42,6 +42,7 @@
             "Global_ToHomePage_Enter",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]StartGame_7dAD_Check",
+            "[JumpBack]StartGame_PackAD_Check",
             "[JumpBack]Global_ToHomePage_TapScreen_PC",
             "[JumpBack]StartGame_AbnormalBattle_Check",
             "Global_ToHomePage_Reset"

@@ -130,6 +130,7 @@
             "Global_ToHomePage_Enter",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]StartGame_7dAD_Check",
+            "[JumpBack]StartGame_PackAD_Check",
             "[JumpBack]StartGame_AbnormalBattle_Check",
             "Global_ToHomePage_Reset"
         ],
@@ -168,6 +169,7 @@
         "next": [
             "Global_ToHomePage_Enter",
             "Global_ToHomePage_HomeButton",
+            "[JumpBack]StartGame_PackAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "on_error": [
@@ -191,6 +193,7 @@
             "Global_ToHomePage_HomeButton",
             "[JumpBack]Arbitrage_Merchant_Close_Ck",
             "[JumpBack]StartGame_AbnormalBattle_Check",
+            "[JumpBack]StartGame_PackAD_Check",
             "Global_ToHomePage_Reset",
             "[JumpBack]Global_ToHomePage_Else",
             "[JumpBack]Global_WaitingForLoading",
@@ -275,6 +278,7 @@
         "next": [
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
             "Global_ToSandBox_Enter",
+            "[JumpBack]StartGame_PackAD_Check",
             "Global_ToSandBox_Reset",
             "[JumpBack]Global_WaitingForLoading"
         ],
@@ -311,6 +315,7 @@
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
             "Global_ToSandBox_Enter",
+            "[JumpBack]StartGame_PackAD_Check",
             "Global_ToSandBox_Reset"
         ],
         "on_error": [

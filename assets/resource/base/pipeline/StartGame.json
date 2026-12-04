@@ -676,6 +676,44 @@
         ],
         "post_delay": 1000
     },
+    "StartGame_PackAD_Check": {
+        "desc": "限时礼包关闭时的二次确认框：标题「关闭弹窗」和「确认」键都在才点「确认」 | 回大厅时会弹「MEGA SALE 首次倒数」这类限时礼包，点它左上返回只会弹出这个确认框；框上再点返回等于取消，又回到礼包，复位链在两个画面间来回点到超时（2026-12-04 ADB 全局跑 22:06 起空转十余分钟）。所以挂在回主页、回箱庭点返回的那一项之前。只认「确认」一颗：取消在它左边、购买键在礼包本体下方，都不在 roi 内。两端一套 roi（ADB 简体现场图 2026-12-03 12:05：标题约 593–688×283–308、确认键 644–772×414–450；PC 繁体现场图 12:03：标题约 580–700×296–318、确认键 643–750×405–435）。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "PackAD_Title",
+                "recognition": "OCR",
+                "roi": [
+                    520,
+                    265,
+                    240,
+                    65
+                ],
+                "expected": [
+                    "关闭弹窗",
+                    "關閉快顯視窗"
+                ]
+            },
+            {
+                "sub_name": "PackAD_ConfirmBtn",
+                "recognition": "OCR",
+                "roi": [
+                    645,
+                    395,
+                    140,
+                    60
+                ],
+                "expected": [
+                    "^确认$",
+                    "^確認$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000,
+        "focus": "SM.关掉限时礼包弹窗（确认关闭）"
+    },
     "StartGame_SandPlayPage": {
         "desc": "识别右下奔跑图标-章节主页",
         "recognition": "TemplateMatch",
