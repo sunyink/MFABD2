@@ -511,5 +511,17 @@
             "Redemption_Evil_Redemption_JustFree_Err"
         ],
         "focus": "REM.免费钥匙已耗尽(战斗按钮置灰),安全退出"
+    },
+    "Redemption_Daily_Switch": {
+        "desc": "PC:#624 肉鸽进卡经 Battleplay_Prep 清复位命中计数。",
+        "next": [
+            "Redemption_Mapck",
+            "[JumpBack]Redemption_Evil_Settlement",
+            "[JumpBack]StartGame_Special",
+            "[JumpBack]PVP_PerOperationsMain_Error",
+            "[JumpBack]Global_BackToQC_Battleplay_Prep",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Global_ToSandBox"
+        ]
     }
 }

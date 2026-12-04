@@ -726,5 +726,14 @@
         ],
         "inverse": true,
         "focus": "DM.PC.收尾归位完成"
+    },
+    "Daily_Square_Hub": {
+        "desc": "PC:#624 广场进卡经 Lifeplay_Prep 清复位命中计数。",
+        "next": [
+            "Daily_FantasiaSquare",
+            "[JumpBack]Global_BackToQC_Lifeplay_Prep",
+            "[JumpBack]Global_ToSandBox",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
     }
 }

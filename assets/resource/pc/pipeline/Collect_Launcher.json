@@ -14,49 +14,73 @@
         ]
     },
     "Collect_QuickCart_SelectType_StoryPack": {
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "roi": [
             15,
             530,
             1105,
             80
         ],
-        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
+        "expected": [
+            "剧情游戏卡带",
+            "剧情游戏卡",
+            "故事遊戲卡帶",
+            "故事遊戲卡"
+        ]
     },
     "Collect_QuickCart_SelectType_CharacterPack": {
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "roi": [
             15,
             530,
             1105,
             80
         ],
-        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
+        "expected": [
+            "角色游戏卡带",
+            "角色游戏卡",
+            "角色遊戲卡帶",
+            "角色遊戲卡"
+        ]
     },
     "Collect_QuickCart_SelectType_EventPack": {
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "roi": [
             15,
             530,
             1105,
             80
         ],
-        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
+        "expected": [
+            "活动游戏卡带",
+            "活动游戏卡",
+            "活動遊戲卡帶",
+            "活動遊戲卡"
+        ]
     },
     "Collect_QuickCart_SelectType_ManagerPack": {
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "roi": [
             15,
             530,
             1105,
             80
         ],
-        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
+        "expected": [
+            "店长游戏卡带",
+            "店长游戏卡",
+            "店長遊戲卡帶",
+            "店長遊戲卡"
+        ]
     },
     "Collect_QuickCart_SelectType_BattleplayPack": {
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "roi": [
             15,
             530,
             1105,
             80
         ],
-        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "expected": [
             "战斗玩法游戏卡带",
             "战斗玩法游戏卡",
@@ -67,13 +91,13 @@
         ]
     },
     "Collect_QuickCart_SelectType_LifeplayPack": {
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "roi": [
             15,
             530,
             1105,
             80
         ],
-        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
         "expected": [
             "生活玩法游戏卡带",
             "生活玩法游戏卡",

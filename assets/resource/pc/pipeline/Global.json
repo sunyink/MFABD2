@@ -607,34 +607,102 @@
         "desc": "[识别]转场等待03,大色块-黑"
     },
     "Global_QuickCart_SwipTo_2P": {
+        "desc": "PC:#624 无界自环→加max_hit;滑不到第二页时有限次后交还上层Anc/超时路径。",
         "max_hit": 8,
-        "focus": "GO.快速卡带复位-PC限滑(防死循环)",
-        "desc": "PC:#624 无界自环→加max_hit;滑不到第二页时有限次后交还上层Anc/超时路径。"
+        "focus": "GO.快速卡带复位-PC限滑(防死循环)"
     },
     "Global_QuickCart_SwipTo_2P_Enter": {
+        "desc": "PC:#624 第二页不止活动;滑到位后战斗/生活页签也应算Enter成功,避免只认EventPack导致继续空滑。",
         "any_of": [
             "Collect_QuickCart_SelectType_EventPack",
             "Collect_QuickCart_SelectType_BattleplayPack",
             "Collect_QuickCart_SelectType_LifeplayPack"
+        ]
+    },
+    "Global_BackToQC_Battleplay_Prep": {
+        "desc": "PC:#624 进入战斗玩法复位前清 Anc/SwipTo 命中计数;不在 Anc 自环内清,保留单次复位限次。",
+        "recognition": "DirectHit",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Global_BackToQC_Battleplay_Anc",
+                "Global_BackToQC_Lifeplay_Anc",
+                "Global_BackToQC_Event_Anc",
+                "Global_QuickCart_SwipTo_2P"
+            ]
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Global_BackToQC_Battleplay_Anc"
         ],
-        "desc": "PC:#624 第二页不止活动;滑到位后战斗/生活页签也应算Enter成功,避免只认EventPack导致继续空滑。"
+        "focus": "GO.快速卡带复位预算清零(PC)"
+    },
+    "Global_BackToQC_Lifeplay_Prep": {
+        "desc": "PC:#624 同 Battleplay_Prep,生活玩法入口。",
+        "recognition": "DirectHit",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Global_BackToQC_Battleplay_Anc",
+                "Global_BackToQC_Lifeplay_Anc",
+                "Global_BackToQC_Event_Anc",
+                "Global_QuickCart_SwipTo_2P"
+            ]
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Global_BackToQC_Lifeplay_Anc"
+        ],
+        "focus": "GO.快速卡带复位预算清零(PC)"
+    },
+    "Global_BackToQC_Event_Prep": {
+        "desc": "PC:#624 同 Battleplay_Prep,活动页签入口。",
+        "recognition": "DirectHit",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Global_BackToQC_Battleplay_Anc",
+                "Global_BackToQC_Lifeplay_Anc",
+                "Global_BackToQC_Event_Anc",
+                "Global_QuickCart_SwipTo_2P"
+            ]
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Global_BackToQC_Event_Anc"
+        ],
+        "focus": "GO.快速卡带复位预算清零(PC)"
     },
     "Global_BackToQC_Battleplay_Anc": {
+        "desc": "PC:#624 Anc无界重试;限3次后失败退出,避免周常/采集整段卡死。",
         "max_hit": 3,
-        "focus": "GO.快速卡带复位开始(PC限次)",
-        "desc": "PC:#624 Anc无界重试;限3次后失败退出,避免周常/采集整段卡死。"
+        "focus": "GO.快速卡带复位开始(PC限次)"
     },
     "Global_BackToQC_Lifeplay_Anc": {
+        "desc": "PC:#624 同Battleplay_Anc限次。",
         "max_hit": 3,
-        "focus": "GO.快速卡带复位开始(PC限次)",
-        "desc": "PC:#624 同Battleplay_Anc限次。"
+        "focus": "GO.快速卡带复位开始(PC限次)"
+    },
+    "Global_BackToQC_Event_Anc": {
+        "desc": "PC:#624 同Battleplay_Anc:活动复位也限次,避免OCR反复失败时空转。",
+        "max_hit": 3,
+        "focus": "GO.快速卡带复位开始(PC限次)"
     },
     "Global_BackToQC_SelectBattleplay": {
-        "post_delay": 800,
-        "desc": "PC:点页签后略加等待再色核,减少动画未稳误判。"
+        "desc": "PC:点页签后略加等待再色核,减少动画未稳误判。",
+        "post_delay": 800
     },
     "Global_BackToQC_SelectLifeplay": {
-        "post_delay": 800,
-        "desc": "PC:同SelectBattleplay。"
+        "desc": "PC:同SelectBattleplay。",
+        "post_delay": 800
     }
 }

@@ -370,6 +370,7 @@
     },
     "Collect_QuickCart_SelectType_StoryPack": {
         "desc": "快速UI,点击剧情游戏卡",
+        "desc": " | 补「…卡带」整词,避免精确匹配失败。",
         "recognition": "OCR",
         "roi": [
             36,
@@ -378,7 +379,9 @@
             63
         ],
         "expected": [
+            "剧情游戏卡带",
             "剧情游戏卡",
+            "故事遊戲卡帶",
             "故事遊戲卡"
         ],
         "action": "Click",
@@ -390,6 +393,7 @@
         "focus": "CM.L.剧情游戏卡带集"
     },
     "Collect_QuickCart_SelectType_CharacterPack": {
+        "desc": " | 补「…卡带」整词。",
         "recognition": "OCR",
         "roi": [
             36,
@@ -398,7 +402,9 @@
             63
         ],
         "expected": [
+            "角色游戏卡带",
             "角色游戏卡",
+            "角色遊戲卡帶",
             "角色遊戲卡"
         ],
         "action": "Click",
@@ -410,6 +416,7 @@
         "focus": "CM.L.角色游戏卡带集"
     },
     "Collect_QuickCart_SelectType_EventPack": {
+        "desc": " | 补「…卡带」整词。",
         "recognition": "OCR",
         "roi": [
             36,
@@ -418,7 +425,9 @@
             63
         ],
         "expected": [
+            "活动游戏卡带",
             "活动游戏卡",
+            "活動遊戲卡帶",
             "活動遊戲卡"
         ],
         "action": "Click",
@@ -430,6 +439,7 @@
         "focus": "CM.L.活动游戏卡带集"
     },
     "Collect_QuickCart_SelectType_ManagerPack": {
+        "desc": " | 补「…卡带」整词。",
         "recognition": "OCR",
         "roi": [
             36,
@@ -438,7 +448,9 @@
             63
         ],
         "expected": [
+            "店长游戏卡带",
             "店长游戏卡",
+            "店長遊戲卡帶",
             "店長遊戲卡"
         ],
         "action": "Click",
@@ -450,6 +462,7 @@
         "focus": "CM.L.店长游戏卡带集"
     },
     "Collect_QuickCart_SelectType_BattleplayPack": {
+        "desc": " | OCR常见整词「…游戏卡带」,补全expected避免精确匹配失败。",
         "recognition": "OCR",
         "roi": [
             36,
@@ -471,10 +484,10 @@
             "Collect_QuickCart_BattleplayPack_OcrCheck",
             "Collect_QuickCart_SelectType_BattleplayPack"
         ],
-        "focus": "CM.L.战斗玩法游戏卡带集",
-        "desc": " | OCR常见整词「…游戏卡带」,补全expected避免精确匹配失败。"
+        "focus": "CM.L.战斗玩法游戏卡带集"
     },
     "Collect_QuickCart_SelectType_LifeplayPack": {
+        "desc": " | 同Battleplay:补「…卡带」整词。",
         "recognition": "OCR",
         "roi": [
             36,
@@ -495,8 +508,7 @@
             "Collect_QuickCart_LifeplayPack_OcrCheck",
             "Collect_QuickCart_SelectType_LifeplayPack"
         ],
-        "focus": "CM.L.生活玩法游戏卡带集",
-        "desc": " | 同Battleplay:补「…卡带」整词。"
+        "focus": "CM.L.生活玩法游戏卡带集"
     },
     "Collect_QuickCart_StoryPack_OcrCheck": {
         "desc": "确认分类已选中；重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",

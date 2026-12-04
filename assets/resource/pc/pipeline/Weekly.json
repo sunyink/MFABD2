@@ -144,5 +144,12 @@
             "Weekly_LastNight_GoTo"
         ],
         "focus": "W.周常链超时!回主页重试"
+    },
+    "Weekly_LastNight_GoTo": {
+        "desc": "PC:#624 经 Prep 清复位命中计数后再进 Battleplay_Anc,避免同任务多次复位串台。",
+        "next": [
+            "Global_BackToQC_Battleplay_Prep",
+            "[JumpBack]Global_ToSandBox"
+        ]
     }
 }
