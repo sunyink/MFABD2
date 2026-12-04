@@ -458,8 +458,12 @@
             63
         ],
         "expected": [
+            "战斗玩法游戏卡带",
             "战斗玩法游戏卡",
-            "戰鬥遊戲卡"
+            "战斗玩法",
+            "戰鬥玩法遊戲卡帶",
+            "戰鬥遊戲卡",
+            "戰鬥玩法"
         ],
         "action": "Click",
         "post_delay": 500,
@@ -467,7 +471,8 @@
             "Collect_QuickCart_BattleplayPack_OcrCheck",
             "Collect_QuickCart_SelectType_BattleplayPack"
         ],
-        "focus": "CM.L.战斗玩法游戏卡带集"
+        "focus": "CM.L.战斗玩法游戏卡带集",
+        "desc": " | OCR常见整词「…游戏卡带」,补全expected避免精确匹配失败。"
     },
     "Collect_QuickCart_SelectType_LifeplayPack": {
         "recognition": "OCR",
@@ -478,7 +483,10 @@
             63
         ],
         "expected": [
+            "生活玩法游戏卡带",
             "生活玩法游戏卡",
+            "生活玩法",
+            "生活玩法遊戲卡帶",
             "生活遊戲卡"
         ],
         "action": "Click",
@@ -487,7 +495,8 @@
             "Collect_QuickCart_LifeplayPack_OcrCheck",
             "Collect_QuickCart_SelectType_LifeplayPack"
         ],
-        "focus": "CM.L.生活玩法游戏卡带集"
+        "focus": "CM.L.生活玩法游戏卡带集",
+        "desc": " | 同Battleplay:补「…卡带」整词。"
     },
     "Collect_QuickCart_StoryPack_OcrCheck": {
         "desc": "确认分类已选中；重开列表时经退出锚点退栈、保留目标滑动预算，否则进入本类扫描初始化。",

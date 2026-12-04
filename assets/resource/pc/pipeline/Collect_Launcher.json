@@ -16,49 +16,70 @@
     "Collect_QuickCart_SelectType_StoryPack": {
         "roi": [
             15,
-            563,
+            530,
             1105,
-            49
-        ]
+            80
+        ],
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
     },
     "Collect_QuickCart_SelectType_CharacterPack": {
         "roi": [
             15,
-            563,
+            530,
             1105,
-            49
-        ]
+            80
+        ],
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
     },
     "Collect_QuickCart_SelectType_EventPack": {
         "roi": [
             15,
-            563,
+            530,
             1105,
-            49
-        ]
+            80
+        ],
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
     },
     "Collect_QuickCart_SelectType_ManagerPack": {
         "roi": [
             15,
-            563,
+            530,
             1105,
-            49
-        ]
+            80
+        ],
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。"
     },
     "Collect_QuickCart_SelectType_BattleplayPack": {
         "roi": [
             15,
-            563,
+            530,
             1105,
-            49
+            80
+        ],
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
+        "expected": [
+            "战斗玩法游戏卡带",
+            "战斗玩法游戏卡",
+            "战斗玩法",
+            "戰鬥玩法遊戲卡帶",
+            "戰鬥遊戲卡",
+            "戰鬥玩法"
         ]
     },
     "Collect_QuickCart_SelectType_LifeplayPack": {
         "roi": [
             15,
-            563,
+            530,
             1105,
-            49
+            80
+        ],
+        "desc": "PC:页签文字基线约y548,原ROI y563裁掉半行导致OCR截断/失败;抬高至y530/h80。关联 #624。",
+        "expected": [
+            "生活玩法游戏卡带",
+            "生活玩法游戏卡",
+            "生活玩法",
+            "生活玩法遊戲卡帶",
+            "生活遊戲卡"
         ]
     },
     "Collect_QuickCart_EventPack_OcrCheck": {

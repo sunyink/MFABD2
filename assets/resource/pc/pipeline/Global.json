@@ -605,5 +605,36 @@
     },
     "Rec_「Global_WaitingForLoading」_05": {
         "desc": "[识别]转场等待03,大色块-黑"
+    },
+    "Global_QuickCart_SwipTo_2P": {
+        "max_hit": 8,
+        "focus": "GO.快速卡带复位-PC限滑(防死循环)",
+        "desc": "PC:#624 无界自环→加max_hit;滑不到第二页时有限次后交还上层Anc/超时路径。"
+    },
+    "Global_QuickCart_SwipTo_2P_Enter": {
+        "any_of": [
+            "Collect_QuickCart_SelectType_EventPack",
+            "Collect_QuickCart_SelectType_BattleplayPack",
+            "Collect_QuickCart_SelectType_LifeplayPack"
+        ],
+        "desc": "PC:#624 第二页不止活动;滑到位后战斗/生活页签也应算Enter成功,避免只认EventPack导致继续空滑。"
+    },
+    "Global_BackToQC_Battleplay_Anc": {
+        "max_hit": 3,
+        "focus": "GO.快速卡带复位开始(PC限次)",
+        "desc": "PC:#624 Anc无界重试;限3次后失败退出,避免周常/采集整段卡死。"
+    },
+    "Global_BackToQC_Lifeplay_Anc": {
+        "max_hit": 3,
+        "focus": "GO.快速卡带复位开始(PC限次)",
+        "desc": "PC:#624 同Battleplay_Anc限次。"
+    },
+    "Global_BackToQC_SelectBattleplay": {
+        "post_delay": 800,
+        "desc": "PC:点页签后略加等待再色核,减少动画未稳误判。"
+    },
+    "Global_BackToQC_SelectLifeplay": {
+        "post_delay": 800,
+        "desc": "PC:同SelectBattleplay。"
     }
 }
