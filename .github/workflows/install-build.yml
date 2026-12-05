@@ -798,6 +798,11 @@ jobs:
       run_id: ${{ steps.build.outputs.run_id }}
       identity: ${{ steps.build.outputs.identity }}
     steps:
+      # 只用到 scripts/dispatch_android.py（及它借用的 release_guard.py）；离线测试已在 install.yml 入口跑过。
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      # 派发 android.yml 并等这一条 run 跑完（保留安卓自己的构建计数）。新派发的 run 在各查询接口上
+      # 不是同时可见的，所以不用 gh run watch，由脚本自己轮询并容忍暂时查不到；原委见脚本开头。
       - name: Build signed Android APK
         id: build
         # 安卓现在有检查和构建两个作业；这里还要等待两个作业各自的排队时间。
@@ -809,37 +814,7 @@ jobs:
           SOURCE_REF: ${{ github.ref_name }}
           SOURCE_SHA: ${{ github.sha }}
           VERSION_TYPE: ${{ needs.meta.outputs.version_type }}
-        run: |
-          # CI 通道发的是测试身份（独立包名、独立签名，可与正式包共存）；
-          # 正式 / beta / alpha 一律用项目签名密钥与正式包名。
-          # 用 if 而不是 `[ ] && x=y`：后者在条件为假时退出码为 1，
-          # 而 Actions 的默认 shell 带 -e，会把整个步骤判成失败。
-          if [ "$VERSION_TYPE" = "ci" ]; then identity=ci; else identity=release; fi
-          # Keep android.yml's own build counter; wait for this exact dispatched run.
-          # Two things are load-bearing here, and both are required to get a run ID back:
-          #   - the 2026-03-10 API version, which is what knows the parameter at all;
-          #   - return_run_details=true, without which the endpoint keeps answering
-          #     204 with no body and leaves nothing for --jq to read.
-          # (gh defaults it to true only for `gh workflow run`, not for raw `gh api`.)
-          run_id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/dispatches" \
-            -H "X-GitHub-Api-Version: 2026-03-10" \
-            -F return_run_details=true \
-            -f ref="$SOURCE_REF" -f "inputs[version_name]=$RELEASE_TAG" \
-            -F 'inputs[release_build]=true' -f "inputs[source_sha]=$SOURCE_SHA" \
-            -f "inputs[identity]=$identity" \
-            --jq '.workflow_run_id')
-          [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Missing Android workflow run ID"; exit 1; }
-          echo "Android build: https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id" >> "$GITHUB_STEP_SUMMARY"
-          # 派发接口交回 run ID 时，这条 run 不一定马上查得到：run 44462327172 紧接着 watch
-          # 就拿到 404，安卓那边照常建完，这一步却判了失败。先等它查得到（至多约 1 分钟），
-          # 仍查不到就交给 watch 照常报错。
-          for _ in $(seq 12); do
-            gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json status > /dev/null 2>&1 && break
-            sleep 5
-          done
-          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 10
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/dispatch_android.py
 
   changelog:
     name: Generate changelog

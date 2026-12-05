@@ -79,6 +79,7 @@ jobs:
         run: |
           python3 scripts/verify_release_channels.py
           python3 scripts/verify_release_guard.py
+          python3 scripts/verify_dispatch_android.py
           python3 scripts/verify_version_rules.py
           python3 scripts/verify_mfaa_source.py
       - id: channel
