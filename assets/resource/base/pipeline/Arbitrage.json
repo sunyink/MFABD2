@@ -81,13 +81,13 @@
         ]
     },
     "Arbitrage_Card5#_Goin": {
-        "desc": "点击PVE本子5",
+        "desc": "点击PVE本子5 | 12-05 起传统卡带的剧情行不必在页顶（Tp2 改认剧情行标题），roi 纵向放宽到标题从页顶位置往上约 245 都盖得住；不借 Tp2 的框，因为本节点还在 HomePageOldCardMenu_Goin 里当「菜单已开」的门卫，那时 Tp2 可能没认过。",
         "recognition": "TemplateMatch",
         "roi": [
             1005,
-            366,
+            121,
             182,
-            129
+            374
         ],
         "template": [
             "pve5.png"
