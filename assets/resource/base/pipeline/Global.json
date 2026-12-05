@@ -192,7 +192,7 @@
         }
     },
     "Global_ToHomePage_Arrived": {
-        "desc": "回主页这条链的到达点：认到主页就把 Round 的轮数清零 | 识别借 Global_ToHomePage_Enter。只放在复位链自己的候选里；各模块直接接 Enter 的地方不清，免得每次到主页都多调一次 Agent。",
+        "desc": "回主页这条链的到达点：认到主页就把 Round 的轮数清零，再顺手收掉竞技场后台战斗打完的结算 | 识别借 Global_ToHomePage_Enter。只放在复位链自己的候选里；各模块直接接 Enter 的地方不清，免得每次到主页都多调一次 Agent。收结算（PVP_BgDone_Open）用 [JumpBack]、只认一次（timeout 1）：没有「完成·自动战斗」图标就照旧退栈；收完一份回来还认得到「完成」（两种后台战斗都打完）就再收一份。",
         "recognition": "And",
         "all_of": [
             "Global_ToHomePage_Enter"
@@ -202,6 +202,10 @@
         "custom_action_param": {
             "node_name": "Global_ToHomePage_Round"
         },
+        "timeout": 1,
+        "next": [
+            "[JumpBack]PVP_BgDone_Open"
+        ],
         "focus": "GO.复位到主菜单-已确认"
     },
     "Global_ToHomePage_HomeButton": {

@@ -224,9 +224,10 @@
             ],
             "default_check": true,
             "option": [
+                "竞技场后台模式",
                 "竞技场战斗倍数"
             ],
-            "description": "打完每日免费鸡尾酒。AP不足时自动降回1倍补完。<br><b>倍数与计分/奖牌的关系：</b>排位分按每场胜负计算，与倍率无关；奖牌数量则会乘以倍率。<br>例：选10倍，每天打4场，计4场排位分，获得 4×10 倍奖牌。"
+            "description": "打完每日免费鸡尾酒。先在<b>每日结算 → 挑战玩法</b>页看镜中之战的免费鸡尾酒，已经是 0 就直接结束，不进卡带。AP不足时自动降回1倍补完。<br><b>倍数与计分/奖牌的关系：</b>排位分按每场胜负计算，与倍率无关；奖牌数量则会乘以倍率。<br>例：选10倍，每天打4场，计4场排位分，获得 4×10 倍奖牌。"
         },
         {
             "name": "[执行]赛季活动快速战斗",
@@ -2068,6 +2069,42 @@
                     ]
                 }
             }
+        },
+        "竞技场后台模式": {
+            "type": "switch",
+            "label": "后台模式",
+            "default_case": "Yes",
+            "description": "<b>Yes（默认）</b>：打开游戏里的「后台模式」再点战斗开始，游戏自己回到主页、战斗在后台打，本任务经游戏卡珍藏集换回剧情卡带就结束，后面的任务不用等它打完。打完的结算在之后回主页时从左上「完成·自动战斗」图标收掉。<br><b>No</b>：关掉后台模式，在前台等每场打完、领结果、离开卡带（旧打法）。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "PVP_Background_To_On": {
+                            "enabled": true
+                        },
+                        "PVP_Background_To_Off": {
+                            "enabled": false
+                        },
+                        "PVP_Bg_Launched": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "PVP_Background_To_On": {
+                            "enabled": false
+                        },
+                        "PVP_Background_To_Off": {
+                            "enabled": true
+                        },
+                        "PVP_Bg_Launched": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
         },
         "竞技场战斗倍数": {
             "type": "select",

@@ -1,4 +1,22 @@
 {
+    "Rec_Redemption_Challenge_Title_Ocr": {
+        "desc": "[PC覆盖] 「惡魔城救贖之塔」约 [170,238,144,22]（12-03 PC 截图）。",
+        "roi": [
+            162,
+            233,
+            160,
+            32
+        ]
+    },
+    "Rec_Redemption_Challenge_KeyZero_Ocr": {
+        "desc": "[PC覆盖] 钥匙图标 x≈1002–1016，数字从 x≈1019 起，y≈237–256（12-03 PC 截图）；窗口左端压在图标里。",
+        "roi": [
+            1008,
+            238,
+            58,
+            19
+        ]
+    },
     "Redemption_ToPack": {
         "max_hit": 5,
         "roi": [

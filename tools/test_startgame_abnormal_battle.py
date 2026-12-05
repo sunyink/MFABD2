@@ -799,9 +799,19 @@ class AbnormalBattleNativeMaaTests(unittest.TestCase):
             self._fast_overrides(),
         )
         self.assertTrue(ok, f"nodes={nodes}, clicks={clicks}")
+        # Arrived 之后认一次竞技场后台结算图标（PVP_BgDone_Open）；干净主页上没有图标，
+        # 这一轮 next 落空（无名节点）后由默认 on_error 的 Global_Null 退栈。
         self.assertEqual(
             nodes,
-            ["Global_ToHomePage", "Global_ToHomePage_Round", CHECK_NODE, CANCEL_NODE, "Global_ToHomePage_Arrived"],
+            [
+                "Global_ToHomePage",
+                "Global_ToHomePage_Round",
+                CHECK_NODE,
+                CANCEL_NODE,
+                "Global_ToHomePage_Arrived",
+                "",
+                "Global_Null",
+            ],
         )
         self.assertEqual(len(clicks), 1)
         self.assertTrue(532 <= clicks[0][0] <= 632 and 398 <= clicks[0][1] <= 438, clicks)
