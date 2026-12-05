@@ -518,6 +518,15 @@ class EngineTests(unittest.TestCase):
         result = run(device, ["番茄", "苹果"])
         self.assertEqual(result["quantities"], amounts("番茄", "苹果"))
 
+    def test_single_trailing_character_is_dropped_only_if_it_looks_like_a_star(self):
+        # 一星料理只有一个星：单个符号、标点或米形字照去，混着也去；两个以上相同的字什么字都去。
+        # 单个普通汉字不去（12-05 之前一个字也去，「苹果糖」会并成苹果、「牛奶箱」会并成牛奶）。名字自己带的米不能跟着去掉。
+        engine = engine_for(Device(Bag(layout(*others(10), end=False), blank_rows=2), {}), ["番茄"])
+        for text, plain in (("番茄 *", "番茄"), ("番茄★", "番茄"), ("苹果米", "苹果"), ("番茄*米", "番茄"),
+                            ("番茄茶茶", "番茄"), ("米*", "米"), ("米米", "米"), ("苹果糖", "苹果糖"), ("牛奶箱", "牛奶箱")):
+            with self.subTest(text=text):
+                self.assertEqual(engine._plain(text), plain)
+
     def test_name_unclear_on_the_first_frame_is_read_again(self):
         # 数量先读全、名称还在出现动画里：第一帧名字不成样，弹窗还开着，再看一眼就对了。
         device = Device(Bag(layout("番茄", *fillers(20)), blank_rows=2), amounts("番茄"), first_names={"番茄": "番茄?*"})

@@ -45,6 +45,10 @@ _FOREIGN_SCORE = 0.8   # 目录外的名字要读得这么清楚才算数
 _STRAY_SCORE = 0.5     # 空格之后的格子还能认到这个分数，说明前面那个「空格」可疑
 _RESPLITS_PER_PAGE = 2  # 一页最多重新分格几次；用完了按老办法（原坐标补点、信读名）往下走，免得来回打转
 _STILL_TRIES = 5        # 重新分格前等列表停稳：最多截这么多张，相邻两张不动就用
+# 料理星级图案可能被读成的形近字（_plain 用）。日志里目前只见过读成「*」（12-05 查 11-28 起的全部日志与 priv 存档日志）；
+# 这些是按字形防的。以后见到星级读成别的汉字，加在这里；加之前用游戏全部名字核一遍，别让「目录物品名＋这个字」被误并。
+_STAR_GLYPHS = frozenset("米来未末木朱水氺")
+_STAR_RUN = 5           # 星级最多五颗
 
 
 class _Stop(Exception):
@@ -213,6 +217,11 @@ def _within(a, b, limit):
             return False
         previous = current
     return previous[-1] <= limit
+
+
+def _star_like(char) -> bool:
+    """可能是星级图案读出来的字：符号、标点（汉字、字母、数字都不算），或米形字。"""
+    return char in _STAR_GLYPHS or not char.isalnum()
 
 
 class BagScanEngine:
@@ -864,16 +873,27 @@ class BagScanEngine:
         return "named", found.pop()
 
     def _plain(self, text):
-        """去掉名字后面跟着的图案：料理名后面的星级、稀有度菱形会被读成一串相同的字符（实测「三角美乃滋饭团 ***」）。
+        """去掉名字后面跟着的图案：料理名后面的星级、稀有度菱形会被读成一串字符（实测「三角美乃滋饭团 ***」，一星只有一个）。
 
-        只在整段对不上名录、而去掉结尾那串相同字符（最多 5 个）后正好是名录里的名字时才去。
+        只在整段对不上名录、去掉结尾那一截后正好是名录里的名字时才去。结尾那一截有两种：
+        - 两个以上相同的字（最多 5 个）：星级读成了同一个字，什么字都算；
+        - 符号、标点或米形字（_STAR_GLYPHS），一个起算、可以混着：一星料理只有一个星。
+        单个普通汉字不去：12-05 之前一个字也去，「牛奶箱」会成食材牛奶、「苹果糖」会成苹果。
         """
         value, table = clean(text), self._alias_table()
         if value in table:
             return text
-        tail = len(value) - len(value.rstrip(value[-1]))
-        head = value[:-tail]
-        return head if 1 <= tail <= 5 and head in table else text
+        same = len(value) - len(value.rstrip(value[-1]))
+        if 2 <= same <= _STAR_RUN and value[:-same] in table:
+            return value[:-same]
+        run = 0
+        while run < min(len(value) - 1, _STAR_RUN) and _star_like(value[-1 - run]):
+            run += 1
+        # 从短往长试：「玉米*」去一个就是玉米，不能连名字里的米一起去掉
+        for cut in range(1, run + 1):
+            if value[:-cut] in table:
+                return value[:-cut]
+        return text
 
     def _alias_table(self):
         if self.aliases is None:
