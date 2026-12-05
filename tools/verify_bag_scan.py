@@ -578,6 +578,19 @@ class EngineTests(unittest.TestCase):
         result = run(device, ["铁矿石"], sections=[])
         self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified"})
 
+    def test_name_close_only_to_an_outside_item_is_foreign(self):
+        # 只和目录外物品相近（12-05 试跑：「自选箱」对表里的「#随机箱」差两个字）：读混了也还是目录外，照常判 0。
+        bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "UR传说装备自选箱"})
+        aliases = {**ALIASES, "UR传说装备随机箱": "#UR传说装备随机箱"}
+        result = run(device, ["铁矿石"], sections=[], aliases=aliases)
+        self.assertEqual((result["absent"], result["unknown"]), (["铁矿石"], {}))
+        # 同一个写法换成目录物品，照旧当没读清。
+        device = Device(Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2), {}, sees={"神秘宝箱": None},
+                        says={"神秘宝箱": "UR传说装备自选箱"})
+        result = run(device, ["铁矿石"], sections=[], aliases={**ALIASES, "UR传说装备随机箱": "铁矿石"})
+        self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified"})
+
     def test_same_name_for_two_items_needs_the_icon_to_agree(self):
         # 简体「牛奶」既是食材也是一个活动道具：图标认不出时读到这个名字不能记数，也不许判 0。
         bag = Bag(layout("活动牛奶", *others(10), end=False), blank_rows=2)

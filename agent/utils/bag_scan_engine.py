@@ -875,17 +875,18 @@ class BagScanEngine:
         """名录里连相近的都没有的名字：读得清楚、再读一次还是它，才认作目录外的物品。
 
         与名录里某个名字只差一两个字、或是它的开头一截的，宁可当没读清——那可能是目录物品读错或被截断，
-        当成目录外会把它判成 0。
+        当成目录外会把它判成 0。只比目录物品：与目录外物品（规范名带 #）相近不要紧，读混了也还是目录外
+        （12-05 新出的「UR传说装备自选箱」与表里的「UR传说装备随机箱」差两个字，被当成没读清，整趟不许判 0）。
         """
         text, score = max(texts, key=lambda item: item[1])
         value = clean(text)
         if score < _FOREIGN_SCORE or len(value) < 2:
             return "unreadable", None
         limit = 2 if len(value) >= 5 else 1
-        for alias in self._alias_table():
-            if len(alias) >= 3 and (alias.startswith(value) or value.startswith(alias)):
-                return "unreadable", None
-            if len(alias) >= 3 and _within(value, alias, limit):
+        for alias, canonical in self._alias_table().items():
+            if len(alias) < 3 or str(canonical).startswith("#"):
+                continue
+            if alias.startswith(value) or value.startswith(alias) or _within(value, alias, limit):
                 return "unreadable", None
         self._check()
         if value not in {clean(again) for again, _ in self.device.read_names()}:
