@@ -309,7 +309,7 @@
         "focus": "GO.复位到主菜单-已确认"
     },
     "Global_ToSandBox": {
-        "desc": "[通用复位]复位到箱庭模块,开始,中继调用 | 入口只做两件事：清掉 Reset 等节点的单轮次数，再交给 Global_ToSandBox_Round 跑一轮。连续 3 轮回不到箱庭就重启游戏（每个任务最多 2 次），再不行停任务，见 Round / Restart / Stuck。",
+        "desc": "[通用复位]复位到箱庭模块,开始,中继调用 | 入口只做两件事：清掉 Reset 等节点的单轮次数，再交给 Global_ToSandBox_Round 跑一轮。连续 3 轮回不到箱庭就重启游戏（每个任务最多 2 次），再不行停任务，见 Round / Restart / Stuck。单轮次数里含从主页经快速卡带回来时点剧情页签的 Global_BackToQC_SelectStory。",
         "recognition": "Or",
         "any_of": [
             "Global_ToSandBox_Enter"
@@ -322,7 +322,8 @@
             "node_name": [
                 "Global_ToSandBox_AllNot",
                 "Global_ToSandBox_Reset",
-                "Global_ToHomePage_Crash"
+                "Global_ToHomePage_Crash",
+                "Global_BackToQC_SelectStory"
             ]
         },
         "post_delay": 0,
@@ -796,24 +797,39 @@
         "focus": "GO.快速卡带复位开始"
     },
     "Global_BackToQC_Battleplay_Anc": {
-        "desc": "【快速卡带识别链-玩法页签入口_必须先声明Anc出口'QCPack' & Anc出口记得复位锚点'QCPack'】不许Patch。('QCPack_Regress'为预设复位链专用优先锚,业务方勿声明)",
+        "desc": "【快速卡带识别链-玩法页签入口_必须先声明Anc出口'QCPack' & Anc出口记得复位锚点'QCPack'】不许Patch。('QCPack_Regress'为预设复位链专用优先锚,业务方勿声明) | 入口只点开快速卡带，再交给 Global_BackToQC_Battleplay_Round 跑一轮；连续 3 轮切不到页签就重启游戏（每个任务最多 2 次），再不行停任务，见 Round / Global_BackToQC_Restart / Global_BackToQC_Stuck。",
         "recognition": "Or",
         "any_of": [
             "Global_QuickCart_MenuReset"
         ],
         "action": "Click",
         "post_delay": 1500,
+        "next": [
+            "Global_BackToQC_Battleplay_Round",
+            "Global_BackToQC_Restart",
+            "Global_BackToQC_Stuck"
+        ],
+        "focus": "GO.快速卡带复位开始"
+    },
+    "Global_BackToQC_Battleplay_Round": {
+        "desc": "切战斗玩法页签的一轮：原 Anc 的候选都在这里，连续 3 轮切不到（约 3 分钟：PC 回放页签认不到时一轮 55–60 秒）就让位给 Restart | 每进一次 Anc 命中一次，同时清掉点页签的单轮次数；处理气泡、重开列表的 [JumpBack] 回来只重判本列表，不重复计数。到达点是色核 Global_BackToQC_BattleplayCor，过了就清零。页签认不到时，本列表等满默认 20 秒超时退回调用方，调用方回箱庭关掉列表、再进 Anc，于是下一轮。原 Anc 末尾的自引用没有搬来：它和前面的 [JumpBack]Global_QuickCart_MenuReset 识别相同，永远轮不到。",
+        "max_hit": 3,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_BackToQC_SelectBattleplay"
+        },
+        "post_delay": 0,
         "next": [
             "[JumpBack]Global_BackToQC_RewardBubble_TurnOFF",
             "Global_BackToQC_SelectBattleplay",
             "[JumpBack]Global_QuickCart_MenuReset",
-            "[JumpBack]Global_WaitingForLoading",
-            "Global_BackToQC_Battleplay_Anc"
-        ],
-        "focus": "GO.快速卡带复位开始"
+            "[JumpBack]Global_WaitingForLoading"
+        ]
     },
     "Global_BackToQC_Lifeplay_Anc": {
-        "desc": "【快速卡带识别链-玩法页签入口_必须先声明Anc出口'QCPack' & Anc出口记得复位锚点'QCPack'】不许Patch。('QCPack_Regress'为预设复位链专用优先锚,业务方勿声明)",
+        "desc": "【快速卡带识别链-玩法页签入口_必须先声明Anc出口'QCPack' & Anc出口记得复位锚点'QCPack'】不许Patch。('QCPack_Regress'为预设复位链专用优先锚,业务方勿声明) | 入口只点开快速卡带，再交给 Global_BackToQC_Lifeplay_Round 跑一轮；其余同 Global_BackToQC_Battleplay_Anc。",
         "recognition": "Or",
         "any_of": [
             "Global_QuickCart_MenuReset"
@@ -821,16 +837,63 @@
         "action": "Click",
         "post_delay": 1500,
         "next": [
-            "[JumpBack]Global_BackToQC_RewardBubble_TurnOFF",
-            "Global_BackToQC_SelectLifeplay",
-            "[JumpBack]Global_QuickCart_MenuReset",
-            "[JumpBack]Global_WaitingForLoading",
-            "Global_BackToQC_Lifeplay_Anc"
+            "Global_BackToQC_Lifeplay_Round",
+            "Global_BackToQC_Restart",
+            "Global_BackToQC_Stuck"
         ],
         "focus": "GO.快速卡带复位开始"
     },
+    "Global_BackToQC_Lifeplay_Round": {
+        "desc": "切生活玩法页签的一轮：连续 3 轮切不到就让位给 Restart | 计数与清零同 Global_BackToQC_Battleplay_Round，到达点是色核 Global_BackToQC_LifeplayCor。",
+        "max_hit": 3,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_BackToQC_SelectLifeplay"
+        },
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Global_BackToQC_RewardBubble_TurnOFF",
+            "Global_BackToQC_SelectLifeplay",
+            "[JumpBack]Global_QuickCart_MenuReset",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "Global_BackToQC_Restart": {
+        "desc": "切战斗/生活玩法页签连续 3 轮失败：清掉两条链的轮数，重启游戏 | 每个任务最多 2 次（两条链共用），用完由 Stuck 停任务。重启后落在主页，退栈回到调 Anc 的节点，它回箱庭后再进 Anc。PC 禁用了 Global_Null_Panic，直接落到 Stuck。写法同 Global_ToSandBox_Restart。",
+        "max_hit": 2,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Global_BackToQC_Battleplay_Round",
+                "Global_BackToQC_Lifeplay_Round"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_Null_Panic",
+            "Global_BackToQC_Stuck"
+        ]
+    },
+    "Global_BackToQC_Stuck": {
+        "desc": "切战斗/生活玩法页签多轮失败、重启也没解决：停掉本任务并提示 | 停法同 Global_ToSandBox_Stuck：StopTask 只停当前任务，队列后面的任务照跑。",
+        "action": "StopTask",
+        "focus": {
+            "start": [
+                "[color:red][WRN] 连续多轮切不到快速卡带的玩法页签，已停止本任务。多半是界面有变或有没认出的弹窗，请看一眼游戏画面。[/color]"
+            ],
+            "toast": [
+                "切不到卡带页签",
+                "连续多轮没切到快速卡带的玩法页签，已停止本任务"
+            ]
+        }
+    },
     "Global_BackToQC_SelectStory": {
-        "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点剧情页签",
+        "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点剧情页签 | 每轮最多点 5 次：色核一直过不了时不再原地点下去，等满超时退回上层。回箱庭入口 Global_ToSandBox 每轮清零，色核 Global_BackToQC_StoryCor 通过也清零；连续失败由回箱庭的 Round 计轮。",
+        "max_hit": 5,
         "recognition": "Or",
         "any_of": [
             "Collect_QuickCart_SelectType_StoryPack"
@@ -872,7 +935,8 @@
         "focus": "GO.QC.店长页签"
     },
     "Global_BackToQC_SelectBattleplay": {
-        "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点玩法页签",
+        "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点玩法页签 | 每轮最多点 5 次：色核一直过不了时不再原地点下去，等满超时退回调用方，由 Global_BackToQC_Battleplay_Round 计轮；每轮开始时 Round 清零。",
+        "max_hit": 5,
         "recognition": "Or",
         "any_of": [
             "Collect_QuickCart_SelectType_BattleplayPack"
@@ -886,7 +950,8 @@
         "focus": "GO.QC.战斗玩法页签"
     },
     "Global_BackToQC_SelectLifeplay": {
-        "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点玩法页签",
+        "desc": "【快速卡带识别链-走位.不要直接连这里!】借Collect识别点玩法页签 | 每轮最多点 5 次，计轮与清零同 Global_BackToQC_SelectBattleplay，由 Global_BackToQC_Lifeplay_Round 计轮。",
+        "max_hit": 5,
         "recognition": "Or",
         "any_of": [
             "Collect_QuickCart_SelectType_LifeplayPack"
@@ -958,7 +1023,7 @@
         "post_delay": 2000
     },
     "Global_BackToQC_StoryCor": {
-        "desc": "【快速卡带识别链-结束.】剧情页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处",
+        "desc": "【快速卡带识别链-结束.】剧情页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处 | 也是到达点：色核通过就把 Global_BackToQC_SelectStory 的点击次数清零。",
         "recognition": "ColorMatch",
         "roi": "Global_BackToQC_SelectStory",
         "lower": [
@@ -972,6 +1037,11 @@
             255
         ],
         "count": 200,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_BackToQC_SelectStory"
+        },
         "next": [
             "[Anchor]QCPack_Regress",
             "[Anchor]QCPack"
@@ -1021,7 +1091,7 @@
         "focus": "GO.QC.店长页签-色核通过"
     },
     "Global_BackToQC_BattleplayCor": {
-        "desc": "【快速卡带识别链-结束.】玩法页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处",
+        "desc": "【快速卡带识别链-结束.】玩法页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处 | 也是到达点：色核通过就把 Global_BackToQC_Battleplay_Round 的轮数清零。",
         "recognition": "ColorMatch",
         "roi": "Global_BackToQC_SelectBattleplay",
         "lower": [
@@ -1035,6 +1105,11 @@
             255
         ],
         "count": 500,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_BackToQC_Battleplay_Round"
+        },
         "next": [
             "[Anchor]QCPack_Regress",
             "[Anchor]QCPack"
@@ -1042,7 +1117,7 @@
         "focus": "GO.QC.战斗玩法页签-色核通过"
     },
     "Global_BackToQC_LifeplayCor": {
-        "desc": "【快速卡带识别链-结束.】玩法页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处",
+        "desc": "【快速卡带识别链-结束.】玩法页签色核.出口优先由锚点QCPack_Regress(预设复位链专用)决定,其次QCPack(业务),均未设锚会停在此处 | 也是到达点：色核通过就把 Global_BackToQC_Lifeplay_Round 的轮数清零。",
         "recognition": "ColorMatch",
         "roi": "Global_BackToQC_SelectLifeplay",
         "lower": [
@@ -1056,6 +1131,11 @@
             255
         ],
         "count": 500,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Global_BackToQC_Lifeplay_Round"
+        },
         "next": [
             "[Anchor]QCPack_Regress",
             "[Anchor]QCPack"
