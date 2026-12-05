@@ -254,11 +254,17 @@
         "focus": "C3.点禁闭室-自动寻路"
     },
     "Collect_C3_Jail_Wait": {
-        "desc": "等寻路与切图结束 | 先等画面静止 3 秒，再反复看：还在寻路或在转场就 [JumpBack] 回来接着等，都不是时交 Jail_Open 开图核对。 | next 里不放兜底：转场黑屏那一两秒箱庭、寻路标、载入都可能认不到。超时仍无结果即退栈。",
+        "desc": "等寻路与切图结束 | 先等画面静止 3 秒，再反复看：还在寻路或在转场就 [JumpBack] 回来接着等，都不是时交 Jail_Open 开图核对。 | next 里不放兜底：转场黑屏那一两秒箱庭、寻路标、载入都可能认不到。超时仍无结果即退栈。静止只看屏幕中央人物一带，区域借 Collect_S06 导航的 detect_roi（实测过）；本节点是 DirectHit，不写 target 时 5.14 上会取到空框、等待被跳过。",
         "recognition": "DirectHit",
         "action": "DoNothing",
         "post_wait_freezes": {
             "time": 3000,
+            "target": [
+                400,
+                240,
+                480,
+                320
+            ],
             "timeout": 30000
         },
         "next": [

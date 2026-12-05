@@ -2195,7 +2195,15 @@
             19,
             17
         ],
-        "post_wait_freezes": 600,
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                1178,
+                40,
+                19,
+                17
+            ]
+        },
         "post_delay": 1000,
         "next": [
             "Collect_Skirmish_Escape_Run",

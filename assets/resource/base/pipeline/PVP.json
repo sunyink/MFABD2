@@ -535,7 +535,15 @@
             919,
             206
         ],
-        "post_wait_freezes": 500,
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                451,
+                101,
+                379,
+                184
+            ]
+        },
         "next": [
             "PVP_Multiplier_Adjust_Set"
         ],
