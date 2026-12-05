@@ -7,7 +7,7 @@
         "timeout": 15000,
         "next": [
             "Env_AgentLost_Stop",
-            // "[JumpBack]Ledger_Begin_Daily",
+            "[JumpBack]Ledger_Begin_Daily",
             "PVP_Sandplay",
             "PVP_Challenge_Open"
         ]
