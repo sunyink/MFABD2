@@ -271,10 +271,9 @@
             ],
             "option": [
                 "周常-强制只跑指定子项",
-                "末日之书",
                 "周常钓鱼"
             ],
-            "description": "每周执行：打1轮<code>末日之书</code>、<code>钓鱼</code>1条。<br>周期触发器已实装，同周期内不会重复执行。"
+            "description": "每周执行：<code>钓鱼</code>1条。<br>周期触发器已实装，同周期内不会重复执行。"
         },
         {
             "name": "[领取]日常任务",
@@ -621,9 +620,6 @@
                         "周常-指定子项"
                     ],
                     "pipeline_override": {
-                        "Weekly_LastNight_Hub": {
-                            "enabled": false
-                        },
                         "Weekly_Flishing_Hub": {
                             "enabled": false
                         }
@@ -635,19 +631,8 @@
             "label": "手控开关",
             "type": "checkbox",
             "default_case": [],
-            "description": "勾选的子项无视存档记录强制执行，本周做过也会再做一遍；未勾选的一律不跑。<br>注意：被<b>功能开关</b>（如〈末日之书〉选 No）关掉的子项，在这里勾了也不会跑。",
+            "description": "勾选的子项无视存档记录强制执行，本周做过也会再做一遍；未勾选的一律不跑。<br>注意：被<b>功能开关</b>（如〈周常钓鱼〉选 No）关掉的子项，在这里勾了也不会跑。",
             "cases": [
-                {
-                    "name": "末日之书",
-                    "pipeline_override": {
-                        "Weekly_LastNight_Hub": {
-                            "enabled": true
-                        },
-                        "Weekly_LastNight_Start": {
-                            "action": "DoNothing"
-                        }
-                    }
-                },
                 {
                     "name": "周常钓鱼",
                     "pipeline_override": {
@@ -2225,24 +2210,6 @@
                             "next": [
                                 "SeasonEvent_EnterlBattle_Challenge"
                             ]
-                        }
-                    }
-                }
-            ]
-        },
-        "末日之书": {
-            "type": "switch",
-            "description": "参与末日之书副本一轮，领取每周参与奖励。关闭后跳过此项。",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Weekly_LastNight_Hub": {
-                            "enabled": false
                         }
                     }
                 }
