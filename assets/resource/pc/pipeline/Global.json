@@ -154,12 +154,22 @@
         ]
     },
     "Global_BackToPve_PVEBookSwipe_Lift": {
-        "desc": "剧情行横向复位swipe(回滚到PACK1)。|[PC覆盖·2026-07-13实录] base begin/end y445在PC珍藏集布局落在剧情行(y300-430)与角色行(y490+)之间的货架缝,拖了个寂寞→行不归位→Tp3(pack1固定位)恒0.46→Lift无限循环(23:30实录)。y下移到剧情行内370(同sunyink 2#链2026-07-03同坑修法)。",
+        "desc": "剧情行横向复位swipe(回滚到PACK1)。|[PC覆盖·2026-07-13实录] base begin/end y445在PC珍藏集布局落在剧情行(y300-430)与角色行(y490+)之间的货架缝,拖了个寂寞→行不归位→Tp3(pack1固定位)恒0.46→Lift无限循环(23:30实录)。y下移到剧情行内370(同sunyink 2#链2026-07-03同坑修法)。|[12-05] base 改成从最左卡带的「+」起手（begin: true），PC 珍藏集还没量，这里把识别与起点钉回旧写法（只认到顶、固定起点、不偏移）。",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp2"
+        ],
+        "box_index": 0,
         "begin": [
             150,
             370,
             1,
             1
+        ],
+        "begin_offset": [
+            0,
+            0,
+            0,
+            0
         ],
         "end": [
             1264,

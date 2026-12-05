@@ -635,15 +635,21 @@
         "post_delay": 1500
     },
     "Global_BackToPve_PVEBookSwipe_Lift": {
-        "desc": "识别活动游戏卡-左划",
+        "desc": "珍藏集剧情行往右拖回首部：从最左一张卡带身上起手，不用固定起点 | 到顶（店长行标题）→ 剧情行标题往下偏移到卡带那一条 → 找最左的「+」圆钮，起点从它往左下挪到卡面上（begin: true + begin_offset）。原固定起点 (150,445) 落在两张卡带之间的空白时拖不动，又没有次数上限（11-29 套利复位实录拖了 1615 次）。",
         "recognition": "And",
         "all_of": [
-            "Global_BackToPve_CardMenu_Tp2"
+            "Global_BackToPve_CardMenu_Tp2",
+            "Rec_CardMenu_StoryRow_Ocr",
+            "Sub_CardMenu_PackPlus_Tpl"
         ],
+        "box_index": 2,
         "action": "Swipe",
-        "begin": [
-            150,
-            445
+        "begin": true,
+        "begin_offset": [
+            -70,
+            45,
+            0,
+            0
         ],
         "end": [
             1264,
@@ -652,6 +658,36 @@
         "end_hold": 800,
         "duration": 500,
         "post_delay": 1500
+    },
+    "Rec_CardMenu_StoryRow_Ocr": {
+        "desc": "[识别]游戏卡珍藏集到顶时剧情行的标题「剧情游戏卡 20／20」（繁体「故事遊戲卡」）。标题不随卡带横向滚动，给下面找卡带当定位基准；锚在开头，免得认成右侧副标题「过往剧情游戏卡」。",
+        "recognition": "OCR",
+        "roi": [
+            100,
+            325,
+            170,
+            35
+        ],
+        "expected": [
+            "^剧情游戏卡",
+            "^故事遊戲卡"
+        ]
+    },
+    "Sub_CardMenu_PackPlus_Tpl": {
+        "desc": "[识别]剧情行标题往下偏移到卡带那一条（x 约 95–600、y 约 378–420），找每张卡带右上角的「+」圆钮，取最左一个。卡距 224，窗口总能盖住至少一张卡的圆钮。",
+        "recognition": "TemplateMatch",
+        "roi": "Rec_CardMenu_StoryRow_Ocr",
+        "roi_offset": [
+            -28,
+            44,
+            357,
+            25
+        ],
+        "template": [
+            "CardMenu/PackPlus.png"
+        ],
+        "threshold": 0.8,
+        "order_by": "Horizontal"
     },
     "Global_BackToPve_TouchPVE1#Pack": {
         "desc": "【传统卡带识别链-预设出口.pve1#】",
