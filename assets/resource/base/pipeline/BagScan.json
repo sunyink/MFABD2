@@ -598,7 +598,7 @@
         }
     },
     "Agt_BagScan_Config": {
-        "desc": "py独占，勿挂进管路。背包仓检的扫描类型与各项上限。scopes：启动器的scope参数取这里的键，可一个或一组；profiles是物品表（agent/data/bag_item_names.json）里的档案；segment=head表示这类物品在料理食材排序下从列表开头连成一段，走出这一段就给段内没见到的判0；run表示在列表中间连成一段，进去再出来就结清；tail表示没有可靠的段尾，扫到列表底。loose_kinds：彼此相像、图标信不过的类别，这类格子一律点开读名。",
+        "desc": "py独占，勿挂进管路。背包仓检的扫描类型与各项上限。scopes：启动器的scope参数取这里的键，可一个或一组；profiles是物品表（agent/data/bag_item_names.json）里的档案；segment=head表示这类物品在料理食材排序下从列表开头连成一段，走出这一段就给段内没见到的判0；run表示在列表中间连成一段，进去再出来就结清；tail表示没有可靠的段尾，扫到列表底。loose_kinds：彼此相像、图标信不过的类别，这类格子一律点开读名。outside_patterns：开放类目录外物品的名字规则（正则，名字里找得到就算）：点开读到的名字命中，就按目录外认、跳过这一格，不去尾字、不纠错、不比相近名——这类东西不停出新的，物品表跟不上（12-05 新出的「UR传说装备自选箱」因此整趟不许判0）；仍要读得清、复读一致。维护要点：①目录物品（物品表里profile不是other的，简繁都算）的名字一个都不许命中，否则它会被当目录外跳过、判0；tools/verify_bag_scan.py的ConfigTests守着这条，改名单或重新生成物品表后跑一遍。②「券」不能加：抽抽乐券、兑换券等几十个目录物品以券结尾，券靠loose_kinds点开读名。",
         "enabled": false,
         "attach": {
             "ready_node": "Agt_BagScan_Ingredients_Ready",
@@ -632,6 +632,9 @@
                 "票券",
                 "服装券",
                 "其他券"
+            ],
+            "outside_patterns": [
+                "箱"
             ],
             "max_pages": 40,
             "timeout_seconds": 1500,

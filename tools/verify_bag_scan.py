@@ -591,6 +591,27 @@ class EngineTests(unittest.TestCase):
         result = run(device, ["铁矿石"], sections=[], aliases={**ALIASES, "UR传说装备随机箱": "铁矿石"})
         self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified"})
 
+    def test_box_names_are_outside_whatever_they_resemble(self):
+        # 目录外名字规则（节点 outside_patterns，现为「箱」）：物品表里还没有的新箱子，像谁都按目录外跳过，目标照常判 0。
+        # 不走这条时：「牛奶箱」去掉结尾一个字成了牛奶、「铁矿箱」差一个字被纠成铁矿石，数记到目录物品头上；
+        # 「自选箱」若与目录物品只差两个字，会被当成没读清、整趟不许判 0（12-05 试跑）。
+        for text, target in (("牛奶箱", "牛奶"), ("铁矿箱", "铁矿石"), ("UR传说装备自选箱", "铁矿石")):
+            with self.subTest(text=text):
+                bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
+                device = Device(bag, {"神秘宝箱": 9}, sees={"神秘宝箱": None}, says={"神秘宝箱": text})
+                result = run(device, [target], sections=[], outside_patterns=["箱"],
+                             aliases={**ALIASES, "UR传说装备随机箱": "铁矿石"})
+                self.assertEqual((result["quantities"], result["absent"], result["unknown"]), ({}, [target], {}))
+
+    def test_box_name_still_needs_a_clear_and_steady_read(self):
+        # 命中规则也照目录外的老规矩：读得清（0.8 以上）、再读一次还是它才认；前后两次不一样（出现动画里的虚影）当没读清。
+        device = Device(Bag(layout(*others(10), end=False), blank_rows=2), {})
+        engine = engine_for(device, ["铁矿石"], outside_patterns=["箱"])
+        device.read_names = lambda: [("钻石箱", .99)]
+        self.assertEqual(engine._resolve_name([("钻石箱", .99)]), ("foreign", "钻石箱"))
+        self.assertEqual(engine._resolve_name([("金币箱", .99)]), ("unreadable", None))
+        self.assertEqual(engine._resolve_name([("钻石箱", .6)]), ("unreadable", None))
+
     def test_same_name_for_two_items_needs_the_icon_to_agree(self):
         # 简体「牛奶」既是食材也是一个活动道具：图标认不出时读到这个名字不能记数，也不许判 0。
         bag = Bag(layout("活动牛奶", *others(10), end=False), blank_rows=2)
@@ -1431,6 +1452,23 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn("牛奶", ambiguous["tw"])        # 繁体里那个活动道具叫「純白牛奶」，「牛奶」只会是食材（11-15 PC 实机）
         self.assertNotIn("兽肉", ambiguous["cn"] | ambiguous["tw"])
         self.assertNotIn("精炼水晶", set(item_aliases().values()))     # 共用名录没被动过
+
+    def test_outside_patterns_never_hit_a_catalog_item(self):
+        """目录外名字规则（Agt_BagScan_Config.attach.outside_patterns）的维护底线：目录物品的名字一个都不许命中，
+        命中的会被当目录外跳过、判 0。改名单、重新生成物品表、共用名录加新物品之后都要过这条。"""
+        import re
+        bag_scan = import_bag_scan(self)
+        patterns = [re.compile(pattern) for pattern in pipeline("base")["Agt_BagScan_Config"]["attach"]["outside_patterns"]]
+        self.assertTrue(patterns)
+        aliases, _ = bag_scan._names()
+        texts = {text for text, name in aliases.items() if not str(name).startswith("#")}
+        texts |= {item[key] for item in item_table()["items"] if item["profile"] != "other"
+                  for key in ("cn", "tw") if item.get(key)}
+        hits = sorted(text for text in texts if any(pattern.search(text) for pattern in patterns))
+        self.assertEqual(hits, [])
+        # 反过来，物品表里的宝箱都该命中（不命中的只是照旧走读名，不出错；全不命中多半是规则写坏了）。
+        boxes = [item["cn"] for item in item_table()["items"] if item["kind"] == "宝箱"]
+        self.assertTrue(all(any(pattern.search(name) for pattern in patterns) for name in boxes))
 
 
 class ActionTests(unittest.TestCase):
