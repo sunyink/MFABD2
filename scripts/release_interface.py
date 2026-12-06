@@ -134,7 +134,9 @@ def drop_dev_cases(interface, target=None):
 # The source keeps the multi-save switch in global_option: VS Code MaaSupport stores global
 # values per task, so a single task run can pick its account, injected into the Agt_ node.
 # MFAA shares global values across instances, so releases move the switch into the
-# multi-save task (saved per instance) and drop the injection; the agent reads MFAA's file.
+# multi-save task (saved per instance); the agent reads MFAA's file and ignores injections.
+# The injection stays: other clients (AUTO-MAS, MXU…) deliver it to the multi-save task only,
+# whose action keeps the number for the later tasks of that agent process.
 # 用户侧说明见 docs/multi-save.md。
 MULTI_SAVE_ENTRY = "Env_MultiSave_Config"
 MULTI_SAVE_SWITCH = "启用多存档"
@@ -159,15 +161,8 @@ def relocate_multi_save_switch(interface, target=None):
     elif task.get("option") != [MULTI_SAVE_SWITCH]:
         raise ValueError(f"The multi-save task must carry only {MULTI_SAVE_SWITCH!r}")
     for name in MULTI_SAVE_OPTIONS:
-        option = interface.get("option", {}).get(name)
-        if option is None:
+        if interface.get("option", {}).get(name) is None:
             raise ValueError(f"Missing multi-save option {name!r}")
-        for holder in (option, *option.get("cases", [])):
-            override = holder.get("pipeline_override")
-            if isinstance(override, dict):
-                override.pop(MULTI_SAVE_INJECT_NODE, None)
-                if not override:
-                    del holder["pipeline_override"]
 
 
 # The source keeps the PC window options in global_option for VS Code MaaSupport. MFAA keeps one
