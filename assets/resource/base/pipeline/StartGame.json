@@ -347,7 +347,7 @@
         "focus": "SM.需要更新-数据,下载"
     },
     "StartGame_Update_Data_DownLoading": {
-        "desc": "下载数据中",
+        "desc": "下载数据中，自循环等它下完。|自循环用普通 next，不能写成指向自己的 [JumpBack]：那样每轮压一层回跳栈，下载完走到 StartGame_End 退栈时会被弹回本节点重判，箱庭里认不到任何候选，启动任务判失败（#627，下载 3 分半压了 7 层）。",
         "recognition": "OCR",
         "roi": [
             7,
@@ -370,7 +370,7 @@
         "next": [
             "[JumpBack]StartGame_PayFailed",
             "StartGame_GameIsMaint",
-            "[JumpBack]StartGame_Update_Data_DownLoading",
+            "StartGame_Update_Data_DownLoading",
             "StartGame_Loading",
             "StartGame_TouchStart"
         ],
@@ -429,7 +429,7 @@
             "StartGame_Update_Data",
             "StartGame_Update_Data_DownLoading",
             "[JumpBack]StartGame_PayFailed",
-            "[JumpBack]StartGame_LinkDown",
+            "StartGame_LinkDown",
             "StartGame_TouchStart",
             "StartGame_LoadingPage",
             "StartGame_Loading",
@@ -985,6 +985,7 @@
         "focus": "[WRN]SM.意料外卡带-黄金竞技场"
     },
     "StartGame_LinkDown": {
+        "desc": "启动中与服务器断开：点掉提示再确认，游戏回到开场 Logo，接着走启动主链。|StartGame_Loading 用普通 next 进来、不用 [JumpBack]：这条链经 Logo 一路走到进箱庭，不会自己退栈回去；写成回跳会留下一层，进箱庭后弹回 StartGame_Loading 白等 120 秒 timeout。",
         "recognition": "OCR",
         "roi": [
             489,
