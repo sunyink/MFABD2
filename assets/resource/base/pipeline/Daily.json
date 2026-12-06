@@ -395,8 +395,8 @@
         "next": [
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]Daily_Busin_GiftGet",
-            "[JumpBack]Daily_Busin_StageUp",
-            "[JumpBack]Daily_Busin_LevelUp",
+            "[JumpBack]DailySettle_Busin_StageUp",
+            "[JumpBack]DailySettle_Busin_LevelUp",
             "Daily_Busin_Enter",
             "Daily_Busin_DecorCoin_Hub",
             "Daily_Busin_NoGift",
@@ -777,68 +777,6 @@
             "Global_BackToPve_2#"
         ],
         "focus": "GBM.餐馆日结完成,已记录"
-    },
-    "Daily_Busin_StageUp": {
-        "desc": "存在亮色按钮,餐厅星星阶段升级",
-        "recognition": "And",
-        "all_of": [
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    1155,
-                    937,
-                    158,
-                    81
-                ],
-                "expected": "^(?=.*[下])(?=.*[一])(?=.*[阶段]).{2,5}$"
-            },
-            "Sub_Ocr_Enable_Clr"
-        ],
-        "action": "Click",
-        "post_delay": 5000
-    },
-    "Daily_Busin_LevelUp": {
-        "desc": "存在亮色按钮,餐厅等级阶段升级",
-        "recognition": "And",
-        "all_of": [
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    1155,
-                    937,
-                    158,
-                    81
-                ],
-                "expected": [
-                    "升级",
-                    "升級"
-                ]
-            },
-            "Sub_Ocr_Enable_Clr"
-        ],
-        "action": "Click",
-        "post_delay": 5000,
-        "next": [
-            "Daily_Busin_LevelUp_Ck",
-            "Daily_Busin_LevelUp"
-        ]
-    },
-    "Daily_Busin_LevelUp_Ck": {
-        "recognition": "OCR",
-        "roi": [
-            834,
-            761,
-            252,
-            221
-        ],
-        "expected": [
-            "^(?=.*[点击])(?=.*[画面])(?=.*[关闭]).{3,8}$",
-            "點擊畫面關閉"
-        ],
-        "action": "Click",
-        "post_delay": 500
     },
     "Daily_Busin_Quick_BackPVEPage_Str": {
         "desc": "目前roi位置为餐馆",

@@ -278,54 +278,6 @@
             38
         ]
     },
-    "Daily_Busin_StageUp": {
-        "desc": "餐厅星级'下一阶段'升级。|[PC覆盖] base sub roi[1155,937,158,81]×0.667=[770,625,105,54];实机进成长视图见升级花费区约1080(1150-1260,994)(720~803,663),按钮略低→PC sub roi[760,635,120,55]。默认关(餐馆自动升级),无可升状态未触发实按钮,待MFA验。",
-        "all_of": [
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    760,
-                    635,
-                    120,
-                    55
-                ],
-                "expected": [
-                    "^(?=.*[下])(?=.*[一])(?=.*[阶段]).{2,5}$"
-                ]
-            },
-            "Sub_Ocr_Enable_Clr"
-        ]
-    },
-    "Daily_Busin_LevelUp": {
-        "desc": "餐厅等级'升级'。|[PC覆盖] 同StageUp区域,base sub roi[1155,937,158,81]→PC sub roi[760,635,120,55]。默认关,待MFA验。",
-        "all_of": [
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    760,
-                    621,
-                    135,
-                    69
-                ],
-                "expected": [
-                    "升级",
-                    "升級"
-                ]
-            },
-            "Sub_Ocr_Enable_Clr"
-        ]
-    },
-    "Daily_Busin_LevelUp_Ck": {
-        "desc": "升级动画'点击画面关闭'。|[PC覆盖] base roi[834,761,252,221]×0.667→[555,505,170,150](中下区通用点击关闭)。待MFA验。",
-        "roi": [
-            555,
-            505,
-            170,
-            150
-        ]
-    },
     "Daily_Busin_Quick_BackPVEPage_Str": {
         "desc": "快速卡带离开餐馆(TemplateMatch BusinQuickIcoGE绿播放键)。|[PC覆盖] base roi[74,81,285,197]×0.667→[49,54,190,131];模板已降采样62×49→41×33存PC/image自动覆盖。注:实机左上默认视图未见该绿播放键(可能离开步才出现),roi/模板按缩放给出,离开链路待实机验证。",
         "roi": [

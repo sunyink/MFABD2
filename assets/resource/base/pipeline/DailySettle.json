@@ -1984,6 +1984,7 @@
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
+            "[JumpBack]DailySettle_Busin_Enter",
             "DailySettle_End"
         ],
         "focus": "DS.一键进行-已执行过"
@@ -2013,6 +2014,7 @@
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
+            "[JumpBack]DailySettle_Busin_Enter",
             "DailySettle_End"
         ],
         "focus": "DS.一键进行未执行-因已执行过"
@@ -2070,6 +2072,140 @@
         "action": "Click",
         "post_delay": 1500,
         "focus": "DS.领取一键进行的奖励"
+    },
+    "Rec_DailySettle_BusinLvLow_Ocr": {
+        "desc": "[识别]「Lv.1～29 餐馆营业额现状」那行标题：餐馆不满 30 级才中，满级（Lv.30）不中。上面的狩猎行随进度有 1～4 行，餐馆排第 2～5 行，roi 盖住这四行（新号第 2 行 y≈191，A 号第 5 行 y≈474）。",
+        "recognition": "OCR",
+        "roi": [
+            195,
+            170,
+            290,
+            345
+        ],
+        "expected": [
+            "L[vV]\\D{0,2}([1-9]|[12][0-9])(?![0-9]).*餐[馆館厅廳]"
+        ]
+    },
+    "Sub_DailySettle_BusinJump_Tpl": {
+        "desc": "[检测]餐馆那行标题后面的 ↗ 跳转图标，点它直接进餐馆。roi 借 Rec_DailySettle_BusinLvLow_Ocr 的标题框往右、上下放宽，须排在它之后。",
+        "recognition": "TemplateMatch",
+        "roi": "Rec_DailySettle_BusinLvLow_Ocr",
+        "roi_offset": [
+            0,
+            -8,
+            40,
+            16
+        ],
+        "template": [
+            "DailySettle/BusinJump.png"
+        ]
+    },
+    "DailySettle_Busin_Enter": {
+        "desc": "餐馆不满 30 级时进餐馆看能不能升级：点「餐馆营业额现状」标题后面的 ↗ 直接进去。满级认不到，直接走每日结算出口。enabled 留作开关抓手。",
+        "enabled": true,
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_BusinLvLow_Ocr",
+            "Sub_DailySettle_BusinJump_Tpl"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 2000,
+        "timeout": 15000,
+        "next": [
+            "DailySettle_Busin_Entered",
+            "[JumpBack]Global_WaitingForLoading",
+            "DailySettle_Busin_Enter"
+        ],
+        "focus": "DS.餐馆不满30级，进去看能否升级"
+    },
+    "DailySettle_Busin_Entered": {
+        "desc": "已进餐馆（左上「格鲁菲餐厅」）：等界面稳下来，按钮亮着就一直点（下一阶段／升级各点一下就退回这里重看），都不亮或不在了走传统卡带回故事 1 | 从 ↗ 进来后当前卡带已换成餐馆，只点房子回主页的话，之后任务「返回战场」会进餐馆；Global_BackToPve_1# 自带点房子回主页，再换回故事 1（同竞技场后台开打后的收尾）。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_Pack_GlupyDiner"
+        ],
+        "pre_delay": 0,
+        "post_delay": 2000,
+        "timeout": 10000,
+        "next": [
+            "[JumpBack]DailySettle_Busin_StageUp",
+            "[JumpBack]DailySettle_Busin_LevelUp",
+            "Global_BackToPve_1#"
+        ],
+        "focus": "DS.已进餐馆"
+    },
+    "DailySettle_Busin_StageUp": {
+        "desc": "「下一阶段」亮着就点：花星星点亮一顶厨师帽，点完退回 Entered 重看 | 一级 5 个阶段，走满按钮就地变「升级」。星星不够时底部面板自动收起（左下多出「成长」，点开是灰按钮；够的时候没有「成长」、面板收不起来），灰按钮 OCR 照样读得到、点了只弹「物资不足」，靠 Sub_Ocr_Enable_Clr 挡掉（12-06 ADB 实测亮态白底近白像素 795、灰态 0）。max_hit 只防点击没送进去时空转。",
+        "max_hit": 15,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    560,
+                    540,
+                    720,
+                    180
+                ],
+                "expected": [
+                    "^下一?[阶階]段"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 3000,
+        "focus": "DS.餐馆升阶"
+    },
+    "DailySettle_Busin_LevelUp": {
+        "desc": "「升级」亮着就点：不弹确认，直接出「升级完成」全屏（顺带领走累计奖励），交给 LevelUp_Ck 关掉 | 只认整个词「升级」，同样用 Sub_Ocr_Enable_Clr 挡灰按钮（12-06 ADB 亮态近白像素 740）。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    560,
+                    540,
+                    720,
+                    180
+                ],
+                "expected": [
+                    "^升[级級]$"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 2000,
+        "timeout": 5000,
+        "next": [
+            "DailySettle_Busin_LevelUp_Ck"
+        ],
+        "focus": "DS.餐馆升级"
+    },
+    "DailySettle_Busin_LevelUp_Ck": {
+        "desc": "「升级完成」全屏底部的「点击画面关闭」：点掉，退回 Entered 再看一遍（新等级的阶段按钮要等面板刷出来）。",
+        "recognition": "OCR",
+        "roi": [
+            240,
+            420,
+            800,
+            300
+        ],
+        "expected": [
+            "[点點][击擊][画畫]面[关關][闭閉]"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 2000
     },
     "DailySettle_End": {
         "desc": "每日结算正常出口：回主页。",

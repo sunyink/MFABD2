@@ -118,6 +118,19 @@
             38
         ]
     },
+    "Rec_DailySettle_BusinLvLow_Ocr": {
+        "roi": [
+            160,
+            130,
+            260,
+            300
+        ]
+    },
+    "Sub_DailySettle_BusinJump_Tpl": {
+        "template": [
+            "DailySettle/BusinJump_PC.png"
+        ]
+    },
     "Rec_DailySettle_RiceIcon_Tpl": {
         "template": [
             "DailySettle/RiceIcon_PC.png"
