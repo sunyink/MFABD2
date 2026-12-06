@@ -1,0 +1,473 @@
+{
+    "InfGacha_Start": {
+        "desc": "无限抽抽乐入口：已在结果页就直接判，已在无限池主页就复核，否则回主页再进抽抽乐。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "InfGacha_Result_Ready",
+            "InfGacha_Pool_Ck",
+            "InfGacha_HomePage_Enter",
+            "[JumpBack]Global_ToHomePage"
+        ]
+    },
+    "InfGacha_HomePage_Enter": {
+        "desc": "主页点左下「抽抽乐」，不看红点。识别同 Gacha_EnterGacha（主页文字 + 高亮）。进来默认落在卡池列第 1 格。",
+        "max_hit": 5,
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            "Sub_HomePage_GA_Bright_Clr"
+        ],
+        "action": "Click",
+        "target": [
+            129,
+            642
+        ],
+        "post_delay": 3000,
+        "timeout": 10000,
+        "next": [
+            "InfGacha_Pool_Ck",
+            "InfGacha_PoolList_Inf",
+            "[JumpBack]GachaADV_GachaPage_SkipPV",
+            "InfGacha_HomePage_Enter"
+        ],
+        "on_error": [
+            "InfGacha_Pool_NotFound"
+        ],
+        "focus": "IG.进入抽抽乐"
+    },
+    "InfGacha_PoolList_Inf": {
+        "desc": "卡池列里找 ∞ 池并点开：先 OCR 各格左上的「D-N」，再在每个 D-N 正下方认 ∞（OCR 读作「8」），点 ∞ 所在的格。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_PoolList_Inf>_DN_Ocr",
+            "Rec_<InfGacha_PoolList_Inf>_Inf_Ocr"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 10000,
+        "next": [
+            "InfGacha_Pool_Ck",
+            "[JumpBack]GachaADV_GachaPage_SkipPV",
+            "InfGacha_PoolList_Inf"
+        ],
+        "on_error": [
+            "InfGacha_Pool_NotFound"
+        ],
+        "focus": "IG.切到无限抽抽乐池"
+    },
+    "Rec_<InfGacha_PoolList_Inf>_DN_Ocr": {
+        "desc": "[识别]卡池列各格左上角的剩余天数「D-52」「D-Day」，给下一步当锚点（全部候选框都会传下去）。",
+        "recognition": "OCR",
+        "roi": [
+            185,
+            130,
+            175,
+            400
+        ],
+        "expected": [
+            "^D-(\\d+|Day)$"
+        ]
+    },
+    "Rec_<InfGacha_PoolList_Inf>_Inf_Ocr": {
+        "desc": "[识别]D-N 正下方的 ∞ 图标，OCR 读作「8」。roi 借上一个子识别的框，只能放在同一个 And 里、排在它后面用。only_rec 必须保持 false。",
+        "recognition": "OCR",
+        "roi": "Rec_<InfGacha_PoolList_Inf>_DN_Ocr",
+        "roi_offset": [
+            -5,
+            20,
+            40,
+            30
+        ],
+        "expected": [
+            "^8$"
+        ]
+    },
+    "InfGacha_Pool_NotFound": {
+        "desc": "进抽抽乐后在卡池列前 5 格里没找到无限池，或找到了却过不了复核：停下告诉用户。",
+        "action": "StopTask",
+        "focus": "IG.没找到无限抽抽乐卡池，已停止"
+    },
+    "InfGacha_Pool_Ck": {
+        "desc": "复核当前是无限池主页：标题「无限抽抽乐」、说明含「不限次数」、右下按钮写「确定时购买」。付费池同位置写「购买 US$」，过不了这一关。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Pool_Ck>_Title_Ocr",
+            "Rec_<InfGacha_Pool_Ck>_Unlimited_Ocr",
+            "Rec_<InfGacha_Pool_Ck>_Draw10_Ocr"
+        ],
+        "next": [
+            "InfGacha_History",
+            "InfGacha_Draw10"
+        ],
+        "focus": "IG.已在无限抽抽乐池"
+    },
+    "Rec_<InfGacha_Pool_Ck>_Title_Ocr": {
+        "desc": "[识别]无限池主页右侧大标题。",
+        "recognition": "OCR",
+        "roi": [
+            370,
+            255,
+            380,
+            75
+        ],
+        "expected": [
+            "无限抽抽乐",
+            "無限抽抽樂"
+        ]
+    },
+    "Rec_<InfGacha_Pool_Ck>_Unlimited_Ocr": {
+        "desc": "[识别]无限池说明第一行「活动期间可不限次数参与抽抽乐。」",
+        "recognition": "OCR",
+        "roi": [
+            370,
+            330,
+            340,
+            110
+        ],
+        "expected": [
+            "不限次[数數]"
+        ]
+    },
+    "Rec_<InfGacha_Pool_Ck>_Draw10_Ocr": {
+        "desc": "[识别]金色「抽10次」按钮下行的「确定时购买」。付费池同位置是「购买 US$16.99」。",
+        "recognition": "OCR",
+        "roi": [
+            980,
+            595,
+            225,
+            75
+        ],
+        "expected": [
+            "确定时购买",
+            "確定時購買"
+        ]
+    },
+    "InfGacha_History": {
+        "desc": "首选入口：持有结果时点「读取历史结果」（PC 繁体写「讀取先前結果」）。不弹确认框，重放动画后回到同一组结果（NEW 角标消失），先判这一组。",
+        "recognition": "OCR",
+        "roi": [
+            815,
+            600,
+            155,
+            60
+        ],
+        "expected": [
+            "历史结果",
+            "歷史結果",
+            "先前結果"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 8000,
+        "next": [
+            "InfGacha_Anim_Begin",
+            "InfGacha_History"
+        ],
+        "on_error": [
+            "InfGacha_Leave",
+            "InfGacha_Stuck"
+        ],
+        "focus": "IG.读取历史结果"
+    },
+    "InfGacha_Draw10": {
+        "desc": "次选入口：没有持有结果时点金色「抽10次」（免费）。持有结果时点它会弹重抽版确认、覆盖持有结果，所以排在 History 后面。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_<InfGacha_Pool_Ck>_Draw10_Ocr"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "InfGacha_Confirm",
+            "InfGacha_Draw10"
+        ],
+        "focus": "IG.抽10次"
+    },
+    "InfGacha_Confirm": {
+        "desc": "确认弹窗：ADB 首抽三行正文、「确认」在 y≈442，持有结果时多一行黄字、「确认」在 y≈468；PC 不论首抽重抽都带黄字，「確認」在 y≈449。先核对标题是「特别无限抽抽乐」，再点 OCR 到的「确认」，免得点到「前往大厅」等别的弹窗。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Confirm>_Title_Ocr",
+            "Rec_<InfGacha_Confirm>_Btn_Ocr"
+        ],
+        "box_index": 1,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "timeout": 8000,
+        "next": [
+            "InfGacha_Anim_Begin",
+            "InfGacha_Confirm"
+        ],
+        "on_error": [
+            "InfGacha_Leave",
+            "InfGacha_Stuck"
+        ]
+    },
+    "Rec_<InfGacha_Confirm>_Title_Ocr": {
+        "desc": "[识别]确认弹窗标题（ADB 首抽在 y≈272，重抽在 y≈246；PC 首抽重抽同一个框，y≈265，繁体「特別無限抽抽樂」12-06 已核对）。",
+        "recognition": "OCR",
+        "roi": [
+            500,
+            230,
+            280,
+            70
+        ],
+        "expected": [
+            "特别无限抽抽乐",
+            "特別無限抽抽樂"
+        ]
+    },
+    "Rec_<InfGacha_Confirm>_Btn_Ocr": {
+        "desc": "[识别]弹窗右键「确认」，roi 罩住 y≈442 与 y≈468 两种位置（「前往大厅」的在 y≈459 也在内）。",
+        "recognition": "OCR",
+        "roi": [
+            640,
+            420,
+            140,
+            70
+        ],
+        "expected": [
+            "^确认$",
+            "^確認$"
+        ]
+    },
+    "InfGacha_Anim_Begin": {
+        "desc": "旧画面离开了才开始点 ⏭：看不到「再抽一次」、看不到确认框、也不在池主页（用户 12-06 定「两个非」；池主页那条是读取历史结果的点击被吞时留给 History 重点）。隔开点确认后头几帧仍是旧结果页。等不到时由上游 Confirm / History 的超时收场。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_<InfGacha_Reroll>_Btn_Tpl",
+            "Rec_<InfGacha_Confirm>_Btn_Ocr",
+            "Rec_<InfGacha_Pool_Ck>_Draw10_Ocr"
+        ],
+        "inverse": true,
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            1160,
+            47
+        ],
+        "post_delay": 0,
+        "next": [
+            "InfGacha_Anim"
+        ]
+    },
+    "InfGacha_Anim": {
+        "desc": "动画等待：每轮先看结果出齐没有，再处理意外弹出的确认框，都不是就点一下 ⏭。rate_limit 就是连点间隔。【待调】rate_limit。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 5000,
+        "rate_limit": 300,
+        "next": [
+            "InfGacha_Result_Ready",
+            "[JumpBack]InfGacha_Confirm_Err",
+            "[JumpBack]InfGacha_Skip_Click"
+        ],
+        "on_error": [
+            "InfGacha_Leave",
+            "InfGacha_Stuck"
+        ]
+    },
+    "InfGacha_Confirm_Err": {
+        "desc": "动画等待中又冒出确认框（例如上一次点击被吞、晚弹出来）：点掉后回到等待。计数在 Result_Ready 每轮清零。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "InfGacha_Confirm"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 500
+    },
+    "InfGacha_Skip_Click": {
+        "desc": "点 ⏭（固定坐标，用户 12-06 定）。这个位置在结果页、池主页、付费池页上都是空白，误点无害。max_hit 是单轮上限（约 12 秒），在 Result_Ready 每轮清零。",
+        "max_hit": 40,
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            1160,
+            47
+        ],
+        "post_delay": 0
+    },
+    "InfGacha_Result_Ready": {
+        "desc": "结果页已出齐：第 10 张的星级行认到星星，且顶部空白够亮（排除弹窗压暗）。比按钮早约 1 秒。动作是把本轮连点与弹窗计数清零。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Result_Ready>_Star_Tpl",
+            "Rec_<InfGacha_Result_Ready>_Bright_Clr"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "InfGacha_Skip_Click",
+                "InfGacha_Confirm_Err"
+            ]
+        },
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "InfGacha_Judge",
+            "InfGacha_Reroll"
+        ],
+        "on_error": [
+            "InfGacha_Leave",
+            "Global_Null"
+        ]
+    },
+    "Rec_<InfGacha_Result_Ready>_Star_Tpl": {
+        "desc": "[识别]第 10 张卡星级行里的一颗星。3/4/5★ 实测 0.93–1.00，动画帧最高 0.48，压暗弹窗下 0.987（所以要配 Bright_Clr）。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            1045,
+            445,
+            60,
+            30
+        ],
+        "template": [
+            "InfGacha/Result_Star.png"
+        ],
+        "threshold": 0.8
+    },
+    "Rec_<InfGacha_Result_Ready>_Bright_Clr": {
+        "desc": "[检测]结果页顶部空白区够亮。结果页 V≈253，弹窗压暗 V≈55–59。【待测】count。",
+        "recognition": "ColorMatch",
+        "roi": [
+            560,
+            80,
+            160,
+            60
+        ],
+        "method": 40,
+        "lower": [
+            0,
+            0,
+            200
+        ],
+        "upper": [
+            180,
+            40,
+            255
+        ],
+        "count": 7000
+    },
+    "InfGacha_Judge": {
+        "desc": "【主会话接口，占位】认 10 张卡并判停（设计 §4.4）。命中 = 达标，停在结果页交用户手动购买；不命中则 Result_Ready 往下走 Reroll。",
+        "recognition": "Custom",
+        "custom_recognition": "InfGachaJudge",
+        "action": "StopTask",
+        "focus": "IG.达标，停在结果页，请手动确认购买"
+    },
+    "InfGacha_Reroll": {
+        "desc": "点蓝色「再抽一次」。按钮淡入时半透明、弹窗压暗时变暗，都由按钮蓝色的饱和度与明度挡掉，实色才点。按钮 5 秒不出现（游戏偶发按钮消失）由 Result_Ready 的超时转去 Leave；点了 5 秒没等到确认框同样转去 Leave。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Reroll>_Btn_Tpl",
+            "Rec_<InfGacha_Reroll>_Solid_Clr"
+        ],
+        "box_index": 0,
+        "pre_delay": 0,
+        "action": "Click",
+        "post_delay": 300,
+        "timeout": 5000,
+        "next": [
+            "InfGacha_Confirm",
+            "InfGacha_Reroll"
+        ],
+        "on_error": [
+            "InfGacha_Leave",
+            "Global_Null"
+        ]
+    },
+    "Rec_<InfGacha_Reroll>_Btn_Tpl": {
+        "desc": "[识别]「再抽一次」按钮文字区。按钮上有闪光粒子，实测 0.84–0.94。【待测】threshold，或重裁避开粒子。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            840,
+            625,
+            150,
+            60
+        ],
+        "template": [
+            "InfGacha/Result_Reroll.png"
+        ],
+        "threshold": 0.8
+    },
+    "Rec_<InfGacha_Reroll>_Solid_Clr": {
+        "desc": "[检测]按钮蓝是实色：正常 S≈165 V≈255；淡入中 S≈77；压暗 V≈56–60。【待测】count。",
+        "recognition": "ColorMatch",
+        "roi": [
+            835,
+            640,
+            40,
+            30
+        ],
+        "method": 40,
+        "lower": [
+            90,
+            120,
+            200
+        ],
+        "upper": [
+            110,
+            255,
+            255
+        ],
+        "count": 600
+    },
+    "InfGacha_Leave": {
+        "desc": "异常收场：仍在结果页（按钮消失、动画后卡住）就点左上返回，接「前往大厅」确认；持有结果服务器保留，回到池主页后走 History 重进。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_<InfGacha_Result_Ready>_Star_Tpl"
+        ],
+        "action": "Click",
+        "target": [
+            137,
+            40
+        ],
+        "post_delay": 1000,
+        "next": [
+            "InfGacha_Leave_Confirm",
+            "InfGacha_Leave"
+        ],
+        "focus": "IG.结果页异常，离开后重进"
+    },
+    "InfGacha_Leave_Confirm": {
+        "desc": "「前往大厅」弹窗点确认。确认后回到的是无限池主页（不是大厅），接复核。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Leave_Confirm>_Title_Ocr",
+            "Rec_<InfGacha_Confirm>_Btn_Ocr"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "InfGacha_Pool_Ck"
+        ]
+    },
+    "Rec_<InfGacha_Leave_Confirm>_Title_Ocr": {
+        "desc": "[识别]「前往大厅」弹窗标题。",
+        "recognition": "OCR",
+        "roi": [
+            500,
+            230,
+            280,
+            70
+        ],
+        "expected": [
+            "前往大[厅廳]"
+        ]
+    },
+    "InfGacha_Stuck": {
+        "desc": "动画阶段超过连点上限仍没出结果、也不在结果页：停下告诉用户。",
+        "action": "StopTask",
+        "focus": "IG.动画后没等到结果页，已停止"
+    }
+}

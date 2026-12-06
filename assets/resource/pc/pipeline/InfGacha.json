@@ -1,0 +1,90 @@
+{
+    "InfGacha_HomePage_Enter": {
+        "desc": "[PC覆盖] 主页左下「抽抽樂」图标中心约 (108,652)，与 GachaADV_GachaRed_Have 的 PC 覆盖值一致；base 的 (129,642) 在图标右边缘。12-06 实跑：主页 → 无限池主页，复核命中。",
+        "target": [
+            104,
+            652,
+            10,
+            10
+        ]
+    },
+    "Rec_<InfGacha_PoolList_Inf>_DN_Ocr": {
+        "desc": "[PC覆盖] PC 卡池列在 x 158–295，「D-52」左边 x≈160，base 的 roi 从 185 起会切掉。下一个子识别的 roi_offset 不用改：∞ 读作「8」，框 [157,201,53,35]，落在 D-N 框 [160,175,38,18] + [-5,20,40,30] 内。12-06 实跑：从 1PICK 页点回 ∞。",
+        "roi": [
+            150,
+            165,
+            160,
+            345
+        ]
+    },
+    "InfGacha_History": {
+        "desc": "[PC覆盖] PC 按钮写「讀取先前結果」，框 [908,632,96,26]，超出 base roi 右边界 970。12-06 实跑命中 0.92。",
+        "roi": [
+            880,
+            615,
+            160,
+            55
+        ]
+    },
+    "Rec_<InfGacha_Result_Ready>_Star_Tpl": {
+        "desc": "[PC覆盖] PC 第 10 张卡中心 x=1008，星级行 y 439–447。模板 11×10 的星裁成 13×12（裁自 pc_繁_21 的 [1002,437]）。离线：10 张结果页 0.92–1.00，压暗弹窗 0.99–1.00（所以要配 Bright_Clr），动画帧与池主页 ≤0.43。",
+        "roi": [
+            978,
+            428,
+            60,
+            28
+        ],
+        "template": [
+            "InfGacha/Result_Star_PC.png"
+        ]
+    },
+    "Rec_<InfGacha_Reroll>_Btn_Tpl": {
+        "desc": "[PC覆盖] PC「再抽一次」按钮 x 900–1050、y 645–690，模板是文字区 80×30（裁自 pc_繁_21 的 [935,652]）。离线：结果页 0.87–0.94，详情 / 前往大廳压暗 0.92–0.94，⚠️ 重抽确认框压暗只有 0.56（ADB 是 0.85–0.91），淡入中 0.12，动画帧 ≤0.34。",
+        "roi": [
+            900,
+            635,
+            160,
+            60
+        ],
+        "template": [
+            "InfGacha/Result_Reroll_PC.png"
+        ]
+    },
+    "Rec_<InfGacha_Reroll>_Solid_Clr": {
+        "desc": "[PC覆盖] 按钮右段的纯蓝区（避开文字与左段网点）。离线：结果页 649–670/672，淡入中与三种压暗弹窗都是 0，池主页 ≤171。",
+        "roi": [
+            1010,
+            655,
+            28,
+            24
+        ],
+        "count": 400
+    },
+    "InfGacha_Anim_Begin": {
+        "desc": "[PC覆盖] PC 的 ⏭ 在 x 1168–1194、y 31–49，与 GachaADV_5X 的 PC 覆盖值相同；结果页、池主页上这里是空白，误点无害（12-06 实测）。",
+        "target": [
+            1175,
+            37,
+            16,
+            7
+        ]
+    },
+    "InfGacha_Skip_Click": {
+        "desc": "[PC覆盖] 同 InfGacha_Anim_Begin 的 ⏭ 坐标。",
+        "target": [
+            1175,
+            37,
+            16,
+            7
+        ]
+    },
+    "InfGacha_Leave": {
+        "desc": "[PC覆盖] 左上返回，与 GachaADV_GachaResultBack 的 PC 覆盖值相同。12-06 实跑：返回 → 前往大廳 → 池主页 → 讀取先前結果 → 结果出齐。",
+        "target": [
+            108,
+            29,
+            10,
+            5
+        ]
+    }
+}
