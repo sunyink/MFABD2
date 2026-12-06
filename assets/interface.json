@@ -2109,6 +2109,7 @@
         "竞技场战斗倍数": {
             "type": "select",
             "description": "每场战斗的鸡尾酒消耗倍数。<br>由脚本自动拨到目标值。",
+            "default_case": "1倍",
             "cases": [
                 {
                     "name": "40倍",
@@ -12517,10 +12518,7 @@
                 },
                 {
                     "name": "[执行]竞技场",
-                    "enabled": true,
-                    "option": {
-                        "竞技场战斗倍数": "1倍"
-                    }
+                    "enabled": true
                 },
                 {
                     "name": "[执行]赛季活动快速战斗",
