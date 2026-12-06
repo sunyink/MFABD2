@@ -239,9 +239,7 @@
         "desc": "旧画面离开了才开始点 ⏭：看不到「再抽一次」、看不到确认框、也不在池主页（用户 12-06 定「两个非」；池主页那条是读取历史结果的点击被吞时留给 History 重点）。隔开点确认后头几帧仍是旧结果页。等不到时由上游 Confirm / History 的超时收场。",
         "recognition": "Or",
         "any_of": [
-            "Rec_<InfGacha_Reroll>_Btn_Tpl",
-            "Rec_<InfGacha_Confirm>_Btn_Ocr",
-            "Rec_<InfGacha_Pool_Ck>_Draw10_Ocr"
+            "InfGacha_History"
         ],
         "inverse": true,
         "pre_delay": 0,
