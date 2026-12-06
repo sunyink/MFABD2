@@ -1,0 +1,4283 @@
+{
+    "task": [
+        {
+            "name": "[半自动]无限抽抽乐",
+            "entry": "InfGacha_Start",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "default_check": false,
+            "option": [
+                "无限抽抽乐-停止条件",
+                "无限抽抽乐-最多读几页",
+                "无限抽抽乐-运行方式",
+                "无限抽抽乐-卡池-20261203"
+            ],
+            "description": "进入「无限抽抽乐」卡池反复免费重抽十连，每页读出 10 张卡，达到停止条件就停在结果页。<b>只重抽，不确定结果、不购买</b>，买不买请自己点。<br>疑似 5★ 认不出时也会停下、不重抽，免得把想要的抽掉。每页结果记在 <code>debug/inf_gacha/&lt;开始时刻&gt;/</code>。<br>必出与想要在「④ 卡池」里逐件选；①–③ 对所有卡池通用。<br><span style=\"color:Crimson;font-size:12px\">先行版，供试跑核对。</span>"
+        }
+    ],
+    "option": {
+        "无限抽抽乐-运行方式": {
+            "type": "select",
+            "label": "③ 运行方式",
+            "default_case": "正常",
+            "description": "三种方式都在 <code>debug/inf_gacha/&lt;开始时刻&gt;/pages.jsonl</code> 每页记一行（10 张卡的星级、服装、分数），停下的那页一定存图。<br><b>试跑留档</b>另存每页、每次重认的整屏无损图（结果页每张约 0.6 MB），跑完可用 <code>tools/verify_inf_gacha_run.py</code> 出核对网页。<br><b>压力试验</b>不判停、认不出也接着抽，只存可疑卡位的裁图；建议配合「② 最多读几页」。",
+            "cases": [
+                {
+                    "name": "正常",
+                    "label": "正常：达标就停",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "mode": "normal"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "试跑留档",
+                    "label": "试跑留档：每页另存整屏图",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "mode": "record"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "压力试验",
+                    "label": "压力试验：从不停，只记录",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "mode": "stress"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-停止条件": {
+            "type": "input",
+            "label": "① 停止条件",
+            "description": "只数这一页的 5★，满足任一条就停；填 0 表示不用这一条。「想要」的张数包含必出。<br>例：出了 1 张必出、1 张想要，算必出 1 张、想要 2 张。必出、想要在「④ 卡池」里选。",
+            "inputs": [
+                {
+                    "name": "无限抽抽乐5星总数",
+                    "label": "5★ 总数 ≥",
+                    "pipeline_type": "int",
+                    "default": "3",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐必出张数",
+                    "label": "必出张数 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐想要张数",
+                    "label": "想要张数 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐组合必出",
+                    "label": "组合：必出 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐组合想要",
+                    "label": "组合：且想要 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "Agt_InfGacha_Rule": {
+                    "attach": {
+                        "five_star_total": "{无限抽抽乐5星总数}",
+                        "must_count": "{无限抽抽乐必出张数}",
+                        "want_count": "{无限抽抽乐想要张数}",
+                        "pair_must": "{无限抽抽乐组合必出}",
+                        "pair_want": "{无限抽抽乐组合想要}"
+                    }
+                }
+            }
+        },
+        "无限抽抽乐-最多读几页": {
+            "type": "input",
+            "label": "② 最多读几页",
+            "inputs": [
+                {
+                    "name": "无限抽抽乐最多页数",
+                    "label": "最多读几页",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数",
+                    "description": "含第一页；读满就停在结果页。0 表示不限。"
+                }
+            ],
+            "pipeline_override": {
+                "Agt_InfGacha_Rule": {
+                    "attach": {
+                        "max_pages": "{无限抽抽乐最多页数}"
+                    }
+                }
+            }
+        },
+        "无限抽抽乐-选服装-20261203-000101": {
+            "type": "select",
+            "label": "拉德尔 - 草药猎人",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000101": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000101": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000102": {
+            "type": "select",
+            "label": "拉德尔 - 孤独生还者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000102": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000102": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000103": {
+            "type": "select",
+            "label": "拉德尔 - 霍尔蒙克斯",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000103": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000103": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000104": {
+            "type": "select",
+            "label": "拉德尔 - 暗黑骑士",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000104": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000104": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000105": {
+            "type": "select",
+            "label": "拉德尔 - 复仇的誓言",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000105": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000105": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000106": {
+            "type": "select",
+            "label": "拉德尔 - 泳池派对",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000106": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000106": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000201": {
+            "type": "select",
+            "label": "悠丝缇亚 - 血骑士",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000201": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000201": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000202": {
+            "type": "select",
+            "label": "悠丝缇亚 - 皎洁死神",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000202": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000202": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000203": {
+            "type": "select",
+            "label": "悠丝缇亚 - 血之贪食者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000203": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000203": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000204": {
+            "type": "select",
+            "label": "悠丝缇亚 - 剑道社",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000204": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000204": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000301": {
+            "type": "select",
+            "label": "莎赫拉查德 - 苍蓝魔女",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000301": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000301": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000303": {
+            "type": "select",
+            "label": "莎赫拉查德 - 魔法学校教授",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000303": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000303": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000304": {
+            "type": "select",
+            "label": "莎赫拉查德 - 代号S",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000304": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000304": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000401": {
+            "type": "select",
+            "label": "格雷 - 迷雾神射手",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000401": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000401": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000402": {
+            "type": "select",
+            "label": "格雷 - B级老板",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000402": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000402": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000403": {
+            "type": "select",
+            "label": "格雷 - 先锋大将",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000403": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000403": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000406": {
+            "type": "select",
+            "label": "格雷 - 泳池派对",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000406": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000406": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000501": {
+            "type": "select",
+            "label": "鲁 - 白色猫咪",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000501": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000501": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000502": {
+            "type": "select",
+            "label": "鲁 - 小红帽",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000502": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000502": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000504": {
+            "type": "select",
+            "label": "鲁 - 自然之爪",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000504": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000504": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000601": {
+            "type": "select",
+            "label": "奥尔施塔因 - 魔物学家",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000601": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000601": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000604": {
+            "type": "select",
+            "label": "奥尔施塔因 - 青云道士",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000604": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000604": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000701": {
+            "type": "select",
+            "label": "伊柯利普斯 - 空间魔女",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000701": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000701": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000707": {
+            "type": "select",
+            "label": "伊柯利普斯 - 海滨度假",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000707": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000707": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000801": {
+            "type": "select",
+            "label": "露比雅 - 沙漠之刺",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000801": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000801": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000804": {
+            "type": "select",
+            "label": "露比雅 - 大海女帝",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000804": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000804": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000806": {
+            "type": "select",
+            "label": "露比雅 - 女仆代号C",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000806": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000806": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-000807": {
+            "type": "select",
+            "label": "露比雅 - 女仆比基尼",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000807": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_000807": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001001": {
+            "type": "select",
+            "label": "席比雅 - 沙漠之花",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001001": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001001": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001002": {
+            "type": "select",
+            "label": "席比雅 - 剑后",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001002": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001002": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001004": {
+            "type": "select",
+            "label": "席比雅 - 海军队长",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001004": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001004": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001006": {
+            "type": "select",
+            "label": "席比雅 - 比基尼特工",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001006": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001006": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001101": {
+            "type": "select",
+            "label": "泰瑞丝 - 毁灭天使",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001101": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001101": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001106": {
+            "type": "select",
+            "label": "泰瑞丝 - 保健部",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001106": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001106": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001201": {
+            "type": "select",
+            "label": "莉亚特里斯 - 罗戴夫之星",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001201": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001201": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001206": {
+            "type": "select",
+            "label": "莉亚特里斯 - 霓虹跟踪狂",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001206": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001206": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-001207": {
+            "type": "select",
+            "label": "莉亚特里斯 - 女仆代号R",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001207": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_001207": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-002401": {
+            "type": "select",
+            "label": "黛安娜 - 未知探究者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_002401": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_002401": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-002403": {
+            "type": "select",
+            "label": "黛安娜 - 魔法匠心",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_002403": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_002403": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-002406": {
+            "type": "select",
+            "label": "黛安娜 - 反乌托邦",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_002406": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_002406": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003201": {
+            "type": "select",
+            "label": "罗安 - 最后的希望",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003201": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003201": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003202": {
+            "type": "select",
+            "label": "罗安 - 田径社社员",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003202": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003202": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003301": {
+            "type": "select",
+            "label": "内布利斯 - 迷宫的门卫",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003301": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003301": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003302": {
+            "type": "select",
+            "label": "内布利斯 - 松散的救生员",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003302": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003302": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003303": {
+            "type": "select",
+            "label": "内布利斯 - 新进员工",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003303": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003303": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003401": {
+            "type": "select",
+            "label": "墨菲亚 - 海滨度假",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003401": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003401": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003403": {
+            "type": "select",
+            "label": "墨菲亚 - 使徒",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003403": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003403": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003501": {
+            "type": "select",
+            "label": "神圣悠丝缇亚 - 找回的命运",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003501": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003501": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003601": {
+            "type": "select",
+            "label": "奥利维耶 - 信实之翼",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003601": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003601": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003602": {
+            "type": "select",
+            "label": "奥利维耶 - 使徒",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003602": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003602": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003603": {
+            "type": "select",
+            "label": "奥利维耶 - 堕落之翼",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003603": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003603": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003604": {
+            "type": "select",
+            "label": "奥利维耶 - 传奇退役",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003604": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003604": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003701": {
+            "type": "select",
+            "label": "布莱德 - 使徒",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003701": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003701": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003702": {
+            "type": "select",
+            "label": "布莱德 - 温泉剑客",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003702": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003702": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003703": {
+            "type": "select",
+            "label": "布莱德 - 小公主",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003703": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003703": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003801": {
+            "type": "select",
+            "label": "黎维塔 - 暗黑圣女",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003801": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003801": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003802": {
+            "type": "select",
+            "label": "黎维塔 - 温泉管理员",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003802": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003802": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003803": {
+            "type": "select",
+            "label": "黎维塔 - 奇迹玫瑰",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003803": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003803": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003901": {
+            "type": "select",
+            "label": "索尼娅 - 潜藏的梦",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003901": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003901": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-003902": {
+            "type": "select",
+            "label": "索尼娅 - 卖南瓜的少女",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003902": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_003902": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-004001": {
+            "type": "select",
+            "label": "达丽安 - 启示之梦",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004001": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004001": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-004101": {
+            "type": "select",
+            "label": "提尔 - 星光守护者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004101": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004101": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-004102": {
+            "type": "select",
+            "label": "提尔 - 澄心无邪兔女郎",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004102": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004102": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-004201": {
+            "type": "select",
+            "label": "帕莱特 - 惊悚之梦",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004201": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004201": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-004202": {
+            "type": "select",
+            "label": "帕莱特 - 奇迹紫罗兰",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004202": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004202": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-004301": {
+            "type": "select",
+            "label": "内肯达莉亚 - 神枪手",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004301": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004301": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-004302": {
+            "type": "select",
+            "label": "内肯达莉亚 - 白缕轻缠木乃伊",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004302": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_004302": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060301": {
+            "type": "select",
+            "label": "艾瑞克 - 毁灭之星",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060301": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060301": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060302": {
+            "type": "select",
+            "label": "艾瑞克 - 破剑士",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060302": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060302": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060401": {
+            "type": "select",
+            "label": "西利亚 - 诅咒之星",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060401": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060401": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060402": {
+            "type": "select",
+            "label": "西利亚 - 大魔女后裔",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060402": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060402": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060501": {
+            "type": "select",
+            "label": "安娜塔西亚 - 和善女仆",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060501": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060501": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060502": {
+            "type": "select",
+            "label": "安娜塔西亚 - 热火涂鸦",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060502": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060502": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060601": {
+            "type": "select",
+            "label": "莱克莉斯 - 杀人娃娃",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060601": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060601": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060602": {
+            "type": "select",
+            "label": "莱克莉斯 - 机械人女王",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060602": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060602": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060701": {
+            "type": "select",
+            "label": "拉菲娜 - 钢铁引擎",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060701": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060701": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060702": {
+            "type": "select",
+            "label": "拉菲娜 - 代号A",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060702": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060702": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060706": {
+            "type": "select",
+            "label": "拉菲娜 - 游戏社",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060706": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060706": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060801": {
+            "type": "select",
+            "label": "爱丽洁 - 可爱小姐",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060801": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060801": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060802": {
+            "type": "select",
+            "label": "爱丽洁 - 代号O",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060802": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060802": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060804": {
+            "type": "select",
+            "label": "爱丽洁 - 稚心佳人",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060804": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060804": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060901": {
+            "type": "select",
+            "label": "赛尔 - 恶魔之女",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060901": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060901": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060902": {
+            "type": "select",
+            "label": "赛尔 - B级偶像",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060902": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060902": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-060903": {
+            "type": "select",
+            "label": "赛尔 - 新进员工",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060903": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_060903": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061001": {
+            "type": "select",
+            "label": "海伦娜 - 顶尖偶像",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061001": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061001": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061002": {
+            "type": "select",
+            "label": "海伦娜 - B级偶像",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061002": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061002": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061003": {
+            "type": "select",
+            "label": "海伦娜 - 客栈晴晖",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061003": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061003": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061101": {
+            "type": "select",
+            "label": "艾尼尔 - 穿透魔弓",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061101": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061101": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061102": {
+            "type": "select",
+            "label": "艾尼尔 - B级偶像",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061102": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061102": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061103": {
+            "type": "select",
+            "label": "艾尼尔 - 夜色流影兔女郎",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061103": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061103": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061302": {
+            "type": "select",
+            "label": "达非 - 明月",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061302": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061302": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061306": {
+            "type": "select",
+            "label": "达非 - 机智恋人",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061306": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061306": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061402": {
+            "type": "select",
+            "label": "杰尼斯 - 罗宾汉",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061402": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061402": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-061404": {
+            "type": "select",
+            "label": "杰尼斯 - 水上守护者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061404": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_061404": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-065102": {
+            "type": "select",
+            "label": "尤里 - 白雷",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_065102": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_065102": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-065103": {
+            "type": "select",
+            "label": "尤里 - 回归偶像",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_065103": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_065103": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-065802": {
+            "type": "select",
+            "label": "纳罗达斯 - 无名道士",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_065802": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_065802": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066401": {
+            "type": "select",
+            "label": "安洁莉卡 - 堕落之星",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066401": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066401": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066402": {
+            "type": "select",
+            "label": "安洁莉卡 - 泳池派对",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066402": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066402": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066403": {
+            "type": "select",
+            "label": "安洁莉卡 - 霓虹救星",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066403": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066403": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066801": {
+            "type": "select",
+            "label": "芮彼泰雅 - 贪婪之星",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066801": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066801": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066802": {
+            "type": "select",
+            "label": "芮彼泰雅 - 纯白祝福",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066802": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066802": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066803": {
+            "type": "select",
+            "label": "芮彼泰雅 - 水上精灵",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066803": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066803": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066902": {
+            "type": "select",
+            "label": "克蕾西亚 - 爱丽丝",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066902": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066902": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066906": {
+            "type": "select",
+            "label": "克蕾西亚 - 纪律部",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066906": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066906": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-066907": {
+            "type": "select",
+            "label": "克蕾西亚 - 天守传人",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066907": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_066907": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067002": {
+            "type": "select",
+            "label": "班塔纳 - 白雪公主",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067002": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067002": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067003": {
+            "type": "select",
+            "label": "班塔纳 - 回归偶像",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067003": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067003": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067004": {
+            "type": "select",
+            "label": "班塔纳 - 温泉修行者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067004": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067004": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067101": {
+            "type": "select",
+            "label": "格兰希特 - 虚无之星",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067101": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067101": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067102": {
+            "type": "select",
+            "label": "格兰希特 - 回归偶像",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067102": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067102": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067103": {
+            "type": "select",
+            "label": "格兰希特 - 恶作剧幽灵",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067103": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067103": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067104": {
+            "type": "select",
+            "label": "格兰希特 - 战地医疗兵",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067104": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067104": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067201": {
+            "type": "select",
+            "label": "贝那卡 - DJ",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067201": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067201": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067202": {
+            "type": "select",
+            "label": "贝那卡 - 风之舞姬",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067202": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067202": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067203": {
+            "type": "select",
+            "label": "贝那卡 - 折桂之姿",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067203": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067203": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067301": {
+            "type": "select",
+            "label": "莱维亚 - 田径社社长",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067301": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067301": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067302": {
+            "type": "select",
+            "label": "莱维亚 - 猜忌之夜",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067302": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067302": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067303": {
+            "type": "select",
+            "label": "莱维亚 - 过热",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067303": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067303": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067401": {
+            "type": "select",
+            "label": "米卡艾拉 - 海滨正义",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067401": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067401": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067402": {
+            "type": "select",
+            "label": "米卡艾拉 - 签名女王",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067402": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067402": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067403": {
+            "type": "select",
+            "label": "米卡艾拉 - 神圣者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067403": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067403": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067502": {
+            "type": "select",
+            "label": "卢班希亚 - 印鉴掠夺者",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067502": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067502": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067503": {
+            "type": "select",
+            "label": "卢班希亚 - 野犬",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067503": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067503": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067601": {
+            "type": "select",
+            "label": "威廉明娜 - 钢铁君主",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067601": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067601": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067603": {
+            "type": "select",
+            "label": "威廉明娜 - 水上乐园女王",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067603": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067603": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067701": {
+            "type": "select",
+            "label": "葛拉娜德 - 净化巫女",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067701": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067701": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067702": {
+            "type": "select",
+            "label": "葛拉娜德 - 葛洛堤的女王",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067702": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067702": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067801": {
+            "type": "select",
+            "label": "马莫尼勒 - 玄夜",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067801": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067801": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067803": {
+            "type": "select",
+            "label": "马莫尼勒 - 奇迹海洋",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067803": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067803": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067901": {
+            "type": "select",
+            "label": "阿奇拉 - 战场猛兽",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067901": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067901": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-067902": {
+            "type": "select",
+            "label": "阿奇拉 - 被封印的欲望",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067902": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_067902": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-选服装-20261203-068001": {
+            "type": "select",
+            "label": "斐杰 - 叛夜",
+            "default_case": "不要",
+            "cases": [
+                {
+                    "name": "不要"
+                },
+                {
+                    "name": "想要",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_068001": "want"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "必出",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "pick_068001": "must"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-卡池-20261203": {
+            "type": "switch",
+            "label": "④ 卡池 · 3.5 周年特别（2026.12.03 ~ 2027.01.28）",
+            "description": "打开后逐件列出这期池内的 5★ 服装（133 件），选「想要」或「必出」，其余都算不要。<br>池内清单按实跑观测整理；当期 Pickup 与限定服装不在无限池里。只打开当前在开的那一期。",
+            "default_case": "No",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "option": [
+                        "无限抽抽乐-选服装-20261203-000101",
+                        "无限抽抽乐-选服装-20261203-000102",
+                        "无限抽抽乐-选服装-20261203-000103",
+                        "无限抽抽乐-选服装-20261203-000104",
+                        "无限抽抽乐-选服装-20261203-000105",
+                        "无限抽抽乐-选服装-20261203-000106",
+                        "无限抽抽乐-选服装-20261203-000201",
+                        "无限抽抽乐-选服装-20261203-000202",
+                        "无限抽抽乐-选服装-20261203-000203",
+                        "无限抽抽乐-选服装-20261203-000204",
+                        "无限抽抽乐-选服装-20261203-000301",
+                        "无限抽抽乐-选服装-20261203-000303",
+                        "无限抽抽乐-选服装-20261203-000304",
+                        "无限抽抽乐-选服装-20261203-000401",
+                        "无限抽抽乐-选服装-20261203-000402",
+                        "无限抽抽乐-选服装-20261203-000403",
+                        "无限抽抽乐-选服装-20261203-000406",
+                        "无限抽抽乐-选服装-20261203-000501",
+                        "无限抽抽乐-选服装-20261203-000502",
+                        "无限抽抽乐-选服装-20261203-000504",
+                        "无限抽抽乐-选服装-20261203-000601",
+                        "无限抽抽乐-选服装-20261203-000604",
+                        "无限抽抽乐-选服装-20261203-000701",
+                        "无限抽抽乐-选服装-20261203-000707",
+                        "无限抽抽乐-选服装-20261203-000801",
+                        "无限抽抽乐-选服装-20261203-000804",
+                        "无限抽抽乐-选服装-20261203-000806",
+                        "无限抽抽乐-选服装-20261203-000807",
+                        "无限抽抽乐-选服装-20261203-001001",
+                        "无限抽抽乐-选服装-20261203-001002",
+                        "无限抽抽乐-选服装-20261203-001004",
+                        "无限抽抽乐-选服装-20261203-001006",
+                        "无限抽抽乐-选服装-20261203-001101",
+                        "无限抽抽乐-选服装-20261203-001106",
+                        "无限抽抽乐-选服装-20261203-001201",
+                        "无限抽抽乐-选服装-20261203-001206",
+                        "无限抽抽乐-选服装-20261203-001207",
+                        "无限抽抽乐-选服装-20261203-002401",
+                        "无限抽抽乐-选服装-20261203-002403",
+                        "无限抽抽乐-选服装-20261203-002406",
+                        "无限抽抽乐-选服装-20261203-003201",
+                        "无限抽抽乐-选服装-20261203-003202",
+                        "无限抽抽乐-选服装-20261203-003301",
+                        "无限抽抽乐-选服装-20261203-003302",
+                        "无限抽抽乐-选服装-20261203-003303",
+                        "无限抽抽乐-选服装-20261203-003401",
+                        "无限抽抽乐-选服装-20261203-003403",
+                        "无限抽抽乐-选服装-20261203-003501",
+                        "无限抽抽乐-选服装-20261203-003601",
+                        "无限抽抽乐-选服装-20261203-003602",
+                        "无限抽抽乐-选服装-20261203-003603",
+                        "无限抽抽乐-选服装-20261203-003604",
+                        "无限抽抽乐-选服装-20261203-003701",
+                        "无限抽抽乐-选服装-20261203-003702",
+                        "无限抽抽乐-选服装-20261203-003703",
+                        "无限抽抽乐-选服装-20261203-003801",
+                        "无限抽抽乐-选服装-20261203-003802",
+                        "无限抽抽乐-选服装-20261203-003803",
+                        "无限抽抽乐-选服装-20261203-003901",
+                        "无限抽抽乐-选服装-20261203-003902",
+                        "无限抽抽乐-选服装-20261203-004001",
+                        "无限抽抽乐-选服装-20261203-004101",
+                        "无限抽抽乐-选服装-20261203-004102",
+                        "无限抽抽乐-选服装-20261203-004201",
+                        "无限抽抽乐-选服装-20261203-004202",
+                        "无限抽抽乐-选服装-20261203-004301",
+                        "无限抽抽乐-选服装-20261203-004302",
+                        "无限抽抽乐-选服装-20261203-060301",
+                        "无限抽抽乐-选服装-20261203-060302",
+                        "无限抽抽乐-选服装-20261203-060401",
+                        "无限抽抽乐-选服装-20261203-060402",
+                        "无限抽抽乐-选服装-20261203-060501",
+                        "无限抽抽乐-选服装-20261203-060502",
+                        "无限抽抽乐-选服装-20261203-060601",
+                        "无限抽抽乐-选服装-20261203-060602",
+                        "无限抽抽乐-选服装-20261203-060701",
+                        "无限抽抽乐-选服装-20261203-060702",
+                        "无限抽抽乐-选服装-20261203-060706",
+                        "无限抽抽乐-选服装-20261203-060801",
+                        "无限抽抽乐-选服装-20261203-060802",
+                        "无限抽抽乐-选服装-20261203-060804",
+                        "无限抽抽乐-选服装-20261203-060901",
+                        "无限抽抽乐-选服装-20261203-060902",
+                        "无限抽抽乐-选服装-20261203-060903",
+                        "无限抽抽乐-选服装-20261203-061001",
+                        "无限抽抽乐-选服装-20261203-061002",
+                        "无限抽抽乐-选服装-20261203-061003",
+                        "无限抽抽乐-选服装-20261203-061101",
+                        "无限抽抽乐-选服装-20261203-061102",
+                        "无限抽抽乐-选服装-20261203-061103",
+                        "无限抽抽乐-选服装-20261203-061302",
+                        "无限抽抽乐-选服装-20261203-061306",
+                        "无限抽抽乐-选服装-20261203-061402",
+                        "无限抽抽乐-选服装-20261203-061404",
+                        "无限抽抽乐-选服装-20261203-065102",
+                        "无限抽抽乐-选服装-20261203-065103",
+                        "无限抽抽乐-选服装-20261203-065802",
+                        "无限抽抽乐-选服装-20261203-066401",
+                        "无限抽抽乐-选服装-20261203-066402",
+                        "无限抽抽乐-选服装-20261203-066403",
+                        "无限抽抽乐-选服装-20261203-066801",
+                        "无限抽抽乐-选服装-20261203-066802",
+                        "无限抽抽乐-选服装-20261203-066803",
+                        "无限抽抽乐-选服装-20261203-066902",
+                        "无限抽抽乐-选服装-20261203-066906",
+                        "无限抽抽乐-选服装-20261203-066907",
+                        "无限抽抽乐-选服装-20261203-067002",
+                        "无限抽抽乐-选服装-20261203-067003",
+                        "无限抽抽乐-选服装-20261203-067004",
+                        "无限抽抽乐-选服装-20261203-067101",
+                        "无限抽抽乐-选服装-20261203-067102",
+                        "无限抽抽乐-选服装-20261203-067103",
+                        "无限抽抽乐-选服装-20261203-067104",
+                        "无限抽抽乐-选服装-20261203-067201",
+                        "无限抽抽乐-选服装-20261203-067202",
+                        "无限抽抽乐-选服装-20261203-067203",
+                        "无限抽抽乐-选服装-20261203-067301",
+                        "无限抽抽乐-选服装-20261203-067302",
+                        "无限抽抽乐-选服装-20261203-067303",
+                        "无限抽抽乐-选服装-20261203-067401",
+                        "无限抽抽乐-选服装-20261203-067402",
+                        "无限抽抽乐-选服装-20261203-067403",
+                        "无限抽抽乐-选服装-20261203-067502",
+                        "无限抽抽乐-选服装-20261203-067503",
+                        "无限抽抽乐-选服装-20261203-067601",
+                        "无限抽抽乐-选服装-20261203-067603",
+                        "无限抽抽乐-选服装-20261203-067701",
+                        "无限抽抽乐-选服装-20261203-067702",
+                        "无限抽抽乐-选服装-20261203-067801",
+                        "无限抽抽乐-选服装-20261203-067803",
+                        "无限抽抽乐-选服装-20261203-067901",
+                        "无限抽抽乐-选服装-20261203-067902",
+                        "无限抽抽乐-选服装-20261203-068001"
+                    ]
+                }
+            ]
+        }
+    }
+}

@@ -218,13 +218,16 @@ class Rule:
 
     @classmethod
     def from_attach(cls, attach: dict) -> "Rule":
-        must = _ids(attach.get("must"))
+        """必出 / 想要两种写法并存：界面「④ 卡池」逐件选择写 pick_<服装编号> = must / want（一件一个键，attach 按键合并）；
+        must / want 两个键直接给编号列表或逗号分隔的文本（离线验证与手改节点用）。"""
+        picks = {key[len("pick_"):]: str(value) for key, value in attach.items() if key.startswith("pick_")}
+        must = _ids(attach.get("must")) | {cid for cid, value in picks.items() if value == "must"}
         mode = str(attach.get("mode") or "normal")
         if mode not in MODES:
             raise ValueError(f"运行方式 {mode!r} 不认识，应为 {MODES}")
         return cls(
             must=must,
-            want=must | _ids(attach.get("want")),
+            want=must | _ids(attach.get("want")) | {cid for cid, value in picks.items() if value == "want"},
             total=int(attach.get("five_star_total") or 0),
             must_count=int(attach.get("must_count") or 0),
             want_count=int(attach.get("want_count") or 0),

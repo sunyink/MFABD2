@@ -376,10 +376,35 @@ STEPS = (
 
 # ── 读、算、写、查 ─────────────────────────────────────────────────────────────
 
-def load_source(path: Path = SOURCE) -> dict:
-    """Read as JSONC, matching the json-with-comments loader install.py used to rely on."""
+IMPORT_FIELDS = ("task", "option", "preset")
+
+
+def _read_jsonc(path: Path) -> dict:
     text = Path(path).read_text(encoding="utf-8-sig")
     return json.loads(strip_trailing_commas(strip_jsonc_comments(text)), strict=False)
+
+
+def load_source(path: Path = SOURCE) -> dict:
+    """Read as JSONC, matching the json-with-comments loader install.py used to rely on.
+
+    PI `import` files are merged in here, the way the client merges them (MFAAvalonia
+    LoadMaaInterfaceRecursive): main file first, then each import in order; task and preset
+    are appended, an option of the same name is replaced by the later one. The release
+    package therefore stays one self-contained interface.json and every step below sees
+    the imported tasks too. Imports may only carry task / option / preset, and no imports
+    of their own, so nothing is silently dropped.
+    """
+    interface = _read_jsonc(path)
+    for relative in interface.pop("import", None) or []:
+        part = _read_jsonc(Path(path).parent / relative)
+        extra = sorted(set(part) - set(IMPORT_FIELDS) - {"$schema"})
+        if extra:
+            raise ValueError(f"{relative}: import 只合并 {IMPORT_FIELDS}，多出 {extra}")
+        interface.setdefault("task", []).extend(part.get("task") or [])
+        interface.setdefault("option", {}).update(part.get("option") or {})
+        if part.get("preset"):
+            interface.setdefault("preset", []).extend(part["preset"])
+    return interface
 
 
 def build(source: dict, target: Target) -> dict:
