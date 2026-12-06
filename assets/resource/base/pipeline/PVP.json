@@ -47,11 +47,15 @@
         "post_delay": 1500
     },
     "PVP_Challenge_NoAP": {
-        "desc": "挑战玩法页镜中之战这一行的免费鲜血鸡尾酒是 0/N：今天打完了，结束本任务，不进卡带。",
+        "desc": "挑战玩法页镜中之战这一行的免费鲜血鸡尾酒是 0/N：今天打完了，不进卡带，回主页后结束本任务。| 不回主页就停在挑战玩法页，下一个任务赛季活动会把这页的「魔兽追踪者」当成活动页，一直点它。",
         "recognition": "And",
         "all_of": [
             "Rec_PVP_Challenge_Title_Ocr",
             "Rec_PVP_Challenge_ApZero_Ocr"
+        ],
+        "next": [
+            "Global_ToHomePage",
+            "Global_ToHomePage_Enter"
         ],
         "focus": "PM.PVP.今日免费鸡尾酒已用完(0/N),本任务结束"
     },
