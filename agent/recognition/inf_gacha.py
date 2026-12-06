@@ -1,0 +1,334 @@
+"""无限抽抽乐判停：InfGachaJudge（设计见 priv doc/无限抽抽乐/设计.md §4.4、§4.5）。
+
+结果页上五个节点各挂一次本识别器，参数 verdict 不同（InfGacha.json，前面的先认）：
+
+    InfGacha_Judge     pass    达标 → 停下交用户手动购买（不等按钮）
+    InfGacha_Recheck   doubt   疑似 5★ 没认出 → 隔 0.4 秒重认，每页最多 2 次
+    InfGacha_Unknown   unknown 重认后仍没认出 → 停下留图；压力试验不停
+    InfGacha_PageCap   cap     读满设定的页数 → 停下
+    InfGacha_Reroll    reroll  认全了、没达标 → 点「再抽一次」；压力试验下没认出也抽
+
+读卡本身在 utils/inf_gacha_read.py。同一帧只读一次（按任务号与画面摘要缓存）。
+读卡出错（模板缺失、画面尺寸不对、配置不全）一律当作没认出：先重认、再停下，不会带着错误一直重抽。
+
+记录（每次任务一个文件夹 debug/inf_gacha/<开始时刻>/）：
+    pages.jsonl         开头一行 start（排布、条件、运行方式），之后每次判定一行：
+                        reroll / doubt / pass / unknown / cap / error，带页号、10 个卡位、与上一页的间隔
+    pNNNN_<事件>.png    停下的那页一定存；试跑留档（record）或调试口（Agt_InfGacha_Rule.debug_shots）开着时
+                        每页、每次重认都存整屏无损图（压力试验除外）
+    crops/              认不出的卡位裁图；压力试验另存分差偏小的
+另把同样的行追加到 debug/custom.log.inf_gacha.jsonl.log（超过 2 MB 换新），MFAA 导出日志包时一并收走。
+事后核对：tools/verify_inf_gacha_run.py <文件夹> 重读每张图对日志，出一张核对网页。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+from PIL import Image
+
+from maa.agent.agent_server import AgentServer
+from maa.context import Context
+from maa.custom_recognition import CustomRecognition
+
+from utils import inf_gacha_read as igr
+from utils import mfaalog
+
+LAYOUT_NODE = "Agt_InfGacha_Layout"
+RULE_NODE = "Agt_InfGacha_Rule"
+DEBUG = Path(__file__).resolve().parents[2] / "debug"
+RUNS = DEBUG / "inf_gacha"
+TRAIL_NAME = "custom.log.inf_gacha.jsonl.log"
+TRAIL_MAX_BYTES = 2_000_000
+SAME_PAGE_SECONDS = 5.0     # 「再抽一次」点击被吞后同一页再命中，不算新的一页
+STRESS_MARGIN = 0.15        # 压力试验：分差低于它的卡位也存裁图
+STRESS_REPORT_EVERY = 100   # 压力试验：每多少页在界面上报一次
+PNG_LEVEL = 3               # 整屏图的压缩级别：无损，级别低一点省时间
+
+
+@dataclass(frozen=True)
+class _Setup:
+    layout: igr.Layout
+    rule: igr.Rule
+    faces: igr.Bank
+
+
+@dataclass
+class _Task:
+    """一次任务内的状态（按 task_id 分桶，换任务即丢）。setup 为 None 时 error 写着原因。"""
+    folder: Path
+    setup: _Setup | None = None
+    error: str = ""
+    pages: int = 0              # 已经判过、点了再抽一次的页数；当前页号 = pages + 1
+    doubts: int = 0             # 当前页重认了几次
+    last_ids: tuple = ()
+    last_at: float = 0.0
+    page_started: float = field(default_factory=time.monotonic)
+    tally: dict = field(default_factory=dict)
+
+
+@dataclass
+class _Reading:
+    cards: list
+    verdict: igr.Verdict
+
+
+_TASK: dict = {"id": None, "state": None}
+_FRAME: dict = {"key": None, "reading": None}
+
+
+def _task(context: Context, task_id: int) -> _Task:
+    if _TASK["id"] != task_id:
+        state = _Task(folder=RUNS / datetime.now().strftime("%Y%m%d-%H%M%S"))
+        start: dict = {}
+        try:
+            layout_attach = _attach(context, LAYOUT_NODE)
+            rule_attach = _attach(context, RULE_NODE)
+            start = {"layout": layout_attach, "rule": rule_attach}
+            layout = igr.Layout.from_attach(layout_attach)
+            rule = igr.Rule.from_attach(rule_attach)
+            state.setup = _Setup(layout, rule, igr.bank(layout.pack))
+            unknown = sorted(rule.want - set(state.setup.faces.index))
+            if unknown:
+                mfaalog.warning(f"[InfGacha] 必出 / 想要里有服装表里没有的编号，按不要处理：{', '.join(unknown)}")
+            mfaalog.info(f"[InfGacha] {_describe(rule)}；必出 {len(rule.must)} 件、想要（含必出）{len(rule.want)} 件")
+            mfaalog.info(f"[InfGacha] 本次记录在 debug/inf_gacha/{state.folder.name}/")
+        except Exception as exc:
+            state.error = f"读卡配置或模板加载失败：{exc!r}"
+            mfaalog.error(f"[InfGacha] {state.error}")
+        _TASK.update(id=task_id, state=state)
+        _log(state, "start", **start, error=state.error or None)
+    return _TASK["state"]
+
+
+def _attach(context: Context, node: str) -> dict:
+    obj = context.get_node_object(node)
+    if obj is None:
+        raise ValueError(f"缺节点 {node}")
+    return dict(getattr(obj, "attach", None) or {})
+
+
+def _describe(rule: igr.Rule) -> str:
+    mode = {"normal": "正常", "record": "试跑留档（每页存图）", "stress": "压力试验（不判停）"}[rule.mode]
+    parts = []
+    if rule.total:
+        parts.append(f"5★≥{rule.total}")
+    if rule.must_count:
+        parts.append(f"必出≥{rule.must_count}")
+    if rule.want_count:
+        parts.append(f"想要≥{rule.want_count}")
+    if any(rule.pair):
+        parts.append(f"必出≥{rule.pair[0]}且想要≥{rule.pair[1]}")
+    cond = "，".join(parts) + " 任一即停" if parts else "没有设置停止条件"
+    cap = f"；最多读 {rule.max_pages} 页" if rule.max_pages else ""
+    debug = "；调试口开着，每页存图" if rule.debug_shots and rule.record and rule.mode == "normal" else ""
+    return f"{mode}：{cond}{cap}{debug}"
+
+
+def _read(state: _Task, task_id: int, bgr: np.ndarray) -> _Reading | None:
+    """同一帧只读一次；出错返回 None。"""
+    key = (task_id, bgr.shape, hash(bgr[::16, ::16].tobytes()))
+    if _FRAME["key"] == key:
+        return _FRAME["reading"]
+    reading = None
+    setup = state.setup
+    if setup is not None and not state.error:
+        try:
+            cards = igr.read_page(bgr, setup.layout, setup.faces)
+            reading = _Reading(cards, igr.judge(cards, setup.rule))
+        except Exception as exc:
+            state.error = f"读卡失败：{exc!r}"
+            mfaalog.error(f"[InfGacha] {state.error}")
+    _FRAME.update(key=key, reading=reading)
+    return reading
+
+
+@AgentServer.custom_recognition("InfGachaJudge")
+class InfGachaJudge(CustomRecognition):
+    def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg) -> CustomRecognition.AnalyzeResult:
+        want = ""
+        try:
+            raw = argv.custom_recognition_param
+            want = (raw if isinstance(raw, dict) else json.loads(str(raw) or "{}")).get("verdict", "")
+            task_id = argv.task_detail.task_id
+            state = _task(context, task_id)
+            reading = _read(state, task_id, argv.image)
+            setup = state.setup
+            if reading is None or setup is None:
+                hit = want in ("doubt", "unknown")
+                if hit and want == "unknown":
+                    _stop(state, argv.image, "error", None, error=state.error)
+                    mfaalog.error(f"[InfGacha] 停下：{state.error}")
+                return _result(hit, setup, None, {"verdict": "error", "error": state.error})
+            kind = reading.verdict.kind
+            rule = setup.rule
+            go_on = kind == "reroll" or (rule.stress and kind == "unknown")
+            capped = bool(rule.max_pages) and state.pages + 1 >= rule.max_pages
+            if want == "pass":
+                hit = kind == "pass"
+                if hit:
+                    _stop_pass(state, setup, argv.image, reading)
+            elif want == "doubt":
+                hit = kind == "unknown"
+                if hit:
+                    state.doubts += 1
+                    _page_event(state, argv.image, reading, f"doubt{state.doubts}", save=rule.record)
+            elif want == "unknown":
+                hit = kind == "unknown" and not rule.stress
+                if hit:
+                    _stop_unknown(state, setup, argv.image, reading)
+            elif want == "cap":
+                hit = go_on and capped
+                if hit:
+                    _stop(state, argv.image, "cap", reading)
+                    mfaalog.info(f"[InfGacha] 已读满 {rule.max_pages} 页，停在结果页。"
+                                 f"这一页 5★：{_names(rule, reading.cards)}")
+            elif want == "reroll":
+                hit = go_on and not capped
+                if hit:
+                    _next_page(state, setup, argv.image, reading)
+            else:
+                mfaalog.error(f"[InfGacha] 节点 {argv.node_name} 的 verdict 参数不认识：{want!r}")
+                hit = False
+            return _result(hit, setup, reading, reading.verdict.brief())
+        except Exception as exc:
+            # 异常也按「认不出」收场：重认两次后停下，不能让五路全不命中、卡到超时再离开重进地循环
+            mfaalog.error(f"[InfGacha] 判停异常（{want}）：{exc!r}")
+            hit = want in ("doubt", "unknown")
+            return CustomRecognition.AnalyzeResult(box=(0, 0, 1, 1) if hit else None, detail={"error": repr(exc)})
+
+
+def _result(hit: bool, setup: _Setup | None, reading: _Reading | None, detail: dict) -> CustomRecognition.AnalyzeResult:
+    if reading is not None:
+        detail = dict(detail, cards=[f"{c.stars}★{c.id} {c.score:.2f}/{c.margin:.2f}{'' if c.known else '?'}"
+                                     for c in reading.cards])
+    box = None
+    if hit:
+        if setup is not None:
+            layout = setup.layout
+            x0, y0 = layout.centers[0] - 40, layout.face[1]
+            box = (x0, y0, layout.centers[-1] + 40 - x0, layout.stars[1] - y0)
+        else:
+            box = (0, 0, 1, 1)
+    return CustomRecognition.AnalyzeResult(box=box, detail=detail)
+
+
+# ---------- 各路命中时的记录 ----------
+
+def _names(rule: igr.Rule, cards: list) -> str:
+    parts = []
+    for c in cards:
+        if c.known and c.stars == 5:
+            tag = "（必出）" if c.id in rule.must else "（想要）" if c.id in rule.want else ""
+            parts.append(f"{c.name}{tag}")
+    return "、".join(parts) or "无"
+
+
+def _next_page(state: _Task, setup: _Setup, bgr: np.ndarray, reading: _Reading) -> None:
+    ids = tuple(c.id for c in reading.cards)
+    now = time.monotonic()
+    if ids == state.last_ids and now - state.last_at < SAME_PAGE_SECONDS:
+        return
+    state.last_ids, state.last_at = ids, now
+    rule = setup.rule
+    crops = []
+    if rule.stress:
+        crops = [_save_crop(bgr, setup.layout, c, state, "stress") for c in reading.cards
+                 if c.doubtful or c.margin < STRESS_MARGIN]
+        for c in reading.cards:
+            if c.known and c.stars == 5:
+                state.tally[c.id] = state.tally.get(c.id, 0) + 1
+    _page_event(state, bgr, reading, "reroll", save=rule.record, crops=crops or None)
+    page = state.pages + 1
+    state.pages, state.doubts, state.page_started = page, 0, now
+    if rule.stress:
+        if page % STRESS_REPORT_EVERY == 0:
+            mfaalog.info(f"[InfGacha] 压力试验已 {page} 页，累计 5★ {sum(state.tally.values())} 张、{len(state.tally)} 种")
+    else:
+        mfaalog.info(f"[InfGacha] 第 {page} 页：5★ {reading.verdict.five} 张（{_names(rule, reading.cards)}），未达标，再抽一次")
+
+
+def _stop_pass(state: _Task, setup: _Setup, bgr: np.ndarray, reading: _Reading) -> None:
+    _stop(state, bgr, "pass", reading)
+    mfaalog.info(f"[InfGacha] 达标（{reading.verdict.reason}），第 {state.pages + 1} 页。5★：{_names(setup.rule, reading.cards)}")
+    mfaalog.info("[InfGacha] 已停在结果页，请自己确认结果、手动购买")
+
+
+def _stop_unknown(state: _Task, setup: _Setup, bgr: np.ndarray, reading: _Reading) -> None:
+    doubtful = [c for c in reading.cards if c.doubtful]
+    crops = [_save_crop(bgr, setup.layout, c, state, "unknown") for c in doubtful]
+    _stop(state, bgr, "unknown", reading, crops=crops or None)
+    if reading.verdict.reason == "没有设置任何停止条件":
+        mfaalog.error("[InfGacha] 没有设置任何停止条件，不重抽。请先设置停止条件")
+        return
+    detail = "；".join(f"第 {c.slot} 张 {c.stars or '?'}★ 最像 {c.name}（{c.score:.2f}，领先 {c.margin:.2f}）" for c in doubtful)
+    mfaalog.warning(f"[InfGacha] 有疑似 5★ 没认出，停在结果页、不重抽：{detail}")
+    mfaalog.warning(f"[InfGacha] 截图在 debug/inf_gacha/{state.folder.name}/，可能是新服装：重拆素材、重出模板即可")
+
+
+def _stop(state: _Task, bgr: np.ndarray, event: str, reading: _Reading | None, **fields) -> None:
+    """停下的那页一定存整屏图。"""
+    shot = _save_screen(bgr, state, event)
+    extra = {"cards": [c.brief() for c in reading.cards], "verdict": reading.verdict.brief()} if reading else {}
+    _log(state, event, image=shot or None, **extra, **fields)
+
+
+def _page_event(state: _Task, bgr: np.ndarray, reading: _Reading, event: str, *, save: bool, crops=None) -> None:
+    shot = _save_screen(bgr, state, event) if save else ""
+    _log(state, event, image=shot or None, secs=round(time.monotonic() - state.page_started, 2),
+         verdict=reading.verdict.brief(), cards=[c.brief() for c in reading.cards], crops=crops)
+
+
+def _save_screen(bgr: np.ndarray, state: _Task, event: str) -> str:
+    try:
+        state.folder.mkdir(parents=True, exist_ok=True)
+        path = state.folder / f"p{state.pages + 1:04d}_{event}.png"
+        Image.fromarray(np.ascontiguousarray(bgr[..., ::-1])).save(path, compress_level=PNG_LEVEL)
+        return path.name
+    except Exception as exc:
+        mfaalog.debug(f"[InfGacha] 截图保存失败: {exc!r}")
+        return ""
+
+
+def _save_crop(bgr: np.ndarray, layout: igr.Layout, card: igr.Card, state: _Task, tag: str) -> str:
+    """一张卡从脸部区上方到星级行下方。"""
+    try:
+        cx = card.cx or layout.centers[card.slot - 1]
+        y0, y1 = max(0, layout.face[1] - 30), min(bgr.shape[0], layout.stars[1] + 8)
+        crop = bgr[y0:y1, max(0, cx - 48):cx + 48, ::-1]
+        folder = state.folder / "crops"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"p{state.pages + 1:04d}_{tag}_s{card.slot}.png"
+        Image.fromarray(np.ascontiguousarray(crop)).save(path)
+        return f"crops/{path.name}"
+    except Exception as exc:
+        mfaalog.debug(f"[InfGacha] 裁图保存失败: {exc!r}")
+        return ""
+
+
+def _log(state: _Task, event: str, **fields) -> None:
+    """写本次文件夹的 pages.jsonl，并追加到 custom.log 留痕；写不成只记 debug，不影响判停。"""
+    line = {"at": datetime.now().isoformat(timespec="milliseconds"), "page": state.pages + 1, "event": event}
+    line.update({k: v for k, v in fields.items() if v is not None})
+    text = json.dumps(line, ensure_ascii=False) + "\n"
+    try:
+        state.folder.mkdir(parents=True, exist_ok=True)
+        with (state.folder / "pages.jsonl").open("a", encoding="utf-8") as f:
+            f.write(text)
+    except Exception as exc:
+        mfaalog.debug(f"[InfGacha] 记录写入失败: {exc!r}")
+    try:
+        DEBUG.mkdir(parents=True, exist_ok=True)
+        target = DEBUG / TRAIL_NAME
+        if target.exists() and target.stat().st_size > TRAIL_MAX_BYTES:
+            target.replace(target.with_name(TRAIL_NAME.replace(".jsonl.log", ".prev.jsonl.log")))
+        with target.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(dict(line, run=state.folder.name), ensure_ascii=False) + "\n")
+    except Exception as exc:
+        mfaalog.debug(f"[InfGacha] 留痕写入失败: {exc!r}")
+

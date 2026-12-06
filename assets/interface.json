@@ -420,6 +420,23 @@
             "description": "自动导航至指定钓鱼点，持续钓鱼至目标条数后结束。<br>注意：受鱼类判定复杂度影响，成功率因鱼种而异。适合挂机刷普通鱼类经验与兑换币。<br><span style=\"color:Crimson;font-size:12px\">钓鱼模块重构进行中，当前为先行版，行为与参数可能随后续版本调整。</span>"
         },
         {
+            "name": "[半自动]无限抽抽乐",
+            "entry": "InfGacha_Start",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "default_check": false,
+            "option": [
+                "无限抽抽乐-运行方式",
+                "无限抽抽乐-必出与想要",
+                "无限抽抽乐-停止条件",
+                "无限抽抽乐-最多读几页"
+            ],
+            "description": "进入「无限抽抽乐」卡池反复免费重抽十连，每页读出 10 张卡，达到停止条件就停在结果页。<b>只重抽，不确定结果、不购买</b>，买不买请自己点。<br>疑似 5★ 认不出时也会停下、不重抽，免得把想要的抽掉。每页结果记在 <code>debug/inf_gacha/&lt;开始时刻&gt;/</code>。<br><span style=\"color:Crimson;font-size:12px\">先行版，供试跑核对；服装大表前端还没做，必出与想要暂时填服装编号。</span>"
+        },
+        {
             "name": "[全局]库存结账",
             "entry": "Ledger_Settle_Manual",
             "default_check": false,
@@ -2646,6 +2663,158 @@
                     }
                 }
             ]
+        },
+        "无限抽抽乐-运行方式": {
+            "type": "select",
+            "label": "① 运行方式",
+            "default_case": "正常",
+            "description": "三种方式都在 <code>debug/inf_gacha/&lt;开始时刻&gt;/pages.jsonl</code> 每页记一行（10 张卡的星级、服装、分数），停下的那页一定存图。<br><b>试跑留档</b>另存每页、每次重认的整屏无损图（结果页每张约 0.6 MB），跑完可用 <code>tools/verify_inf_gacha_run.py</code> 出核对网页。<br><b>压力试验</b>不判停、认不出也接着抽，只存可疑卡位的裁图；建议配合「④ 最多读几页」。",
+            "cases": [
+                {
+                    "name": "正常",
+                    "label": "正常：达标就停",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "mode": "normal"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "试跑留档",
+                    "label": "试跑留档：每页另存整屏图",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "mode": "record"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "压力试验",
+                    "label": "压力试验：从不停，只记录",
+                    "pipeline_override": {
+                        "Agt_InfGacha_Rule": {
+                            "attach": {
+                                "mode": "stress"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无限抽抽乐-必出与想要": {
+            "type": "input",
+            "label": "② 必出与想要",
+            "description": "填服装编号（6 位数字，见 <code>agent/data/inf_gacha_costumes.json</code>），多个用逗号分隔；没填的服装都算不要。想要自动包含必出。",
+            "inputs": [
+                {
+                    "name": "无限抽抽乐必出编号",
+                    "label": "必出",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9,，、\\s]*$",
+                    "pattern_msg": "填服装编号，多个用逗号分隔"
+                },
+                {
+                    "name": "无限抽抽乐想要编号",
+                    "label": "想要",
+                    "pipeline_type": "string",
+                    "default": "",
+                    "verify": "^[0-9,，、\\s]*$",
+                    "pattern_msg": "填服装编号，多个用逗号分隔"
+                }
+            ],
+            "pipeline_override": {
+                "Agt_InfGacha_Rule": {
+                    "attach": {
+                        "must": "{无限抽抽乐必出编号}",
+                        "want": "{无限抽抽乐想要编号}"
+                    }
+                }
+            }
+        },
+        "无限抽抽乐-停止条件": {
+            "type": "input",
+            "label": "③ 停止条件",
+            "description": "只数这一页的 5★，满足任一条就停；填 0 表示不用这一条。「想要」的张数包含必出。<br>例：出了 1 张必出、1 张想要，算必出 1 张、想要 2 张。",
+            "inputs": [
+                {
+                    "name": "无限抽抽乐5星总数",
+                    "label": "5★ 总数 ≥",
+                    "pipeline_type": "int",
+                    "default": "3",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐必出张数",
+                    "label": "必出张数 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐想要张数",
+                    "label": "想要张数 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐组合必出",
+                    "label": "组合：必出 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                },
+                {
+                    "name": "无限抽抽乐组合想要",
+                    "label": "组合：且想要 ≥",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数"
+                }
+            ],
+            "pipeline_override": {
+                "Agt_InfGacha_Rule": {
+                    "attach": {
+                        "five_star_total": "{无限抽抽乐5星总数}",
+                        "must_count": "{无限抽抽乐必出张数}",
+                        "want_count": "{无限抽抽乐想要张数}",
+                        "pair_must": "{无限抽抽乐组合必出}",
+                        "pair_want": "{无限抽抽乐组合想要}"
+                    }
+                }
+            }
+        },
+        "无限抽抽乐-最多读几页": {
+            "type": "input",
+            "label": "④ 最多读几页",
+            "inputs": [
+                {
+                    "name": "无限抽抽乐最多页数",
+                    "label": "最多读几页",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^\\d+$",
+                    "pattern_msg": "应为非负整数",
+                    "description": "含第一页；读满就停在结果页。0 表示不限。"
+                }
+            ],
+            "pipeline_override": {
+                "Agt_InfGacha_Rule": {
+                    "attach": {
+                        "max_pages": "{无限抽抽乐最多页数}"
+                    }
+                }
+            }
         },
         "目标次数": {
             "label": "",
@@ -12162,6 +12331,10 @@
                 },
                 {
                     "name": "[半自动]自动钓鱼",
+                    "enabled": false
+                },
+                {
+                    "name": "[半自动]无限抽抽乐",
                     "enabled": false
                 },
                 {

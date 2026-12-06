@@ -294,7 +294,7 @@
         "post_delay": 0
     },
     "InfGacha_Result_Ready": {
-        "desc": "结果页已出齐：第 10 张的星级行认到星星，且顶部空白够亮（排除弹窗压暗）。比按钮早约 1 秒。动作是把本轮连点与弹窗计数清零。",
+        "desc": "结果页已出齐：第 10 张的星级行认到星星，且顶部空白够亮（排除弹窗压暗）。比按钮早约 1 秒，所以 next 每 300 ms 重判一次（默认 1 秒要多等一两拍，12-06 试跑实测每页多约 0.5 秒）。动作是把本轮连点、弹窗与重认计数清零。之后五路：达标就停、疑似 5★ 没认出先重认两次、仍认不出就停、读满设定页数就停、认全了没达标才重抽。",
         "recognition": "And",
         "all_of": [
             "Rec_<InfGacha_Result_Ready>_Star_Tpl",
@@ -306,13 +306,18 @@
         "custom_action_param": {
             "node_name": [
                 "InfGacha_Skip_Click",
-                "InfGacha_Confirm_Err"
+                "InfGacha_Confirm_Err",
+                "InfGacha_Recheck"
             ]
         },
         "post_delay": 0,
         "timeout": 5000,
+        "rate_limit": 300,
         "next": [
             "InfGacha_Judge",
+            "InfGacha_Recheck",
+            "InfGacha_Unknown",
+            "InfGacha_PageCap",
             "InfGacha_Reroll"
         ],
         "on_error": [
@@ -357,18 +362,93 @@
         "count": 7000
     },
     "InfGacha_Judge": {
-        "desc": "【主会话接口，占位】认 10 张卡并判停（设计 §4.4）。命中 = 达标，停在结果页交用户手动购买；不命中则 Result_Ready 往下走 Reroll。",
+        "desc": "认 10 张卡并按 Agt_InfGacha_Rule 判停（设计 §4.4），达标就停在结果页交用户手动购买，同时留截图。不等按钮：卡出齐就能判。py 读卡见 agent/utils/inf_gacha_read.py，同一帧只读一次、五路共用；每页的判定与截图记在 debug/inf_gacha/<开始时刻>/。",
         "recognition": "Custom",
         "custom_recognition": "InfGachaJudge",
+        "custom_recognition_param": {
+            "verdict": "pass"
+        },
         "action": "StopTask",
         "focus": "IG.达标，停在结果页，请手动确认购买"
     },
-    "InfGacha_Reroll": {
-        "desc": "点蓝色「再抽一次」。按钮淡入时半透明、弹窗压暗时变暗，都由按钮蓝色的饱和度与明度挡掉，实色才点。按钮 5 秒不出现（游戏偶发按钮消失）由 Result_Ready 的超时转去 Leave；点了 5 秒没等到确认框同样转去 Leave。",
+    "InfGacha_Recheck": {
+        "desc": "按钮已出、仍有疑似 5★ 的卡没认出（分低、分差小或星级对不上）：隔 0.4 秒重认，每轮最多 2 次（计数在 Result_Ready 清零），扛 5★ 卡面的光效闪动。",
+        "max_hit": 2,
         "recognition": "And",
         "all_of": [
             "Rec_<InfGacha_Reroll>_Btn_Tpl",
-            "Rec_<InfGacha_Reroll>_Solid_Clr"
+            "Rec_<InfGacha_Reroll>_Solid_Clr",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "InfGachaJudge",
+                "custom_recognition_param": {
+                    "verdict": "doubt"
+                }
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 400,
+        "timeout": 5000,
+        "rate_limit": 300,
+        "next": [
+            "InfGacha_Judge",
+            "InfGacha_Recheck",
+            "InfGacha_Unknown",
+            "InfGacha_PageCap",
+            "InfGacha_Reroll"
+        ],
+        "on_error": [
+            "InfGacha_Leave",
+            "Global_Null"
+        ]
+    },
+    "InfGacha_Unknown": {
+        "desc": "重认两次后仍有疑似 5★ 没认出：停下留截图与裁图（debug/inf_gacha/），不重抽，免得把想要的 5★ 抽掉（用户 12-06 定）。压力试验模式不停，由 Reroll 记下后接着抽。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Reroll>_Btn_Tpl",
+            "Rec_<InfGacha_Reroll>_Solid_Clr",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "InfGachaJudge",
+                "custom_recognition_param": {
+                    "verdict": "unknown"
+                }
+            }
+        ],
+        "action": "StopTask",
+        "focus": "IG.有疑似5星没认出，停在结果页，截图在 debug/inf_gacha"
+    },
+    "InfGacha_PageCap": {
+        "desc": "认全了、没达标，但已读满 Agt_InfGacha_Rule 的 max_pages 页（含第一页）：停在结果页，不再重抽。max_pages 为 0 不限。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Reroll>_Btn_Tpl",
+            "Rec_<InfGacha_Reroll>_Solid_Clr",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "InfGachaJudge",
+                "custom_recognition_param": {
+                    "verdict": "cap"
+                }
+            }
+        ],
+        "action": "StopTask",
+        "focus": "IG.已读满设定页数，停在结果页"
+    },
+    "InfGacha_Reroll": {
+        "desc": "10 张都认全、没达标，点蓝色「再抽一次」。按钮淡入时半透明、弹窗压暗时变暗，都由按钮蓝色的饱和度与明度挡掉，实色才点。按钮 5 秒不出现（游戏偶发按钮消失）由 Result_Ready 的超时转去 Leave；点了 5 秒没等到确认框同样转去 Leave。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_<InfGacha_Reroll>_Btn_Tpl",
+            "Rec_<InfGacha_Reroll>_Solid_Clr",
+            {
+                "recognition": "Custom",
+                "custom_recognition": "InfGachaJudge",
+                "custom_recognition_param": {
+                    "verdict": "reroll"
+                }
+            }
         ],
         "box_index": 0,
         "pre_delay": 0,
@@ -469,5 +549,59 @@
         "desc": "动画阶段超过连点上限仍没出结果、也不在结果页：停下告诉用户。",
         "action": "StopTask",
         "focus": "IG.动画后没等到结果页，已停止"
+    },
+    "Agt_InfGacha_Layout": {
+        "desc": "py独占，勿挂进管路。结果页 10 张卡的排布（设计 §2.4 ADB 实机标定），资源包整节点覆盖。pack：agent/data 里的脸部模板图集（tools/gen_inf_gacha_templates.py 生成）；centers 卡中心 x；face 脸部区 [相对卡中心的 dx, y, 宽, 高]，宽高须与图集块一致；pad 脸部区位置容差；stars 星星行 [y0, y1, 卡中心左右各多宽]；widths 判 3★/4★/5★ 的黄色宽度下限；known 认定的最低分、margin 第一名要领先第二名的分差（实机最低 0.79 / 0.218，压力试验后再定）。",
+        "enabled": false,
+        "attach": {
+            "pack": "base",
+            "centers": [
+                205,
+                301,
+                397,
+                493,
+                589,
+                693,
+                789,
+                885,
+                981,
+                1077
+            ],
+            "face": [
+                -29,
+                267,
+                58,
+                126
+            ],
+            "pad": 3,
+            "stars": [
+                447,
+                462,
+                40
+            ],
+            "widths": [
+                25,
+                37,
+                49
+            ],
+            "known": 0.7,
+            "margin": 0.1
+        }
+    },
+    "Agt_InfGacha_Rule": {
+        "desc": "py独占，勿挂进管路。判停条件（设计 §4.4），满足任一即停；数字写 0 表示不用这一条。由「小工具」的无限抽抽乐选项按键注入。must 必出、want 想要：服装编号（agent/data/inf_gacha_costumes.json），列表或逗号分隔的文本，想要自动包含必出；five_star_total 十连 5★ 总数 ≥ A；must_count 必出张数 ≥ B；want_count 想要张数 ≥ C；pair_must、pair_want 必出 ≥ D 且想要 ≥ E；mode 运行方式：normal 正常、record 试跑留档（每页存整屏图）、stress 压力试验（从不判停，只记录）；max_pages 最多读几页结果（含第一页），0 不限；debug_shots 调试口（不进 interface）：开着时正常方式也每页存整屏图（压力试验除外），开发期默认开、正式发布前改 false。记录在 debug/inf_gacha/<开始时刻>/。",
+        "enabled": false,
+        "attach": {
+            "must": "",
+            "want": "",
+            "five_star_total": 3,
+            "must_count": 0,
+            "want_count": 0,
+            "pair_must": 0,
+            "pair_want": 0,
+            "mode": "normal",
+            "max_pages": 0,
+            "debug_shots": true
+        }
     }
 }
