@@ -414,6 +414,23 @@ class FileAndSessionTests(unittest.TestCase):
                 self.assertEqual(later.stops, [STOP_ENTRY])
                 with self.assertRaises(AccountNotReadyError): self.store.load()
 
+    def test_unreadable_delivery_replaces_an_older_one(self):
+        session = self.injected_session()
+        session.keep_task_account(Context(1, {"account_id": "7"}))
+        broken = Context(2)
+
+        def unreadable(name):
+            raise RuntimeError("通道断开")
+
+        broken.get_node_object = unreadable
+        kept = session.keep_task_account(broken)
+        self.assertFalse(kept.valid)
+        self.assertIn("通道断开", kept.reason)
+        later = Context(3, {"account_id": ""})
+        self.assertFalse(session.sync(later))
+        self.assertEqual(later.stops, [STOP_ENTRY])
+        with self.assertRaises(AccountNotReadyError): self.store.load()
+
     def test_kept_number_overrides_the_dev_default(self):
         session = self.injected_session(dev_default=True)
         self.assertTrue(session.sync(Context(1, {"account_id": ""})))

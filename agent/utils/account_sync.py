@@ -85,19 +85,22 @@ class AccountSession:
         """Task「⚙️ 多存档」: keep the number it delivered for later tasks of this agent process.
 
         Injected clients only; MFAA reads its instance file and Android is fixed. Each run
-        replaces the kept choice, an unusable one included, so later tasks block instead of
-        falling back to an older number. Tasks that already selected keep their account.
+        replaces the kept choice, an unusable or unreadable one included, so later tasks block
+        instead of falling back to an older number. Tasks that already selected keep their account.
         """
         if self.source != "injected":
             return None
-        node = context.get_node_object(INJECT_NODE)
-        attach = None if node is None else node.attach
-        if node is None:
-            selection = AccountSelection(reason=f"缺少节点 {INJECT_NODE}，请更新 base 资源")
-        elif isinstance(attach, dict) and attach.get("account_id") in (None, ""):
-            selection = AccountSelection(reason="没有收到存档号，客户端没有下发这个任务的选项")
-        else:
-            selection = parse_injected_account(attach)
+        try:
+            node = context.get_node_object(INJECT_NODE)
+            attach = None if node is None else node.attach
+            if node is None:
+                selection = AccountSelection(reason=f"缺少节点 {INJECT_NODE}，请更新 base 资源")
+            elif isinstance(attach, dict) and attach.get("account_id") in (None, ""):
+                selection = AccountSelection(reason="没有收到存档号，客户端没有下发这个任务的选项")
+            else:
+                selection = parse_injected_account(attach)
+        except Exception as exc:
+            selection = AccountSelection(reason=f"读取本任务下发的存档号失败：{exc}")
         with self._lock:
             self._kept = selection
         if selection.valid:
