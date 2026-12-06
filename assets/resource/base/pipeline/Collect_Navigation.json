@@ -3,7 +3,7 @@
         "desc": "《卡带内导航模块》>>●开始>>【主流程】从进入箱庭开始，Collect_TargetMap系列主流程，每一个地图节点都包含大量子流程。通过下方地图名称通用前缀控制系列进度与退出（另一种思路是录入全部小地图名称）（另：起始包含一个图标点击托举异物Collect_FindPickupCat 不完善）。注意主流程子节点顺序。●>>找传送门>>【子流程1】初始节点_OperationsMain_Sandplay特殊卡带恢复。 | 【子流程2 FTC】找不到传送门。初始节点的error为进入强制传送门恢复模块。●>>进入传送地图后>>【子流程3】区域图强制进入白名单。Collect_TargetMap_Special_ClickTpCircleIco可复用的、无视地图前缀强制进入传送门（【重要】必须置于后面黑名单出口前。TargetMap系列主流程也要加上地图名）。 | 【子流程4】区域图越过黑名单，Collect_ClickTelepor_ButNotActive温和正则地图提示无传送阵、Collect_TeleporNotFind激进越过inverse判定故日常不应该触发（考虑删掉）。●>>命中出口>>● Collect_ClickTeleporCircleIco进入【技能模组】，技能模组结束会复位到下一站区域地图 ●>>非命中出口>>●【子流程5】拥有一套退出正则：Collect_QuickCart_TargetMapEnd温和识别关键词、Collect_Architecture_Underlying_Logic_Protection激进全局退出、Collect_OperationsEnd_NORight区域图到底、Collect_MapRight_NoFind区域图到底。"
     },
     "Collect_OperationsMain_Sandplay": {
-        "desc": "章节内主要操作开始；确认进入箱庭后清零本次寻路归位的命中次数，再沿通用流程采集。无法打开传送阵面板时，先尝试寻路列表归位，最多4次，随后交原传送技能链。回跳只重查next，不重复清零。S18补采由正常收尾出口调用。",
+        "desc": "章节内主要操作开始；确认进入箱庭后清零本次寻路归位的命中次数，再沿通用流程采集。无法打开传送阵面板时，先尝试寻路列表归位，最多4次，随后交原传送技能链；画面不在箱庭（点开了别的界面）时由 Collect_OperationsMain_Rehome 回箱庭再寻路归位，最多 3 轮。回跳只重查next，不重复清零。S18补采由正常收尾出口调用。",
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
@@ -20,7 +20,8 @@
                 "Collect_WayPoint_Csm",
                 "Collect_WayPoint_Board",
                 "Collect_WayPoint_Arrived",
-                "Collect_WayPoint_Arrived_OnFoot"
+                "Collect_WayPoint_Arrived_OnFoot",
+                "Collect_OperationsMain_Rehome"
             ]
         },
         "anchor": {
@@ -41,12 +42,29 @@
         "on_error": [
             "[JumpBack]Collect_WayPoint_Try",
             "[JumpBack]Collect_Tab3",
-            "[JumpBack]Global_ToSandBox",
+            "[JumpBack]Collect_OperationsMain_Rehome",
             "Global_QuickCart_MenuReset",
             "Global_Null_Exception",
             "Global_Null_Panic"
         ],
         "focus": "CM.N.箱庭模块启动"
+    },
+    "Collect_OperationsMain_Rehome": {
+        "desc": "箱庭入口开不出移动魔法阵、画面又不在箱庭时：回箱庭后改走寻路归位，不回头再点手标 | 多半是手标认错、点开了别的界面（#629：商人钱袋被认成手标，点开对话；#464：NPC 交互键压住手标）。原先这里直接回箱庭，回来又点同一个位置，两头都「成功」，打转到任务超时。 | 识别同 Global_ToSandBox 的入口条件（看不到箱庭标记）；回箱庭后接 Collect_WayPoint_Try，寻路结束退栈回 Sandplay 重新找手标；寻路次数用完则本节点等满 timeout 后默认退栈。max_hit 3 由 Sandplay 清零，用完让位给 on_error 后面的 Global_QuickCart_MenuReset（本卡判失败、不写完成）。",
+        "max_hit": 3,
+        "recognition": "Custom",
+        "custom_recognition": "NotRecognition",
+        "custom_recognition_param": {
+            "node": "Global_ToSandBox_Enter"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "[JumpBack]Global_ToSandBox",
+            "Collect_WayPoint_Try"
+        ],
+        "focus": "CM-P.[WRN]开出的不是移动魔法阵-回箱庭后寻路回阵"
     },
     "Collect_OperationsMain_Skirmish": {
         "desc": "普通卡箱庭里撞上遭遇战：调通用脱战链逃跑并快速移动离开，之后回到传送阵再交回箱庭入口 | 活动卡（Skirmish_Resume 已设）接回活动入口，不走后面的回阵；落在阵上（狩猎场）直接退栈；回了主城就步行走回阵（Collect_TeleporCircle_OnFoot_Start，到阵后其出口退栈），不用传送技能。max_hit 8 限脱战链额度用完后的重进（按节点名借识别不看对方的 max_hit），由进卡前的 Collect_Pack_ResetSkirmish 清零。",
