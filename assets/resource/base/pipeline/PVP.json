@@ -18,6 +18,7 @@
         "post_delay": 0,
         "timeout": 30000,
         "next": [
+            "PVP_Challenge_Settling",
             "PVP_Challenge_NoAP",
             "PVP_Challenge_Go",
             "[JumpBack]DailySettle_Tutorial",
@@ -53,6 +54,42 @@
             "Rec_PVP_Challenge_ApZero_Ocr"
         ],
         "focus": "PM.PVP.今日免费鸡尾酒已用完(0/N),本任务结束"
+    },
+    "PVP_Challenge_Settling": {
+        "desc": "挑战玩法页镜中之战这一行写着「赛季结算中」：结算期间进不了竞技场，结束本任务。| 结算期间这一行沉到列表下面（12-07 截图在第 5 行），第一行换成黄金竞技场，原先只看第一行的节点全认不到，会一直回主页再进来（#631）；所以先在左列整列找「镜中之战」，再往右偏移读同一行。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_PVP_Challenge_TitleAny_Ocr",
+            "Rec_PVP_Challenge_Settling_Ocr"
+        ],
+        "focus": "PM.PVP.镜中之战赛季结算中,本任务结束"
+    },
+    "Rec_PVP_Challenge_TitleAny_Ocr": {
+        "desc": "[识别]挑战玩法页左列任意一行的标题「镜中之战」。| 平时在第一行，赛季结算期间会沉到下面，所以整列都看。",
+        "recognition": "OCR",
+        "roi": [
+            200,
+            85,
+            140,
+            635
+        ],
+        "expected": [
+            "[镜鏡]中之[战戰]"
+        ]
+    },
+    "Rec_PVP_Challenge_Settling_Ocr": {
+        "desc": "[识别]镜中之战标题同一行右侧的「赛季结算中」。| roi 借 Rec_PVP_Challenge_TitleAny_Ocr 的标题框往右偏移。",
+        "recognition": "OCR",
+        "roi": "Rec_PVP_Challenge_TitleAny_Ocr",
+        "roi_offset": [
+            420,
+            -4,
+            144,
+            12
+        ],
+        "expected": [
+            "[结結]算中"
+        ]
     },
     "PVP_Challenge_Go": {
         "desc": "挑战玩法页点镜中之战的「立刻前往」：加载镜中之战卡带约 10 秒，落在竞技场箱庭，接原来的箱庭确认链。| 有上一批后台战斗没收的结算时，点下去不进卡带、先弹「反复战斗结果」（12-05 用户实测）：关掉后留在挑战页，再点一次「立刻前往」；整个任务最多点 10 次。",
