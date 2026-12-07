@@ -41,14 +41,14 @@
         "timeout": 1,
         "next": [
             "Weekly_Fishing_Start_pre",
-            "[JumpBack]Global_ToHomePage"
+            "[JumpBack]Global_ToSandBox"
         ]
     },
     "Weekly_Fishing_Start_pre": {
-        "desc": "先恢复到主界面",
+        "desc": "先回到箱庭：钓鱼入口经快速卡带进钓鱼卡带，快速卡带要在箱庭开（12-07 起；原来从主页「经营管理」进餐馆鱼笼，12-03 改版后那个入口没了）。",
         "recognition": "And",
         "all_of": [
-            "Global_ToHomePage_Enter"
+            "Global_ToSandBox_Enter"
         ],
         "timeout": 1,
         "next": [
@@ -88,17 +88,8 @@
         ]
     },
     "Weekly_Fishing_Anchor_Goto": {
+        "desc": "去钓鱼（只走一次）：钓完由 Custom_Fishing_Task 经锚点 Weekly_Fishing 回到 Weekly_Fishing_Anchor，这时本节点已用掉，落到 Done 记完成。",
         "max_hit": 1,
-        "action": "Custom",
-        "custom_action": "PatchPipeline",
-        "custom_action_param": {
-            "target": "Daily_Busin_SubMenu",
-            "patch": {
-                "next": [
-                    "[Anchor]MainMenu_GoFishing"
-                ]
-            }
-        },
         "next": [
             "Fishing_Entry"
         ]

@@ -270,14 +270,57 @@
         ]
     },
     "Fishing_Entry": {
-        "anchor": {
-            "MainMenu_GoFishing": "Fishing_InFishingNet"
-        },
+        "desc": "钓鱼 task 入口（自动钓鱼、周常钓鱼都从这里进）：已在船上直接开钓，已在码头就点「开始钓鱼」，否则经快速卡带生活玩法页签点钓鱼卡带（Fishing_QuickCart），不在箱庭先回箱庭。12-03 改版后主页「经营管理」没了，不再经餐馆鱼笼（用户 12-07 定）。",
         "next": [
             "Env_AgentLost_Stop",
-            "Daily_Busin_Hub_Post",
             "Fishing_Already_Setsail",
-            "[JumpBack]Global_ToHomePage"
+            "Fishing_InMap",
+            "[JumpBack]Fishing_InMap_TalkSkip",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Fishing_QuickCart",
+            "[JumpBack]Global_ToSandBox"
+        ]
+    },
+    "Fishing_QuickCart": {
+        "desc": "在箱庭（认得到快速卡带按钮）时设锚点 QCPack → Fishing_PackIn，交给快速卡带生活玩法页签链去点钓鱼卡带。最多 2 次：人已在钓鱼卡带、却不在码头时，点当前卡带只会关掉列表、不重新加载，封顶免得来回打转。",
+        "max_hit": 2,
+        "recognition": "Or",
+        "any_of": [
+            "Global_QuickCart_MenuReset"
+        ],
+        "pre_delay": 0,
+        "anchor": {
+            "QCPack": "Fishing_PackIn"
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_BackToQC_Lifeplay_Anc"
+        ]
+    },
+    "Fishing_PackIn": {
+        "desc": "快速卡带生活玩法页签里点钓鱼卡带（FISHING VOYAGE；12-07 ADB 一屏四张：餐馆、梦幻广场、钓鱼、领地）。模板取卡面插画内部，避开边框与右上角置顶图钉。点完清掉锚点 QCPack；列表还开着就再点，转场交给载入等待；第一次插这张卡带时的插卡小游戏与开场对话借采集的 Collect_FirstPack、Collect_FirstPack_Talk（12-07 101-3 新号实测出现）。",
+        "max_hit": 3,
+        "recognition": "TemplateMatch",
+        "roi": [
+            18,
+            556,
+            1227,
+            84
+        ],
+        "template": [
+            "Qcard_Fishing.png"
+        ],
+        "action": "Click",
+        "anchor": {
+            "QCPack": ""
+        },
+        "post_delay": 2000,
+        "timeout": 3000,
+        "next": [
+            "Fishing_PackIn",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Collect_FirstPack",
+            "[JumpBack]Collect_FirstPack_Talk"
         ]
     },
     "Fishing_InFishingNet": {
