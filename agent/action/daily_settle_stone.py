@@ -1,7 +1,7 @@
 """每日结算·圣石洞穴「补短」：按仓检（库存记账）里五种圣石当天的期初数，挑最少的那种，打开它的核对与点选节点。
 
 期初数 = 本游戏日第一次盘点读到的数；今天还没盘到的，取今天之前最后一次读到的数。
-五种里有任何一种从没读到过，就不改设定（返回 False，节点走默认退栈，按游戏内原设定打）。
+五种里有任何一种从没读到过，就不改设定（返回 False：节点弹窗提醒、走默认退栈，按游戏内当前设定，不是最高难度就不打）。
 """
 
 import time
@@ -51,7 +51,7 @@ class DailySettleStoneShort(CustomAction):
         try:
             folder, account = getattr(PersistentStore, "CONFIG_DIR", None), PersistentStore._current_account_id
             if folder is None:
-                mfaalog.warning("[DailySettle] 补短：存档目录还没定下来，按游戏内原设定打圣石洞穴")
+                mfaalog.warning("[DailySettle] 补短：存档目录还没定下来，圣石洞穴按游戏内当前设定（不是最高难度就不打）")
                 return False
             now = time.time()
             since = equip_history.day_of(now - LOOKBACK_DAYS * equip_history.DAY)
@@ -60,7 +60,7 @@ class DailySettleStoneShort(CustomAction):
             chosen = pick_shortest(stock)
             if chosen is None:
                 missing = "、".join(name for name, _ in STONES if name not in stock)
-                mfaalog.warning(f"[DailySettle] 补短：仓检没读到 {missing}（库存记账没开或还没盘过养成材料），按游戏内原设定打圣石洞穴")
+                mfaalog.warning(f"[DailySettle] 补短：仓检没读到 {missing}（库存记账没开或还没盘过养成材料），圣石洞穴按游戏内当前设定（不是最高难度就不打）")
                 return False
             context.override_pipeline({
                 template.format(suffix): {"enabled": suffix == chosen}
