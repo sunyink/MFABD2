@@ -22,6 +22,14 @@ def verify_options(interface: dict) -> None:
     release_interface.check_options(interface, android=True)
 
 
+def verify_source(path: Path) -> None:
+    """Check the source interface as the release reads it: its PI `import` files merged in.
+
+    Reading the main file alone misses imported tasks, so a preset naming one looks lost.
+    """
+    verify_options(release_interface.load_source(path))
+
+
 def verify_identity(metadata: dict, badging: str, signature: str) -> None:
     package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
     if not package or package.groups() != (
@@ -87,7 +95,7 @@ if __name__ == "__main__":
     # Slices, not indexes: a bare invocation — or a `--interface` with no path —
     # must reach argparse's usage message rather than dying on IndexError.
     if sys.argv[1:2] == ["--interface"] and len(sys.argv) >= 3:
-        verify_options(json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")))
+        verify_source(Path(sys.argv[2]))
         print("Android interface option checks passed")
     else:
         parser = argparse.ArgumentParser()
