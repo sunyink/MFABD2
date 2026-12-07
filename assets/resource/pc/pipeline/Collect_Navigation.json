@@ -310,6 +310,7 @@
         }
     },
     "Collect_TeleporCircle_Ico_Enter": {
+        "desc": "PC 传送阵手标：两张模板分开设阈值 | IcoHand_PC 0.9、IcoHand_PC2 0.85。12-05 #629：商人钱袋被 IcoHand_PC 认到 0.875（PC2 0.637），原先两张共用 0.85 放了过去；同批真手标两张取高者最低 0.923，IcoHand_PC 偏低的几次 PC2 都在 0.92 以上。08-22 #464 时共用阈值由 0.7 提到 0.85。",
         "roi": [
             904,
             555,
@@ -321,6 +322,7 @@
             "IcoHand_PC2.png"
         ],
         "threshold": [
+            0.9,
             0.85
         ]
     },
