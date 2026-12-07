@@ -1,9 +1,20 @@
 {
     "Env_MultiSave_Config": {
-        "desc": "多存档设置的空入口；只提示，不操作游戏。Python 直接读取本实例保存的选项。",
+        "desc": "任务「⚙️ 多存档」入口：存档号设置的载体，不操作游戏 | MFAA 每个任务直接读本实例保存的选项，本任务勾不勾、跑没跑都一样；其他客户端（AUTO-MAS、MXU 等）只在这个任务里下发存档号，由 Env_MultiSave_Config_Apply 记进 Agent 进程，本次运行后面的任务沿用，没跑过就拦下。读设置是自定义动作，通道断开时会一直卡住，所以不放在入口上。",
         "pre_delay": 0,
         "post_delay": 0,
+        "next": [
+            "Env_AgentLost_Stop",
+            "Env_MultiSave_Config_Apply"
+        ],
         "focus": "多存档设置"
+    },
+    "Env_MultiSave_Config_Apply": {
+        "desc": "非 MFAA 客户端把 Agt_MultiSave_Inject 里本任务下发的存档号记进 Agent 进程；MFAA 只报出本实例当前的存档。永远返回成功，号码不可用时由后面的任务拦下。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MultiSaveConfig",
+        "post_delay": 0
     },
     "Env_AccountUnavailable_Stop": {
         "desc": "账号配置不可用时，由 Python run_action 停止当前 Context；不停止整个 UI 队列。",
@@ -23,7 +34,7 @@
         "focus": "Env.[ERR]与Agent的通信已中断，已停止本任务。请完全退出MFA后重开（暂时关闭实时画面可避免再次发生）"
     },
     "Agt_MultiSave_Inject": {
-        "desc": "py 独占，勿挂进管路：非 MFAA 客户端的多存档号载体。源 interface 的全局「启用多存档」把号写进 attach.account_id，Python 按任务读取；发布包不注入，MFAA 只读实例配置。",
+        "desc": "py 独占，勿挂进管路：非 MFAA 客户端的多存档号载体。「启用多存档 / 存档号」把号写进 attach.account_id：源 interface 挂在全局选项上、每个任务都带；发布包挂在任务「⚙️ 多存档」上、只在那个任务里生效，由 Env_MultiSave_Config_Apply 读走记下。MFAA 只读实例配置，不看这里。空值表示没下发。",
         "enabled": false,
         "attach": {
             "account_id": ""

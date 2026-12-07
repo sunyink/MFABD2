@@ -372,6 +372,85 @@ class FileAndSessionTests(unittest.TestCase):
                 with self.assertRaises(AccountNotReadyError): self.store.load()
                 self.assertFalse(self.store.save({}))
 
+    def injected_session(self, **kwargs):
+        return AccountSession(self.root, "", injected=True, client="AUTO-MAS", store=self.store, **kwargs)
+
+    def test_multisave_task_keeps_number_for_later_tasks(self):
+        session = self.injected_session()
+        self.assertEqual(session.keep_task_account(Context(1, {"account_id": "007"})).account_id, "007")
+        for job, attach in ((2, {"account_id": ""}), (3, {})):
+            with self.subTest(attach=attach):
+                self.assertTrue(session.sync(Context(job, attach)))
+                self.assertEqual(self.store._current_account_id, "007")
+        self.assertTrue(self.store.set("progress", "kept"))
+        self.assertEqual(json.loads((self.root / "save/agent_save_data_007.json").read_text())["progress"], "kept")
+
+    def test_task_injection_wins_and_never_replaces_the_kept_number(self):
+        session = self.injected_session()
+        session.keep_task_account(Context(1, {"account_id": "7"}))
+        self.assertTrue(session.sync(Context(2, {"account_id": "8"})))
+        self.assertEqual(self.store._current_account_id, "8")
+        self.assertTrue(session.sync(Context(3, {"account_id": ""})))
+        self.assertEqual(self.store._current_account_id, "7")
+
+    def test_tasks_before_the_multisave_task_stay_blocked(self):
+        session = self.injected_session()
+        early = Context(1, {"account_id": ""})
+        self.assertFalse(session.sync(early))
+        self.assertEqual(early.stops, [STOP_ENTRY])
+        session.keep_task_account(Context(2, {"account_id": "7"}))
+        self.assertFalse(session.sync(early))  # a started task keeps its decision
+        self.assertTrue(session.sync(Context(3, {"account_id": ""})))
+        self.assertEqual(self.store._current_account_id, "7")
+
+    def test_unusable_number_replaces_an_older_one(self):
+        session = self.injected_session()
+        for job, attach in enumerate((None, "bad", {"account_id": ""}, {"account_id": "a"}, {"account_id": 1}), 2):
+            with self.subTest(attach=attach):
+                session.keep_task_account(Context(1, {"account_id": "7"}))
+                self.assertFalse(session.keep_task_account(Context(100 + job, attach)).valid)
+                later = Context(job, {"account_id": ""})
+                self.assertFalse(session.sync(later))
+                self.assertEqual(later.stops, [STOP_ENTRY])
+                with self.assertRaises(AccountNotReadyError): self.store.load()
+
+    def test_unreadable_delivery_replaces_an_older_one(self):
+        session = self.injected_session()
+        session.keep_task_account(Context(1, {"account_id": "7"}))
+        broken = Context(2)
+
+        def unreadable(name):
+            raise RuntimeError("通道断开")
+
+        broken.get_node_object = unreadable
+        kept = session.keep_task_account(broken)
+        self.assertFalse(kept.valid)
+        self.assertIn("通道断开", kept.reason)
+        later = Context(3, {"account_id": ""})
+        self.assertFalse(session.sync(later))
+        self.assertEqual(later.stops, [STOP_ENTRY])
+        with self.assertRaises(AccountNotReadyError): self.store.load()
+
+    def test_kept_number_overrides_the_dev_default(self):
+        session = self.injected_session(dev_default=True)
+        self.assertTrue(session.sync(Context(1, {"account_id": ""})))
+        self.assertEqual(self.store._current_account_id, "0")
+        session.keep_task_account(Context(2, {"account_id": "7"}))
+        self.assertTrue(session.sync(Context(3, {})))
+        self.assertEqual(self.store._current_account_id, "7")
+        session.keep_task_account(Context(4, {"account_id": "bad"}))
+        self.assertFalse(session.sync(Context(5, {})))
+
+    def test_mfaa_and_android_never_keep_a_number(self):
+        self.write("1")
+        self.assertIsNone(self.session.keep_task_account(Context(1, {"account_id": "9"})))
+        self.assertTrue(self.session.sync(Context(2)))
+        self.assertEqual(self.store._current_account_id, "1")
+        android = AccountSession(self.root, "", android=True, store=self.store)
+        self.assertIsNone(android.keep_task_account(Context(3, {"account_id": "9"})))
+        self.assertTrue(android.sync(Context(4)))
+        self.assertEqual(self.store._current_account_id, "0")
+
     def test_invalid_root_and_stop_failure_keep_storage_locked(self):
         self.write("1")
         context = Context(0)
@@ -465,7 +544,6 @@ class InterfaceTests(unittest.TestCase):
         before = deepcopy(self.source)
         interface = self.build("win-x64")
         self.assertEqual(self.source, before)
-        self.assertNotIn(INJECT_NODE, json.dumps(interface, ensure_ascii=False))
         task = next(t for t in interface["task"] if t["entry"] == TASK_ENTRY)
         self.assertEqual((task["name"], task["label"], task["option"]),
                          ("多存档", "⚙️ 多存档", [SWITCH_OPTION]))
@@ -480,13 +558,18 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(switch["cases"][initial[0]["index"]]["name"], "Yes")
         self.assertEqual(defaults_from_interface(interface), OptionDefaults(("Yes", "No"), "Yes", "0"))
         option = interface["option"][ACCOUNT_OPTION]
-        self.assertNotIn("pipeline_override", option)
+        # Other clients deliver the number to the multi-save task only; MFAA never reads it.
+        self.assertEqual(option["pipeline_override"], {INJECT_NODE: {"attach": {"account_id": "{%s}" % ACCOUNT_INPUT}}})
+        self.assertEqual(switch["cases"][1]["pipeline_override"], {INJECT_NODE: {"attach": {"account_id": "0"}}})
         self.assertEqual((option["inputs"][0]["default"], option["inputs"][0]["verify"]), ("0", "^[0-9]+$"))
         self.assertNotIn(ACCOUNT_OPTION, interface["global_option"])
         for preset in interface["preset"]:
             self.assertEqual(next(t for t in preset["task"] if t["name"] == "多存档"), {"name": "多存档", "enabled": True})
         nodes = json.loads((ROOT / "assets/resource/base/pipeline/Dummy.json").read_text(encoding="utf-8"))
-        self.assertFalse(set(nodes[TASK_ENTRY]) & {"action", "custom_action", "next"})
+        # The entry itself does nothing; its action (behind the agent-lost guard) keeps the number.
+        self.assertFalse(set(nodes[TASK_ENTRY]) & {"action", "custom_action"})
+        self.assertEqual(nodes[TASK_ENTRY]["next"], ["Env_AgentLost_Stop", "Env_MultiSave_Config_Apply"])
+        self.assertEqual(nodes["Env_MultiSave_Config_Apply"]["custom_action"], "MultiSaveConfig")
         self.assertEqual(nodes[STOP_ENTRY]["action"], "StopTask")
         apk = self.build("android-arm64")
         self.assertEqual(self.source, before)

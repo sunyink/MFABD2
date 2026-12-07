@@ -372,13 +372,30 @@
         "focus": "偷商人：关闭对话"
     },
     "Collect_Steal_Done": {
-        "desc": "对话已关、回到商人旁：偷窃结束，退栈回 Collect_PackFinish | 识别借 Arbitrage_Merchant_Ico；不写 next。人留在商人旁，下周进卡由寻路归位回阵。",
+        "desc": "对话已关、回到商人旁：偷窃结束，快速移动回狩猎场的传送阵 | 识别借 Arbitrage_Merchant_Ico；设好快速移动三参数（去狩猎场，成败都交 Collect_Steal_Back 退栈回 Collect_PackFinish）。 | 回阵是为了下次进卡站在阵上，和其他卡收尾一致：留在商人旁时，PC 手标模板会把商人钱袋认成传送阵手标，点开对话后与回箱庭打转到任务超时（#629）。剧情卡 1–10 的寻路列表都有狩猎场。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Ico"
         ],
         "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Target": "Collect_QuickMove_ToHunt",
+            "QuickMove_Success": "Collect_Steal_Back",
+            "QuickMove_Failure": "Collect_Steal_Back"
+        },
         "post_delay": 0,
-        "focus": "偷商人：结束"
+        "next": [
+            "Collect_QuickMove_Entry"
+        ],
+        "focus": "偷商人：结束，回狩猎场传送阵"
+    },
+    "Collect_Steal_Back": {
+        "desc": "偷完回阵的收尾：清快速移动的成功／失败返回锚，退栈回 Collect_PackFinish | 回阵成败都到这里；没回成人就留在原地，下次进卡由 Collect_OperationsMain_Sandplay 的寻路归位兜底。",
+        "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Success": "",
+            "QuickMove_Failure": ""
+        },
+        "post_delay": 0
     }
 }
