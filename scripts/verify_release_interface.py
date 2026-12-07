@@ -66,6 +66,21 @@ class ImportTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "import"):
                     ri.load_source(main)
 
+    def test_android_source_check_sees_imported_tasks_named_by_presets(self):
+        """verify_android_apk --interface reads the source with its imports, or imported tasks look lost."""
+        from verify_android_apk import verify_source
+        with tempfile.TemporaryDirectory() as folder:
+            self.write(folder, "tasks/a.json", {"task": [{"name": "B"}]})
+            main = self.write(folder, "interface.json", {
+                "import": ["tasks/a.json"], "task": [{"name": "A"}],
+                "preset": [{"name": "P", "task": [{"name": "A"}, {"name": "B"}]}]})
+            verify_source(main)
+            self.write(folder, "interface.json", {
+                "import": ["tasks/a.json"], "task": [{"name": "A"}],
+                "preset": [{"name": "P", "task": [{"name": "C"}]}]})
+            with self.assertRaisesRegex(ValueError, "Presets name tasks"):
+                verify_source(main)
+
     def test_real_source_resolves_every_option_its_tasks_and_cases_name(self):
         document = source()
         self.assertNotIn("import", document)
