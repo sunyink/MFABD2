@@ -2084,9 +2084,6 @@
                         },
                         "PVP_Background_To_Off": {
                             "enabled": false
-                        },
-                        "PVP_Bg_Launched": {
-                            "enabled": true
                         }
                     }
                 },
@@ -2098,9 +2095,6 @@
                         },
                         "PVP_Background_To_Off": {
                             "enabled": true
-                        },
-                        "PVP_Bg_Launched": {
-                            "enabled": false
                         }
                     }
                 }
