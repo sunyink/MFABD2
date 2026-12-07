@@ -11,13 +11,15 @@
 读卡本身在 utils/inf_gacha_read.py。同一帧只读一次（按任务号与画面摘要缓存）。
 读卡出错（模板缺失、画面尺寸不对、配置不全）一律当作没认出：先重认、再停下，不会带着错误一直重抽。
 
-记录（每次任务一个文件夹 debug/inf_gacha/<开始时刻>/）：
-    pages.jsonl         开头一行 start（排布、条件、运行方式），之后每次判定一行：
-                        reroll / doubt / pass / unknown / cap / error，带页号、10 个卡位、与上一页的间隔
-    pNNNN_<事件>.png    停下的那页一定存；试跑留档（record）或调试口（Agt_InfGacha_Rule.debug_shots）开着时
-                        每页、每次重认都存整屏无损图（压力试验除外）
-    crops/              认不出的卡位裁图；压力试验另存分差偏小的
-另把同样的行追加到 debug/custom.log.inf_gacha.jsonl.log（超过 2 MB 换新），MFAA 导出日志包时一并收走。
+记录（每次任务一个文件夹 debug/inf_gacha/<开始时刻>/）。三种方式都每页记一行；测试方式（试跑留档、压力试验）另外每页留图：
+    pages.jsonl         开头一行 start（排布、条件、运行方式、卡面条范围），之后每次判定一行：
+                        reroll / doubt / pass / unknown / cap / error，带页号、10 个卡位、与上一页的间隔；
+                        「再抽一次」点击被吞、同一页 5 秒内再命中记一行 dup
+    pNNNN_<事件>.png    整屏无损图：停下的那页一定存；测试方式下每次重认也存
+    strips/             测试方式下每页的卡面条（读卡用到的那一横条，无损，约整屏的 40%），贴回黑底能原样重读
+    crops/              停在「认不出」时的卡位裁图
+另把精简行（页号、判定、5★、最低分与分差、图名）追加到 debug/custom.log.inf_gacha.jsonl.log（超过 2 MB 换新），
+MFAA 导出日志包时一并收走；完整的 10 个卡位只在 pages.jsonl。
 事后核对：tools/verify_inf_gacha_run.py <文件夹> 重读每张图对日志，出一张核对网页。
 """
 
@@ -46,9 +48,8 @@ RUNS = DEBUG / "inf_gacha"
 TRAIL_NAME = "custom.log.inf_gacha.jsonl.log"
 TRAIL_MAX_BYTES = 2_000_000
 SAME_PAGE_SECONDS = 5.0     # 「再抽一次」点击被吞后同一页再命中，不算新的一页
-STRESS_MARGIN = 0.15        # 压力试验：分差低于它的卡位也存裁图
 STRESS_REPORT_EVERY = 100   # 压力试验：每多少页在界面上报一次
-PNG_LEVEL = 3               # 整屏图的压缩级别：无损，级别低一点省时间
+PNG_LEVEL = 3               # 整屏图与卡面条的压缩级别：无损，级别低一点省时间
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,7 @@ def _task(context: Context, task_id: int) -> _Task:
             layout = igr.Layout.from_attach(layout_attach)
             rule = igr.Rule.from_attach(rule_attach)
             state.setup = _Setup(layout, rule, igr.bank(layout.pack))
+            start["strip"] = list(layout.strip)
             unknown = sorted(rule.want - set(state.setup.faces.index))
             if unknown:
                 mfaalog.warning(f"[InfGacha] 必出 / 想要里有服装表里没有的编号，按不要处理：{', '.join(unknown)}")
@@ -114,7 +116,7 @@ def _attach(context: Context, node: str) -> dict:
 
 
 def _describe(rule: igr.Rule) -> str:
-    mode = {"normal": "正常", "record": "试跑留档（每页存图）", "stress": "压力试验（不判停）"}[rule.mode]
+    mode = {"normal": "正常", "record": "试跑留档（每页留图）", "stress": "压力试验（不判停，每页留图）"}[rule.mode]
     parts = []
     if rule.total:
         parts.append(f"5★≥{rule.total}")
@@ -126,8 +128,7 @@ def _describe(rule: igr.Rule) -> str:
         parts.append(f"必出≥{rule.pair[0]}且想要≥{rule.pair[1]}")
     cond = "，".join(parts) + " 任一即停" if parts else "没有设置停止条件"
     cap = f"；最多读 {rule.max_pages} 页" if rule.max_pages else ""
-    debug = "；调试口开着，每页存图" if rule.debug_shots and rule.record and rule.mode == "normal" else ""
-    return f"{mode}：{cond}{cap}{debug}"
+    return f"{mode}：{cond}{cap}"
 
 
 def _read(state: _Task, task_id: int, bgr: np.ndarray) -> _Reading | None:
@@ -177,7 +178,8 @@ class InfGachaJudge(CustomRecognition):
                 hit = kind == "unknown"
                 if hit:
                     state.doubts += 1
-                    _page_event(state, argv.image, reading, f"doubt{state.doubts}", save=rule.record)
+                    _page_event(state, setup, argv.image, reading, f"doubt{state.doubts}",
+                                shot="screen" if rule.record else "")
             elif want == "unknown":
                 hit = kind == "unknown" and not rule.stress
                 if hit:
@@ -233,17 +235,16 @@ def _next_page(state: _Task, setup: _Setup, bgr: np.ndarray, reading: _Reading) 
     ids = tuple(c.id for c in reading.cards)
     now = time.monotonic()
     if ids == state.last_ids and now - state.last_at < SAME_PAGE_SECONDS:
+        # 「再抽一次」点击被吞，同一页又命中：不算新的一页，只记一笔
+        _log(state, "dup", page=state.pages, secs=round(now - state.last_at, 2))
         return
     state.last_ids, state.last_at = ids, now
     rule = setup.rule
-    crops = []
     if rule.stress:
-        crops = [_save_crop(bgr, setup.layout, c, state, "stress") for c in reading.cards
-                 if c.doubtful or c.margin < STRESS_MARGIN]
         for c in reading.cards:
             if c.known and c.stars == 5:
                 state.tally[c.id] = state.tally.get(c.id, 0) + 1
-    _page_event(state, bgr, reading, "reroll", save=rule.record, crops=crops or None)
+    _page_event(state, setup, bgr, reading, "reroll", shot="strip" if rule.record else "")
     page = state.pages + 1
     state.pages, state.doubts, state.page_started = page, 0, now
     if rule.stress:
@@ -278,10 +279,12 @@ def _stop(state: _Task, bgr: np.ndarray, event: str, reading: _Reading | None, *
     _log(state, event, image=shot or None, **extra, **fields)
 
 
-def _page_event(state: _Task, bgr: np.ndarray, reading: _Reading, event: str, *, save: bool, crops=None) -> None:
-    shot = _save_screen(bgr, state, event) if save else ""
-    _log(state, event, image=shot or None, secs=round(time.monotonic() - state.page_started, 2),
-         verdict=reading.verdict.brief(), cards=[c.brief() for c in reading.cards], crops=crops)
+def _page_event(state: _Task, setup: _Setup, bgr: np.ndarray, reading: _Reading, event: str, *, shot: str) -> None:
+    """shot：screen 存整屏图，strip 存卡面条，空串不存图。"""
+    image = _save_screen(bgr, state, event) if shot == "screen" else ""
+    strip = _save_strip(bgr, setup.layout, state, event) if shot == "strip" else ""
+    _log(state, event, image=image or None, strip=strip or None, secs=round(time.monotonic() - state.page_started, 2),
+         verdict=reading.verdict.brief(), cards=[c.brief() for c in reading.cards])
 
 
 def _save_screen(bgr: np.ndarray, state: _Task, event: str) -> str:
@@ -292,6 +295,20 @@ def _save_screen(bgr: np.ndarray, state: _Task, event: str) -> str:
         return path.name
     except Exception as exc:
         mfaalog.debug(f"[InfGacha] 截图保存失败: {exc!r}")
+        return ""
+
+
+def _save_strip(bgr: np.ndarray, layout: igr.Layout, state: _Task, event: str) -> str:
+    """卡面条：读卡用到的那一横条（范围见 Layout.strip，start 行里也记着），贴回黑底能原样重读。"""
+    try:
+        x0, y0, x1, y1 = layout.strip
+        folder = state.folder / "strips"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"p{state.pages + 1:04d}_{event}.png"
+        Image.fromarray(np.ascontiguousarray(bgr[y0:y1, x0:x1, ::-1])).save(path, compress_level=PNG_LEVEL)
+        return f"strips/{path.name}"
+    except Exception as exc:
+        mfaalog.debug(f"[InfGacha] 卡面条保存失败: {exc!r}")
         return ""
 
 
@@ -311,8 +328,28 @@ def _save_crop(bgr: np.ndarray, layout: igr.Layout, card: igr.Card, state: _Task
         return ""
 
 
+def _trail_line(line: dict) -> dict:
+    """留痕的精简行（一行约 300 字节，4 MB 装得下上万页）：5★、没认出的卡、最低分与分差、图名。
+    start 行原样保留（排布与条件）；完整的 10 个卡位只在 pages.jsonl。"""
+    if line["event"] == "start":
+        return line
+    out = {k: line[k] for k in ("at", "page", "event", "secs", "verdict", "image", "strip", "crops", "error") if k in line}
+    cards = line.get("cards") or []
+    known = [c for c in cards if c.get("known")]
+    five = [f"{c['slot']}:{c['id']} {c['score']:.2f}/{c['margin']:.2f}" for c in known if c.get("stars") == 5]
+    bad = [f"{c['slot']}:{c.get('stars') or '?'}★{c['id']} {c['score']:.2f}/{c['margin']:.2f}" for c in cards if not c.get("known")]
+    if five:
+        out["five"] = five
+    if bad:
+        out["bad"] = bad
+    if known:
+        out["low"] = [round(min(c["score"] for c in known), 3), round(min(c["margin"] for c in known), 3)]
+    return out
+
+
 def _log(state: _Task, event: str, **fields) -> None:
-    """写本次文件夹的 pages.jsonl，并追加到 custom.log 留痕；写不成只记 debug，不影响判停。"""
+    """写本次文件夹的 pages.jsonl（完整行），并把精简行追加到 custom.log 留痕；写不成只记 debug，不影响判停。
+    fields 里给 page 时覆盖默认页号（当前页 = pages + 1）。"""
     line = {"at": datetime.now().isoformat(timespec="milliseconds"), "page": state.pages + 1, "event": event}
     line.update({k: v for k, v in fields.items() if v is not None})
     text = json.dumps(line, ensure_ascii=False) + "\n"
@@ -328,7 +365,7 @@ def _log(state: _Task, event: str, **fields) -> None:
         if target.exists() and target.stat().st_size > TRAIL_MAX_BYTES:
             target.replace(target.with_name(TRAIL_NAME.replace(".jsonl.log", ".prev.jsonl.log")))
         with target.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(dict(line, run=state.folder.name), ensure_ascii=False) + "\n")
+            f.write(json.dumps(dict(_trail_line(line), run=state.folder.name), ensure_ascii=False) + "\n")
     except Exception as exc:
         mfaalog.debug(f"[InfGacha] 留痕写入失败: {exc!r}")
 

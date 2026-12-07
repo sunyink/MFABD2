@@ -23,7 +23,7 @@
             "type": "select",
             "label": "③ 运行方式",
             "default_case": "正常",
-            "description": "三种方式都在 <code>debug/inf_gacha/&lt;开始时刻&gt;/pages.jsonl</code> 每页记一行（10 张卡的星级、服装、分数），停下的那页一定存图。<br><b>试跑留档</b>另存每页、每次重认的整屏无损图（结果页每张约 0.6 MB），跑完可用 <code>tools/verify_inf_gacha_run.py</code> 出核对网页。<br><b>压力试验</b>不判停、认不出也接着抽，只存可疑卡位的裁图；建议配合「② 最多读几页」。",
+            "description": "三种方式都在 <code>debug/inf_gacha/&lt;开始时刻&gt;/pages.jsonl</code> 每页记一行（10 张卡的星级、服装、分数），停下的那页一定存整屏图。<br><b>试跑留档</b>与<b>压力试验</b>另外每页存一张卡面条（10 张卡从脸到星星那一横条，无损，约 0.25 MB），每次重认存整屏图（约 0.6 MB）；跑完可用 <code>tools/verify_inf_gacha_run.py</code> 出核对网页。<br><b>压力试验</b>不判停、认不出也接着抽，4000 页约占 1 GB；建议配合「② 最多读几页」。",
             "cases": [
                 {
                     "name": "正常",
@@ -38,7 +38,7 @@
                 },
                 {
                     "name": "试跑留档",
-                    "label": "试跑留档：每页另存整屏图",
+                    "label": "试跑留档：达标就停，每页留图",
                     "pipeline_override": {
                         "Agt_InfGacha_Rule": {
                             "attach": {
@@ -49,7 +49,7 @@
                 },
                 {
                     "name": "压力试验",
-                    "label": "压力试验：从不停，只记录",
+                    "label": "压力试验：从不停，每页留图",
                     "pipeline_override": {
                         "Agt_InfGacha_Rule": {
                             "attach": {
