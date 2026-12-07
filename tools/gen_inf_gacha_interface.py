@@ -7,9 +7,11 @@
     assets/tasks/InfGacha.json           原地改写：只替换生成的卡池部分，手写的任务说明与公用选项（停止条件、
                                          最多读几页、运行方式）原样保留；主 interface.json 经 "import" 引入它
 
-每期卡池一个开关（④ 卡池 · 标题（起止日期）），打开后逐件列出池内 5★：选择「不要 / 想要 / 必出」。
-选中后往 Agt_InfGacha_Rule 的 attach 写一个键 pick_<服装编号>（值 want / must）；attach 第一层键会合并，
-所以一百多个选项各写各的键、互不覆盖。读法见 agent/utils/inf_gacha_read.py 的 Rule.from_attach。
+每期卡池一个开关（④ 卡池 · 标题（起止日期）），打开后逐件列出池内 5★，每件是一个多选项（checkbox），两个按钮「想要」「必出」：
+都不按 = 不要；只按一个 = 它本来的意思；两个都按 = 必出。用多选不用下拉，是因为一百多件每件点两下太累（用户 12-06）。
+按下的按钮往 Agt_InfGacha_Rule 的 attach 写一个键 pick_<服装编号>（值 want / must）。两个都按时，客户端按 cases 的书写顺序
+依次追加覆盖（MFAAvalonia OptionParameterMerger），MaaFW 逐条应用、后者为准，所以「必出」必须写在「想要」后面。
+attach 第一层键会合并，一百多个选项各写各的键、互不覆盖。读法见 agent/utils/inf_gacha_read.py 的 Rule.from_attach。
 
 用法：
     python tools/gen_inf_gacha_interface.py
@@ -27,24 +29,23 @@ COSTUMES = ROOT / "agent" / "data" / "inf_gacha_costumes.json"
 TASK_NAME = "[半自动]无限抽抽乐"
 RULE_NODE = "Agt_InfGacha_Rule"
 POOL_PREFIX = "无限抽抽乐-卡池-"       # 卡池开关
-PICK_PREFIX = "无限抽抽乐-选服装-"     # 卡池里的逐件选择，后接 <卡池键>-<服装编号>
+PICK_PREFIX = "无限抽抽乐-勾服装-"     # 卡池里的逐件选择，后接 <卡池键>-<服装编号>
+LEGACY_PREFIXES = ("无限抽抽乐-选服装-",)  # 旧版下拉（select）的名字，重出时一并清掉；换名免得客户端存的下拉值套到多选项上
 
 
 def generated(name: str) -> bool:
-    return name.startswith(POOL_PREFIX) or name.startswith(PICK_PREFIX)
+    return name.startswith((POOL_PREFIX, PICK_PREFIX) + LEGACY_PREFIXES)
 
 
 def pick_option(costume: dict) -> dict:
-    def case(name: str, value: str | None) -> dict:
-        if value is None:
-            return {"name": name}
+    def case(name: str, value: str) -> dict:
         return {"name": name, "pipeline_override": {RULE_NODE: {"attach": {f"pick_{costume['id']}": value}}}}
 
+    # 不写 default_case：多选项没有默认值时一个都不按，即「不要」。「必出」排在后面，两个都按时它覆盖「想要」。
     return {
-        "type": "select",
+        "type": "checkbox",
         "label": f"{costume['char_cn']} - {costume['costume_cn']}",
-        "default_case": "不要",
-        "cases": [case("不要", None), case("想要", "want"), case("必出", "must")],
+        "cases": [case("想要", "want"), case("必出", "must")],
     }
 
 
@@ -53,7 +54,8 @@ def pool_option(pool: dict, picks: list) -> dict:
     return {
         "type": "switch",
         "label": f"④ 卡池 · {pool['title']}（{period}）",
-        "description": f"打开后逐件列出这期池内的 5★ 服装（{len(picks)} 件），选「想要」或「必出」，其余都算不要。<br>"
+        "description": f"打开后逐件列出这期池内的 5★ 服装（{len(picks)} 件），每件两个按钮：「想要」「必出」。"
+                       "都不按算不要，两个都按算必出。<br>"
                        "池内清单按实跑观测整理；当期 Pickup 与限定服装不在无限池里。只打开当前在开的那一期。",
         "default_case": "No",
         "cases": [{"name": "No"}, {"name": "Yes", "option": picks}],
