@@ -122,14 +122,17 @@ class RealSourceTest(unittest.TestCase):
         for name, dev in ri.DEV_ONLY_CASES.items():
             option = expected["option"][name]
             option["cases"] = [case for case in option["cases"] if case["name"] not in dev]
-        del expected["option"]["存档名称"]["pipeline_override"]
-        del next(case for case in expected["option"]["启用多存档"]["cases"] if case["name"] == "No")["pipeline_override"]
         for target in DESKTOP:
             with self.subTest(target=target):
                 release = self.build(target)
                 for key in ("global_option", "controller", "task", "option", "resource", "preset"):
                     self.assertEqual(release[key], expected[key], key)
-                self.assertNotIn(ri.MULTI_SAVE_INJECT_NODE, json.dumps(release, ensure_ascii=False))
+                # Non-MFAA clients deliver the number to the multi-save task only; "No" means account 0.
+                options = release["option"]
+                self.assertEqual(options["存档名称"]["pipeline_override"],
+                                 {ri.MULTI_SAVE_INJECT_NODE: {"attach": {"account_id": "{账号多开配置}"}}})
+                no = next(case for case in options["启用多存档"]["cases"] if case["name"] == "No")
+                self.assertEqual(no["pipeline_override"], {ri.MULTI_SAVE_INJECT_NODE: {"attach": {"account_id": "0"}}})
 
     def test_android_keeps_only_adb_and_adb_resource(self):
         filtered = self.build("android-arm64")

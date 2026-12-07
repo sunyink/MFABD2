@@ -26,7 +26,7 @@ def serve(identifier, folder):
     from maa.agent.agent_server import AgentServer
     from maa.custom_action import CustomAction
     from maa.custom_recognition import CustomRecognition
-    from utils.account_sync import AccountSession, configure_account_session
+    from utils.account_sync import AccountSession, configure_account_session, sync_from_context
     from utils.persistent_store import PersistentStore
     from utils.runtime_environment import StoragePolicy
 
@@ -115,6 +115,26 @@ def serve(identifier, folder):
                 assert child and child.status.succeeded
             return True
 
+    @AgentServer.custom_action("test_to_injected")
+    class ToInjected(CustomAction):
+        def run(self, context, argv):
+            # From here on the production session behaves as a non-MFAA client (AUTO-MAS, MXU…).
+            configure_account_session(folder / "application", instance_id="", client="native-probe")
+            record(context, "to_injected")
+            return True
+
+    @AgentServer.custom_action("test_global")
+    class GlobalAccount(CustomAction):
+        def run(self, context, argv):
+            if not sync_from_context(context, where=argv.node_name):
+                record(context, "global_blocked")
+                return False
+            params = json.loads(argv.custom_action_param)
+            assert PersistentStore._current_account_id == params["expected"]
+            assert PersistentStore.set("global_task", context.get_task_job().job_id)
+            record(context, "global_" + params["expected"])
+            return True
+
     @AgentServer.custom_recognition("test_account_reco")
     class AccountRecognition(CustomRecognition):
         def analyze(self, context, argv):
@@ -177,12 +197,17 @@ def run(args):
         "test_real_cooldown": {"recognition": "Custom", "custom_recognition": "CheckCoolDown",
                                "custom_recognition_param": {"card_name": "native_probe", "cycle_type": "g_daily"}},
         "test_real_reco_list": {"next": ["test_real_cooldown", "test_forbidden"]},
+        "test_to_injected": {"action": "Custom", "custom_action": "test_to_injected"},
+        "test_global_account": {"action": "Custom", "custom_action": "test_global",
+                                "custom_action_param": {"expected": "0"}, "on_error": ["test_forbidden"]},
     }
     production = json.loads((ROOT / "assets/resource/base/pipeline/Dummy.json").read_text(encoding="utf-8"))
     if "Env_AccountUnavailable_Stop" in production:
         nodes["Env_AccountUnavailable_Stop"] = production["Env_AccountUnavailable_Stop"]
     # The injected client depends on the shipped carrier, including its empty default.
     nodes["Agt_MultiSave_Inject"] = production["Agt_MultiSave_Inject"]
+    # The multi-save task's shipped action node (without the AgentPing guard, which needs other modules).
+    nodes["Env_MultiSave_Config_Apply"] = production["Env_MultiSave_Config_Apply"]
     for action in ("CheckCoolDownAction", "MarkComplete", "SwitchAccountCheckpoint"):
         nodes["test_real_" + action] = {
             "action": "Custom", "custom_action": action,
@@ -250,10 +275,38 @@ def run(args):
             assert events[13]["root"] == events[14]["root"] == injected_job.job_id
             saved = json.loads((folder / "saves/agent_save_data_5.json").read_text(encoding="utf-8"))
             assert saved["injected_task"] == injected_job.job_id
+            # Release interfaces: only the multi-save task carries the number; its action keeps it.
+            def multisave(number=None):
+                override = {} if number is None else {"Agt_MultiSave_Inject": {"attach": {"account_id": number}}}
+                assert tasker.post_task("Env_MultiSave_Config_Apply", override).wait().status.succeeded
+
+            def business(expected, number=None):
+                override = {"test_global_account": {"custom_action_param": {"expected": expected}}}
+                if number is not None:
+                    override["Agt_MultiSave_Inject"] = {"attach": {"account_id": number}}
+                return tasker.post_task("test_global_account", override).wait()
+
+            assert tasker.post_task("test_to_injected").wait().status.succeeded
+            business("0")                     # nothing kept yet: blocked, never account 0
+            multisave("7")
+            kept_job = business("7")          # later task without injection uses the kept number
+            assert kept_job.status.succeeded
+            business("8", "8")                # its own injection wins ...
+            business("7")                     # ... and does not replace the kept number
+            multisave("bad")
+            business("7")                     # an unusable number blocks instead of the older 7
+            multisave()
+            business("7")                     # an empty delivery blocks too
+            events = json.loads((folder / "events.json").read_text(encoding="utf-8"))
+            assert [e["name"] for e in events[16:]] == [
+                "to_injected", "global_blocked", "global_7", "global_8", "global_7",
+                "global_blocked", "global_blocked"], events
+            saved = json.loads((folder / "saves/agent_save_data_7.json").read_text(encoding="utf-8"))
+            assert saved["global_task"] > kept_job.job_id
             report = {"version": Library.version(), "tasker_events_registered": False,
                       "jobs": jobs, "events": events, "forbidden_nodes_executed": 0,
                       "production_selector_checked": True, "blocked_files_unchanged": True,
-                      "injected_selector_checked": True}
+                      "injected_selector_checked": True, "multisave_keep_checked": True}
             report["production_callbacks_checked"] = 4
             (folder / "result.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(json.dumps(report))
