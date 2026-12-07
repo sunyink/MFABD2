@@ -36,9 +36,9 @@
         "recognition": "TemplateMatch",
         "roi": [
             28,
-            585,
+            553,
             1214,
-            97
+            100
         ],
         "template": [
             "Cartridges_EvilCas.png"
@@ -137,6 +137,32 @@
         ],
         "template": [
             "Evil_Buff.png"
+        ]
+    },
+    "Rec_Redemption_Challenge_Title_Ocr": {
+        "desc": "[识别]每日结算「挑战玩法」页第三行的标题「恶魔城·救赎之塔」。备用：和 KeyZero 一起判今天钥匙用完没有，目前没有调用方（用户 12-05：恶魔城导航意义不大，先把钥匙认出来给后面用）。",
+        "recognition": "OCR",
+        "roi": [
+            222,
+            282,
+            180,
+            32
+        ],
+        "expected": [
+            "[恶惡]魔城"
+        ]
+    },
+    "Rec_Redemption_Challenge_KeyZero_Ocr": {
+        "desc": "[识别]挑战玩法页恶魔城一行的钥匙读数是 0/N（紫色钥匙图标后面）。窗口左端压在图标里，免得切掉十位把 10/10 读成 0/10；「0」前一位不是数字才算。目前没有调用方，见 Title_Ocr。",
+        "recognition": "OCR",
+        "roi": [
+            952,
+            287,
+            73,
+            22
+        ],
+        "expected": [
+            "(^|[^0-9])0\\s*/\\s*\\d+"
         ]
     },
     "Redemption_Evil_Move": {

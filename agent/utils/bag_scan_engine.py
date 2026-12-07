@@ -24,6 +24,7 @@ doc/agent/bag/背包仓检_设计.md §4、§16。
 """
 
 from dataclasses import dataclass, field
+import re
 import time
 
 import numpy as np
@@ -44,6 +45,10 @@ _FOREIGN_SCORE = 0.8   # 目录外的名字要读得这么清楚才算数
 _STRAY_SCORE = 0.5     # 空格之后的格子还能认到这个分数，说明前面那个「空格」可疑
 _RESPLITS_PER_PAGE = 2  # 一页最多重新分格几次；用完了按老办法（原坐标补点、信读名）往下走，免得来回打转
 _STILL_TRIES = 5        # 重新分格前等列表停稳：最多截这么多张，相邻两张不动就用
+# 料理星级图案可能被读成的形近字（_plain 用）。日志里目前只见过读成「*」（12-05 查 11-28 起的全部日志与 priv 存档日志）；
+# 这些是按字形防的。以后见到星级读成别的汉字，加在这里；加之前用游戏全部名字核一遍，别让「目录物品名＋这个字」被误并。
+_STAR_GLYPHS = frozenset("米来未末木朱水氺")
+_STAR_RUN = 5           # 星级最多五颗
 
 
 class _Stop(Exception):
@@ -214,9 +219,14 @@ def _within(a, b, limit):
     return previous[-1] <= limit
 
 
+def _star_like(char) -> bool:
+    """可能是星级图案读出来的字：符号、标点（汉字、字母、数字都不算），或米形字。"""
+    return char in _STAR_GLYPHS or not char.isalnum()
+
+
 class BagScanEngine:
     def __init__(self, device, reader, targets, *, known_names, grid_roi, row_height, columns, footer_rows=0,
-                 sections=(), loose_kinds=(), loose_names=(), ambiguous=(), aliases=None,
+                 sections=(), loose_kinds=(), loose_names=(), ambiguous=(), aliases=None, outside_patterns=(),
                  max_pages=40, timeout_seconds=900, confirm_frames=4, box_tolerance=3,
                  continuity_threshold=12.0, on_page=None, log=None, clock=time.monotonic, known_pictures=(),
                  corner=None, baseline=None, full_stacks=(99, 9_999, 99_999)):
@@ -229,6 +239,9 @@ class BagScanEngine:
             可以按客户端语言给 {"cn": …, "tw": …}：语言由读到的数量字样定（「持有…個」繁体、「拥有…个」简体），
             还不知道语言时按两种合起来算。
         aliases：OCR 名 → 规范名；None 用共用名录。
+        outside_patterns：开放类目录外物品的名字规则（正则，search 命中算）。点开读到的名字命中就按目录外认，不去尾字、
+            不纠错、不比相近名——这类东西不停出新的（新箱子），物品表跟不上。来源是节点 Agt_BagScan_Config.attach，
+            维护要点写在那个节点的 desc 里。
         known_pictures：以前的盘点记住的目录外物品的图（utils/bag_pictures.load 的结果）：认不出图标的格子比中了就跳过，不点开。
             这一趟用到了哪几张、新记了哪些，跑完由 pictures() 交给调用方存。
         corner：(这一页的截图, 格子) → 角标读数或 None；None 表示这一趟不读角标、全部点开。
@@ -252,6 +265,7 @@ class BagScanEngine:
             self.ambiguous_by, self.ambiguous = {}, frozenset(ambiguous)
         self.language = None        # 客户端语言：读到第一个数量时定下
         self.aliases = aliases
+        self.outside_patterns = tuple(re.compile(str(pattern)) for pattern in outside_patterns)
         self.max_pages = int(max_pages)
         self.confirm_frames = max(2, int(confirm_frames))
         self.box_tolerance = int(box_tolerance)
@@ -838,9 +852,14 @@ class BagScanEngine:
                 values.extend(self.device.read_names())
             return values
 
-        texts = [(self._plain(text), score) for text, score in names if clean(text) and score >= _NAME_SCORE]
-        if not texts:
+        raw = [(text, score) for text, score in names if clean(text) and score >= _NAME_SCORE]
+        if not raw:
             return "unreadable", None
+        if self._outside(raw):
+            # 必须排在去尾字、纠错之前：「牛奶箱」去掉结尾一个字就成了食材牛奶，「箱子」差一个字会被纠成豆子，
+            # 读到的数会记到目录物品头上。仍要读得清、复读一致（_foreign），只是不比相近名。
+            return self._foreign(raw, near=False)
+        texts = [(self._plain(text), score) for text, score in raw]
         if len(texts) > 1:      # 长名字可能被切成几段：拼起来对得上名录就用拼起来的
             joined = "".join(text for text, _ in texts)
             if clean(joined) in self._alias_table():
@@ -854,16 +873,27 @@ class BagScanEngine:
         return "named", found.pop()
 
     def _plain(self, text):
-        """去掉名字后面跟着的图案：料理名后面的星级、稀有度菱形会被读成一串相同的字符（实测「三角美乃滋饭团 ***」）。
+        """去掉名字后面跟着的图案：料理名后面的星级、稀有度菱形会被读成一串字符（实测「三角美乃滋饭团 ***」，一星只有一个）。
 
-        只在整段对不上名录、而去掉结尾那串相同字符（最多 5 个）后正好是名录里的名字时才去。
+        只在整段对不上名录、去掉结尾那一截后正好是名录里的名字时才去。结尾那一截有两种：
+        - 两个以上相同的字（最多 5 个）：星级读成了同一个字，什么字都算；
+        - 符号、标点或米形字（_STAR_GLYPHS），一个起算、可以混着：一星料理只有一个星。
+        单个普通汉字不去：12-05 之前一个字也去，「牛奶箱」会成食材牛奶、「苹果糖」会成苹果。
         """
         value, table = clean(text), self._alias_table()
         if value in table:
             return text
-        tail = len(value) - len(value.rstrip(value[-1]))
-        head = value[:-tail]
-        return head if 1 <= tail <= 5 and head in table else text
+        same = len(value) - len(value.rstrip(value[-1]))
+        if 2 <= same <= _STAR_RUN and value[:-same] in table:
+            return value[:-same]
+        run = 0
+        while run < min(len(value) - 1, _STAR_RUN) and _star_like(value[-1 - run]):
+            run += 1
+        # 从短往长试：「玉米*」去一个就是玉米，不能连名字里的米一起去掉
+        for cut in range(1, run + 1):
+            if value[:-cut] in table:
+                return value[:-cut]
+        return text
 
     def _alias_table(self):
         if self.aliases is None:
@@ -871,21 +901,35 @@ class BagScanEngine:
             return item_aliases()
         return self.aliases
 
-    def _foreign(self, texts):
+    def _outside(self, texts) -> bool:
+        """读到的名字（几段拼起来）命中目录外名字规则。正好是目录物品的名字时不算——规则不该命中目录物品，
+        万一命中，宁可走正常读名也不能把目录物品当目录外放过（会被判 0）。"""
+        if not self.outside_patterns:
+            return False
+        value = clean("".join(text for text, _ in texts))
+        if not any(pattern.search(value) for pattern in self.outside_patterns):
+            return False
+        canonical = self._alias_table().get(value)
+        return canonical is None or str(canonical).startswith("#")
+
+    def _foreign(self, texts, near=True):
         """名录里连相近的都没有的名字：读得清楚、再读一次还是它，才认作目录外的物品。
 
         与名录里某个名字只差一两个字、或是它的开头一截的，宁可当没读清——那可能是目录物品读错或被截断，
-        当成目录外会把它判成 0。
+        当成目录外会把它判成 0。只比目录物品：与目录外物品（规范名带 #）相近不要紧，读混了也还是目录外
+        （12-05 新出的「UR传说装备自选箱」与表里的「UR传说装备随机箱」差两个字，被当成没读清，整趟不许判 0）。
+        near=False：命中目录外名字规则的（_outside），不比相近名。
         """
         text, score = max(texts, key=lambda item: item[1])
         value = clean(text)
         if score < _FOREIGN_SCORE or len(value) < 2:
             return "unreadable", None
         limit = 2 if len(value) >= 5 else 1
-        for alias in self._alias_table():
-            if len(alias) >= 3 and (alias.startswith(value) or value.startswith(alias)):
-                return "unreadable", None
-            if len(alias) >= 3 and _within(value, alias, limit):
+        catalog = self._alias_table().items() if near else ()
+        for alias, canonical in catalog:
+            if len(alias) < 3 or str(canonical).startswith("#"):
+                continue
+            if alias.startswith(value) or value.startswith(alias) or _within(value, alias, limit):
                 return "unreadable", None
         self._check()
         if value not in {clean(again) for again, _ in self.device.read_names()}:

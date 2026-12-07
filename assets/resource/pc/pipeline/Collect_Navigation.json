@@ -118,22 +118,6 @@
             53
         ]
     },
-    "Collect_S18_Return_OpenMap": {
-        "target": [
-            128,
-            104,
-            19,
-            23
-        ]
-    },
-    "Collect_S18_Return_Nursery": {
-        "roi": [
-            149,
-            10,
-            372,
-            53
-        ]
-    },
     "Collect_TargetMap1_Special_PerRight": {
         "roi": [
             452,
@@ -238,11 +222,14 @@
     },
     "Collect_ClickTelepor_Abnormal_Overlap": {
         "desc": "区域地图内点选重叠传送阵。|[PC覆盖·2026-07-27实录] 仅补 on_error,base 的识别/动作/next 全继承。实录(22:14:22~22:19:55,约27s/轮共12轮近6分钟):本节点每轮 Action.Succeeded(点击确实落下),多数轮 next 三候选(Collect_Skill_Start / Collect_ClickTelepor_TargetClass_White / [JumpBack]Global_WaitingForLoading)全 miss,约25s超时后因无自定义 on_error→走 MFA 默认 Global_Null 兜底(恒中且 next 空)→子任务结束→调用方 Collect_TargetMap* 的 next 再次选中本节点;另有3轮命中 Collect_Skill_Start(其中2次完成探查施放)后仍回到同一循环。挂 max_hit 2 的重试垫封顶:两次内先退出区域地图、把判定权交回上层,耗尽后不再命中→on_error 全 miss→流程以 FAILED 终止且 GUI 可见(自定义 on_error 覆盖默认 Null 兜底,MFA #1219 语义)。注:本节点属通用箱庭导航(Collect_TargetMap1-2/2/3/4 共用),故退路只用通用返回键,不写入任何业务链专属节点。",
-        "template": [
-            "map_tcArrowGE_PC.png"
-        ],
         "on_error": [
             "Collect_Telepor_Retry_PC"
+        ]
+    },
+    "Rec_Collect_OverlapArrow_Tpl": {
+        "desc": "[PC覆盖] 重叠传送阵三角换 PC 模板（原写在 Collect_ClickTelepor_Abnormal_Overlap，12-04 该节点改 And 后挪到这里）。",
+        "template": [
+            "map_tcArrowGE_PC.png"
         ]
     },
     "Collect_ClickBackOnSecureMap": {

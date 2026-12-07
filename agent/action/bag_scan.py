@@ -498,7 +498,7 @@ class BagScanRun(CustomAction):
                 sections=sections, loose_kinds=loose_kinds,
                 loose_names=frozenset(item["cn"] for item in _bag_items()
                                       if item["profile"] != OTHER and item["kind"] in loose_kinds),
-                ambiguous=ambiguous, aliases=aliases,
+                ambiguous=ambiguous, aliases=aliases, outside_patterns=tuple(config.get("outside_patterns", ())),
                 max_pages=config["max_pages"], timeout_seconds=config["timeout_seconds"],
                 confirm_frames=config["confirm_frames"], box_tolerance=config["box_tolerance"],
                 continuity_threshold=config["continuity_threshold"], on_page=persist, log=_log,

@@ -297,7 +297,15 @@
             68,
             3,
             3
-        ]
+        ],
+        "post_wait_freezes": {
+            "target": [
+                956,
+                73,
+                208,
+                207
+            ]
+        }
     },
     "Equip_Sequen_MenuFind": {
         "roi": [

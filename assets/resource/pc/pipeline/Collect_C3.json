@@ -42,6 +42,16 @@
             22
         ]
     },
+    "Collect_C3_Jail_Wait": {
+        "post_wait_freezes": {
+            "target": [
+                454,
+                175,
+                369,
+                314
+            ]
+        }
+    },
     "Collect_C3_Jail_Walk": {
         "desc": "点导航地图上的禁闭室开始自动寻路 | 字认不清,相比base换了识别逻辑。地图还开着、标签还在就重点（计入三次）。 | 被巡逻怪送回固定位置后，导航地图上同一处仍能点到禁闭室；max_hit 3 即最多走三次，由 Entry 清零。",
         "recognition": "And",

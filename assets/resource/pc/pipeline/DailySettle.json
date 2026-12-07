@@ -1,0 +1,165 @@
+{
+    "DailySettle_HomeEntry_OCR": {
+        "roi": [
+            80,
+            190,
+            70,
+            25
+        ]
+    },
+    "DailySettle_HomeEntry_Tpl": {
+        "roi": [
+            80,
+            142,
+            63,
+            59
+        ],
+        "template": "DailySettle_Entry_PC.png"
+    },
+    "DailySettle_TabSwitch_Day": {
+        "target": [
+            117,
+            102
+        ]
+    },
+    "Rec_DailySettle_TabDaily_Batt_Clr": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    92,
+                    142,
+                    50,
+                    50
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "Rec_DailySettle_TabDaily_On_Clr": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    105,
+                    87,
+                    24,
+                    30
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "DailySettle_ScrollTop": {
+        "begin": [
+            560,
+            170,
+            1,
+            1
+        ],
+        "end": [
+            560,
+            640,
+            1,
+            1
+        ]
+    },
+    "Rec_DailySettle_Row1_Ocr": {
+        "roi": [
+            160,
+            68,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_Row2_Ocr": {
+        "roi": [
+            160,
+            148,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_Row3_Ocr": {
+        "roi": [
+            160,
+            228,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_Row4_Ocr": {
+        "roi": [
+            160,
+            308,
+            200,
+            38
+        ]
+    },
+    "Rec_DailySettle_BusinLvLow_Ocr": {
+        "roi": [
+            160,
+            130,
+            260,
+            300
+        ]
+    },
+    "Sub_DailySettle_BusinJump_Tpl": {
+        "template": [
+            "DailySettle/BusinJump_PC.png"
+        ]
+    },
+    "Rec_DailySettle_RiceIcon_Tpl": {
+        "template": [
+            "DailySettle/RiceIcon_PC.png"
+        ]
+    },
+    "Rec_DailySettle_TorchIcon_Tpl": {
+        "template": [
+            "DailySettle/TorchIcon_PC.png"
+        ]
+    },
+    "Sub_DailySettle_RowDouble_Tpl": {
+        "template": [
+            "DailySettle/DoubleMark_PC.png"
+        ]
+    },
+    "DailySettle_Grounds_Open": {
+        "target": [
+            449,
+            108,
+            22,
+            18
+        ]
+    },
+    "DailySettle_Cave_Open": {
+        "target": [
+            449,
+            347,
+            22,
+            18
+        ]
+    }
+}

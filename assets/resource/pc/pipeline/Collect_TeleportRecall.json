@@ -403,7 +403,15 @@
             29,
             11,
             11
-        ]
+        ],
+        "post_wait_freezes": {
+            "target": [
+                1189,
+                29,
+                11,
+                11
+            ]
+        }
     },
     "Collect_Skirmish_Escape_Run": {
         "roi": [

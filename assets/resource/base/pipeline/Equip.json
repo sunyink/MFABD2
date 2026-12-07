@@ -819,7 +819,15 @@
             99
         ],
         "duration": 250,
-        "post_wait_freezes": 2000
+        "post_wait_freezes": {
+            "time": 2000,
+            "target": [
+                918,
+                75,
+                207,
+                151
+            ]
+        }
     },
     "Equip_Sequen_MenuFind": {
         "recognition": "OCR",

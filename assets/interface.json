@@ -141,7 +141,40 @@
             ]
         },
         {
-            "name": "[执行]快速狩猎扫荡",
+            "name": "[日常]白嫖抽卡",
+            "label": "[日常]白嫖抽卡",
+            "entry": "GachaADV_Start",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
+                "PlayCover"
+            ],
+            "default_check": true,
+            "option": [
+                "白嫖抽卡-强制重跑",
+                "一键速抽"
+            ],
+            "description": "<b>白嫖抽卡：</b>逐个卡池领取每日免费的`角色`、`专属装备`抽取。<br>开着`一键速抽`时本任务直接跳过，免费抽交给<b>一键每日结算</b>一并抽完。<br><font size=\"4\" color=\"Crimson\"><b>关闭「一键速抽」，可以把保底留给需要的卡池。</b></font><br><br>关闭后还可启用90钻付费抽等高级功能。<br><br><font color=\"Crimson\"><b>付费钻是危险功能</b><br>务必仔细确认，平时常闭。脚本协议不承担其使用责任！<br>打开此`总开关`，则是你知晓并自行承担相关风险的意思表示！</font><br><br>![](resource/image/GUI/CHAGA_Doc.png)"
+        },
+        {
+            "name": "[日常]每日结算",
+            "label": "[日常]一键每日结算",
+            "entry": "DailySettle_Start",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
+                "PlayCover"
+            ],
+            "default_check": true,
+            "option": [
+                "每日结算-狩猎"
+            ],
+            "description": "游戏 12-03 版主页左侧的「每日结算」：先按选项把免费米饭、火把填进狩猎各行，再点<b>一键进行</b>，一次做完狩猎、餐馆营业额与常客、渔笼、助手、免费抽抽乐、玩法奖励（含广场女神像祈祷）、任务奖励。<br>做完后若餐馆不满 30 级，从「餐馆营业额现状」进餐馆看一眼，能升级就升，再走传统卡带回到故事 1。<br>餐馆装饰币不在这里，需进餐馆领，暂不执行。"
+        },
+        {
+            "name": "[旧流程]快速狩猎扫荡",
             "label": "[日常]快速狩猎扫荡",
             "entry": "QuickHunt_Start",
             "controller": [
@@ -150,7 +183,7 @@
                 "PC客户端(Cursor)",
                 "PlayCover"
             ],
-            "default_check": true,
+            "default_check": false,
             "option": [
                 "快速狩猎日常-强制重跑",
                 "快速狩猎-双倍时先打",
@@ -180,42 +213,6 @@
             ]
         },
         {
-            "name": "[执行]刷精炼粉末",
-            "label": "[手动]刷精炼粉末",
-            "entry": "EquipPowder_Entry",
-            "controller": [
-                "Adb",
-                "PC客户端",
-                "PC客户端(Cursor)"
-            ],
-            "default_check": false,
-            "description": "<b>把装备制作材料换成精炼粉末</b>（手动按需跑，不进日常）：读取背包里的材料与顶栏的金币、天赋神药，按所选档位算出最优方案写进日志，再到装备制作页自动批量制作 → 强化 → 分解。需要时顺带补给：去狩猎场打原木或双倍金币（⑤），去 C4「大逃脱」卡带刷声望、到商人处买九折天赋神药（④）。只动这次新做的装备，背包里原有的不碰。<br><font size=\"4\" color=\"Crimson\"><b>执行方式（⑥）：先用「只出方案」跑一次，看日志里的计划，确认投入（金币、神药、米饭）和产出（粉）都能接受；再调到「执行」实际刷粉。</b></font><br><b>档位与等级（①②）：</b>按目前的测算，材料比金币难攒——同一份材料强化得越高，分解出的粉越多，所以长期看多花金币做高强化，粉更多。金币用不完的号选<b>尽量多粉</b>，每件做到 +8（金币长期用不完再上 +9）；金币还要留着练角色的号选<b>温存金币</b>，最高做到 +5（金币紧就选 +4）。拿不准就看「只出方案」日志里的<b>推荐档位</b>：它按这个号近 1～8 周的进账来算，历史不足一周时不给。",
-            "option": [
-                "刷粉-档位",
-                "刷粉-保留量",
-                "刷粉-买神药",
-                "刷粉-米饭补给",
-                "刷粉-执行方式"
-            ]
-        },
-        {
-            "name": "[执行]白嫖抽卡",
-            "label": "[日常]白嫖抽卡",
-            "entry": "GachaADV_Start",
-            "controller": [
-                "Adb",
-                "PC客户端",
-                "PC客户端(Cursor)",
-                "PlayCover"
-            ],
-            "default_check": true,
-            "option": [
-                "白嫖抽卡-强制重跑",
-                "一键速抽"
-            ],
-            "description": "<b>白嫖抽卡：</b>每日免费一次的`角色`、`专属装备`抽取。<br><br>关闭`一键速抽`后，可启用保底留存、90钻付费抽等高级功能。<br><br><font color=\"Crimson\"><b>付费钻是危险功能</b><br>务必仔细确认，平时常闭。脚本协议不承担其使用责任！<br>打开此`总开关`，则是你知晓并自行承担相关风险的意思表示！</font><br><br>![](resource/image/GUI/CHAGA_Doc.png)"
-        },
-        {
             "name": "[执行]竞技场",
             "label": "[日常]竞技场",
             "entry": "PVP_TaskStart",
@@ -227,9 +224,10 @@
             ],
             "default_check": true,
             "option": [
+                "竞技场后台模式",
                 "竞技场战斗倍数"
             ],
-            "description": "打完每日免费鸡尾酒。AP不足时自动降回1倍补完。<br><b>倍数与计分/奖牌的关系：</b>排位分按每场胜负计算，与倍率无关；奖牌数量则会乘以倍率。<br>例：选10倍，每天打4场，计4场排位分，获得 4×10 倍奖牌。"
+            "description": "打完每日免费鸡尾酒。先在<b>每日结算 → 挑战玩法</b>页看镜中之战的免费鸡尾酒，已经是 0 就直接结束，不进卡带。AP不足时自动降回1倍补完。<br><b>倍数与计分/奖牌的关系：</b>排位分按每场胜负计算，与倍率无关；奖牌数量则会乘以倍率。<br>例：选10倍，每天打4场，计4场排位分，获得 4×10 倍奖牌。"
         },
         {
             "name": "[执行]赛季活动快速战斗",
@@ -274,11 +272,9 @@
             ],
             "option": [
                 "周常-强制只跑指定子项",
-                "末日之书",
-                "小屋点赞",
                 "周常钓鱼"
             ],
-            "description": "每周执行：访问<code>街机页面</code>、在<code>我的小屋</code>对随机访客点赞4次、打1轮<code>末日之书</code>、<code>钓鱼</code>1条。<br>周期触发器已实装，同周期内不会重复执行。"
+            "description": "每周执行：<code>钓鱼</code>1条。<br>周期触发器已实装，同周期内不会重复执行。"
         },
         {
             "name": "[领取]日常任务",
@@ -292,12 +288,9 @@
             ],
             "option": [
                 "日常-强制只跑指定子项",
-                "餐馆领装饰币",
-                "餐馆自动升级",
-                "广场每日祈求",
                 "亲密度谈心"
             ],
-            "description": "依次执行：<code>公会每日签到</code>、<code>餐馆-格鲁费之星</code>、<code>亲密度谈心</code>、<code>广场-神像许愿抽奖</code>。<br>进入餐馆领取每日<code>常客圣石</code>。"
+            "description": "依次执行：<code>公会每日签到</code>、<code>亲密度谈心</code>。<br>餐馆营业额与常客圣石、广场女神像祈祷已并入<b>每日结算</b>任务，餐馆升级也挂在它后面；小屋访问、进餐馆领装饰币暂不执行。"
         },
         {
             "name": "[领取]任务页(每日/每周)",
@@ -404,6 +397,25 @@
                 "利润料理-制作",
                 "利润商品-最高价抛售",
                 "出售多余材料"
+            ]
+        },
+        {
+            "name": "[执行]刷精炼粉末",
+            "label": "[半自动]刷精炼粉末",
+            "entry": "EquipPowder_Entry",
+            "controller": [
+                "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "default_check": false,
+            "description": "<b>把装备制作材料换成精炼粉末</b>（手动按需跑，不进日常）：读取背包里的材料与顶栏的金币、天赋神药，按所选档位算出最优方案写进日志，再到装备制作页自动批量制作 → 强化 → 分解。需要时顺带补给：去狩猎场打原木或双倍金币（⑤），去 C4「大逃脱」卡带刷声望、到商人处买九折天赋神药（④）。只动这次新做的装备，背包里原有的不碰。<br><font size=\"4\" color=\"Crimson\"><b>执行方式（⑥）：先用「只出方案」跑一次，看日志里的计划，确认投入（金币、神药、米饭）和产出（粉）都能接受；再调到「执行」实际刷粉。</b></font><br><b>档位与等级（①②）：</b>按目前的测算，材料比金币难攒——同一份材料强化得越高，分解出的粉越多，所以长期看多花金币做高强化，粉更多。金币用不完的号选<b>尽量多粉</b>，每件做到 +8（金币长期用不完再上 +9）；金币还要留着练角色的号选<b>温存金币</b>，最高做到 +5（金币紧就选 +4）。拿不准就看「只出方案」日志里的<b>推荐档位</b>：它按这个号近 1～8 周的进账来算，历史不足一周时不给。",
+            "option": [
+                "刷粉-档位",
+                "刷粉-保留量",
+                "刷粉-买神药",
+                "刷粉-米饭补给",
+                "刷粉-执行方式"
             ]
         },
         {
@@ -548,16 +560,7 @@
                         "Daily_Union_Hub": {
                             "enabled": false
                         },
-                        "Daily_VisitCabin_Hub": {
-                            "enabled": false
-                        },
-                        "Daily_Busin_Hub": {
-                            "enabled": false
-                        },
                         "Daily_Intimacy_HUB": {
-                            "enabled": false
-                        },
-                        "Daily_Square_Switch": {
                             "enabled": false
                         }
                     }
@@ -582,28 +585,6 @@
                     }
                 },
                 {
-                    "name": "小屋访问",
-                    "pipeline_override": {
-                        "Daily_VisitCabin_Hub": {
-                            "enabled": true
-                        },
-                        "Daily_VisitCabin_Hub_Post": {
-                            "recognition": "DirectHit"
-                        }
-                    }
-                },
-                {
-                    "name": "餐馆日结",
-                    "pipeline_override": {
-                        "Daily_Busin_Hub": {
-                            "enabled": true
-                        },
-                        "Daily_Busin_Switch": {
-                            "recognition": "DirectHit"
-                        }
-                    }
-                },
-                {
                     "name": "亲密度谈心",
                     "pipeline_override": {
                         "Daily_Intimacy_HUB": {
@@ -619,15 +600,6 @@
                             "recognition": "DirectHit"
                         },
                         "Daily_Intimacy_Band20_Switch": {
-                            "recognition": "DirectHit"
-                        }
-                    }
-                },
-                {
-                    "name": "广场祈求",
-                    "pipeline_override": {
-                        "Daily_Square_Switch": {
-                            "enabled": true,
                             "recognition": "DirectHit"
                         }
                     }
@@ -649,15 +621,6 @@
                         "周常-指定子项"
                     ],
                     "pipeline_override": {
-                        "Weekly_Arcade_Hub": {
-                            "enabled": false
-                        },
-                        "Weekly_VisitCabin_Hub": {
-                            "enabled": false
-                        },
-                        "Weekly_LastNight_Hub": {
-                            "enabled": false
-                        },
                         "Weekly_Flishing_Hub": {
                             "enabled": false
                         }
@@ -669,41 +632,8 @@
             "label": "手控开关",
             "type": "checkbox",
             "default_case": [],
-            "description": "勾选的子项无视存档记录强制执行，本周做过也会再做一遍；未勾选的一律不跑。<br>注意：被<b>功能开关</b>（如〈末日之书〉选 No）关掉的子项，在这里勾了也不会跑。",
+            "description": "勾选的子项无视存档记录强制执行，本周做过也会再做一遍；未勾选的一律不跑。<br>注意：被<b>功能开关</b>（如〈周常钓鱼〉选 No）关掉的子项，在这里勾了也不会跑。",
             "cases": [
-                {
-                    "name": "街机游戏",
-                    "pipeline_override": {
-                        "Weekly_Arcade_Hub": {
-                            "enabled": true
-                        },
-                        "Weekly_Arcade_Start": {
-                            "action": "DoNothing"
-                        }
-                    }
-                },
-                {
-                    "name": "小屋点赞",
-                    "pipeline_override": {
-                        "Weekly_VisitCabin_Hub": {
-                            "enabled": true
-                        },
-                        "Weekly_VisitCabin_Start": {
-                            "action": "DoNothing"
-                        }
-                    }
-                },
-                {
-                    "name": "末日之书",
-                    "pipeline_override": {
-                        "Weekly_LastNight_Hub": {
-                            "enabled": true
-                        },
-                        "Weekly_LastNight_Start": {
-                            "action": "DoNothing"
-                        }
-                    }
-                },
                 {
                     "name": "周常钓鱼",
                     "pipeline_override": {
@@ -829,7 +759,7 @@
         "白嫖抽卡-强制重跑": {
             "type": "switch",
             "default_case": "No",
-            "description": "关：当前存档本游戏日已完成抽卡时直接跳过。<br>开：忽略完成记录，重新检查并尝试抽卡；首页无红点时仍会结束本轮。<br>只有正常收尾后确认主界面抽卡入口亮起且无红点才记录完成；完成记录按游戏日刷新（北京时间每日 08:00）。",
+            "description": "关：当前存档本游戏日已完成抽卡时直接跳过。<br>开：忽略完成记录，重新检查并尝试抽卡；首页无红点时仍会结束本轮。<br>只有正常收尾后确认主界面抽卡入口亮起且无红点才记录完成；「5星必出保留」整类跳过时红点是故意留下的，也记为完成。完成记录按游戏日刷新（北京时间每日 08:00）。",
             "cases": [
                 {
                     "name": "No",
@@ -1277,7 +1207,7 @@
             "label": "【调试】仅采集指定卡带（含已完成）",
             "type": "switch",
             "default_case": "No",
-            "description": "调试用：只进入下面填写的卡带，本周已完成或暂不支持采集的也会进入。<br>此时「自选采集卡带范围」与「排除卡带」不生效；没填写的卡带一律不进入。",
+            "description": "调试用：只进入下面填写的卡带，本周已完成或暂不支持采集的也会进入。<br>此时「自选采集卡带范围」与「排除卡带」不生效；没填写的卡带一律不进入。<br>已完成的卡不在「每周奖励」页，调试时改从剧情、角色两个页签找卡（原活动卡已并入角色页签）。",
             "cases": [
                 {
                     "name": "No",
@@ -1287,6 +1217,18 @@
                         },
                         "Collect_PackScan_DebugMode": {
                             "enabled": false
+                        },
+                        "Collect_FeatureSwitch_WeeklyPack": {
+                            "enabled": true
+                        },
+                        "Collect_FeatureSwitch_StoryPack": {
+                            "enabled": false
+                        },
+                        "Collect_FeatureSwitch_CharacterPack": {
+                            "enabled": false
+                        },
+                        "Collect_PackScan_WeeklyReset": {
+                            "enabled": true
                         }
                     }
                 },
@@ -1300,6 +1242,18 @@
                             "enabled": true
                         },
                         "Collect_Skill3_2_Depleted": {
+                            "enabled": false
+                        },
+                        "Collect_FeatureSwitch_WeeklyPack": {
+                            "enabled": false
+                        },
+                        "Collect_FeatureSwitch_StoryPack": {
+                            "enabled": true
+                        },
+                        "Collect_FeatureSwitch_CharacterPack": {
+                            "enabled": true
+                        },
+                        "Collect_PackScan_WeeklyReset": {
                             "enabled": false
                         }
                     },
@@ -1972,38 +1926,19 @@
         "一键速抽": {
             "type": "switch",
             "label": "一键速抽(启用将禁用高级功能)",
-            "description": "利用<所有免费抽抽乐>一键完成全部免费抽。<br>开：快捷但禁用保底留存与90钻付费抽。<br>关：启用高级抽卡流程，子项可见。",
+            "description": "利用<每日结算>一键完成全部免费抽。<br>开：快捷但禁用保底留存与90钻付费抽、无法探测保底保留。<br>关：启用高级抽卡流程，子项可见。",
             "cases": [
                 {
                     "name": "Yes",
                     "pipeline_override": {
-                        "GachaADV_Location1": {
-                            "enabled": false
-                        },
-                        "GachaADV_Location2": {
-                            "enabled": false
-                        },
-                        "GachaADV_Location3": {
-                            "enabled": false
-                        },
-                        "GachaADV_Location4": {
-                            "enabled": false
-                        },
-                        "GachaADV_Location5": {
-                            "enabled": false
-                        },
-                        "GachaADV_Slip": {
-                            "enabled": false
+                        "GachaADV_OnePass": {
+                            "enabled": true
                         }
                     }
                 },
                 {
                     "name": "No",
-                    "pipeline_override": {
-                        "Gacha_Quick_All": {
-                            "enabled": false
-                        }
-                    },
+                    "pipeline_override": {},
                     "option": [
                         "5星必出保留",
                         "付费钻-总开关"
@@ -2012,7 +1947,7 @@
             ]
         },
         "5星必出保留": {
-            "description": "保留卡池100连必中5星的机会，跳过本次免费抽。<br>注意：必中5星 ≠ 必中 Up 5星。",
+            "description": "保留卡池100连必中5星的机会，跳过本次免费抽。服装、装备两类各自计数：某一类到 99/100 时，这一类的免费抽当天全部跳过，另一类照常抽。<br><font color=\"Crimson\"><b>代价：触发当天「一键每日结算」整个不执行</b>（它会把保留的免费抽一起抽掉），狩猎、餐馆、渔笼、助手、玩法与任务奖励当天都不领；保底不抽掉就天天如此。</font><br>注意：必中5星 ≠ 必中 Up 5星。",
             "type": "switch",
             "cases": [
                 {
@@ -2135,9 +2070,40 @@
                 }
             }
         },
+        "竞技场后台模式": {
+            "type": "switch",
+            "label": "后台模式",
+            "default_case": "Yes",
+            "description": "<b>Yes（默认）</b>：打开游戏里的「后台模式」再点战斗开始，游戏自己回到主页、战斗在后台打，本任务经游戏卡珍藏集换回剧情卡带就结束，后面的任务不用等它打完。打完的结算在之后回主页时从左上「完成·自动战斗」图标收掉。<br><b>No</b>：关掉后台模式，在前台等每场打完、领结果、离开卡带（旧打法）。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "PVP_Background_To_On": {
+                            "enabled": true
+                        },
+                        "PVP_Background_To_Off": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "PVP_Background_To_On": {
+                            "enabled": false
+                        },
+                        "PVP_Background_To_Off": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
         "竞技场战斗倍数": {
             "type": "select",
             "description": "每场战斗的鸡尾酒消耗倍数。<br>由脚本自动拨到目标值。",
+            "default_case": "1倍",
             "cases": [
                 {
                     "name": "40倍",
@@ -2281,42 +2247,6 @@
                 }
             ]
         },
-        "末日之书": {
-            "type": "switch",
-            "description": "参与末日之书副本一轮，领取每周参与奖励。关闭后跳过此项。",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Weekly_LastNight_Hub": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
-        "小屋点赞": {
-            "type": "switch",
-            "description": "在<code>我的小屋</code>对随机访客点赞4次。账号未解锁小屋时请关闭。",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Weekly_VisitCabin_Hub": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
         "周常钓鱼": {
             "description": "钓鱼1条，满足每周任务计数。关闭后跳过此项。",
             "type": "switch",
@@ -2329,62 +2259,6 @@
                     "name": "No",
                     "pipeline_override": {
                         "Weekly_Flishing_Hub": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
-        "餐馆领装饰币": {
-            "type": "switch",
-            "description": "餐馆内等待片刻,NPC头上会有气泡,点击可领取装饰币若干,每日上限20枚。",
-            "cases": [
-                {
-                    "name": "Yes"
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Daily_Busin_DecorCoin_Hub": {
-                            "enabled": false
-                        }
-                    }
-                }
-            ]
-        },
-        "餐馆自动升级": {
-            "description": "餐馆升级时会播放一次性小动画，按个人体验偏好决定是否启用。",
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Daily_Busin_StageUp": {
-                            "enabled": false
-                        },
-                        "Daily_Busin_LevelUp": {
-                            "enabled": false
-                        }
-                    }
-                },
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                }
-            ]
-        },
-        "广场每日祈求": {
-            "description": "在梦幻广场神像处进行每日许愿抽奖。关闭后跳过广场环节。",
-            "type": "switch",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "pipeline_override": {}
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "Daily_Square_Switch": {
                             "enabled": false
                         }
                     }
@@ -11947,6 +11821,558 @@
                     }
                 }
             ]
+        },
+        "每日结算-狩猎": {
+            "type": "switch",
+            "label": "狩猎（免费米饭与火把）",
+            "default_case": "Yes",
+            "description": "开：按下面三项把免费米饭、火把填进狩猎各行，再随「一键进行」一起打掉。<br>关：狩猎四行全部清零，一键进行只领其他项目，米饭、火把留着。<br>狩猎场章节、圣石洞穴属性由下面的选项自动设定，<b>只打最高难度</b>（简体「极难」、繁体「超困難」）；所选目标关卡或难度无法选中时弹窗提醒。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {},
+                    "option": [
+                        "每日结算-双倍时先打",
+                        "每日结算-平时打",
+                        "每日结算-圣石洞穴"
+                    ]
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_Cave": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Set": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-双倍时先打": {
+            "type": "select",
+            "label": "①双倍时先打",
+            "default_case": "金币双倍",
+            "description": "按设定顺序看哥布林遗迹（金币）、史莱姆王国（经验），第一个有双倍的拿走全部免费米饭；都没有，就交给<b>②平时打</b>。",
+            "cases": [
+                {
+                    "name": "不管双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "金币双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "经验双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "金币双倍 → 经验双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "经验双倍 → 金币双倍",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_DoubleExpBefore": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_DoubleExpAfter": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-平时打": {
+            "type": "select",
+            "label": "②平时打",
+            "default_case": "狩猎场",
+            "description": "没碰上双倍时，免费米饭全部打这一行；①选了<b>不管双倍</b>就是每天都打这里。<br>每日任务对狩猎场和冒险航线都认。",
+            "cases": [
+                {
+                    "name": "狩猎场",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "每日结算-狩猎场章节"
+                    ]
+                },
+                {
+                    "name": "冒险航线·金币（哥布林遗迹）",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": true
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "冒险航线·经验（史莱姆王国）",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "不打（米饭留着）",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_NormalGrounds": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalGold": {
+                            "enabled": false
+                        },
+                        "DailySettle_Hunt_NormalExp": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Set": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-圣石洞穴": {
+            "type": "switch",
+            "label": "③圣石洞穴打光火把",
+            "default_case": "Yes",
+            "description": "开：按「圣石洞穴属性」设好属性、切到最高难度，再点 MAX 打光免费火把。关：火把留着。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_Cave": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Set": {
+                            "enabled": true
+                        }
+                    },
+                    "option": [
+                        "每日结算-圣石洞穴属性"
+                    ]
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "DailySettle_Hunt_Cave": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Set": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-狩猎场章节": {
+            "type": "select",
+            "label": "狩猎场章节",
+            "default_case": "矿石·章节7",
+            "description": "打哪一章的狩猎场，自动切到该章的最高难度。中期一般缺木，后期一般缺矿。<br>该章或最高难度无法选中时弹窗提醒。",
+            "cases": [
+                {
+                    "name": "矿石·章节7",
+                    "pipeline_override": {
+                        "DailySettle_Grounds_Ok_C7": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Ok_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C1": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C7": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Pick_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C1": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "木材·章节9",
+                    "pipeline_override": {
+                        "DailySettle_Grounds_Ok_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C9": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Ok_C1": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C9": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Pick_C1": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "低练度·章节1",
+                    "pipeline_override": {
+                        "DailySettle_Grounds_Ok_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Ok_C1": {
+                            "enabled": true
+                        },
+                        "DailySettle_Grounds_Pick_C7": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C9": {
+                            "enabled": false
+                        },
+                        "DailySettle_Grounds_Pick_C1": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
+        },
+        "每日结算-圣石洞穴属性": {
+            "type": "select",
+            "label": "圣石洞穴属性",
+            "default_case": "补短",
+            "description": "打哪种属性的圣石洞穴，自动切到最高难度。<br><b>补短：</b>按库存记账当天盘到的数，打存量最少的那种（库存记账没开、五种没盘全时弹窗提醒，按游戏内当前设定，不是最高难度就不打）。",
+            "cases": [
+                {
+                    "name": "补短",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "火",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "水",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "风",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "光",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": false
+                        }
+                    }
+                },
+                {
+                    "name": "暗",
+                    "pipeline_override": {
+                        "DailySettle_Cave_Smart": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Ok_Dark": {
+                            "enabled": true
+                        },
+                        "DailySettle_Cave_Pick_Fire": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Water": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Wind": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Light": {
+                            "enabled": false
+                        },
+                        "DailySettle_Cave_Pick_Dark": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
         }
     },
     "preset": [
@@ -11971,7 +12397,11 @@
                     "enabled": true
                 },
                 {
-                    "name": "[执行]快速狩猎扫荡",
+                    "name": "[日常]白嫖抽卡",
+                    "enabled": true
+                },
+                {
+                    "name": "[日常]每日结算",
                     "enabled": true
                 },
                 {
@@ -11981,10 +12411,6 @@
                         "精炼按自定义标志排序": "Yes",
                         "仅精炼<17 或 <10": "低于17阶"
                     }
-                },
-                {
-                    "name": "[执行]白嫖抽卡",
-                    "enabled": true
                 },
                 {
                     "name": "[执行]竞技场",
@@ -12065,7 +12491,15 @@
                     "enabled": true
                 },
                 {
-                    "name": "[执行]快速狩猎扫荡",
+                    "name": "[日常]白嫖抽卡",
+                    "enabled": true,
+                    "option": {
+                        "一键速抽": "No",
+                        "5星必出保留": "Yes"
+                    }
+                },
+                {
+                    "name": "[日常]每日结算",
                     "enabled": true
                 },
                 {
@@ -12077,19 +12511,8 @@
                     }
                 },
                 {
-                    "name": "[执行]白嫖抽卡",
-                    "enabled": true,
-                    "option": {
-                        "一键速抽": "No",
-                        "5星必出保留": "Yes"
-                    }
-                },
-                {
                     "name": "[执行]竞技场",
-                    "enabled": true,
-                    "option": {
-                        "竞技场战斗倍数": "1倍"
-                    }
+                    "enabled": true
                 },
                 {
                     "name": "[执行]赛季活动快速战斗",
@@ -12101,10 +12524,7 @@
                 },
                 {
                     "name": "[领取]日常任务",
-                    "enabled": true,
-                    "option": {
-                        "餐馆自动升级": "Yes"
-                    }
+                    "enabled": true
                 },
                 {
                     "name": "[领取]任务页(每日/每周)",
@@ -12193,7 +12613,7 @@
     },
     "interface_version": 2,
     "name": "MFABD2",
-    "title": "MFABD2 | 棕色尘埃2自动化助手(sunyink/MFABD2)v0.0.20 | 游戏版本：20261119 ( Cheer On! )",
+    "title": "MFABD2 | 棕色尘埃2自动化助手(sunyink/MFABD2)v0.0.20 | 游戏版本：20261203 ( Honest Clause )",
     "github": "https://github.com/sunyink/MFABD2",
     "mirrorchyan_rid": "MFABD2",
     "mirrorchyan_multiplatform": true,

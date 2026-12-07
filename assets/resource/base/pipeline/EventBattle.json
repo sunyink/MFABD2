@@ -1228,7 +1228,7 @@
                     99,
                     433,
                     1126,
-                    293
+                    0
                 ],
                 "expected": [
                     "魔兽追踪者",
@@ -2000,7 +2000,7 @@
         ]
     },
     "SeasonEvent_MiniGame_Run_Start": {
-        "desc": "跑酷小游戏入口,先寻找赛季内的'战场探索'.| JB会返回,需要插入中断维持环境,否则可能超时",
+        "desc": "跑酷小游戏入口,先寻找赛季内的'战场探索';没有就走公共复位回主页,由BackToMain找主页的'小活动'.| JB会返回,需要插入中断维持环境,否则可能超时。加载等待须排在公共复位前:它在加载画面上也会命中",
         "recognition": "And",
         "all_of": [
             "Event_Event_Main"
@@ -2011,9 +2011,8 @@
         "next": [
             "Event_MiniGame_Run_Entry",
             "SeasonEvent_MiniGame_Run_BackToMain",
-            "[JumpBack]StartGame_7dAD_Check",
-            "[JumpBack]Global_BackPageHub_Once",
-            "[JumpBack]Global_WaitingForLoading"
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Global_ToHomePage"
         ]
     },
     "SeasonEvent_MiniGame_Run_BackToMain": {
@@ -2137,8 +2136,7 @@
         "next": [
             "SeasonEvent_MiniGame_Run_BackToMain",
             "[JumpBack]Global_WaitingForLoading",
-            "[JumpBack]StartGame_7dAD_Check",
-            "[JumpBack]Global_BackPageHub_Once"
+            "[JumpBack]Global_ToHomePage"
         ]
     },
     "Event_MiniGame_Run_Confirm": {

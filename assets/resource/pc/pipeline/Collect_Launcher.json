@@ -2,13 +2,13 @@
     "Collect_QC_RewardSwitch_Off_Click": {
         "roi": [
             1150,
-            570,
+            676,
             46,
             27
         ],
         "target": [
             1169,
-            582,
+            688,
             3,
             3
         ]
@@ -16,7 +16,7 @@
     "Collect_QuickCart_SelectType_StoryPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -24,15 +24,15 @@
     "Collect_QuickCart_SelectType_CharacterPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
     },
-    "Collect_QuickCart_SelectType_EventPack": {
+    "Collect_QuickCart_SelectType_WeeklyPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -40,7 +40,7 @@
     "Collect_QuickCart_SelectType_ManagerPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -48,7 +48,7 @@
     "Collect_QuickCart_SelectType_BattleplayPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
@@ -56,33 +56,29 @@
     "Collect_QuickCart_SelectType_LifeplayPack": {
         "roi": [
             15,
-            563,
+            535,
             1105,
             49
         ]
     },
-    "Collect_QuickCart_EventPack_OcrCheck": {
-        "desc": "PC:选中态页签文字框仅65x12=780px,base的count 500需64%覆盖率,PC字形上限约48%(实测373/374)恒判负->SelectType自环无界;下调至300(与CharacterPack同lower同值,PC实测406通过),未选中态实测0,分离度充足",
-        "count": 300
-    },
     "Collect_QuickCart_ManagerPack_OcrCheck": {
-        "desc": "PC:同EventPack,base count 500在PC不可达,预防性下调300",
+        "desc": "PC:base 的 count 500 在 PC 预期不可达,预防性下调300(与 CharacterPack 同 lower 同值)。依据是已删除的活动页签同字数同色下限的实测:字形上限约48%,373/374 恒判负 -> SelectType 自环无界;降到300后实测406通过。店长页签本身无PC实测",
         "count": 300
     },
     "Collect_QuickCart_BattleplayPack_OcrCheck": {
-        "desc": "PC:同EventPack,base count 500在PC不可达,预防性下调300",
+        "desc": "PC:同 Collect_QuickCart_ManagerPack_OcrCheck,base count 500在PC不可达,预防性下调300",
         "count": 300
     },
     "Collect_QuickCart_LifeplayPack_OcrCheck": {
-        "desc": "PC:同EventPack,base count 500在PC不可达,预防性下调300",
+        "desc": "PC:同 Collect_QuickCart_ManagerPack_OcrCheck,base count 500在PC不可达,预防性下调300",
         "count": 300
     },
     "Rec_Collect_PackBadgesReady_Tpl": {
         "roi": [
             0,
-            678,
+            651,
             1240,
-            32
+            29
         ],
         "template": [
             "Pack_Pickup_PC.png",
@@ -92,7 +88,7 @@
     "Rec_Collect_PackFrames_Tpl": {
         "roi": [
             0,
-            600,
+            573,
             1240,
             90
         ],
@@ -118,9 +114,9 @@
                                 "recognition": "TemplateMatch",
                                 "roi": [
                                     0,
-                                    678,
+                                    651,
                                     1240,
-                                    32
+                                    29
                                 ],
                                 "template": [
                                     "Pack_Pickup_PC.png",
@@ -432,11 +428,26 @@
             }
         ]
     },
+    "Collect_PackScroll_ToLeftEnd": {
+        "desc": "[PC覆盖] 卡带行 y≈635，划动起止点照 Collect_PackScroll_Restore 的 PC 值左右对调。",
+        "begin": [
+            55,
+            635,
+            1,
+            1
+        ],
+        "end": [
+            1252,
+            635,
+            1,
+            1
+        ]
+    },
     "Collect_PackScroll_Restore": {
         "custom_action_param": {
             "detect_roi": [
                 1068,
-                622,
+                595,
                 212,
                 53
             ],
@@ -447,12 +458,12 @@
                 "action": "Swipe",
                 "begin": [
                     1252,
-                    662
+                    635
                 ],
                 "duration": 500,
                 "end": [
                     55,
-                    662
+                    635
                 ],
                 "end_hold": 800,
                 "post_delay": 1000
@@ -465,7 +476,7 @@
     "Collect_LocatePackFrame_Loc1_ResetLoc": {
         "roi": [
             0,
-            609,
+            582,
             16,
             75
         ],
@@ -474,13 +485,13 @@
         ],
         "begin": [
             49,
-            659,
+            632,
             1,
             1
         ],
         "end": [
             64,
-            659,
+            632,
             1,
             1
         ]

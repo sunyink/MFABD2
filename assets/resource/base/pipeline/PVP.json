@@ -1,54 +1,158 @@
 {
     "PVP_TaskStart": {
+        "desc": "竞技场 task 入口：已在竞技场箱庭就直接走箱庭确认链，否则经每日结算的「挑战玩法」页进卡带（先看免费鸡尾酒还有没有）。| 锚点 BgBattle_Leave：后台开打回到主页后换卡带走哪条恢复链，现在是传统卡带回故事 1（主页调不出快速卡带）；要换路线只改这里。",
         "anchor": {
-            "QCPack": "PVP_PullUp_QuickCart_PVP"
+            "BgBattle_Leave": "Global_BackToPve_1#"
         },
         "timeout": 15000,
         "next": [
             "Env_AgentLost_Stop",
             "[JumpBack]Ledger_Begin_Daily",
             "PVP_Sandplay",
-            "[JumpBack]PVP_PerPetTask",
-            "[JumpBack]PVP_PVPMes",
-            "[JumpBack]PVP_PVPMes2",
-            "[JumpBack]PVP_PerOperationsMain_Error",
-            "[JumpBack]Global_ToSandBox",
-            "[JumpBack]Global_BackToQC_Battleplay_Anc"
+            "PVP_Challenge_Open"
         ]
     },
-    "PVP_PullUp_QuickCart_PVP": {
-        "desc": "",
-        "recognition": "TemplateMatch",
-        "roi": [
-            51,
-            582,
-            873,
-            133
+    "PVP_Challenge_Open": {
+        "desc": "打开每日结算的「挑战玩法」页签，看镜中之战这一行：免费鲜血鸡尾酒 0/N 就结束本任务，否则点「立刻前往」进竞技场箱庭 | 已在挑战页签直接判；停在每日结算页签先点左侧双剑切过去；在主页先收掉后台打完还没看的结算，再点左侧「每日结算」入口；都不是先回主页。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "PVP_Challenge_Settling",
+            "PVP_Challenge_NoAP",
+            "PVP_Challenge_Go",
+            "[JumpBack]DailySettle_Tutorial",
+            "[JumpBack]PVP_BgDone_Open",
+            "[JumpBack]PVP_Challenge_TabSwitch",
+            "[JumpBack]DailySettle_HomeEntry_OCR",
+            "[JumpBack]DailySettle_HomeEntry_Tpl",
+            "[JumpBack]Global_ToHomePage"
         ],
-        "template": [
-            "QuickCart_PVP.png"
+        "focus": "PM.PVP.打开挑战玩法"
+    },
+    "PVP_Challenge_TabSwitch": {
+        "desc": "停在每日结算页签：点左侧双剑图标切到挑战玩法。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Title_Ocr"
         ],
         "action": "Click",
-        "anchor": {
-            "QCPack": ""
-        },
-        "post_delay": 2000,
-        "timeout": 3000,
-        "next": [
-            "PVP_PullUp_QuickCart_PVP",
-            "[JumpBack]Global_WaitingForLoading"
+        "target": [
+            130,
+            190,
+            18,
+            18
         ],
-        "focus": "PCM.PVP玩法卡带-点击"
+        "post_delay": 1500
     },
-    "PVP_HUB_Sandplay": {
+    "PVP_Challenge_NoAP": {
+        "desc": "挑战玩法页镜中之战这一行的免费鲜血鸡尾酒是 0/N：今天打完了，结束本任务，不进卡带。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_PVP_Challenge_Title_Ocr",
+            "Rec_PVP_Challenge_ApZero_Ocr"
+        ],
+        "focus": "PM.PVP.今日免费鸡尾酒已用完(0/N),本任务结束"
+    },
+    "PVP_Challenge_Settling": {
+        "desc": "挑战玩法页镜中之战这一行写着「赛季结算中」：结算期间进不了竞技场，结束本任务。| 结算期间这一行沉到列表下面（12-07 截图在第 5 行），第一行换成黄金竞技场，原先只看第一行的节点全认不到，会一直回主页再进来（#631）；所以先在左列整列找「镜中之战」，再往右偏移读同一行。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_PVP_Challenge_TitleAny_Ocr",
+            "Rec_PVP_Challenge_Settling_Ocr"
+        ],
+        "focus": "PM.PVP.镜中之战赛季结算中,本任务结束"
+    },
+    "Rec_PVP_Challenge_TitleAny_Ocr": {
+        "desc": "[识别]挑战玩法页左列任意一行的标题「镜中之战」。| 平时在第一行，赛季结算期间会沉到下面，所以整列都看。",
+        "recognition": "OCR",
+        "roi": [
+            200,
+            85,
+            140,
+            635
+        ],
+        "expected": [
+            "[镜鏡]中之[战戰]"
+        ]
+    },
+    "Rec_PVP_Challenge_Settling_Ocr": {
+        "desc": "[识别]镜中之战标题同一行右侧的「赛季结算中」。| roi 借 Rec_PVP_Challenge_TitleAny_Ocr 的标题框往右偏移。",
+        "recognition": "OCR",
+        "roi": "Rec_PVP_Challenge_TitleAny_Ocr",
+        "roi_offset": [
+            420,
+            -4,
+            144,
+            12
+        ],
+        "expected": [
+            "[结結]算中"
+        ]
+    },
+    "PVP_Challenge_Go": {
+        "desc": "挑战玩法页点镜中之战的「立刻前往」：加载镜中之战卡带约 10 秒，落在竞技场箱庭，接原来的箱庭确认链。| 有上一批后台战斗没收的结算时，点下去不进卡带、先弹「反复战斗结果」（12-05 用户实测）：关掉后留在挑战页，再点一次「立刻前往」；整个任务最多点 10 次。",
+        "max_hit": 10,
+        "recognition": "And",
+        "all_of": [
+            "Rec_PVP_Challenge_Title_Ocr",
+            "Rec_PVP_Challenge_Go_Ocr"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 3000,
+        "timeout": 30000,
         "next": [
             "PVP_Sandplay",
             "[JumpBack]PVP_PerPetTask",
             "[JumpBack]PVP_PVPMes",
             "[JumpBack]PVP_PVPMes2",
-            "[JumpBack]PVP_PerOperationsMain_Error"
+            "[JumpBack]PVP_PerOperationsMain_Error",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]PVP_BgResult_Close",
+            "PVP_Challenge_Go"
         ],
-        "focus": "PM.HUB(0/2)"
+        "focus": "PM.PVP.挑战玩法-立刻前往镜中之战"
+    },
+    "Rec_PVP_Challenge_Title_Ocr": {
+        "desc": "[识别]挑战玩法页第一行的标题「镜中之战」。",
+        "recognition": "OCR",
+        "roi": [
+            200,
+            88,
+            130,
+            34
+        ],
+        "expected": [
+            "[镜鏡]中之[战戰]"
+        ]
+    },
+    "Rec_PVP_Challenge_ApZero_Ocr": {
+        "desc": "[识别]挑战玩法页镜中之战一行的免费鲜血鸡尾酒读数是 0/N | 窗口左端压在红酒图标里，免得切掉十位把 40/40 读成 0/40；「0」前一位不是数字才算（图标可能被读成杂字）。右侧「+2.78K」是额外库存，不看。",
+        "recognition": "OCR",
+        "roi": [
+            878,
+            112,
+            147,
+            24
+        ],
+        "expected": [
+            "(^|[^0-9])0\\s*/\\s*\\d+"
+        ]
+    },
+    "Rec_PVP_Challenge_Go_Ocr": {
+        "desc": "[识别]挑战玩法页镜中之战一行右侧的「立刻前往」按钮（繁体「立即前往」）。",
+        "recognition": "OCR",
+        "roi": [
+            1070,
+            102,
+            100,
+            37
+        ],
+        "expected": [
+            "立[刻即]前往"
+        ]
     },
     "PVP_Sandplay": {
         "desc": "[识别]pvp代币.防止弹窗滞后,设置两个一样的节点.| 此处int为消除弹窗",
@@ -188,6 +292,85 @@
         ],
         "post_delay": 1500
     },
+    "PVP_BgResult_Close": {
+        "desc": "镜中之战/黄金竞技场「后台模式」打完的「反复战斗结果」弹窗：点右上 X 关掉，关掉后留在原画面。会弹出来的时机：点主页「完成·自动战斗」图标（PVP_BgDone_Open）；打完后在主页点「返回战场」或左上返回（12-05 ADB 实测，弹在主页上、不进箱庭）；在挑战玩法页点「立刻前往」（12-05 用户实测，弹在挑战页上、关掉后留在原页）；还在镜中之战卡带里按返回（12-03 用户实测，时机随机）。黄金竞技场的结算同一个标题，少一行奖牌。点框外也能关（用户 12-05）。所以除了跟在 BgDone_Open 后面，还挂在回主页、回箱庭的异常处理里，各任务遇到都能顺手清掉。",
+        "recognition": "OCR",
+        "roi": [
+            500,
+            170,
+            280,
+            80
+        ],
+        "expected": [
+            "反复战斗结果",
+            "重複戰鬥結果"
+        ],
+        "action": "Click",
+        "target": [
+            814,
+            163,
+            20,
+            20
+        ],
+        "post_delay": 1500,
+        "focus": "PM.PVP.关闭后台战斗结算弹窗"
+    },
+    "PVP_BgDone_Open": {
+        "desc": "主页左上第一行的「完成·自动战斗」图标（后台模式打完、结算还没看）：点开「反复战斗结果」再关掉。挂在本任务开头和回主页复位里，后台打完之后谁先回到主页谁顺手收掉；弹窗 5 秒没出来就退回，不影响原流程。| 镜中之战、黄金竞技场可以同时在后台打，图标图案跟着换（黄金是斗技场图案），「完成」二字与位置不变、右上多个红点（12-05 用户实测）；一次点开一份结算，挂的地方都用 [JumpBack]，回来还认得到「完成」就再收一份。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            "Rec_PVP_BgIcon_Done_Ocr"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1500,
+        "timeout": 5000,
+        "next": [
+            "PVP_BgResult_Close"
+        ],
+        "focus": "PM.PVP.主页收后台战斗结算"
+    },
+    "PVP_Bg_Launched": {
+        "desc": "后台打法的收尾（两种选项都开着：前台开打后停在战斗画面、认不到主页，不会误中；选 No 而 To_Off 两次没关掉后台时，战斗照样转后台，也由这里接走）：点了战斗开始后没有战斗画面，直接转场回到主页，左上第一行多出「0/N 自动战斗」进度图标（12-05 ADB 实测）；认到就经锚点 BgBattle_Leave（PVP_TaskStart 设，现为传统卡带回故事 1）换卡带后结束本任务。Yes 时前台那几个节点不关：后台开关点不开（To_On 两次）时照旧按前台打完离开。| 不能回箱庭再走快速卡带：主页调不出快速卡带；卡带还是镜中之战时点主页左上返回，战斗没打完弹「停止自动战斗」确认框、打完了弹结算（12-05 VSC 试跑）。结算留给之后回主页时从图标收（PVP_BgDone_Open）。",
+        "enabled": true,
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            "Rec_PVP_BgIcon_Ocr"
+        ],
+        "next": [
+            "[Anchor]BgBattle_Leave"
+        ],
+        "focus": "PM.PVP.战斗已转到后台,换卡带后结束"
+    },
+    "Rec_PVP_BgIcon_Ocr": {
+        "desc": "[识别]主页左上第一行的后台战斗图标下方的字：简体「自动战斗」，繁体 PC「重複戰鬥」。进行中图标上是「0/N」，打完是「完成」，没有后台战斗时这一格是空的。",
+        "recognition": "OCR",
+        "roi": [
+            322,
+            141,
+            90,
+            28
+        ],
+        "expected": [
+            "(自[动動]|重[复複])[战戰][斗鬥]"
+        ]
+    },
+    "Rec_PVP_BgIcon_Done_Ocr": {
+        "desc": "[识别]主页后台战斗图标上的「完成」（后台战斗打完、结算还没看）。框给点击用，点它就是点图标。",
+        "recognition": "OCR",
+        "roi": [
+            330,
+            120,
+            75,
+            32
+        ],
+        "expected": [
+            "完成"
+        ]
+    },
     "PVP_Errmsg1#_Clear": {
         "desc": "以防万一,PVP防守分误点",
         "recognition": "OCR",
@@ -284,9 +467,62 @@
             "血之雞尾酒"
         ],
         "next": [
-            "PVP_JustUseFree"
+            "PVP_Background_Check"
         ],
         "focus": "PM.PVP.自动战斗(关键节点)-菜单ck"
+    },
+    "PVP_Background_Check": {
+        "desc": "后台模式开关锚点（2026-12-03 弹窗新增）：本节点 roi 即 anchor「SliderSwitchColor」。按选项「后台模式」拨到位再去查免费鸡尾酒开关：Yes（默认）关着就点开（To_On），No 开着就点关（To_Off）。后台开着时「自动跳过战斗」变灰，不用管它。",
+        "recognition": "ColorMatch",
+        "roi": [
+            893,
+            324,
+            40,
+            25
+        ],
+        "lower": [
+            0,
+            0,
+            0
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "pre_delay": 0,
+        "anchor": "SliderSwitchColor",
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]PVP_Background_To_On",
+            "[JumpBack]PVP_Background_To_Off",
+            "PVP_JustUseFree"
+        ],
+        "focus": "PM.PVP.核对后台模式开关"
+    },
+    "PVP_Background_To_On": {
+        "desc": "后台模式关着（灰）就点开：点战斗开始后战斗转到后台、游戏自己回主页（PVP_Bg_Launched），后面的任务不用等它打完。最多点两次，点不开就照旧按前台打。选项「后台模式」选 No 时本节点关闭，改由 To_Off 把开关关掉。",
+        "enabled": true,
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Anc_SliderSwitch_GryOff_Clr"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "focus": "PM.PVP.打开后台模式"
+    },
+    "PVP_Background_To_Off": {
+        "desc": "前台打法（选项「后台模式」选 No 才开）：后台模式开着（黄）就点一下关掉，好让本流程等到前台的结果页；最多点两次，关不掉也照旧往下走免费鸡尾酒检查；那样开打后会转到后台、回主页，由 PVP_Bg_Launched 接走换卡带（它两种选项都开着）。",
+        "enabled": false,
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Anc_SliderSwitch_YewOn_Clr"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "focus": "PM.PVP.关闭后台模式"
     },
     "PVP_SeasonSettling": {
         "desc": "镜中之战赛季结算期间,自动战斗菜单被'可在赛季结算完成后确认'弹窗替代,PVP无法进行(奖励顺延至结算),优雅退出避免死循环 | 繁体沿用 PC 原文，有待实测。",
@@ -312,12 +548,13 @@
         "focus": "PB.[WRN]镜中之战赛季结算中,跳过PVP"
     },
     "PVP_JustUseFree": {
+        "desc": "免费鸡尾酒开关锚点：本节点 roi 即 anchor「SliderSwitchColor」，子判定 To_On（灰 off）/OK（黄 on）在此区内检色。2026-12-03 自动战斗弹窗改版，开关挪到标题行右侧「仅使用免费鲜血鸡尾酒」后面（黄条约 [895,136,25,19]）；原位置 y≈252 现在是新增的「自动跳过战斗」开关，不能再看那里。",
         "recognition": "ColorMatch",
         "roi": [
-            895,
-            252,
-            37,
-            20
+            893,
+            133,
+            40,
+            25
         ],
         "lower": [
             0,
@@ -472,7 +709,15 @@
             919,
             206
         ],
-        "post_wait_freezes": 500,
+        "post_wait_freezes": {
+            "time": 500,
+            "target": [
+                451,
+                101,
+                379,
+                184
+            ]
+        },
         "next": [
             "PVP_Multiplier_Adjust_Set"
         ],
@@ -569,7 +814,7 @@
         ]
     },
     "PVP_AutoBattleStart": {
-        "desc": "点击战斗开始 | 考虑动画时间以及防止网络卡顿",
+        "desc": "点击战斗开始 | 考虑动画时间以及防止网络卡顿。前台（选项「后台模式」No）：留在战斗里，等结果页 → 离开 → 快速卡带回剧情卡带，与改版前相同。后台（Yes，或 No 时没关掉后台模式）：点完约 10 秒回到主页，由 PVP_Bg_Launched 接走换卡带。",
         "recognition": "OCR",
         "roi": [
             614,
@@ -587,6 +832,7 @@
         "timeout": 30000,
         "next": [
             "PVP_BattleResult",
+            "PVP_Bg_Launched",
             "PVP_AutoBattleStart",
             "PVP_AutoBattle_APShortage",
             "[JumpBack]PVP_AutoBattle_Battling",
@@ -871,7 +1117,7 @@
         ]
     },
     "PVP_BackPVEPage": {
-        "desc": "找到图钉-点击返回主页",
+        "desc": "前台打法打完离开后：认到箱庭图钉，经快速卡带回剧情 QC1，离开镜中之战卡带。后台打法不走这里（PVP_Bg_Launched）。",
         "recognition": "Or",
         "any_of": [
             "PVP_Sandplay"
