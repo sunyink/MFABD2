@@ -24,6 +24,7 @@ export default {
     multilineArraysWrapThreshold: 1,
     maafwInterfacePatterns: [
         "/interface\\.json",
+        "/assets/tasks/.*\\.json",
     ],
     tabWidth: 4,
     printWidth: 120,

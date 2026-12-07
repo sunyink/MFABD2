@@ -12585,6 +12585,10 @@
                     "enabled": false
                 },
                 {
+                    "name": "[半自动]无限抽抽乐",
+                    "enabled": false
+                },
+                {
                     "name": "[特殊]半自动操作",
                     "enabled": false
                 },
@@ -12611,6 +12615,9 @@
             "../agent/main.py"
         ]
     },
+    "import": [
+        "tasks/InfGacha.json"
+    ],
     "interface_version": 2,
     "name": "MFABD2",
     "title": "MFABD2 | 棕色尘埃2自动化助手(sunyink/MFABD2)v0.0.20 | 游戏版本：20261203 ( Honest Clause )",

@@ -36,6 +36,45 @@ class TargetTest(unittest.TestCase):
                 ri.release_target(raw)
 
 
+class ImportTest(unittest.TestCase):
+    """PI `import`: load_source merges imported files the way MFAAvalonia does, so the package stays one file."""
+
+    def write(self, folder, name, document):
+        path = Path(folder) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def test_tasks_and_presets_are_appended_and_a_later_option_wins(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.write(folder, "tasks/a.json", {"task": [{"name": "B"}], "option": {"x": {"type": "switch", "v": 2}},
+                                                "preset": [{"name": "P2"}]})
+            main = self.write(folder, "interface.json", {
+                "import": ["tasks/a.json"], "task": [{"name": "A"}], "option": {"x": {"type": "switch", "v": 1}},
+                "preset": [{"name": "P1"}]})
+            merged = ri.load_source(main)
+        self.assertNotIn("import", merged)
+        self.assertEqual([t["name"] for t in merged["task"]], ["A", "B"])
+        self.assertEqual([p["name"] for p in merged["preset"]], ["P1", "P2"])
+        self.assertEqual(merged["option"]["x"]["v"], 2)
+
+    def test_an_import_carrying_other_fields_is_rejected_instead_of_dropped(self):
+        for extra in ({"controller": []}, {"import": ["c.json"]}):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as folder:
+                self.write(folder, "b.json", {"task": [], **extra})
+                main = self.write(folder, "interface.json", {"import": ["b.json"], "task": []})
+                with self.assertRaisesRegex(ValueError, "import"):
+                    ri.load_source(main)
+
+    def test_real_source_resolves_every_option_its_tasks_and_cases_name(self):
+        document = source()
+        self.assertNotIn("import", document)
+        self.assertIn("[半自动]无限抽抽乐", [t["name"] for t in document["task"]])
+        named = [n for t in document["task"] for n in t.get("option") or []]
+        named += [n for o in document["option"].values() for c in o.get("cases") or [] for n in c.get("option") or []]
+        self.assertEqual(sorted(set(named) - set(document["option"])), [])
+
+
 class RealSourceTest(unittest.TestCase):
     def setUp(self):
         self.source = source()
