@@ -74,7 +74,8 @@ def _save_png(image, name):
 
 
 class MaaIO:
-    """核心要的那几样能力。留痕与样本先攒在内存里，一条鱼打完再落盘，免得磁盘读写挤占取帧。"""
+    """核心要的那几样能力。留痕与样本先攒在内存里，一条鱼打完再落盘，免得磁盘读写挤占取帧。
+    时钟用 perf_counter：Windows 上 monotonic 一格是 15.6 毫秒，量取帧时刻不够细。"""
 
     def __init__(self, context, cfg, tag):
         self.tasker = context.tasker
@@ -85,26 +86,26 @@ class MaaIO:
         self.kept = []               # (文件名, 图)
 
     def now(self):
-        return time.monotonic()
+        return time.perf_counter()
 
     def sleep_until(self, t):
-        wait = t - time.monotonic()
+        wait = t - time.perf_counter()
         if wait > 0:
             time.sleep(wait)
 
     def grab(self):
-        t_req = time.monotonic()
+        t_req = time.perf_counter()
         job = self.controller.post_screencap().wait()
         image = job.get() if job.succeeded else None
         if image is None or getattr(image, "ndim", 0) != 3:
             image = None
-        return image, t_req, time.monotonic()
+        return image, t_req, time.perf_counter()
 
     def tap(self, pos=None):
         x, y = pos or self.tap_point
-        t_submit = time.monotonic()
+        t_submit = time.perf_counter()
         ok = self.controller.post_click(int(x), int(y)).wait().succeeded
-        return t_submit, time.monotonic(), ok
+        return t_submit, time.perf_counter(), ok
 
     def stopping(self):
         return bool(self.tasker.stopping)
@@ -173,8 +174,8 @@ class FishingRecordAction(CustomAction):
             x, y, w, h = params.get("crop") or (0, 360, 1280, 360)
             io = MaaIO(context, dict(DEFAULTS), _stamp())
             frames, t_req, t_got, full = [], [], [], []
-            begin = time.monotonic()
-            while time.monotonic() - begin < seconds and len(frames) < limit and not io.stopping():
+            begin = time.perf_counter()
+            while time.perf_counter() - begin < seconds and len(frames) < limit and not io.stopping():
                 image, a, b = io.grab()
                 if image is None:
                     continue

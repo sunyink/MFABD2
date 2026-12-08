@@ -60,7 +60,7 @@ class Clock:
     def __init__(self):
         self.io = None
 
-    def monotonic(self):
+    def perf_counter(self):
         return self.io.now()
 
     def sleep(self, seconds):

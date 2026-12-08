@@ -27,7 +27,7 @@ DEFAULTS = {
     "text": [560, 528, 160, 36],     # 判定字区 x, y, 宽, 高
     # 颜色，HSV 按 OpenCV 尺度（H 0–180）；一种颜色可以给几段范围。
     # 蓝、黄取自 base 的 Rec_FishMinigame_*_Clr 节点；游标、圆圈的亮绿是 PC 无损截图上量的；
-    # 圆圈的红（时间快到时）照 base 的 Detect_CountDown_Red 换算；其余是占位，要拿实机截图定
+    # 圆圈的红（剩 3 秒起）是安卓录像上量的（H 175、S 140–160、V 170–255）；其余是占位，要拿实机截图定
     "colors": {
         "cursor": [[0, 0, 225], [180, 60, 255]],
         "blue": [[95, 130, 250], [115, 255, 255]],
@@ -35,7 +35,7 @@ DEFAULTS = {
         "ink": [[0, 0, 0], [180, 255, 45]],
         "gray": [[0, 0, 110], [180, 40, 200]],
         "teeth": [[[0, 150, 150], [8, 255, 255]], [[172, 150, 150], [180, 255, 255]]],
-        "ring": [[[70, 150, 150], [80, 255, 255]], [[170, 90, 140], [180, 220, 230]], [[0, 90, 140], [4, 220, 230]]],
+        "ring": [[[70, 150, 150], [80, 255, 255]], [[170, 100, 150], [180, 255, 255]], [[0, 100, 150], [5, 255, 255]]],
         "text_white": [[0, 0, 215], [180, 40, 255]],
         "text_orange": [[8, 120, 220], [22, 255, 255]],
         "text_red": [[[0, 140, 180], [7, 255, 255]], [[173, 140, 180], [180, 255, 255]]],
@@ -44,8 +44,8 @@ DEFAULTS = {
     "cursor_rows": 0.9,              # 一列里这么大比例的行是白的才算游标（条里的白色装饰没这么高）
     "zone_rows": 0.3,                # 一列里这么大比例的行是蓝才算蓝区（蓝区带斜纹）
     "solid_rows": 0.7,               # 黄区、墨团、牙口：整列差不多都是该色
-    "cursor_width": [2, 14],
-    "cursor_halo": 4,                # 游标两侧这么宽的光晕不算色区的断口
+    "cursor_width": [1, 14],         # 720p 下游标只有一两个像素宽
+    "cursor_halo": 6,                # 游标两侧这么宽的光晕里色区认不准：不算断口，这里的边缘也不拿来量（安卓上要 12）
     "zone_gap": 6,                   # 同色两段之间没被挡住的过渡列不超过这么多，就接成一段
     "zone_min": 6,
     "ring_share": 0.03,              # 圆圈里这么大比例是它的亮绿（或红）就算在：数字一直在，亮的那段环随时间变短
@@ -61,6 +61,7 @@ DEFAULTS = {
     "pixel_err": 2.0,
     "carry_err": 0.15,               # 沿用上一个速度、又没有近几回合的变动量可参考时，按速度的这个比例算误差
     "track_tol": 12.0,               # 游标离模型这么多像素以内算跟上了
+    "still_time": 0.09,              # 游标在同一个位置待满这么久才算停着（更短的多半是同一帧画面被取了两次）
     "fail_lag": 0.1,                 # 蓝区收没后这么久出 FAIL
     # 时序
     "tap_lag": 0.06,                 # delay 起步值里的点击耗时
@@ -446,6 +447,8 @@ class Carry:
         self.speeds = []                 # 近几回合各自量到的速度
         self.shrink = None               # 上一个量到的单边收缩速度（两条边里快的那条）
         self.noise = cfg["cursor_noise"]
+        self.reach = 0.3                 # 出手那一刻要往后推多久（delay 加取一帧的时间），由主循环每帧更新
+        self.miss = cfg["cursor_noise"]  # 实测：往后推 reach 这么久的预测，到时候和看到的位置差多少像素
 
     def keep(self, rnd):
         if rnd.measured:
@@ -463,6 +466,10 @@ class Carry:
     def learn(self, residual):
         """拿「这一帧离预测差多少」更新单帧位置的不确定量。"""
         self.noise = max(1.0, 0.8 * self.noise + 0.2 * abs(residual) * 1.25)
+
+    def check(self, error):
+        """拿「reach 秒前的预测」和现在看到的位置比，更新预测偏差的典型值。"""
+        self.miss = max(1.0, 0.9 * self.miss + 0.1 * abs(error) * 1.25)
 
 
 @dataclass
@@ -495,7 +502,7 @@ class Round:
         self.lo, hi = cfg["turn"]
         self.span = hi - self.lo
         self.cur = []             # 最近几帧的 (时刻, 展开后的路程)
-        self.raw = None           # 上一帧游标的 (时刻, 位置)，判它动没动用
+        self.hold = None          # 游标从哪个时刻起一直待在同一个位置：(时刻, 位置)
         self.lost = None          # 对不上模型的那一帧，等下一帧重新定方向
         self.v = self.v_err = None
         self.measured = False     # 速度是本回合量的，还是沿用的
@@ -507,6 +514,7 @@ class Round:
         self.yellow = None
         self.yellow_sure = False  # 黄区是不是完整看到过
         self.first_done = False   # 「开局到第一次稳能点中」记过没有
+        self.past = []            # 过去每帧拟合出的直线 (拟合时刻, 时刻均值, 路程均值, 速度)，留着到时候核对预测
         self.tapped = False       # 本回合出过手没有
         self.starved = False      # 本回合有没有因为余量留不出而够不着
 
@@ -556,24 +564,26 @@ class Round:
         return self.t_first - max(0.0, self.x_first - self.lo) / v
 
     def add(self, view, t):
-        """收一帧。返回 'still' 表示游标连着两帧停在原地（停顿里，或被冻住），这时不出手。"""
+        """收一帧。返回 'still' 表示游标在原地待了一阵（停顿里，或被冻住），这时不出手。"""
         self.frames += 1
         self._zones(view, t)
         if view.cursor is None:
-            self.raw = None
+            self.hold = None
             return None
         p = view.cursor - self.lo
-        raw, self.raw = self.raw, (t, p)
         if not self.cur:                 # 新回合头一帧：从出发点向右
             self.cur = [(t, p)]
+            self.hold = (t, p)
             self.t_first, self.x_first = t, view.cursor
             return None
         v, v_err = self.speed()
-        if raw:                          # 相邻两帧没挪窝，又不在折返处：游标停着
-            reach = (v or 0.0) * (t - raw[0])
-            turning = v is not None and (min(p, raw[1]) < reach or self.span - max(p, raw[1]) < reach)
-            if abs(p - raw[1]) <= max(1.5, 0.15 * reach) and not turning:
-                return "still"
+        if self.hold and abs(p - self.hold[1]) <= 1.0:
+            # 位置和上一帧一模一样。取帧比游戏出画面还快时，同一帧画面会被取到两次：这种不拿来量；
+            # 待够一阵、又不在折返处，才算游标停着
+            reach = (v or 0.0) * (t - self.hold[0])
+            turning = v is not None and (p < reach or self.span - p < reach)
+            return "still" if t - self.hold[0] >= self.cfg["still_time"] and not turning else None
+        self.hold = (t, p)
         if v is None:                    # 没有可沿用的速度：头两帧直接量，这时还在第一程
             if p <= self.cur[0][1]:
                 self.cur = [(t, p)]
@@ -589,6 +599,7 @@ class Round:
         tol = self.cfg["track_tol"] + v_err * (t - last_t) + 3.0 * self.carry.noise
         if abs(s - guess) > tol or s < last_s - self.cfg["track_tol"]:
             if self.lost:                # 连着两帧对不上：变速了。丢掉旧帧，拿这两帧重新量
+                self.past = []
                 going_right = p > self.lost[1]
                 self.cur = [(self.lost[0], self.lost[1] if going_right else 2 * self.span - self.lost[1]),
                             (t, p if going_right else 2 * self.span - p)]
@@ -599,8 +610,10 @@ class Round:
             return None
         self.lost = None
         if self.measured and len(self.cur) >= 2:
+            self._check(t, s)
             if abs(s - guess) > 3.0 * self.carry.noise + v_err * (t - last_t):
                 self.cur = self.cur[-1:]         # 偏得超出了抖动能解释的范围：中途变速了，只留最近一帧接着量
+                self.past = []
             else:
                 # 这一帧离预测差多少，里面既有这一帧自己的误差，也有拟合外推的误差；折回单帧的误差再记
                 _, tm, _, spread = _line(self.cur)
@@ -608,6 +621,15 @@ class Round:
         self.cur.append((t, s))
         self._refit()
         return None
+
+    def _check(self, t, s):
+        """reach 秒前拟合的那条线，推到现在该在 s 附近：差多少记下来，余量按它定。"""
+        reach = self.carry.reach
+        self.past = [one for one in self.past if t - one[0] <= 2.5 * reach]
+        old = [one for one in self.past if 0.7 * reach <= t - one[0] <= 1.5 * reach]
+        if old:
+            _, tm, sm, v = min(old, key=lambda one: abs(t - one[0] - reach))
+            self.carry.check(s - (sm + v * (t - tm)))
 
     def _refit(self):
         cfg = self.cfg
@@ -619,6 +641,8 @@ class Round:
             return
         self.v, self.measured = slope, True
         self.v_err = float(np.hypot(self.carry.noise, cfg["pixel_err"]) / np.sqrt(spread))
+        _, tm, sm, _ = _line(self.cur)
+        self.past.append((self.cur[-1][0], tm, sm, slope))
 
     def unsure(self, ts, spread, reach):
         """预计落点可能偏多少像素：落点时刻不准、速度不准、读数不准三样合起来。
@@ -628,7 +652,8 @@ class Round:
         """
         v, v_err = self.speed()
         ahead = np.clip(ts - self.cur[-1][0], 0.0, reach)
-        return np.sqrt((v * spread) ** 2 + (v_err * ahead) ** 2 + self.cfg["pixel_err"] ** 2)
+        model = np.maximum(v_err * ahead, self.carry.miss)      # 拟合自己估的误差常常偏乐观，不低于实测的预测偏差
+        return np.sqrt((v * spread) ** 2 + model ** 2 + self.cfg["pixel_err"] ** 2)
 
     # —— 色区 ——
     def _zones(self, view, t):
@@ -978,12 +1003,14 @@ class Operator:
                         continue
 
                 # —— 修模型 ——
+                self.carry.reach = self.delay.value() + grab_cost + cfg["commit_slack"] + cfg["act_lead"]
                 if not fed and rnd.add(view, t) == "still":
                     line["wait"] = "still"
                     continue
                 v, v_err = rnd.speed()
                 line.update({"rnd": stats["rounds"], "n": rnd.frames, "v": _r(v, 1), "ve": _r(v_err, 1),
-                             "meas": rnd.measured, "shrink": [_r(r, 1) for r in rnd.rates()], "lost": bool(rnd.lost)})
+                             "meas": rnd.measured, "shrink": [_r(r, 1) for r in rnd.rates()], "lost": bool(rnd.lost),
+                             "miss": _r(self.carry.miss, 1)})
 
                 # —— 技能单元加条件 ——
                 limits = Limits()
