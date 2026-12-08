@@ -28,6 +28,7 @@ from .bag_scan import *
 from .bag_stock import *
 from .ledger_point import *
 from .clear_node_hit_count import *
+from .fishing_play import *
 from .arbitrage_flow import *
 from .inventory_archive import *
 from .arbitrage_replenish import *

@@ -882,6 +882,8 @@ class Operator:
             grab_cost = self.delay.grab
             view = read_frame(img, cfg, self.units)
             stats["frames"] += 1
+            if cfg["watch"]:
+                sample(img, "watch", t)              # 只看不点：隔一阵留一张整帧，定位置与颜色用
             line = {"k": "f", "req": _r(t_req - begin, 4), "got": _r(t - begin, 4), "ring": _r(view.ring_share, 2),
                     "cur": _r(view.cursor, 1), "blue": view.blue, "bc": view.blue_clear, "yel": view.yellow,
                     "yc": view.yellow_clear, "text": view.text, "ts": view.text_share}
