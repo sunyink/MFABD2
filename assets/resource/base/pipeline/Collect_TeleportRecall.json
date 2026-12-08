@@ -2628,18 +2628,11 @@
         "focus": "CTB.选择旅馆"
     },
     "Collect_WayPoint_Arrived_OnFoot": {
-        "desc": "艾琳、旅馆分支确认快速移动已结束，开导航地图步行回阵 | 判据同 Collect_WayPoint_Arrived（箱庭静止或旅馆休息图标）。以普通 next 交 Collect_WayPoint_ExplorationBoard_Arrived，不压回跳、不做点开核验：走到阵上由 Collect_ForceTelepor_FindTeleporCircle 空 next 直接退回寻路调用方，调用方自己用 Collect_FindTeleporCircle0.9 点手标开面板，点不开有各自的 on_error（11-15 复盘：原先经 Arrived 的 Verify 开一次面板再关上，调用方又开一次）。 | 子菜单失效时经 IntSubMenu_ErrReturn 回到本节点同层重开，不叠层；max_hit 3 即到达一次加重开两次，与 Arrived 一起由通用箱庭入口和 C3 返程清零。",
+        "desc": "艾琳、旅馆分支确认快速移动已结束，开导航地图步行回阵 | 判据借 Collect_WayPoint_Arrived（只在那里维护）。以普通 next 交 Collect_WayPoint_ExplorationBoard_Arrived，不压回跳、不做点开核验：走到阵上由 Collect_ForceTelepor_FindTeleporCircle 空 next 直接退回寻路调用方，调用方自己用 Collect_FindTeleporCircle0.9 点手标开面板，点不开有各自的 on_error（11-15 复盘：原先经 Arrived 的 Verify 开一次面板再关上，调用方又开一次）。 | 子菜单失效时经 IntSubMenu_ErrReturn 回到本节点同层重开，不叠层；max_hit 3 即到达一次加重开两次，与 Arrived 一起由通用箱庭入口和 C3 返程清零。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
-            {
-                "recognition": "And",
-                "all_of": [
-                    "Rec_SandBox_Pin3_Tpl",
-                    "Sub_SandBox_Pin3_Bright_Clr"
-                ]
-            },
-            "Rec_Ico_ReClock"
+            "Collect_WayPoint_Arrived"
         ],
         "pre_delay": 1500,
         "timeout": 5000,
@@ -2649,7 +2642,7 @@
         "focus": "CTB.快速移动已到达，步行回传送阵"
     },
     "Collect_WayPoint_Arrived": {
-        "desc": "确认快速移动已结束，执行目的地安排的返程步骤 | 狩猎场、探索告示板分支用（艾琳、旅馆走 Collect_WayPoint_Arrived_OnFoot）。原箱庭静止判据或旅馆休息图标均可进入；这只表示已到目的地，不表示已经站上传送阵。沿用本任务3次上限，并为本次到达重置TryFix和Fail_1。",
+        "desc": "确认快速移动已结束，执行目的地安排的返程步骤 | 狩猎场、探索告示板分支用（艾琳、旅馆走 Collect_WayPoint_Arrived_OnFoot，判据借本节点，到达判据只在这里维护）。任一项即算到达：技能第 3 组 pin 亮着、冲刺键、旅馆休息图标、目的地互动提示文字（告示板、艾琳）、传送阵手标（狩猎场）；这只表示已到目的地，不表示已经站上传送阵。原先只认 pin 第 3 组亮着，没有技能组的画面里等满 20 秒（#639）。沿用本任务3次上限，并为本次到达重置TryFix和Fail_1。",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -2660,7 +2653,10 @@
                     "Sub_SandBox_Pin3_Bright_Clr"
                 ]
             },
-            "Rec_Ico_ReClock"
+            "Rec_SandBox_Run_Tpl",
+            "Rec_Ico_ReClock",
+            "Rec_WayPoint_Label_Ocr",
+            "Collect_TeleporCircle_Ico_Enter"
         ],
         "pre_delay": 1500,
         "action": "Custom",
@@ -3393,5 +3389,20 @@
             "IcoReclock.png"
         ],
         "green_mask": true
+    },
+    "Rec_WayPoint_Label_Ocr": {
+        "desc": "[识别]寻路到达后目的地的互动提示文字（探索告示板、艾琳） | 快速移动结束、人站在目的地旁时，画面中部出现「F + 名字」的互动提示，不依赖技能组。供 Collect_WayPoint_Arrived 判到达。roi 避开左侧寻路列表与中下的「立即前往」确认框（确认框弹出时列表里仍读得出地点名）。传送阵没有文字提示，狩猎场到达认手标；旅馆认休息图标 Rec_Ico_ReClock。roi 取自 PC 告示板一张样本（提示在 [597,239,73,15]），艾琳与 ADB 未实测。",
+        "recognition": "OCR",
+        "roi": [
+            400,
+            150,
+            480,
+            190
+        ],
+        "expected": [
+            "探索告示板",
+            "任務布告欄",
+            "艾琳"
+        ]
     }
 }
