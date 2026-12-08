@@ -1,9 +1,10 @@
 """钓鱼小游戏模拟器：给 agent/utils/fishing_operator.py 离线整局跑用。
 
-规则照 2026-12-07 两段 PC 录像量到的写（priv doc/agent/fishing_v2/evidence/2026-12-07-pc-video 与 -fail）：
-回合开始游标从 x=512 向右匀速走、到两端折返；蓝区往里收，收没后 0.1 秒判 FAIL 并立刻开下一回合；
-点在蓝区或黄区里游标停住，0.5 秒后开下一回合；点在外面什么都不发生；倒计时 15 秒，归零判定条消失。
-没量到的地方是这里自己定的：一条鱼要几击、黄区一击顶几击、FAIL 扣秒的概率、色区怎么摆。
+规则照 2026-12-07 两段 PC 录像量到的写：回合开始游标从左端向右匀速走、到两端折返；蓝区往里收，收没后 0.1 秒
+判 FAIL 并立刻开下一回合；点在蓝区或黄区里游标停住、出 HIT 或 CRITICAL，0.5 秒后开下一回合；点在外面出 MISS、
+游标照走；判定字只停留 0.17 秒左右；左边的倒计时圆圈在判定条消失前一直在。
+攻略里写、录像没量到的：点空扣 1 秒；锁定（蓝区变灰、不收、只能打黄区）；牙口（那一段点了无效，5 秒内没打中扣 2 秒）。
+这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
 SimIO 用虚拟时钟，取帧耗时、画面滞后、点击生效延迟都按给定的均值与抖动抽；画面真的画成 1280×720 的图。
 """
@@ -23,32 +24,52 @@ REAL_ROUNDS = json.loads(Path(_ROUNDS_FILE).read_text(encoding="utf-8"))["rounds
 
 LO, HI, START = 510.0, 821.0, 512.0
 BAND = (482, 618, 371, 26)
+RING = (446, 611, 39)              # 圆心 x, y, 半径
+TEXT = (560, 528, 160, 36)
 SHRINK = 41.5
-BG = (104, 96, 57)                 # BGR
-BLUE, BLUE_DARK = (255, 176, 50), (170, 110, 40)
-YELLOW, WHITE, HALO, INK = (100, 215, 255), (255, 255, 255), (235, 225, 190), (20, 20, 20)
+# 颜色都是 BGR
+BG = (104, 96, 57)
+BLUE, BLUE_DARK = (255, 176, 50), (255, 150, 20)
+YELLOW, WHITE, HALO, INK = (100, 215, 255), (255, 255, 255), (150, 180, 190), (20, 20, 20)
+GRAY, GRAY_DARK, TEETH, ODD = (150, 150, 150), (120, 120, 120), (40, 30, 220), (200, 60, 200)
+RING_GREEN, RING_RED, RING_DARK = (158, 255, 61), (92, 76, 182), (30, 25, 20)
+GLOW = {"crit": (40, 150, 255), "hit": (255, 100, 100), "fail": (50, 40, 230), "miss": None}
 DECOR = (723, 742)                 # 条里两处固定的白色装饰，比游标矮
 
 
 class Game:
     """一条鱼的小游戏。时刻是游戏自己的时钟（秒）。"""
 
-    def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=3, fail_cost=0.67, ink=False,
-                 rounds=REAL_ROUNDS, width=(76.0, 163.0)):
-        """rounds 给了就每回合从里面抽一个；给 None 则按 width 自己随机摆（会摆出游标赶不到的回合）。"""
-        self.rng, self.speed, self.hp, self.crit_power = rng, speed, hp, crit_power
-        self.fail_cost, self.ink, self.rounds, self.width = fail_cost, ink, rounds, width
-        self.t_bar, self.t_end = t_bar, t_bar + 15.0
+    def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
+                 rounds=REAL_ROUNDS, width=(76.0, 163.0), text_for=0.17, ink=False, lock=False, teeth=False,
+                 odd=None, ring_flash=0.0, speed_change=None):
+        """rounds 给了就每回合从里面抽一个；给 None 则按 width 自己随机摆（会摆出游标赶不到的回合）。
+        odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
+        speed_change：(判定条出现后几秒, 倍数)，游标中途变速。
+        """
+        self.rng, self.hp, self.crit_power = rng, hp, crit_power
+        self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
+        self.ink, self.lock, self.teeth, self.odd, self.ring_flash = ink, lock, teeth, odd, ring_flash
+        self.rounds, self.width = rounds, width
+        self.t_bar, self.t_end = t_bar, t_bar + seconds
         self.now = t_bar
+        self.speed = speed
+        self.change = None if speed_change is None else (t_bar + speed_change[0], speed_change[1])
         self.clicks = []           # 还没生效的点击时刻
         self.frozen = None         # (停住的 x, 蓝区, 解冻时刻)
         self.result = None         # 'caught' / 'lost'
         self.gone = None           # 判定条消失的时刻
-        self.log = []              # (时刻, 'hit'/'crit'/'miss'/'fail')
+        self.text = None           # (出现时刻, 哪种字)
+        self.flash = None          # 圆圈被挡到几时
+        self.bite = None           # 牙口：(左, 右, 出现时刻, 到期时刻)
+        self.bite_at = t_bar + rng.uniform(0.3, 1.5) if teeth else None
+        self.log = []              # (时刻, 'hit'/'crit'/'miss'/'fail'/'void'/'bitten')
         self._round(t_bar)
 
+    # —— 回合 ——
     def _round(self, t):
         rng = self.rng
+        self.ref = (t, START - LO)                     # 游标：从这个时刻、这个路程起按当前速度走
         if self.rounds is not None:
             left, right, rate_l, rate_r, yl, yr = self.rounds[int(rng.integers(len(self.rounds)))]
             self._set(t, left, right, [rate_l, rate_r], yl, yr)
@@ -75,23 +96,41 @@ class Game:
                 rates[1 if right_side else 0] = 0.0      # 贴着黄区的那条边不动
         self._set(t, left, left + w, rates, yl, yl + yw)
 
-    def _set(self, t, left, right, rates, yl, yr):
+    def _set(self, t, left, right, rates, yl, yr, lock=None):
         self.t0, self.blue0, self.rates, self.yellow = t, (left, right), rates, (yl, yr)
         self.ink_span = None
         if self.ink and self.rng.random() < 0.5:
             a = self.rng.uniform(LO + 40, HI - 140)
             self.ink_span = (a, a + self.rng.uniform(60, 110), t + 0.2, t + 2.7)
-        self.t_fail = t + (right - left) / sum(rates) + 0.1
+        self.locked = lock                               # (锁住的起、止时刻)：这期间蓝区变灰、不收
+        if lock is None and self.lock and self.rng.random() < 0.6:
+            a = t + self.rng.uniform(0.2, 0.8)
+            self.locked = (a, a + 3.0)
+        shrink = (right - left) / sum(rates)
+        held = self.locked[1] - self.locked[0] if self.locked and self.locked[0] < t + shrink else 0.0
+        self.t_fail = t + shrink + held + 0.1
+
+    def _shrunk(self, t):
+        """到 t 为止蓝区实际收了多久（锁住的那段不算）。"""
+        held = 0.0
+        if self.locked:
+            held = max(0.0, min(t, self.locked[1]) - self.locked[0])
+        return t - self.t0 - held
+
+    def is_locked(self, t):
+        return bool(self.locked and self.locked[0] <= t < self.locked[1])
 
     def cursor(self, t):
-        m = (START - LO + self.speed * (t - self.t0)) % (2 * (HI - LO))
+        t_ref, s_ref = self.ref
+        m = (s_ref + self.speed * (t - t_ref)) % (2 * (HI - LO))
         return LO + (m if m <= HI - LO else 2 * (HI - LO) - m)
 
     def blue(self, t):
-        left = self.blue0[0] + self.rates[0] * (t - self.t0)
-        right = self.blue0[1] - self.rates[1] * (t - self.t0)
+        left = self.blue0[0] + self.rates[0] * self._shrunk(t)
+        right = self.blue0[1] - self.rates[1] * self._shrunk(t)
         return (left, right) if right > left else None
 
+    # —— 推进 ——
     def click(self, t):
         self.clicks.append(t)
         self.clicks.sort()
@@ -103,6 +142,12 @@ class Game:
                 events.append((self.gone, "gone"))
             if self.clicks:
                 events.append((self.clicks[0], "click"))
+            if self.change:
+                events.append((self.change[0], "change"))
+            if self.bite_at is not None and self.result is None:
+                events.append((self.bite_at, "bite"))
+            if self.bite:
+                events.append((self.bite[3], "bitten"))
             if self.frozen:
                 events.append((self.frozen[2], "thaw"))
             elif self.result is None:
@@ -114,11 +159,26 @@ class Game:
             if what == "click":
                 self.clicks.pop(0)
                 self._click(when)
+            elif what == "change":                       # 变速：从这一刻的位置接着走
+                if not self.frozen:
+                    t_ref, s_ref = self.ref
+                    self.ref = (when, s_ref + self.speed * (when - t_ref))
+                self.speed *= self.change[1]
+                self.change = None
+            elif what == "bite":
+                a = self.rng.uniform(LO + 30, HI - 70)
+                self.bite, self.bite_at = (a, a + 34.0, when, when + 5.0), None
+            elif what == "bitten":                       # 牙口到期还没打中：扣 2 秒
+                self.log.append((when, "bitten"))
+                self.t_end -= 2.0
+                self.bite = None
             elif what == "thaw":
                 self.frozen = None
                 self._round(when)
             elif what == "fail":
                 self.log.append((when, "fail"))
+                self.text = (when, "fail")
+                self._dazzle(when)
                 if self.rng.random() < self.fail_cost:
                     self.t_end -= 1.0
                 self._round(when)
@@ -128,15 +188,29 @@ class Game:
                 break
         self.now = max(self.now, t)
 
+    def _dazzle(self, t):
+        if self.rng.random() < self.ring_flash:
+            self.flash = t + 0.12
+
     def _click(self, t):
         if self.frozen or self.result:
             return
         x, blue = self.cursor(t), self.blue(t)
-        crit = self.yellow[0] <= x <= self.yellow[1]
-        if not crit and not (blue and blue[0] <= x <= blue[1]):
-            self.log.append((t, "miss"))
+        if self.bite and self.bite[0] <= x <= self.bite[1]:
+            self.log.append((t, "void"))                 # 点在牙口上：无效，什么字都不出
             return
-        self.log.append((t, "crit" if crit else "hit"))
+        crit = self.yellow[0] <= x <= self.yellow[1]
+        in_blue = bool(blue and blue[0] <= x <= blue[1]) and not self.is_locked(t)
+        if not crit and not in_blue:
+            self.log.append((t, "miss"))
+            self.text = (t, "miss")
+            self.t_end -= self.miss_cost
+            self._dazzle(t)
+            return
+        kind = "crit" if crit else "hit"
+        self.log.append((t, kind))
+        self.text = (t, kind)
+        self.bite = None
         self.hp -= self.crit_power if crit else 1
         pause = 0.75 if self.ink_span and self.ink_span[2] <= t <= self.ink_span[3] else 0.5
         self.frozen = (x, blue, t + pause)
@@ -148,14 +222,57 @@ class Game:
         self.advance(t)
         if t < self.t_bar or (self.gone is not None and t >= self.gone):
             return None
+        scene = {"ring": not (self.flash and t < self.flash), "left": self.t_end - t, "odd": self.odd,
+                 "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
+                 "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
+                 "gray": self.is_locked(t)}
         if self.frozen:
-            return {"cursor": self.frozen[0], "blue": self.frozen[1], "yellow": self.yellow, "ink": None}
-        ink = self.ink_span[:2] if self.ink_span and self.ink_span[2] <= t <= self.ink_span[3] else None
-        return {"cursor": self.cursor(t), "blue": self.blue(t), "yellow": self.yellow, "ink": ink}
+            scene.update(cursor=self.frozen[0], blue=self.frozen[1])
+        else:
+            scene.update(cursor=self.cursor(t), blue=self.blue(t))
+            if self.ink_span and self.ink_span[2] <= t <= self.ink_span[3]:
+                scene["ink"] = self.ink_span[:2]
+        return scene
+
+
+_YS, _XS = np.mgrid[RING[1] - RING[2]:RING[1] + RING[2] + 1, RING[0] - RING[2]:RING[0] + RING[2] + 1]
+_D2 = (_YS - RING[1]) ** 2 + (_XS - RING[0]) ** 2
+_ANGLE = np.mod(np.arctan2(_XS - RING[0], RING[1] - _YS), 2 * np.pi)          # 从正上方顺时针
+
+
+def _paint_ring(frame, scene, seconds=15.0):
+    box = frame[_YS[0, 0]:_YS[-1, 0] + 1, _XS[0, 0]:_XS[0, -1] + 1]
+    box[:] = (0, 0, 0)
+    if scene is None or not scene["ring"]:
+        return
+    share = min(1.0, max(0.0, scene["left"] / seconds))
+    color = RING_RED if scene["left"] <= 3.0 else RING_GREEN
+    box[_D2 <= RING[2] ** 2] = RING_DARK
+    box[(_D2 >= 31 ** 2) & (_D2 <= 36 ** 2) & (_ANGLE <= share * 2 * np.pi)] = color
+    c = RING[2]
+    box[c - 8:c + 8, c - 8:c + 8] = color              # 中间的数字
+
+
+def _paint_text(frame, scene):
+    x, y, w, h = TEXT
+    box = frame[y:y + h, x:x + w]
+    box[:] = (0, 0, 0)
+    kind = scene and scene["text"]
+    if not kind:
+        return
+    if kind == "fail":
+        box[8:22, 50:110] = GLOW["fail"]
+        box[12:18, 60:100] = WHITE
+        return
+    box[10:24, 55:105] = WHITE
+    if GLOW[kind]:
+        box[24:28, 55:105] = GLOW[kind]
 
 
 def paint(frame, scene, decor=True):
-    """把 look() 的结果画进整屏图的色区带。"""
+    """把 look() 的结果画进整屏图：圆圈、判定字、色区带。"""
+    _paint_ring(frame, scene)
+    _paint_text(frame, scene)
     x0, y0, w, h = BAND
     band = frame[y0:y0 + h, x0:x0 + w]
     band[:] = (0, 0, 0)
@@ -170,15 +287,22 @@ def paint(frame, scene, decor=True):
         a, b = span(*scene["blue"])
         if b > a:
             cols, rows = np.meshgrid(np.arange(a, b), np.arange(h))
-            band[:, a:b] = np.where((((cols + rows) % 8) < 3)[..., None], BLUE_DARK, BLUE)
+            stripe = (((cols + rows) % 8) < 3)[..., None]
+            band[:, a:b] = np.where(stripe, GRAY_DARK, GRAY) if scene["gray"] else np.where(stripe, BLUE_DARK, BLUE)
     a, b = span(*scene["yellow"])
     band[:, a:b] = YELLOW
     if decor:
         for x in DECOR:
             band[4:h - 4, x - x0:x - x0 + 2] = WHITE
+    if scene["odd"]:
+        a, b = span(*scene["odd"])
+        band[:, a:b] = ODD
+    if scene["teeth"]:
+        a, b = span(*scene["teeth"])
+        band[:, a:b] = TEETH
     c = int(round(scene["cursor"])) - x0
     band[:, max(0, c - 4):c + 5] = HALO
-    band[:, max(0, c - 2):c + 3] = WHITE
+    band[:, max(0, c - 1):c + 2] = WHITE
     if scene["ink"]:
         a, b = span(*scene["ink"])
         band[:, a:b] = INK
@@ -186,17 +310,20 @@ def paint(frame, scene, decor=True):
 
 
 class SimIO:
-    """虚拟时钟上的取帧与点击。grab/hit 的耗时、画面滞后、点击生效延迟都带抖动。"""
+    """虚拟时钟上的取帧与点击。取帧与点击的耗时、画面滞后、点击生效延迟都带抖动。"""
 
     def __init__(self, game, rng, grab=(0.17, 0.02), stale=0.02, tap=(0.06, 0.01), tap_block=0.055,
-                 sleep_err=0.002, lose_frame=0.0, stop_at=None, blind_from=None, shot_at=(0.1, 0.3)):
-        """shot_at：画面是取帧这段时间里哪一刻的（占取帧耗时的比例，0 是刚请求时，1 是返回时），每帧在这区间里抽。"""
+                 sleep_err=0.002, lose_frame=0.0, lose_tap=0.0, stop_at=None, blind_from=None, shot_at=(0.1, 0.3)):
+        """shot_at：画面是取帧这段时间里哪一刻的（占取帧耗时的比例，0 是刚请求时，1 是返回时），每帧在这区间里抽。
+        lose_tap：点击没进游戏的概率。"""
         self.game, self.rng, self.shot_at = game, rng, shot_at
-        self.grab_cost, self.stale, self.tap, self.tap_block = grab, stale, tap, tap_block
-        self.sleep_err, self.lose_frame, self.stop_at, self.blind_from = sleep_err, lose_frame, stop_at, blind_from
+        self.grab_cost, self.stale, self.tap_lag, self.tap_block = grab, stale, tap, tap_block
+        self.sleep_err, self.lose_frame, self.lose_tap = sleep_err, lose_frame, lose_tap
+        self.stop_at, self.blind_from = stop_at, blind_from
         self.t = game.t_bar - rng.uniform(0.2, 0.6)        # 提竿到判定条出现之间
         self.frame = np.zeros((720, 1280, 3), dtype=np.uint8)
         self.lines = []
+        self.samples = []
         self.true_delays = []
         self._age = 0.0
 
@@ -219,13 +346,17 @@ class SimIO:
         self._age = cost * (1.0 - self.rng.uniform(*self.shot_at)) + self.stale   # 取帧途中某一刻的画面，再加固定滞后
         return paint(self.frame, self.game.look(self.t - self._age)), t_req, self.t
 
-    def hit(self):
+    def tap(self, pos=None):
         t_submit = self.t
-        lag = max(0.0, self.rng.normal(*self.tap))
-        self.game.click(t_submit + lag)
+        lag = max(0.0, self.rng.normal(*self.tap_lag))
+        if self.rng.random() >= self.lose_tap:
+            self.game.click(t_submit + lag)
         self.true_delays.append(lag + self._age)
         self.t += self.tap_block
         return t_submit, self.t, True
 
     def trail(self, line):
         self.lines.append(line)
+
+    def sample(self, image, why):
+        self.samples.append(why)
