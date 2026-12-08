@@ -358,5 +358,5 @@ class SimIO:
     def trail(self, line):
         self.lines.append(line)
 
-    def sample(self, image, why):
+    def sample(self, image, why, note=None):
         self.samples.append(why)

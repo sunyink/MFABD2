@@ -102,7 +102,16 @@ class FishingPlayTests(unittest.TestCase):
         self.clock.io = io
         controller = Controller(io)
         tasker = types.SimpleNamespace(controller=controller, stopping=False)
-        context = types.SimpleNamespace(tasker=tasker, get_node_object=lambda name: types.SimpleNamespace(attach=self.attach))
+        self.asked, self.echoes = [], []
+
+        def node(name):
+            self.asked.append(name)
+            return types.SimpleNamespace(attach=self.attach)
+
+        def recognize(name, image, pipeline_override=None):
+            self.echoes.append((name, image.shape, pipeline_override[name]))
+
+        context = types.SimpleNamespace(tasker=tasker, get_node_object=node, run_recognition=recognize)
         return context, controller, game
 
     def argv(self, task_id=7, **params):
@@ -122,6 +131,8 @@ class FishingPlayTests(unittest.TestCase):
         self.assertGreater(lines[-1]["taps"], 0)
         self.assertEqual(set(controller.clicks), {self.module.TAP_POINT})
         self.assertIsNotNone(game.gone)
+        self.assertEqual(set(self.asked), {"Agt_FishOperator_Cfg"})
+        self.assertEqual(self.echoes, [])                                       # 没要调试图就不多跑识别
 
     def test_node_attach_overrides_defaults(self):
         self.attach = {"tap_point": [100, 200], "margin": 1.5, "colors": {"ink": [[0, 0, 0], [180, 255, 30]]}}
@@ -161,6 +172,43 @@ class FishingPlayTests(unittest.TestCase):
         self.assertEqual(controller.clicks, [])
         self.assertEqual(self.trail()[-1]["result"], "gave_up")
         self.assertTrue(list(self.module.KEEP_DIR.glob("*_gave_up.png")))
+
+    def test_draw_replays_key_frames_through_builtin_recognition(self):
+        context, controller, _ = self.fish(hp=3)
+        self.module.FishingOperatorAction().run(context, self.argv(draw=True))
+        taps = len(controller.clicks)
+        names = [name for name, _, _ in self.echoes]
+        self.assertTrue(all(name.startswith("FishDbg_") for name in names))
+        self.assertEqual(sum(name.endswith("_Aim") for name in names), min(taps, sum("_tap_" in n and n.endswith("_Ring") for n in names)))
+        self.assertGreaterEqual(sum("_res_" in name and name.endswith("_Text") for name in names), 1)
+        frames = {name.rsplit("_", 1)[0] for name in names}
+        self.assertLessEqual(len(frames), self.module.DRAW_LIMIT)
+        for name, shape, node in self.echoes:
+            self.assertEqual(shape, (720, 1280, 3))                             # 给的是整帧，坐标才对得上
+            self.assertEqual((node["recognition"], node["method"]), ("ColorMatch", 40))
+            self.assertEqual(len(node["lower"]), len(node["upper"]))
+            self.assertEqual(len(node["roi"]), 4)
+        ring = next(node for name, _, node in self.echoes if name.endswith("_Ring"))
+        self.assertEqual(len(ring["lower"]), 3)                                 # 圆圈是三段颜色范围
+        strips = list(self.module.KEEP_DIR.glob("*_tap.png"))
+        self.assertEqual(len(strips), taps)
+
+    def test_draw_in_watch_mode_picks_a_few_frames(self):
+        context, _, _ = self.fish(hp=50)
+        self.module.FishingOperatorAction().run(context, self.argv(watch=True, draw=True))
+        frames = {name.rsplit("_", 1)[0] for name, _, _ in self.echoes}
+        self.assertTrue(6 <= len(frames) <= self.module.DRAW_LIMIT, len(frames))     # 从隔一阵留的帧里匀着挑，不超过上限
+        self.assertFalse(any(name.endswith("_Aim") for name, _, _ in self.echoes))
+
+    def test_look(self):
+        said = []
+        self.log.info = said.append
+        context, controller, _ = self.fish(hp=50)
+        self.assertTrue(self.module.FishingLookAction().run(context, self.argv()))
+        self.assertEqual(controller.clicks, [])
+        self.assertEqual([name.rsplit("_", 1)[1] for name, _, _ in self.echoes], ["Ring", "Cursor", "Blue", "Yellow", "Text"])
+        self.assertIn("圆圈在", said[-1])
+        self.assertTrue(list(self.module.KEEP_DIR.glob("*_look.png")))
 
     def test_stop_returns_false(self):
         context, _, _ = self.fish(hp=50)

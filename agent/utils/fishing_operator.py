@@ -10,7 +10,7 @@
 当常量用的只有游标的两个折返端点。
 
 io 要提供：now() 秒、sleep_until(t)、grab() -> (图或 None, 请求时刻, 返回时刻)、
-tap(pos=None) -> (提交时刻, 完成时刻, 成没成)、stopping() -> bool、trail(dict)、sample(图, 原因)。
+tap(pos=None) -> (提交时刻, 完成时刻, 成没成)、stopping() -> bool、trail(dict)、sample(图, 原因, 附注=None)。
 """
 
 from __future__ import annotations
@@ -83,6 +83,7 @@ DEFAULTS = {
     "touch_gap": 2,                  # 黄区与蓝区相距这么多像素以内算连着
     "horizon": 4.0,                  # 蓝区不收、回合没有期限时最多往后找这么久
     "watch": False,                  # 只看不点
+    "keep_taps": False,              # 把每一击出手前的那帧与出结果的那帧交给 io.sample 留着（画调试图用）
     # 结束
     "bar_wait": 4.0,                 # 开局等圆圈出现的上限
     "end_frames": 2,                 # 圆圈连续这么多帧不见算判定条消失
@@ -975,6 +976,8 @@ class Operator:
                         verdict = VERDICT[(click["zone"], event)]
                         stats[event] += 1
                         stats[verdict] += 1
+                        if cfg["keep_taps"]:
+                            io.sample(img, "res", {"text": event, "verdict": verdict, "x": x, "aim_x": click["x"]})
                         queue.append({"k": "res", "got": line["got"], "text": event, "zone": click["zone"],
                                       "verdict": verdict, "x": _r(x, 1), "aim_x": _r(click["x"], 1),
                                       "delay": _r(measured, 4), "used": trusted})
@@ -985,6 +988,8 @@ class Operator:
                     if event == "miss":
                         stats["miss"] += 1
                         stats["bad"] += 1
+                        if cfg["keep_taps"]:
+                            io.sample(img, "res", {"text": "miss", "verdict": "bad", "aim_x": click["x"]})
                         queue.append({"k": "res", "got": line["got"], "text": "miss", "zone": click["zone"],
                                       "verdict": "bad", "aim_x": _r(click["x"], 1)})
                         click = None
@@ -1054,6 +1059,9 @@ class Operator:
                 io.sleep_until(submit)
                 if io.stopping():
                     return done("stopped")
+                if cfg["keep_taps"]:
+                    io.sample(img, "tap", {"x": pick.x, "zone": pick.zone, "why": pick.why, "blue": view.blue,
+                                           "yellow": view.yellow, "cursor": view.cursor})
                 t_submit, t_done, ok = io.tap()
                 stats["taps"] += 1
                 rnd.tapped = True

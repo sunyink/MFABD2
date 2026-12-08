@@ -1,15 +1,23 @@
-"""钓鱼小游戏的截图操作器接到 Maa 上的那一层：取帧、点击、时钟、留痕与样本落盘。
+"""钓鱼小游戏的截图操作器接到 Maa 上的那一层：取帧、点击、时钟、留痕与样本落盘、调试图。
 
-怎么认、怎么选都在 utils/fishing_operator.py 里，这里不放逻辑。两个动作：
+怎么认、怎么选都在 utils/fishing_operator.py 里，这里不放逻辑。三个动作：
 
 FishingOperator：管一条鱼从判定条出现到消失。custom_action_param（都可省）：
-  cfg      存参数的节点名，它的 attach 盖在核心的默认值上（位置、颜色、k、余量倍数、tap_point……）。默认 Fishing_Operator_Cfg
+  cfg      存参数的节点名，它的 attach 盖在核心的默认值上（位置、颜色、k、余量倍数、tap_point……）。默认 Agt_FishOperator_Cfg
   resumed  true 表示这次是收场链认到「判定条还在」又回来的，不是新的一条鱼
   watch    true 只看不点
+  draw     true 出调试图：一条鱼打完后，把每一击出手前的那帧、出结果的那帧（只看不点时是隔一阵留的帧）
+           各用框架自带的颜色识别再过一遍，图由框架画、落在它的 vision 目录里，调试工具里直接看得到
 返回值：用户停止时 false，其余 true——结果只写留痕，外面按画面接着走。
 
-FishingRecord：只录不点。连着取帧，把每帧的请求、返回时刻和画面存成一个 npz，定各端的位置与颜色、量取帧耗时用。
+FishingLook：看一眼。等判定条出现（最多 wait 秒，默认 6），取一帧，报出操作器认到了什么，并出这一帧的调试图。
+  校各端的位置与颜色用；不点击。参数 cfg 同上。
+
+FishingRecord：只录不点。连着取帧，把每帧的请求、返回时刻和画面存成一个 npz，量取帧耗时用。
   seconds 录多久（默认 18）；max_frames 最多多少帧（默认 220）；crop 只留哪一块 [x, y, 宽, 高]（默认整屏下半）
+
+调试图一帧六张（节点名 FishDbg_<时刻>_<序号>_<原因>_<哪样>）：绿框是操作器看的那一块，红框是框架按同一组颜色认到的。
+  Ring 圆圈、Cursor 游标、Blue 蓝区、Yellow 黄区、Text 判定字（只认白色）、Aim 这一击瞄的位置（只有出手那帧有，绿框就是瞄点）。
 
 留痕 debug/custom.log.fishing_operator.jsonl.log；样本与录像在 debug/fishing_operator/。
 """
@@ -25,14 +33,16 @@ import numpy as np
 from PIL import Image
 
 from utils import mfaalog
-from utils.fishing_operator import DEFAULTS, Operator
+from utils.fishing_operator import DEFAULTS, UNITS, Operator, read_frame
 
-CFG_NODE = "Fishing_Operator_Cfg"
+CFG_NODE = "Agt_FishOperator_Cfg"
 TAP_POINT = (1130, 570)          # 抛竿键；小游戏里点它就是出手
 TRAIL_NAME = "custom.log.fishing_operator.jsonl.log"
 TRAIL_MAX_BYTES = 8 * 1024 * 1024
+DRAW_LIMIT = 12                  # 一条鱼最多给这么多帧出调试图
 DEBUG_DIR = Path(__file__).resolve().parents[2] / "debug"
 KEEP_DIR = DEBUG_DIR / "fishing_operator"
+FULL_FRAME = ("watch", "gave_up")    # 这几种样本存整帧，别的只存色区带到字区那一条
 
 _OPERATORS = {}                  # 任务号 → 这次任务的操作器：delay、沿用值、回合周期在任务里跨鱼沿用
 
@@ -73,6 +83,47 @@ def _save_png(image, name):
         mfaalog.debug(f"[Fishing] 样本没存成 {name}: {e!r}")
 
 
+def _strip(cfg, image):
+    """色区带到字区那一条。"""
+    x0, y0, w, h = cfg["band"]
+    tx, ty, tw, th = cfg["text"]
+    top, bottom = max(0, min(y0, ty) - 6), min(image.shape[0], max(y0 + h, ty + th) + 6)
+    left, right = max(0, min(x0, tx) - 6), min(image.shape[1], max(x0 + w, tx + tw) + 6)
+    return image[top:bottom, left:right]
+
+
+def _echo(context, name, image, roi, spec):
+    """拿框架自带的 ColorMatch 在 roi 里按同一组颜色认一遍：图由框架画（绿框 roi、红框认到的），带识别号落进 vision 目录。"""
+    pairs = [spec] if isinstance(spec[0][0], (int, float)) else spec
+    try:
+        context.run_recognition(name, image, pipeline_override={name: {
+            "recognition": "ColorMatch",
+            "roi": [int(v) for v in roi],
+            "method": 40,
+            "lower": [list(lo) for lo, _ in pairs],
+            "upper": [list(hi) for _, hi in pairs],
+            "count": 1,
+            "connected": True,       # 红框取连成一片的最大那块：游标那一根、色区那一段，不被零星的同色点撑大
+            "order_by": "Area",
+        }})
+    except Exception as e:
+        mfaalog.debug(f"[Fishing] 调试图没出成 {name}: {e!r}")
+
+
+def _draw(context, cfg, image, label, aim_x=None):
+    """一帧的调试图：圆圈、游标、蓝区、黄区、判定字，出手那帧再加一张瞄点。"""
+    colors = cfg["colors"]
+    cx, cy, _, r = cfg["ring"]
+    x0, y0, w, h = cfg["band"]
+    _echo(context, f"FishDbg_{label}_Ring", image, (cx - r, cy - r, 2 * r + 1, 2 * r + 1), colors["ring"])
+    _echo(context, f"FishDbg_{label}_Cursor", image, cfg["band"], colors["cursor"])
+    _echo(context, f"FishDbg_{label}_Blue", image, cfg["band"], colors["blue"])
+    _echo(context, f"FishDbg_{label}_Yellow", image, cfg["band"], colors["yellow"])
+    _echo(context, f"FishDbg_{label}_Text", image, cfg["text"], colors["text_white"])
+    if aim_x is not None:
+        _echo(context, f"FishDbg_{label}_Aim", image, (aim_x - 3, y0 - 12, 7, h + 24), colors["cursor"])
+
+
 class MaaIO:
     """核心要的那几样能力。留痕与样本先攒在内存里，一条鱼打完再落盘，免得磁盘读写挤占取帧。
     时钟用 perf_counter：Windows 上 monotonic 一格是 15.6 毫秒，量取帧时刻不够细。"""
@@ -83,7 +134,7 @@ class MaaIO:
         self.cfg, self.tag = cfg, tag
         self.tap_point = tuple(cfg.get("tap_point") or TAP_POINT)
         self.lines = []
-        self.kept = []               # (文件名, 图)
+        self.kept = []               # (原因, 整帧, 附注)
 
     def now(self):
         return time.perf_counter()
@@ -113,21 +164,24 @@ class MaaIO:
     def trail(self, line):
         self.lines.append(line)
 
-    def sample(self, image, why):
-        """技能中、没见到字：只留色区带到字区那一条；只看不点与放弃：留整帧。"""
-        name = f"{self.tag}_{len(self.kept):03d}_{why}.png"
-        if why in ("watch", "gave_up"):
-            self.kept.append((name, image.copy()))
-            return
-        x0, y0, w, h = self.cfg["band"]
-        tx, ty, tw, th = self.cfg["text"]
-        top, bottom = max(0, min(y0, ty) - 6), min(image.shape[0], max(y0 + h, ty + th) + 6)
-        left, right = max(0, min(x0, tx) - 6), min(image.shape[1], max(x0 + w, tx + tw) + 6)
-        self.kept.append((name, image[top:bottom, left:right].copy()))
+    def sample(self, image, why, note=None):
+        self.kept.append((why, image.copy(), note))
+
+    def draw(self, context):
+        """给留着的帧出调试图。出手与结果的帧优先；只看不点时从隔一阵留的帧里匀着挑。"""
+        key = [i for i, one in enumerate(self.kept) if one[0] in ("tap", "res", "no_text", "gave_up")]
+        rest = [i for i, one in enumerate(self.kept) if one[0] in ("watch", "skill")]
+        room = max(0, DRAW_LIMIT - len(key))
+        if rest and room:
+            step = max(1, -(-len(rest) // room))
+            key += rest[::step][:room]
+        for i in sorted(key)[:DRAW_LIMIT]:
+            why, image, note = self.kept[i]
+            _draw(context, self.cfg, image, f"{self.tag[-6:]}_{i:02d}_{why}", (note or {}).get("x") if why == "tap" else None)
 
     def flush(self, head):
-        for name, image in self.kept:
-            _save_png(image, name)
+        for i, (why, image, _) in enumerate(self.kept):
+            _save_png(image if why in FULL_FRAME else _strip(self.cfg, image), f"{self.tag}_{i:03d}_{why}.png")
         try:
             DEBUG_DIR.mkdir(parents=True, exist_ok=True)
             target = DEBUG_DIR / TRAIL_NAME
@@ -147,6 +201,8 @@ class FishingOperatorAction(CustomAction):
             params = _params(argv)
             cfg = _config(context, str(params.get("cfg") or CFG_NODE))
             cfg["watch"] = bool(params.get("watch", cfg.get("watch", False)))
+            draw = bool(params.get("draw", False))
+            cfg["keep_taps"] = draw
             task_id = _task_id(argv)
             if task_id not in _OPERATORS:
                 _OPERATORS.clear()
@@ -156,12 +212,47 @@ class FishingOperatorAction(CustomAction):
             tag = _stamp()
             io = MaaIO(context, cfg, tag)
             out = operator.play(io, resumed=bool(params.get("resumed", False)))
+            if draw:
+                io.draw(context)
             io.flush({"k": "fish", "tag": tag, "task": task_id, "watch": cfg["watch"], "at": time.time()})
         except Exception as e:
             mfaalog.error(f"[Fishing] 小游戏出错: {e!r}")
             return True              # 交给外面按画面接着走
         mfaalog.debug(f"[Fishing] {out}")
+        if draw:
+            mfaalog.info(f"[Fishing] {out['result']}：{out['rounds']} 回合，出手 {out['taps']}（对 {out['ok']}／偏 {out['near']}／错 {out['bad']}"
+                         f"，没见到字 {out['no_text']}），FAIL {out['fail']}，delay {out['delay']}±{out['delay_spread']}")
         return out["result"] != "stopped"
+
+
+@AgentServer.custom_action("FishingLook")
+class FishingLookAction(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        try:
+            params = _params(argv)
+            cfg = _config(context, str(params.get("cfg") or CFG_NODE))
+            io = MaaIO(context, cfg, _stamp())
+            units = [u() for u in UNITS]
+            begin = time.perf_counter()
+            image = view = None
+            while time.perf_counter() - begin < float(params.get("wait", 6)) and not io.stopping():
+                frame = io.grab()[0]
+                if frame is None:
+                    continue
+                image, view = frame.copy(), read_frame(frame, cfg, units)
+                if view.ring:
+                    break
+            if image is None:
+                mfaalog.error("[Fishing] 看一眼：取不到图")
+                return True
+            _draw(context, cfg, image, f"{io.tag[-6:]}_look")
+            _save_png(image, f"{io.tag}_look.png")
+            mfaalog.info(f"[Fishing] 看一眼：圆圈{'在' if view.ring else '不在'}（占比 {view.ring_share:.2f}，门槛 {cfg['ring_share']}）"
+                         f" 游标 {view.cursor} 蓝区 {view.blue} 黄区 {view.yellow} 判定字 {view.text} {view.text_share}"
+                         f" 不明的列 {view.unknown} 技能 {list(view.units)}")
+        except Exception as e:
+            mfaalog.error(f"[Fishing] 看一眼出错: {e!r}")
+        return True
 
 
 @AgentServer.custom_action("FishingRecord")

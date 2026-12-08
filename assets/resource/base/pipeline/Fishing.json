@@ -63,6 +63,39 @@
             360
         ]
     },
+    "Agt_FishOperator_Cfg": {
+        "desc": "【py 独占，勿挂进管路】钓鱼截图操作器的参数：FishingOperator／FishingLook 读它的 attach，盖在 agent/utils/fishing_operator.py 的默认值上；没写的项用默认值。这里是安卓端（1280×720）2026-12-08 实测的位置：band=色区带[x,y,宽,高]；turn=游标折返的两端 x；ring=倒计时圆圈[圆心x,圆心y,取样内半径,外半径]；text=判定字区[x,y,宽,高]；cursor_halo=游标两侧认不准的光晕宽度；tap_point=出手点哪。还能写 colors（按颜色名覆盖 HSV 范围）、k、margin 等。PC 的位置在 pc 覆盖包的同名节点里。",
+        "enabled": false,
+        "attach": {
+            "band": [
+                450,
+                598,
+                445,
+                28
+            ],
+            "turn": [
+                482,
+                856
+            ],
+            "ring": [
+                407,
+                592,
+                0,
+                42
+            ],
+            "text": [
+                540,
+                490,
+                200,
+                50
+            ],
+            "cursor_halo": 12,
+            "tap_point": [
+                1130,
+                570
+            ]
+        }
+    },
     "Detect_CountDown": {
         "next": [
             "Detect_CountDown_Green",

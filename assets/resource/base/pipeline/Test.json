@@ -25,5 +25,108 @@
         "post_delay": 0,
         "rate_limit": 0,
         "focus": "测试货币读数：顶栏三项与钻石免费 / 付费"
+    },
+    "test_fishing_look": {
+        "desc": "钓鱼截图操作器测试入口·看一眼：判定条在屏幕上时启动（最多等 6 秒）。取一帧，在日志里报出操作器认到的圆圈、游标、蓝黄区、判定字，并出这一帧的调试图（节点名 FishDbg_ 开头：绿框是操作器看的那一块，红框是按同一组颜色认到的）。不点击，校各端的位置与颜色用。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingLook",
+        "custom_action_param": {
+            "wait": 6
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "focus": "测试钓鱼操作器：看一眼判定条"
+    },
+    "test_fishing_watch": {
+        "desc": "钓鱼截图操作器测试入口·只看不点：在钓点的待机画面（看得到抛竿键）启动。抛一竿、认到咬钩感叹号就提竿，然后操作器只看不点（这条鱼会跑），出调试图（节点名 FishDbg_ 开头）与留痕 debug/custom.log.fishing_operator.jsonl.log。到判定条消失为止，之后的弹窗自己处理。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "LongPress",
+        "target": [
+            1130,
+            570
+        ],
+        "duration": 100,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_watch_bite"
+        ],
+        "focus": "测试钓鱼操作器：只看不点"
+    },
+    "test_fishing_watch_bite": {
+        "desc": "等咬钩：借 Detect_Took_Bait 的识别，认到就点抛竿键提竿。感叹号只亮不到 1 秒，所以识别间隔压到 150 毫秒。",
+        "recognition": "And",
+        "all_of": [
+            "Detect_Took_Bait"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            1130,
+            570
+        ],
+        "post_delay": 0,
+        "timeout": 30000,
+        "rate_limit": 150,
+        "next": [
+            "test_fishing_watch_run"
+        ]
+    },
+    "test_fishing_watch_run": {
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "watch": true,
+            "draw": true
+        },
+        "post_delay": 0,
+        "rate_limit": 0
+    },
+    "test_fishing_play": {
+        "desc": "钓鱼截图操作器测试入口·真出手：在钓点的待机画面（看得到抛竿键）启动。抛一竿、认到咬钩感叹号就提竿，然后操作器按规则出手，出调试图（节点名 FishDbg_ 开头）与留痕 debug/custom.log.fishing_operator.jsonl.log。到判定条消失为止，之后的弹窗自己处理。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "LongPress",
+        "target": [
+            1130,
+            570
+        ],
+        "duration": 100,
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_play_bite"
+        ],
+        "focus": "测试钓鱼操作器：真出手"
+    },
+    "test_fishing_play_bite": {
+        "desc": "等咬钩：借 Detect_Took_Bait 的识别，认到就点抛竿键提竿。感叹号只亮不到 1 秒，所以识别间隔压到 150 毫秒。",
+        "recognition": "And",
+        "all_of": [
+            "Detect_Took_Bait"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            1130,
+            570
+        ],
+        "post_delay": 0,
+        "timeout": 30000,
+        "rate_limit": 150,
+        "next": [
+            "test_fishing_play_run"
+        ]
+    },
+    "test_fishing_play_run": {
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "draw": true
+        },
+        "post_delay": 0,
+        "rate_limit": 0
     }
 }
