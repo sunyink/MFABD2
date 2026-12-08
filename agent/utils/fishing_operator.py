@@ -363,11 +363,13 @@ def _read_band(look, view):
     if yel and not _crisp(look, yel, hidden):        # 特效也会有一片黄，但边缘是糊的
         yel = None
     yel_cols = np.zeros(w, dtype=bool)
+    yel_near = np.zeros(w, dtype=bool)               # 黄区连同它两头的几列过渡色
     if yel:
         yel_cols[yel[0]:yel[1]] = True
+        yel_near[max(0, yel[0] - cfg["zone_gap"]):yel[1] + cfg["zone_gap"]] = True
         view.yellow = (x0 + yel[0], x0 + yel[1])
         view.yellow_clear = all(clear(*yel))
-    blu = _zone(blue, hidden | yel_cols, cfg["zone_gap"], cfg["zone_min"])
+    blu = _zone(blue, hidden | yel_near, cfg["zone_gap"], cfg["zone_min"])
     if blu:
         view.blue = (x0 + blu[0], x0 + blu[1])
         view.blue_clear = clear(blu[0], blu[1], yel_cols)   # 挨着黄区的那条边可能还压在黄区底下
