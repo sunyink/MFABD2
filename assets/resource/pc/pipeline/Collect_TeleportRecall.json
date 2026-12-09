@@ -690,6 +690,79 @@
             11,
             153,
             50
+        ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_AreaMapLeftOnce_PC"
+            ]
+        },
+        "next": [
+            "Collect_AreaMapSeekFirst_PC"
         ]
+    },
+    "Collect_AreaMapSeekFirst_PC": {
+        "desc": "每翻一页重新确认面板和页码。没有页码时沿用左箭头消失的旧版判断。",
+        "recognition": "Or",
+        "any_of": [
+            "Collect_OperationsMain_ToAreaMap"
+        ],
+        "next": [
+            "Collect_AreaMapLeftmostMarker_PC",
+            "Collect_AreaMapLeftOnce_PC",
+            "Collect_TargetMap1-1"
+        ],
+        "on_error": []
+    },
+    "Collect_AreaMapLeftmostMarker_PC": {
+        "desc": "按横向位置选最左边的页码短条，亮条和暗条形状相同。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            440,
+            677,
+            400,
+            15
+        ],
+        "template": "TpMapPageMarker_PC.png",
+        "threshold": 0.9,
+        "order_by": "Horizontal",
+        "post_delay": 0,
+        "next": [
+            "Collect_AreaMapFirstPage_PC",
+            "Collect_AreaMapLeftOnce_PC"
+        ],
+        "on_error": []
+    },
+    "Collect_AreaMapFirstPage_PC": {
+        "desc": "最左边的短条亮起后，进入第一页原有的特殊地图或普通地图流程。",
+        "recognition": "ColorMatch",
+        "roi": "Collect_AreaMapLeftmostMarker_PC",
+        "method": 6,
+        "lower": [
+            150
+        ],
+        "upper": [
+            255
+        ],
+        "count": 20,
+        "next": [
+            "Collect_TargetMap1_Special_PerRight",
+            "Collect_TargetMap1-2"
+        ]
+    },
+    "Collect_AreaMapLeftOnce_PC": {
+        "desc": "点一次左箭头，再读取页码。面板未响应时最多尝试 15 次。",
+        "max_hit": 15,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_AreaMap_ButtLift_Tmp"
+        ],
+        "action": "Click",
+        "post_delay": 600,
+        "next": [
+            "Collect_AreaMapSeekFirst_PC"
+        ],
+        "on_error": []
     }
 }
