@@ -3,7 +3,7 @@
         "desc": "《卡带内导航模块》>>●开始>>【主流程】从进入箱庭开始，Collect_TargetMap系列主流程，每一个地图节点都包含大量子流程。通过下方地图名称通用前缀控制系列进度与退出（另一种思路是录入全部小地图名称）（另：起始包含一个图标点击托举异物Collect_FindPickupCat 不完善）。注意主流程子节点顺序。●>>找传送门>>【子流程1】初始节点_OperationsMain_Sandplay特殊卡带恢复。 | 【子流程2 FTC】找不到传送门。初始节点的error为进入强制传送门恢复模块。●>>进入传送地图后>>【子流程3】区域图强制进入白名单。Collect_TargetMap_Special_ClickTpCircleIco可复用的、无视地图前缀强制进入传送门（【重要】必须置于后面黑名单出口前。TargetMap系列主流程也要加上地图名）。 | 【子流程4】区域图越过黑名单，Collect_ClickTelepor_ButNotActive温和正则地图提示无传送阵、Collect_TeleporNotFind激进越过inverse判定故日常不应该触发（考虑删掉）。●>>命中出口>>● Collect_ClickTeleporCircleIco进入【技能模组】，技能模组结束会复位到下一站区域地图 ●>>非命中出口>>●【子流程5】拥有一套退出正则：Collect_QuickCart_TargetMapEnd温和识别关键词、Collect_Architecture_Underlying_Logic_Protection激进全局退出、Collect_OperationsEnd_NORight区域图到底、Collect_MapRight_NoFind区域图到底。"
     },
     "Collect_OperationsMain_Sandplay": {
-        "desc": "章节内主要操作开始；确认进入箱庭后清零本次寻路归位的命中次数，再沿通用流程采集。无法打开传送阵面板时，先尝试寻路列表归位，最多4次，随后交原传送技能链；画面不在箱庭（点开了别的界面）时由 Collect_OperationsMain_Rehome 回箱庭再寻路归位，最多 3 轮。回跳只重查next，不重复清零。S18补采由正常收尾出口调用。",
+        "desc": "章节内主要操作开始；确认进入箱庭后清零本次寻路归位的命中次数，再沿通用流程采集。无法打开传送阵面板时，先尝试寻路列表归位，最多4次，随后交原传送技能链；画面不在箱庭（点开了别的界面）时由 Collect_OperationsMain_Rehome 回箱庭再寻路归位，最多 3 轮。主线没打通的卡（没有技能组 pin、任务栏有「主线」）由 Collect_OperationsMain_Unplayed 本轮丢弃，不寻路。回跳只重查next，不重复清零。S18补采由正常收尾出口调用。",
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
@@ -32,6 +32,7 @@
         "next": [
             "[JumpBack]Collect_OperationsMain_ResetTag",
             "[JumpBack]Collect_OperationsMain_Skirmish",
+            "Collect_OperationsMain_Unplayed",
             "Collect_OperationsMain_ToAreaMap",
             "[JumpBack]Collect_Special_QR7-CW",
             "[JumpBack]Collect_FindPickupCat",
@@ -65,6 +66,53 @@
             "Collect_WayPoint_Try"
         ],
         "focus": "CM-P.[WRN]开出的不是移动魔法阵-回箱庭后寻路回阵"
+    },
+    "Collect_OperationsMain_Unplayed": {
+        "desc": "主线没打通的卡：本轮丢弃、不采 | 判据：右下没有技能组按钮（pin）且右上任务栏有「主线」。没打通的卡箱庭里没有技能组、放不了技能，进去只会寻路空转（#639：PC 角色卡 1–4 每次进卡寻路 4 轮约 2.4 分钟，失败后又被重选到卡节点 max_hit 3 用完，40 分钟任务里耗掉 24 分钟）。打通的卡任务栏也可能挂着主线（如「开始困难难度」），所以两条缺一不可。「没有 pin」要 Rec_SandBox_Pin_Tpl 与 Rec_SandBox_Pin3_Tpl 都认不到：12-08 日志里打通卡的 Pin_Tpl 最低只有 0.706（阈值 0.7）、Pin3 最低 0.749，单看一个会把打通的卡误丢；未打通卡里两者是无候选与 0.40 以下。 | 动作照 Collect_PackEnd_Disable 关掉当前具名卡（锚 CurrentCollectPack），不写完成存档；之后同失败出口回快速卡带列表。只管本轮：每周奖励模式按徽章选卡、不读完成存档，下次任务还会进一次再丢弃（用户 12-08 定）。roi 取 PC 两张样本里「主线」的位置，ADB 未实测。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_SandBox_Pin_Tpl"
+                }
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_SandBox_Pin3_Tpl"
+                }
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    1040,
+                    74,
+                    130,
+                    32
+                ],
+                "expected": [
+                    "主线",
+                    "主線"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "PatchPipeline",
+        "custom_action_param": {
+            "target": "[Anchor]CurrentCollectPack",
+            "patch": {
+                "enabled": false
+            }
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_QuickCart_MenuReset"
+        ],
+        "focus": "CM.[WRN]卡带主线未通关，本轮跳过"
     },
     "Collect_OperationsMain_Skirmish": {
         "desc": "普通卡箱庭里撞上遭遇战：调通用脱战链逃跑并快速移动离开，之后回到传送阵再交回箱庭入口 | 活动卡（Skirmish_Resume 已设）接回活动入口，不走后面的回阵；落在阵上（狩猎场）直接退栈；回了主城就步行走回阵（Collect_TeleporCircle_OnFoot_Start，到阵后其出口退栈），不用传送技能。max_hit 8 限脱战链额度用完后的重进（按节点名借识别不看对方的 max_hit），由进卡前的 Collect_Pack_ResetSkirmish 清零。",
