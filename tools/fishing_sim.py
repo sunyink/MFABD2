@@ -25,13 +25,16 @@ REAL_ROUNDS = json.loads(Path(_ROUNDS_FILE).read_text(encoding="utf-8"))["rounds
 LO, HI, START = 510.0, 821.0, 512.0
 BAND = (482, 618, 371, 26)
 RING = (446, 611, 39)              # 圆心 x, y, 半径
-TEXT = (560, 528, 160, 36)
+TEXT = (560, 528, 160, 28)
 SHRINK = 41.5
+FULL = 180.0                       # 回合开始时蓝区的宽（PC；安卓 216）。黄区画在它上面，盖住的部分看不见
 # 颜色都是 BGR
 BG = (104, 96, 57)
 BLUE, BLUE_DARK = (255, 176, 50), (255, 150, 20)
 YELLOW, WHITE, HALO, INK = (100, 215, 255), (255, 255, 255), (150, 180, 190), (20, 20, 20)
 GRAY, GRAY_DARK, TEETH, ODD = (150, 150, 150), (120, 120, 120), (40, 30, 220), (200, 60, 200)
+BORDER_RED, CURSOR_RED, SWIRL = (60, 60, 230), (140, 120, 250), (215, 210, 205)     # 龙卷：条槽边框、红色细线游标、旋涡
+SWIRL_HALF = 28
 RING_GREEN, RING_RED, RING_DARK = (158, 255, 61), (92, 76, 182), (30, 25, 20)
 GLOW = {"crit": (40, 150, 255), "hit": (255, 100, 100), "fail": (50, 40, 230), "miss": None}
 DECOR = (723, 742)                 # 条里两处固定的白色装饰，比游标矮
@@ -41,11 +44,14 @@ class Game:
     """一条鱼的小游戏。时刻是游戏自己的时钟（秒）。"""
 
     def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
-                 rounds=REAL_ROUNDS, width=(76.0, 163.0), text_for=0.17, ink=False, lock=False, teeth=False,
-                 odd=None, ring_flash=0.0, speed_change=None):
-        """rounds 给了就每回合从里面抽一个；给 None 则按 width 自己随机摆（会摆出游标赶不到的回合）。
+                 rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
+                 odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None):
+        """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
-        speed_change：(判定条出现后几秒, 倍数)，游标中途变速。
+        speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
+        tornado：(判定条出现后几秒起, 几秒止)，这期间条槽边框变红、游标变成套着旋涡的红线；
+        hide_text：HIT、CRITICAL 的字被挡住看不见的概率（警示牌正好压在上面）；
+        late_text：(哪种字, 晚几秒)，打中后本来的字看不见，过一会儿冒出一个错的（淡出的字被认错）。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
@@ -55,6 +61,8 @@ class Game:
         self.now = t_bar
         self.speed = speed
         self.change = None if speed_change is None else (t_bar + speed_change[0], speed_change[1])
+        self.tornado = None if tornado is None else (t_bar + tornado[0], t_bar + tornado[1])
+        self.hide_text, self.late_text = hide_text, late_text
         self.clicks = []           # 还没生效的点击时刻
         self.frozen = None         # (停住的 x, 蓝区, 解冻时刻)
         self.result = None         # 'caught' / 'lost'
@@ -72,7 +80,17 @@ class Game:
         self.ref = (t, START - LO)                     # 游标：从这个时刻、这个路程起按当前速度走
         if self.rounds is not None:
             left, right, rate_l, rate_r, yl, yr = self.rounds[int(rng.integers(len(self.rounds)))]
-            self._set(t, left, right, [rate_l, rate_r], yl, yr)
+            # 录像里量的是看得见的那一段：挨着黄区、量出来「不动」的那条边其实钻在黄区底下，照样在收。
+            # 这种回合按起始宽度把它补回去。两边都量到在动的是开打一会儿之后才量的，中点不变、宽度也补回起始的那么宽
+            # （实测：同一条鱼每回合蓝区起始一样宽）
+            if min(rate_l, rate_r) < 0.5 * SHRINK:
+                if rate_l > rate_r:
+                    right = left + FULL
+                else:
+                    left = right - FULL
+            else:
+                left, right = (left + right - FULL) / 2.0, (left + right + FULL) / 2.0
+            self._set(t, left, right, [SHRINK, SHRINK], yl, yr)
             return
         w = rng.uniform(*self.width)
         left = rng.uniform(LO + 20, HI - 15 - w)
@@ -89,11 +107,10 @@ class Game:
                 yl = LO + 10 + rng.uniform(0, room_l)
             else:
                 yl = left + w
-        else:
+        else:                                            # 黄区压在蓝区的一条边上：那条边在黄区底下，看不见
             right_side = rng.random() < 0.5
-            yl = left + w if right_side else left - yw
-            if rng.random() < 0.8:
-                rates[1 if right_side else 0] = 0.0      # 贴着黄区的那条边不动
+            over = rng.uniform(0.0, yw)
+            yl = left + w - over if right_side else left - yw + over
         self._set(t, left, left + w, rates, yl, yl + yw)
 
     def _set(self, t, left, right, rates, yl, yr, lock=None):
@@ -209,7 +226,9 @@ class Game:
             return
         kind = "crit" if crit else "hit"
         self.log.append((t, kind))
-        self.text = (t, kind)
+        self.text = None if self.rng.random() < self.hide_text else (t, kind)
+        if self.late_text:
+            self.text = (t + self.late_text[1], self.late_text[0])
         self.bite = None
         self.hp -= self.crit_power if crit else 1
         pause = 0.75 if self.ink_span and self.ink_span[2] <= t <= self.ink_span[3] else 0.5
@@ -223,6 +242,7 @@ class Game:
         if t < self.t_bar or (self.gone is not None and t >= self.gone):
             return None
         scene = {"ring": not (self.flash and t < self.flash), "left": self.t_end - t, "odd": self.odd,
+                 "tornado": bool(self.tornado and self.tornado[0] <= t < self.tornado[1]),
                  "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
                  "gray": self.is_locked(t)}
@@ -264,9 +284,10 @@ def _paint_text(frame, scene):
         box[8:22, 50:110] = GLOW["fail"]
         box[12:18, 60:100] = WHITE
         return
-    box[10:24, 55:105] = WHITE
+    a, b = {"crit": (20, 140), "hit": (62, 98), "miss": (58, 102)}[kind]      # 字有多宽：CRITICAL 八个字母，伸到字区两翼
+    box[10:24, a:b] = WHITE
     if GLOW[kind]:
-        box[24:28, 55:105] = GLOW[kind]
+        box[24:28, a:b] = GLOW[kind]
 
 
 def paint(frame, scene, decor=True):
@@ -276,9 +297,13 @@ def paint(frame, scene, decor=True):
     x0, y0, w, h = BAND
     band = frame[y0:y0 + h, x0:x0 + w]
     band[:] = (0, 0, 0)
+    frame[y0 - 8:y0 - 1, x0:x0 + w] = (0, 0, 0)        # 条槽上边框那几行
     if scene is None:
         return frame
     band[:] = BG
+    tornado = scene.get("tornado")
+    if tornado:
+        frame[y0 - 5:y0 - 3, x0 + 8:x0 + w - 8] = BORDER_RED
 
     def span(lo, hi):
         return max(0, int(round(lo)) - x0), min(w, int(round(hi)) - x0)
@@ -301,8 +326,12 @@ def paint(frame, scene, decor=True):
         a, b = span(*scene["teeth"])
         band[:, a:b] = TEETH
     c = int(round(scene["cursor"])) - x0
-    band[:, max(0, c - 4):c + 5] = HALO
-    band[:, max(0, c - 1):c + 2] = WHITE
+    if tornado:                                        # 红色细线，外面一团半透明的旋涡：盖住八成的行，底下的颜色读不出来
+        band[:, max(0, c - 1):c + 1] = CURSOR_RED
+        band[np.arange(h) % 5 < 4, max(0, c - SWIRL_HALF):c + SWIRL_HALF + 1] = SWIRL
+    else:
+        band[:, max(0, c - 4):c + 5] = HALO
+        band[:, max(0, c - 1):c + 2] = WHITE
     if scene["ink"]:
         a, b = span(*scene["ink"])
         band[:, a:b] = INK

@@ -64,7 +64,7 @@
         ]
     },
     "Agt_FishOperator_Cfg": {
-        "desc": "【py 独占，勿挂进管路】钓鱼截图操作器的参数：FishingOperator／FishingLook 读它的 attach，盖在 agent/utils/fishing_operator.py 的默认值上；没写的项用默认值。这里是安卓端（1280×720）2026-12-08 实测的位置：band=色区带[x,y,宽,高]；turn=游标折返的两端 x；ring=倒计时圆圈[圆心x,圆心y,取样内半径,外半径]；text=判定字区[x,y,宽,高]；cursor_halo=游标两侧认不准的光晕宽度；tap_point=出手点哪。还能写 colors（按颜色名覆盖 HSV 范围）、k、margin 等。PC 的位置在 pc 覆盖包的同名节点里。",
+        "desc": "【py 独占，勿挂进管路】钓鱼截图操作器的参数：FishingOperator／FishingLook 读它的 attach，盖在 agent/utils/fishing_operator.py 的默认值上；没写的项用默认值。这里是安卓端（1280×720）2026-12-08 实测的：band=色区带[x,y,宽,高]；turn=游标折返的两端 x；ring=倒计时圆圈[圆心x,圆心y,取样内半径,外半径]；text=判定字区[x,y,宽,高]，下沿要让开跟着鱼标走的「xxxCM」白字；text_under=光晕色连字区下面这么多行一起数（FAIL 的红光晕一半在字的下方）；badge_under=找技能警示牌（鱼标上的红底「!!!」）时从字区顶往下多看的行数，认到就把它占的列从字区里剔掉；cursor_halo=游标两侧认不准的光晕宽度；tap_point=出手点哪；delay_start=任务头一击用的 delay 起步值（秒，大概值即可，打中一次后就换成实测的）。还能写 colors（按颜色名覆盖 HSV 范围）、k、margin 等。PC 的位置在 pc 覆盖包的同名节点里。margin=余量倍数（核心默认 2；安卓 2026-12-09 实机对比后取 1.5）。margin_yellow=黄区单独用的余量倍数（安卓 2026-12-10 取 1.2：第三章黄区多是 15–23 px，按 1.5 倍常留不出；试过 1，模拟里抖动大时点空多得不划算；一条鱼里瞄黄区点空到 2 次就收回）。",
         "enabled": false,
         "attach": {
             "band": [
@@ -87,13 +87,18 @@
                 540,
                 490,
                 200,
-                50
+                30
             ],
             "cursor_halo": 12,
             "tap_point": [
                 1130,
                 570
-            ]
+            ],
+            "delay_start": 0.12,
+            "text_under": 10,
+            "badge_under": 40,
+            "margin": 1.5,
+            "margin_yellow": 1.2
         }
     },
     "Detect_CountDown": {
@@ -208,12 +213,13 @@
         "count": 10
     },
     "Detect_Took_Bait": {
+        "desc": "咬钩：鱼标上方冒出感叹号。识别区 2026-12-09 放大过：感叹号是从下往上冒、再往上飘的，模板左上角在 y 176–199 之间走，原来的区域 [626,185,25,53] 比它矮，飘上去之后顶端有 4 px 在外面，得分贴着门槛（最低 0.61，有一次 0.596 没过）。安卓烟波湖两轮共约 1070 张等咬钩的原图上：有感叹号的最低 0.76，没有的最高 0.50。PC 用的也是这一份，没单独核过。",
         "recognition": "TemplateMatch",
         "roi": [
-            626,
-            185,
-            25,
-            53
+            622,
+            170,
+            36,
+            78
         ],
         "template": "Fishing_took_bait.png",
         "threshold": 0.6,
@@ -781,5 +787,35 @@
             "SellFish_SwichAll"
         ],
         "focus": "全选"
+    },
+    "Agt_FishCast_Cfg": {
+        "desc": "抛竿动作 FishingCast 的参数（只存参数，不进流程）。level：0 轻点一下，1 蓄满再松（越满越容易遇到难钓的鱼）。point=抛竿键；arc=蓄力弧的圆心 x、y、中线半径、起止角度（屏幕坐标，0 向右、90 向下，从左下顺时针绕到右上）；fill=填上的那一截的颜色（HSV；只看亮度 200 以上，没填的是暗青）。位置是安卓 2026-12-09 夜的截图上量的，PC 要另量。",
+        "enabled": false,
+        "attach": {
+            "level": 0.0,
+            "point": [
+                1130,
+                570
+            ],
+            "arc": [
+                1138.5,
+                570.0,
+                110.7,
+                154.0,
+                294.0
+            ],
+            "fill": [
+                [
+                    0,
+                    0,
+                    200
+                ],
+                [
+                    180,
+                    255,
+                    255
+                ]
+            ]
+        }
     }
 }

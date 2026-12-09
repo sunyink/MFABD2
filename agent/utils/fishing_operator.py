@@ -24,22 +24,39 @@ DEFAULTS = {
     "band": [482, 618, 371, 26],     # 色区带 x, y, 宽, 高
     "turn": [510, 821],              # 游标折返的两端
     "ring": [446, 611, 0, 39],       # 倒计时圆圈：圆心 x, y，取样环带的内、外半径（内半径 0 就是整个圆）
-    "text": [560, 528, 160, 36],     # 判定字区 x, y, 宽, 高
+    "text": [560, 528, 160, 28],     # 判定字区 x, y, 宽, 高。下沿要让开跟着鱼标走的「xxxCM」白字
+    "text_under": 8,                 # 光晕色连字区下面这么多行一起数：FAIL 的红光晕一半在字的下方；白色不数这几行（标签在那儿）
     # 颜色，HSV 按 OpenCV 尺度（H 0–180）；一种颜色可以给几段范围。
     # 蓝、黄取自 base 的 Rec_FishMinigame_*_Clr 节点；游标、圆圈的亮绿是 PC 无损截图上量的；
     # 圆圈的红（剩 3 秒起）是安卓录像上量的（H 175、S 140–160、V 170–255）；其余是占位，要拿实机截图定
     "colors": {
         "cursor": [[0, 0, 225], [180, 60, 255]],
+        # 条槽边框变红时（龙卷）游标是一根偏粉的红色细线。安卓无损样本 5 张：色相 178–179、饱和度 81–182、亮度 220–255
+        "cursor_red": [[[170, 70, 190], [180, 255, 255]], [[0, 70, 190], [4, 255, 255]]],
         "blue": [[95, 130, 250], [115, 255, 255]],
         "yellow": [[15, 40, 250], [35, 255, 255]],
         "ink": [[0, 0, 0], [180, 255, 45]],
-        "gray": [[0, 0, 110], [180, 40, 200]],
-        "teeth": [[[0, 150, 150], [8, 255, 255]], [[172, 150, 150], [180, 255, 255]]],
+        # 锁定时蓝区变成的灰块。安卓 12-09 夜那条鱼的灰块偏暗偏蓝（饱和度 5–46、亮度 98–146），原来的下限 110 只够认到三成的像素
+        "gray": [[0, 0, 90], [180, 60, 200]],
+        # 牙口（咬人）：粉色的牙床、暗红的口腔，色相在正红偏紫一侧（安卓无损样本：色相 174–180、亮度 80 以上）。
+        # 它是半透明的：压在蓝区上会透出蓝、变成偏暗的紫，所以另加一段紫。蓝区自己又亮又浓（饱和度 150 以上、亮度 250 以上），不在这一段里
+        "teeth": [[[165, 50, 80], [180, 255, 255]], [[0, 50, 80], [6, 255, 255]], [[105, 45, 110], [165, 150, 235]]],
+        # 带锁定时只认前两段真红：蓝区已经变灰，没有「压在蓝区上透成紫」这回事，而游标的光晕压在灰块上正好落在那段紫里
+        "teeth_red": [[[165, 50, 80], [180, 255, 255]], [[0, 50, 80], [6, 255, 255]]],
+        # 牙口和贝壳都偏紫，靠这个分：牙口有偏粉偏红的像素（哪怕整个压在蓝区上也有 5% 以上），贝壳是淡紫、一点都没有
+        "teeth_pink": [[[140, 50, 80], [180, 255, 255]], [[0, 50, 80], [6, 255, 255]]],
+        # 贝壳的淡紫（安卓 12-10 实测：色相 90–119、饱和度 84–163、亮度 186–243）。蓝区更亮更浓，游标的光晕铺不满
+        "shell": [[95, 70, 175], [125, 175, 250]],
         "ring": [[[70, 150, 150], [80, 255, 255]], [[170, 100, 150], [180, 255, 255]], [[0, 100, 150], [5, 255, 255]]],
         "text_white": [[0, 0, 215], [180, 40, 255]],
         "text_orange": [[8, 120, 220], [22, 255, 255]],
         "text_red": [[[0, 140, 180], [7, 255, 255]], [[173, 140, 180], [180, 255, 255]]],
         "text_violet": [[116, 90, 200], [135, 255, 255]],
+        # 技能警示牌（鱼标上的红底「!!!」）的深红：饱和度 200 以上、色相偏橙。FAIL 字的红光晕饱和度都在 200 以下，别的字没有这种颜色
+        "badge": [[2, 200, 200], [10, 255, 255]],
+        # 龙卷：条槽边框的红；套在游标外面那团半透明旋涡的白（压在底色上发灰白，压在蓝区上是褪了色的蓝）
+        "border_red": [[[172, 110, 110], [180, 255, 255]], [[0, 110, 110], [6, 255, 255]]],
+        "swirl": [[0, 0, 140], [180, 110, 255]],
     },
     "cursor_rows": 0.9,              # 一列里这么大比例的行是白的才算游标（条里的白色装饰没这么高）
     "zone_rows": 0.3,                # 一列里这么大比例的行是蓝才算蓝区（蓝区带斜纹）
@@ -50,8 +67,39 @@ DEFAULTS = {
     "zone_min": 6,
     "ring_share": 0.03,              # 圆圈里这么大比例是它的亮绿（或红）就算在：数字一直在，亮的那段环随时间变短
     "text_white": 0.012,             # 字区里白色至少占这么多才去分是什么字
-    "text_glow": 0.003,              # 字的光晕色至少占这么多
+    "text_glow": 0.003,              # HIT 的紫光晕至少占这么多。结果帧来得晚时（负载高）光晕已经淡了，实测淡到 0.004–0.008，所以不能定高
+    "text_fail_glow": 0.006,         # FAIL 的红光晕至少占这么多（真 FAIL 第三章白天最少 0.0083；淡出的字旁边沾了警示牌一点红的是 0.003）
+    "text_wide": 0.02,               # 两翼的白到这么多、整体的白又够（见下）：八个字母那么宽，只有 CRITICAL（HIT、MISS、FAIL、BLOCK 两翼 0.011 以下）。
+    "text_wide_white": 0.06,         # 这么宽的字只要还剩一点橙红光晕就认 CRITICAL；一点都不剩的不认（水花的白光也这么宽），交给游标去核
+    "text_crit_glow": 0.012,         # 不够宽（被警示牌遮了一半）的 CRITICAL：橙红光晕要到这么多、白也要够多
+    "text_short": 0.085,             # 有红光晕时，白色占比不到这么多才可能是 FAIL（四个字母）。安卓实测：FAIL 0.06 以下，CRITICAL 0.12 以上
+    "text_core": 0.4,                # FAIL 四个字母只占字区正中这么宽的一段；这一段以外是「两翼」
+    "text_wing": 0.008,              # 两翼的白色到这么多就是八个字母的 CRITICAL（实测：FAIL 是 0，CRITICAL 被警示牌剔掉一半也有 0.024）
+    "badge_under": 34,               # 找警示牌时从字区顶往下多看这么多行（它在字的下半截到「xxxCM」那一带）
+    "badge_min": 30,                 # 深红像素到这么多才算有警示牌（实测：有的 81 个以上，没有的 9 个以下）
+    "badge_pad": 10,                 # 警示牌的白边与白色「!!!」比深红的芯子宽出这么多列，一起剔掉
+    "badge_hold": 0.4,               # 认到警示牌之后这么久以内，它那几列接着剔：它消失时要淡出几帧，淡出的红不够深、认不出是它
+    "badge_faint": 12,               # ……但那几列里得还有这么多个发红的像素才接着剔：一点红都没有，是它跟着鱼标挪走了
     "text_plain": 0.03,              # 只有白、没有光晕：白色占到这么多算 MISS
+    "lock_min": 30,                  # 灰色连成这么宽才可能是锁定（蓝区自己就这么宽）
+    "lock_margin": 1.0,              # 锁定时的余量倍数：只剩窄窄的黄区可打，按平时的 2 倍留往往一下都点不了（写 None 就不放宽）
+    "loose_misses": 2,               # 余量放宽之后落空到这么多次，这一段里就恢复平时的倍数
+    "teeth_rows": 0.35,              # 一列里这么大比例的行是牙口的红才算（中间隔着白牙和数字，到不了整列）
+    "teeth_gap": 14,                 # 牙口里白牙、数字那几列不够红：隔开不超过这么多列就接成一块
+    "teeth_min": 24,                 # 接起来到这么宽才算牙口（实测 52 px 上下；龙卷时变红的条槽边框只有几列）
+    "teeth_k": 0.0,                  # 牙口在场时的 k：0 就是哪个区先到打哪个（§0 定的）；写 None 就不改 k
+    "teeth_pink": 0.02,              # 一段里偏粉偏红的像素到这么多才是牙口（安卓实测：牙口 184 段最少 0.053；贝壳、游标的光晕都是 0）
+    "shell_rows": 0.6,               # 一列里这么大比例的行是贝壳的淡紫才算（实测真贝壳九成以上的列够，误认的光晕不到一成）
+    "shell_min": 36,                 # 连成这么宽才算贝壳（一个约 54 px）
+    "ink_pad": 8,                    # 墨团的边是毛的：两头各多挡这么多列，紧挨着它的色区边不算看得清
+    "block_near": 14,                # 落点离不许点的区间（牙口、贝壳、不明的列）这么近以内、又没打中：算点在它上面了（出的是 BLOCK）
+    "tornado_above": 8,              # 条槽的上边框在色区带上方这么多行以内（各端差一两行）：取其中最红的一行
+    "tornado_inset": 30,             # 量边框时两头各让开这么多列（圆角）
+    "tornado_border": 0.3,           # 那一行里红色占到这么多算边框变红了（安卓实测：龙卷时 0.59 以上，平时 0.05 以下）
+    "tornado_rows": 0.25,            # 一列里这么大比例的行发白才算旋涡
+    "tornado_gap": 4,
+    "tornado_min": 36,               # 发白的列连成这么宽才算旋涡（实测 40–76 px）
+    "tornado_pad": 6,                # 旋涡淡的那一圈比认到的再宽出这么多列，一起当挡住的
     "unknown_dist": 60,              # 一列的平均颜色离条槽底色这么远、又不是任何认得的东西，算不明
     "unknown_min": 8,                # 不明的列连成这么宽才算数
     # 运动模型
@@ -61,10 +109,18 @@ DEFAULTS = {
     "pixel_err": 2.0,
     "carry_err": 0.15,               # 沿用上一个速度、又没有近几回合的变动量可参考时，按速度的这个比例算误差
     "track_tol": 12.0,               # 游标离模型这么多像素以内算跟上了
+    "drift_min": 6.0,                # 判「中途变速」时，偏差至少这么多像素才算数（再小的是取帧时刻的抖动）
+    "jump_back": 60.0,               # 游标比上一帧往回跳了这么多、又落在出发点一带，算换了回合
     "still_time": 0.09,              # 游标在同一个位置待满这么久才算停着（更短的多半是同一帧画面被取了两次）
+    "stop_time": 0.06,               # 出手之后游标在原地待满这么久，就当这一击打中了（打中才会停；同一帧画面取两次不到 0.03 秒）
+    "doubt_wait": 0.15,              # 字说 MISS 之后最多再看这么久游标（它挪了窝就是真点空，停住了就是打中）；这段时间一直读不到游标就照字算
+    "coarse_err": 5.0,               # 拿旋涡正中顶替的游标位置会差这么多像素
+    "edge_yellow": 8,                # 蓝区的边离黄区的边这么近以内不算看得清：它多半已经钻到黄区底下，读到的是黄区的边
+    "zone_lost": 0.3,                # 蓝区这么久没读到（锁住时它不收），之前量的边不再往后推
     "fail_lag": 0.1,                 # 蓝区收没后这么久出 FAIL
     # 时序
-    "tap_lag": 0.06,                 # delay 起步值里的点击耗时
+    "delay_start": None,             # delay 的起步值（秒），各端在节点里写个大概的；None 就按「取帧耗时的一半 + tap_lag」估
+    "tap_lag": 0.06,                 # 没写 delay_start 时，起步值里的点击耗时
     "delay_range": [0.0, 0.8],
     "delay_keep": 9,                 # delay 与它的抖动用最近这么多次命中来算（太少的话抖动估不稳）
     "delay_warm": 3,                 # 实测不到这么多次算冷启动：只打蓝区正中
@@ -77,16 +133,18 @@ DEFAULTS = {
     "text_for": 0.17,                # 判定字停留多久（PC 录像里 HIT、CRITICAL 都是 0.15–0.17 秒）
     # 出手
     "margin": 2.0,                   # 误差余量 = 预计落点可能偏的像素 × 这个倍数
+    "margin_yellow": None,           # 黄区单独用的倍数（不写就和上面一样）。黄区窄，按蓝区的倍数常留不出；写小一点就是更敢打黄区
     "k": 1.0,                        # 黄区比蓝区晚到不超过 k 个回合周期就等黄区
     "cycle_guess": 1.0,              # 回合周期没量到之前的值（秒）
     "cycle_keep": 5,
-    "touch_gap": 2,                  # 黄区与蓝区相距这么多像素以内算连着
+    "touch_gap": 4,                  # 黄区与蓝区相距这么多像素以内算连着（蓝区的边钻到黄区底下时，读数停在黄区边上外 2–3 px）
     "horizon": 4.0,                  # 蓝区不收、回合没有期限时最多往后找这么久
     "watch": False,                  # 只看不点
-    "keep_taps": False,              # 把每一击出手前的那帧与出结果的那帧交给 io.sample 留着（画调试图用）
+    "keep_taps": False,              # 每一击出手前的那帧与出结果的那帧要不要交给 io.sample 留着："all" 都留；"bad" 只留没打对的；False 不留
     # 结束
     "bar_wait": 4.0,                 # 开局等圆圈出现的上限
     "end_frames": 2,                 # 圆圈连续这么多帧不见算判定条消失
+    "end_seconds": 0.25,             # 而且要不见满这么久：FAIL、点空后的飞线和墨会把它挡住 0.1 秒上下，取帧快的端两帧才 40 毫秒
     "blind_seconds": 3.0,            # 连续这么久取不到图就放弃
     "max_seconds": 40.0,
     "return_limit": 2,               # 同一条鱼最多从收场链回来这么多次
@@ -121,14 +179,20 @@ def _runs(cols):
     return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
 
 
-def _zone(cols, bridge, gap, min_width):
-    """把被游标、墨团（或黄区）隔开的同色段接成一段，取含该色最多的那段。交界处允许有几列过渡色。"""
+def _merged(cols, bridge, gap):
+    """把被游标、墨团（或黄区）隔开的同色段接起来，交界处允许有几列过渡色。返回接好的各段。"""
     merged = []
     for a, b in _runs(cols):
         if merged and int((~bridge[merged[-1][1]:a]).sum()) <= gap:
             merged[-1][1] = b
         else:
             merged.append([a, b])
+    return merged
+
+
+def _zone(cols, bridge, gap, min_width):
+    """接起来之后取含该色最多的那段。"""
+    merged = _merged(cols, bridge, gap)
     if not merged:
         return None
     best = max(merged, key=lambda r: int(cols[r[0]:r[1]].sum()))
@@ -146,6 +210,9 @@ class Look:
         self.rows = h
         self._hsv = _hsv(self.band) if self.ok else None
         self._mask = {}
+        self.badge = None                                # 字区里技能警示牌占的列区间（read_text 认到时填）
+        self.locked = False                              # 这一帧锁定在不在场（锁定单元填，别的单元看）
+        self.shells = []                                 # 这一帧认到的贝壳（牙口单元顺手认的，贝壳单元取）
         self.hidden = np.zeros(self.w, dtype=bool)       # 被挡住、底下有什么看不见的列
         self.claimed = np.zeros(self.w, dtype=bool)      # 已经有单元认领的列
 
@@ -190,25 +257,64 @@ def ring_share(frame, cfg):
     return float(_inside(_hsv(frame[ys, xs, :3]), cfg["colors"]["ring"]).mean())
 
 
-def read_text(look):
-    """判定字是哪一类。返回 (类别或 None, 各色占比)。类别：hit / crit / miss / fail。"""
+def read_text(look, hold=None):
+    """判定字是哪一类。返回 (类别或 None, 各色占比)。类别：hit / crit / miss / fail。
+    hold：前几帧认到过的警示牌的列区间，这一帧不管认没认到都照样剔掉。"""
     cfg = look.cfg
-    share = look.share(cfg["text"], ("text_white", "text_orange", "text_red", "text_violet"))
-    if share is None:
+    x, y, w, h = cfg["text"]
+    under = cfg["text_under"]
+    tall = h + max(under, cfg["badge_under"])
+    box = look.frame[y:y + tall, x:x + w, :3]
+    look.badge = None
+    if box.shape[0] != tall or box.shape[1] != w:
         return None, {}
-    white, orange, red, violet = (share[n] for n in ("text_white", "text_orange", "text_red", "text_violet"))
+    hsv = _hsv(box)
+    # 技能警示牌跟着鱼标走，会走到字区下面：它的深红别的字都没有，认到就把它占的那几列整个剔掉，免得红底白字被当成字
+    keep = np.ones(w, dtype=bool)
+    deep = _inside(hsv, cfg["colors"]["badge"])
+    if deep.sum() >= cfg["badge_min"]:
+        cols = np.flatnonzero(deep.sum(axis=0) >= 2)
+        if len(cols):
+            a, b = max(0, cols[0] - cfg["badge_pad"]), min(w, cols[-1] + 1 + cfg["badge_pad"])
+            keep[a:b] = False
+            look.badge = (x + int(a), x + int(b))
+    if hold:
+        a, b = max(0, int(hold[0]) - x - cfg["badge_pad"]), min(w, int(hold[1]) - x + cfg["badge_pad"])
+        if b > a:
+            hh, ss, vv = (c[:, a:b] for c in hsv)
+            faint = ((hh <= 12) | (hh >= 168)) & (ss >= 80) & (vv >= 120)
+            if int(faint.sum()) >= cfg["badge_faint"]:
+                keep[a:b] = False
+
+    def share_of(name, rows):
+        """这种颜色在头 rows 行里（剔掉警示牌那几列）有多少像素，按字区的面积折成占比：各色占比之比就是像素数之比。"""
+        mask = _inside(tuple(c[:rows] for c in hsv), cfg["colors"][name])
+        return float(mask[:, keep].sum()) / float(w * h)
+
+    white = share_of("text_white", h)                     # 白色只数字区里的：下面几行有「xxxCM」
+    orange, red, violet = (share_of(n, h + under) for n in ("text_orange", "text_red", "text_violet"))   # 光晕连下面几行一起数
+    # 两翼：字区正中那一段（FAIL 四个字母就这么宽）以外的白。CRITICAL 八个字母两边都伸出去，被警示牌剔掉一半也还剩一边
+    side = int(round(w * (1.0 - cfg["text_core"]) / 2.0))
+    outer = keep.copy()
+    outer[side:w - side] = False
+    wing = float(_inside(tuple(c[:h] for c in hsv), cfg["colors"]["text_white"])[:, outer].sum()) / float(w * h)
     glow = cfg["text_glow"]
     kind = None
     if white >= cfg["text_white"]:
         if violet >= glow and violet > orange + red:
             kind = "hit"                                  # 白字带蓝紫色光晕
-        elif red >= glow and red > 2 * orange:
-            kind = "fail"                                 # 红字
-        elif orange + red >= glow:
-            kind = "crit"                                 # 白字带橙红色光晕
-        elif white >= cfg["text_plain"]:
-            kind = "miss"                                 # 只有白
-    return kind, {k[5:]: round(v, 4) for k, v in share.items()}
+        elif white < cfg["text_plain"]:
+            kind = None                                   # 白字太少：光晕再像也不认（零星的红、淡出的残影）
+        elif wing >= cfg["text_wide"] and white >= cfg["text_wide_white"] and orange + red >= glow:
+            kind = "crit"                                 # 两翼有字（八个字母）、还剩一点橙红：CRITICAL。它的光晕淡得快，门槛放低
+        elif red >= cfg["text_fail_glow"] and white < cfg["text_short"]:
+            kind = "fail"                                 # 红光晕重、字少、只在正中（四个字母）
+        elif orange + red >= cfg["text_crit_glow"] and white >= cfg["text_short"]:
+            kind = "crit"                                 # 被警示牌遮了一半、不够宽，但橙红光晕足
+        else:
+            kind = "miss"                                 # 只有白：MISS、BLOCK，或者光晕淡没了的 HIT／CRITICAL——后两种主循环靠游标停没停分出来
+    return kind, {"white": round(white, 4), "orange": round(orange, 4), "red": round(red, 4), "violet": round(violet, 4),
+                  "wing": round(wing, 4)}
 
 
 @dataclass
@@ -219,6 +325,7 @@ class View:
     ring_share: float = 0.0
     cursor: float | None = None
     cursors: list = field(default_factory=list)      # 所有像游标的白色竖线
+    coarse: bool = False                             # 游标位置是估的（拿旋涡正中顶替），差几个像素
     blue: tuple | None = None
     yellow: tuple | None = None
     blue_clear: tuple = (False, False)               # 蓝区左右边缘是否看得清（没被游标、墨团挡着，也没挨着黄区）
@@ -227,6 +334,7 @@ class View:
     unknown: list = field(default_factory=list)      # 不明的列连成的区间
     text: str | None = None
     text_share: dict = field(default_factory=dict)
+    badge: tuple | None = None                       # 字区里技能警示牌占的列区间（这几列没拿来认字）
     units: dict = field(default_factory=dict)        # 在场的技能单元 -> 它认到的状态
 
     @property
@@ -242,6 +350,8 @@ class Limits:
     blue: bool = True                                # 蓝区算不算
     yellow: bool = True
     k: float | None = None                           # 临时改 k
+    margin: float | None = None                      # 临时改余量倍数
+    margin_yellow: float | None = None               # 黄区用的余量倍数（主循环按配置填；瞄黄区点空够多次就不填了）
 
 
 class Unit:
@@ -254,7 +364,7 @@ class Unit:
         return None
 
     def fix(self, state, view):
-        """改读数：修正 view 里的游标与色区。"""
+        """改读数：修正 view 里的游标与色区。返回 False 表示对着读数一核，自己其实不在场。"""
 
     def rule(self, state, limits):
         """改条件：往 limits 里加禁点区间、关掉某种区、临时改 k。"""
@@ -276,6 +386,9 @@ class Ink(Unit):
             return None
         look.hidden |= cols
         look.claimed |= cols
+        pad = look.cfg["ink_pad"]        # 墨团的边是毛的，够黑的列之外还有一圈半遮着的：紧挨着它的色区边读到的是墨的边，不是色区的
+        for a, b in spans:
+            look.hidden[max(0, a - look.x0 - pad):b - look.x0 + pad] = True
         return spans
 
 
@@ -283,47 +396,141 @@ class Lock(Unit):
     """锁定：蓝区变成灰色斜纹，只能打黄区。"""
 
     name = "lock"
+    margin = None
+    on = False                           # 认到过灰块、之后蓝区还没读回来：这期间就算哪一帧灰块没认到（被游标、牙口盖住一截），也照锁定算
 
     def sense(self, look):
         cols = look.cols("gray", look.cfg["zone_rows"])
-        spans = look.spans(cols, look.cfg["zone_min"] * 2)
-        if not spans:
+        spans = look.spans(cols, look.cfg["lock_min"])
+        if not spans and not self.on:
             return None
-        look.claimed |= cols
+        if spans:
+            look.claimed |= cols
+        # 给后面的单元看的：蓝区的颜色几乎没有了才算锁着（有一小片灰、蓝区却还在的，不是锁定；204310 那张牙口压在蓝区上的就是）
+        look.locked = int(look.cols("blue", look.cfg["zone_rows"]).sum()) < look.cfg["zone_min"]
+        self.margin = look.cfg["lock_margin"]
         return spans
+
+    def fix(self, state, view):
+        if view.blue is not None:        # 锁定是蓝区自己变灰了：还读得到蓝区，那片灰就不是它（特效、光晕都会凑出一小片灰）；锁过的也到此为止
+            self.on = False
+            return False
+        if state:
+            self.on = True
+        return True
 
     def rule(self, state, limits):
         limits.blue = False
+        limits.margin = self.margin      # 只剩黄区可打：余量按放宽的倍数留，不然整段锁定一下都点不了
 
 
 class Teeth(Unit):
-    """咬人：牙口所在的一段点了无效；它在场的 5 秒里没打中就扣 2 秒，所以哪个区先到打哪个。"""
+    """咬人：牙口所在的一段点了无效；它在场的 5 秒里没打中就扣 2 秒，所以哪个区先到打哪个。
+
+    牙口是压在条上的一张嘴：盖住的地方色区和游标都看不见（白牙还会被当成游标），所以和墨团一样登记成挡住的列——
+    色区按没被盖住的边补全、被它隔开的两段接成一段，游标不在这里认。
+    """
 
     name = "teeth"
+    k = None
 
     def sense(self, look):
-        cols = look.cols("teeth", look.cfg["solid_rows"])
-        spans = look.spans(cols, look.cfg["zone_min"])
-        if not spans:
+        cfg = look.cfg
+        cols = look.cols("teeth_red" if look.locked else "teeth", cfg["teeth_rows"]) & ~look.claimed
+        look.cols("teeth_pink", 1.0)
+        pink = look._mask["teeth_pink"]
+        teeth = []
+        for a, b in _merged(cols, np.zeros(look.w, dtype=bool), cfg["teeth_gap"]):
+            # 这一带的紫色别的东西也有（贝壳先认领走了；游标的光晕压在发蓝的背景上也是）：牙口有偏粉偏红的像素，它们没有
+            if b - a < cfg["teeth_min"] or float(pink[a:b].sum()) / float(look.rows * (b - a)) < cfg["teeth_pink"]:
+                continue
+            look.hidden[a:b] = True
+            look.claimed[a:b] = True
+            teeth.append((look.x0 + a, look.x0 + b))
+        if not teeth:
             return None
-        look.claimed |= cols
-        return spans
+        self.k = cfg["teeth_k"]
+        return teeth
 
     def rule(self, state, limits):
         limits.blocked.extend(state)
-        limits.k = 0.0
+        if self.k is not None:
+            limits.k = self.k
 
 
-UNITS = (Ink, Lock, Teeth)
+class Shell(Unit):
+    """贝壳：条上两三个淡紫色的扇贝，盖住的地方色区和游标都看不见，点在上面无效（出 BLOCK）。
+    和牙口一样登记成挡住的列、不许点；它不倒数、不扣时间，所以不改 k。
+    和牙口同一带颜色，所以排在牙口前面先认领：它是整块铺满的淡紫，牙口有偏粉偏红。"""
+
+    name = "shell"
+
+    def sense(self, look):
+        cfg = look.cfg
+        cols = look.cols("shell", cfg["shell_rows"]) & ~look.claimed
+        white = look.cols("cursor", cfg["cursor_rows"])
+        spans = []
+        for a, b in _merged(cols, np.zeros(look.w, dtype=bool), cfg["zone_gap"]):
+            if b - a >= cfg["shell_min"]:
+                look.hidden[a:b] = True
+                look.claimed[a:b] |= ~white[a:b]         # 贝壳里没有通高的白；有的话是游标正贴着它的边、或压在它上面，照认
+                spans.append((look.x0 + a, look.x0 + b))
+        return spans or None
+
+    def rule(self, state, limits):
+        limits.blocked.extend(state)
 
 
-def read_frame(frame, cfg, units=()):
-    """认一帧：圆圈、判定字、色区带，再让各技能单元认自己的东西。"""
+class Tornado(Unit):
+    """龙卷：条槽边框变红，游标变成红色细线、外面套一团半透明的白旋涡，回合里会变速。
+
+    旋涡盖住的地方色区读不出颜色（走到哪切到哪），红线在旋涡里也多半读不到。
+    认：边框变红只当开关（别的技能不变红；光看发白会被白牙、特效骗到），位置看色区带里那段发白的列。
+    做：那段列登记成挡住的——色区靠没被盖住的边补全、挨着它的边不算看得清；红线读不到（或读到了旋涡外面的红）时拿旋涡正中当游标。
+    变速不归它管，运动模型自己会重量。
+    """
+
+    name = "tornado"
+
+    def sense(self, look):
+        cfg = look.cfg
+        x0, y0, w, _ = cfg["band"]
+        top, inset = max(0, y0 - cfg["tornado_above"]), cfg["tornado_inset"]
+        box = look.frame[top:y0 - 1, x0 + inset:x0 + w - inset, :3]
+        if box.shape[0] < 1 or box.shape[1] < 1:
+            return None
+        if float(_inside(_hsv(box), cfg["colors"]["border_red"]).mean(axis=1).max()) < cfg["tornado_border"]:
+            return None
+        # 黄区自己的高光也发白，整列都黄的不算；被旋涡盖住的黄区已经褪了色，不在其内
+        # 墨团、牙口那几列不算（白牙也发白）；锁定的灰块不拦它——旋涡淡的那一圈压在灰块上也像灰
+        cols = look.cols("swirl", cfg["tornado_rows"]) & ~look.cols("yellow", cfg["solid_rows"]) & ~look.hidden
+        zone = _zone(cols, np.zeros(look.w, dtype=bool), cfg["tornado_gap"], cfg["tornado_min"])
+        if zone is None:
+            return []                    # 边框红了，旋涡还没出来（或命中后暂时没了）：在场，但没有要挡的列
+        a, b = zone
+        look.hidden[max(0, a - cfg["tornado_pad"]):b + cfg["tornado_pad"]] = True
+        return [(look.x0 + a, look.x0 + b)]
+
+    def fix(self, state, view):
+        for a, b in state:
+            mid = (a + b - 1) / 2.0
+            # 游标就在旋涡正中（实测差 0–6 px）：读到的红线离正中远的不是它（旋涡边上黄区的边、别处的红），拿正中顶替
+            if view.cursor is None or abs(view.cursor - mid) > max(8.0, (b - a) / 4.0):
+                view.cursor = mid
+                view.coarse = True
+
+
+UNITS = (Ink, Lock, Shell, Teeth, Tornado)
+
+
+def read_frame(frame, cfg, units=(), hold=None):
+    """认一帧：圆圈、判定字、色区带，再让各技能单元认自己的东西。hold 见 read_text。"""
     look = Look(frame, cfg)
     view = View()
     view.ring_share = ring_share(frame, cfg)
     view.ring = view.ring_share >= cfg["ring_share"]
-    view.text, view.text_share = read_text(look)
+    view.text, view.text_share = read_text(look, hold)
+    view.badge = look.badge
     if not look.ok:
         return view
     for unit in units:
@@ -332,8 +539,8 @@ def read_frame(frame, cfg, units=()):
             view.units[unit.name] = state
     _read_band(look, view)
     for unit in units:
-        if unit.name in view.units:
-            unit.fix(view.units[unit.name], view)
+        if unit.name in view.units and unit.fix(view.units[unit.name], view) is False:
+            del view.units[unit.name]
     return view
 
 
@@ -345,6 +552,11 @@ def _read_band(look, view):
     hidden = look.hidden.copy()
     lo, hi = cfg["cursor_width"]
     found = [r for r in _runs(white & ~look.claimed) if lo <= r[1] - r[0] <= hi]
+    if not found:
+        # 白的没有：条槽边框变红时游标是一根红色细线。只在折返范围里找——边框两头的竖边也是通高的红
+        red = look.cols("cursor_red", cfg["cursor_rows"]) & ~look.claimed
+        left, right = cfg["turn"][0] - x0 - 4, cfg["turn"][1] - x0 + 4
+        found = [r for r in _runs(red) if lo <= r[1] - r[0] <= hi and r[0] >= left and r[1] <= right]
     near = np.zeros(w, dtype=bool)                   # 游标和它的光晕
     for a, b in found:
         near[max(0, a - cfg["cursor_halo"]):b + cfg["cursor_halo"]] = True
@@ -364,21 +576,36 @@ def _read_band(look, view):
         yel = None
     yel_cols = np.zeros(w, dtype=bool)
     yel_near = np.zeros(w, dtype=bool)               # 黄区连同它两头的几列过渡色
+    yel_wide = np.zeros(w, dtype=bool)               # 黄区连同两头更宽的一圈：蓝区的边落在这里面，多半是钻到黄区底下了
     if yel:
         yel_cols[yel[0]:yel[1]] = True
         yel_near[max(0, yel[0] - cfg["zone_gap"]):yel[1] + cfg["zone_gap"]] = True
+        yel_wide[max(0, yel[0] - cfg["edge_yellow"] + 2):yel[1] + cfg["edge_yellow"] - 2] = True
         view.yellow = (x0 + yel[0], x0 + yel[1])
         view.yellow_clear = all(clear(*yel))
     blu = _zone(blue, hidden | yel_near, cfg["zone_gap"], cfg["zone_min"])
     if blu:
         view.blue = (x0 + blu[0], x0 + blu[1])
-        view.blue_clear = clear(blu[0], blu[1], yel_cols)   # 挨着黄区的那条边可能还压在黄区底下
+        # 黄区画在蓝区上面：蓝区的边收到黄区底下就看不见了，读数会停在黄区边上（差两三列），其实它还在往里走
+        view.blue_clear = clear(blu[0], blu[1], yel_wide)
 
     known = blue | yel_cols | near | hidden | look.claimed
     if blu:
         known[blu[0]:blu[1]] = True
     odd = _odd_columns(look, known)
     view.unknown = look.spans(odd, cfg["unknown_min"])
+    if view.unknown:                                 # 不明的东西（龙卷图标之类）压在色区边上：这条边读到的不一定是真的边
+        beside = np.zeros(w, dtype=bool)
+        for a, b in view.unknown:
+            beside[max(0, a - x0 - 3):b - x0 + 3] = True
+
+        def touched(edge):
+            return bool(beside[max(0, edge - 1):edge + 1].any())
+
+        if yel and (touched(yel[0]) or touched(yel[1])):
+            view.yellow_clear = False
+        if blu:
+            view.blue_clear = (view.blue_clear[0] and not touched(blu[0]), view.blue_clear[1] and not touched(blu[1]))
 
 
 def _crisp(look, zone, hidden):
@@ -430,7 +657,11 @@ class Delay:
             self.samples = (self.samples + [value])[-self.cfg["delay_keep"]:]
 
     def value(self):
-        return float(np.median(self.samples)) if self.samples else 0.5 * self.grab + self.cfg["tap_lag"]
+        if self.samples:
+            return float(np.median(self.samples))
+        if self.cfg["delay_start"] is not None:
+            return float(self.cfg["delay_start"])
+        return 0.5 * self.grab + self.cfg["tap_lag"]
 
     def spread(self):
         """delay 的抖动：样本偏离中位数的典型幅度。样本不到 3 个时按取帧耗时的三成——
@@ -448,7 +679,8 @@ class Carry:
         self.cfg = cfg
         self.speed = None
         self.speeds = []                 # 近几回合各自量到的速度
-        self.shrink = None               # 上一个量到的单边收缩速度（两条边里快的那条）
+        self.shrink = None               # 上一个量到的每边收缩速度
+        self.widths = []                 # 这条鱼各回合量到的「回合开始时蓝区多宽」（同一条鱼每回合一样）
         self.noise = cfg["cursor_noise"]
         self.reach = 0.3                 # 出手那一刻要往后推多久（delay 加取一帧的时间），由主循环每帧更新
         self.miss = cfg["cursor_noise"]  # 实测：往后推 reach 这么久的预测，到时候和看到的位置差多少像素
@@ -457,9 +689,12 @@ class Carry:
         if rnd.measured:
             self.speed = rnd.v
             self.speeds = (self.speeds + [rnd.v])[-5:]
-        rates = [r for r in rnd.rates() if r is not None]
-        if rates and max(rates) > 1.0:
-            self.shrink = max(rates)
+        rate = rnd.rate()
+        if rate is not None and rate > 1.0:
+            self.shrink = rate
+
+    def width0(self):
+        return float(np.median(self.widths)) if self.widths else None
 
     def speed_err(self):
         if len(self.speeds) >= 2:
@@ -495,6 +730,9 @@ class Choice:
     k: float = 0.0
     left: float | None = None            # 本回合还剩多久
     cold: bool = False                   # delay 还没实测够，按冷启动选的
+    margin_x: float = 0.0                # 这次用的余量倍数
+    margin_y: float = 0.0                # 黄区用的余量倍数
+    backed: bool = False                 # 黄区这一击靠的是「偏出去也还在蓝区里」：黄区里没留足两头的余量
 
 
 class Round:
@@ -506,6 +744,9 @@ class Round:
         self.span = hi - self.lo
         self.cur = []             # 最近几帧的 (时刻, 展开后的路程)
         self.hold = None          # 游标从哪个时刻起一直待在同一个位置：(时刻, 位置)
+        self.seen = None          # 上一次看见游标时它的位置与时刻（判它有没有一下子跳回出发点）
+        self.seen_t = None
+        self.drift = None         # 上一帧偏出模型的方向与那一帧的 (时刻, 路程)：连着两帧同向才算变速
         self.lost = None          # 对不上模型的那一帧，等下一帧重新定方向
         self.v = self.v_err = None
         self.measured = False     # 速度是本回合量的，还是沿用的
@@ -514,6 +755,10 @@ class Round:
         self.x_first = None
         self.edges = ([], [])     # 左、右边缘看得清时的 (时刻, x)
         self.blue = None          # 最近一次看到的 (时刻, 左, 右, 两边看不看得清)
+        self.mids = []            # 两条边都看得清的那些帧里蓝区的中点
+        self.mid = None           # 本回合蓝区的中点（它一个回合里不动）
+        self.whole = True         # 蓝区从回合开头一直在收、没断过（锁住过就不是了：不能再按起始宽度倒推）
+        self.sized = False        # 本回合的起始宽度记过没有
         self.yellow = None
         self.yellow_sure = False  # 黄区是不是完整看到过
         self.first_done = False   # 「开局到第一次稳能点中」记过没有
@@ -574,13 +819,15 @@ class Round:
             self.hold = None
             return None
         p = view.cursor - self.lo
-        if not self.cur:                 # 新回合头一帧：从出发点向右
+        self.seen, self.seen_t = p, t
+        same = 3.0 if view.coarse else 1.0
+        if not self.cur:                 # 新回合头一帧：先当它从出发点向右（第二帧再核方向）
             self.cur = [(t, p)]
             self.hold = (t, p)
             self.t_first, self.x_first = t, view.cursor
             return None
         v, v_err = self.speed()
-        if self.hold and abs(p - self.hold[1]) <= 1.0:
+        if self.hold and abs(p - self.hold[1]) <= same:
             # 位置和上一帧一模一样。取帧比游戏出画面还快时，同一帧画面会被取到两次：这种不拿来量；
             # 待够一阵、又不在折返处，才算游标停着
             reach = (v or 0.0) * (t - self.hold[0])
@@ -594,6 +841,9 @@ class Round:
             self.cur.append((t, p))
             self._refit()
             return None
+        if len(self.cur) == 1 and not self.measured and p < self.cur[0][1] - 1.0 and self.cur[0][1] < self.span:
+            # 回合才第二帧，游标却比头一帧靠左：它正往左走，这个回合是半路上重开的（不是真从出发点开始）。把头一帧改记到回程上，接着量
+            self.cur = [(self.cur[0][0], 2 * self.span - self.cur[0][1])]
         last_t, last_s = self.cur[-1]
         guess = self._path(t)
         n = int(guess // self.span)
@@ -607,23 +857,48 @@ class Round:
                 self.cur = [(self.lost[0], self.lost[1] if going_right else 2 * self.span - self.lost[1]),
                             (t, p if going_right else 2 * self.span - p)]
                 self.lost = None
+                self._forget()
                 self._refit()
             else:
                 self.lost = (t, p)
             return None
         self.lost = None
         if self.measured and len(self.cur) >= 2:
-            self._check(t, s)
-            if abs(s - guess) > 3.0 * self.carry.noise + v_err * (t - last_t):
-                self.cur = self.cur[-1:]         # 偏得超出了抖动能解释的范围：中途变速了，只留最近一帧接着量
-                self.past = []
+            rough = self.cfg["coarse_err"] if view.coarse else 0.0     # 估出来的位置本来就差几个像素：不拿它学抖动，判变速也放宽
+            if not view.coarse:
+                self._check(t, s)
+            if abs(s - guess) > max(3.0 * self.carry.noise, self.cfg["drift_min"]) + rough + v_err * (t - last_t):
+                # 偏得超出了抖动能解释的范围。单独一帧不算（多半是这一帧取到的画面时刻不对），先不拿来量；
+                # 连着两帧朝同一边偏出去才是中途变速：丢掉旧帧，从这两帧重新量
+                side = 1 if s > guess else -1
+                if self.drift and self.drift[0] == side:
+                    self.cur, self.past, self.drift = [self.drift[1]], [], None
+                    self._forget()
+                else:
+                    self.drift = (side, (t, s))
+                    return None
             else:
+                self.drift = None
                 # 这一帧离预测差多少，里面既有这一帧自己的误差，也有拟合外推的误差；折回单帧的误差再记
-                _, tm, _, spread = _line(self.cur)
-                self.carry.learn((s - guess) / np.sqrt(1.0 + 1.0 / len(self.cur) + (t - tm) ** 2 / spread))
+                if not view.coarse:
+                    _, tm, _, spread = _line(self.cur)
+                    self.carry.learn((s - guess) / np.sqrt(1.0 + 1.0 / len(self.cur) + (t - tm) ** 2 / spread))
         self.cur.append((t, s))
         self._refit()
         return None
+
+    def rested(self, view, t):
+        """游标到这一帧为止已经在原地待了多久（秒）。这一帧读不到它、它挪了窝、或者正在折返处，都算 0。"""
+        if view.cursor is None or self.hold is None:
+            return 0.0
+        p = view.cursor - self.lo
+        if abs(p - self.hold[1]) > (3.0 if view.coarse else 1.0):
+            return 0.0
+        v = self.speed()[0]
+        reach = (v or 0.0) * (t - self.hold[0])
+        if v is not None and (p < reach or self.span - p < reach):
+            return 0.0
+        return t - self.hold[0]
 
     def _check(self, t, s):
         """reach 秒前拟合的那条线，推到现在该在 s 附近：差多少记下来，余量按它定。"""
@@ -633,6 +908,14 @@ class Round:
         if old:
             _, tm, sm, v = min(old, key=lambda one: abs(t - one[0] - reach))
             self.carry.check(s - (sm + v * (t - tm)))
+
+    def _forget(self):
+        """丢掉旧帧重新量的时候，旧的速度也一并作废，先用上一回合留下的顶着。
+        不然两帧隔得太近、一时拟合不出新的（安卓两帧才 19 毫秒），错的旧速度会一直留着，后面每一帧都对不上、又被丢掉。"""
+        if self.carry.speed is None:     # 连上一回合的都没有（任务头一个回合）：旧的再不准也先留着
+            return
+        self.v = self.v_err = None
+        self.measured = False
 
     def _refit(self):
         cfg = self.cfg
@@ -661,10 +944,20 @@ class Round:
     # —— 色区 ——
     def _zones(self, view, t):
         if view.blue:
+            if self.blue and t - self.blue[0] > self.cfg["zone_lost"]:
+                self.edges = ([], [])    # 蓝区有一阵没读到（锁住时它不收）：之前量的边不能再往后推。中点不受影响
+                self.whole = False
             self.blue = (t, view.blue[0], view.blue[1], view.blue_clear)
             for side in (0, 1):
                 if view.blue_clear[side]:
                     self.edges[side].append((t, view.blue[side]))
+            if all(view.blue_clear):
+                self.mids.append((view.blue[0] + view.blue[1]) / 2.0)
+                self.mid = float(np.median(self.mids))
+                rate, begun = self.rate(), self.start_time()
+                if not self.sized and self.whole and rate is not None and begun is not None and self.speed()[0] is not None:
+                    self.sized = True    # 折回回合开始那一刻有多宽：留给这条鱼后面的回合用
+                    self.carry.widths.append((view.blue[1] - view.blue[0]) + 2.0 * rate * max(0.0, t - begun))
         if view.yellow and (view.yellow_clear or not self.yellow_sure):
             self.yellow, self.yellow_sure = view.yellow, view.yellow_clear
 
@@ -681,23 +974,62 @@ class Round:
         fits = [self._fit_edge(0), self._fit_edge(1)]
         return [f[0] if f else None for f in fits]
 
+    def middle(self):
+        """蓝区的中点。本回合两条边同时看清过就有；没有的话（一条边从头就钻在黄区底下），
+        拿这条鱼的起始宽度和看得清的那条边倒推：回合开始时一样宽、两边同速收，半宽是算得出来的。"""
+        if self.mid is not None:
+            return self.mid
+        width, rate, begun = self.carry.width0(), self.rate(), self.start_time()
+        if width is None or rate is None or begun is None or not self.whole:
+            return None
+        for side, sign in ((0, 1.0), (1, -1.0)):
+            if self.edges[side]:
+                t, x = self.edges[side][-1]
+                return x + sign * max(0.0, width / 2.0 - rate * (t - begun))
+        return None
+
+    def rate(self):
+        """每边每秒往里收多少。蓝区绕着一个不动的中点、两边一样快地收（看着不动的那条边是钻到黄区底下了），
+        所以两条边量到的是同一个数：都量到了取平均，两个差得多时信和上一回合接近的那个；都量不出来用上一回合的。"""
+        fits = [f[0] for f in (self._fit_edge(0), self._fit_edge(1)) if f]
+        last = self.carry.shrink
+        if len(fits) == 2 and last is not None and abs(fits[0] - fits[1]) > 0.3 * max(fits):
+            return min(fits, key=lambda f: abs(f - last))
+        if fits:
+            return float(sum(fits) / len(fits))
+        return last
+
     def edges_at(self, ts):
-        """两条边在 ts 时刻的位置（数组）。量不出速度的边沿用上一个值；连沿用的都没有就返回 None。"""
+        """两条边在 ts 时刻的位置（数组）；连收的速度都没有就返回 None。
+
+        看得清过的边：从它自己最近的读数按收的速度往后推。
+        一直没看清的边（被挡着、钻在黄区底下）：中点定下来了就取另一条边的镜像；中点也没有，只好按最近读到的样子推（偏窄，偏保守）。
+        """
         if not self.blue:
             return None
-        fits = [self._fit_edge(0), self._fit_edge(1)]
-        known = [f[0] for f in fits if f] + ([self.carry.shrink] if self.carry.shrink is not None else [])
-        spare = max(known) if known else None        # 哪条边会动事先不知道：量不出来的都当会动，取见过的最快的
+        rate = self.rate()
+        if rate is None:
+            return None
         t_seen, left, right, _ = self.blue
+        fits = [self._fit_edge(0), self._fit_edge(1)]
         out = []
-        for side, pos, sign in ((0, left, 1.0), (1, right, -1.0)):
+        for side, sign in ((0, 1.0), (1, -1.0)):
             if fits[side]:
-                rate, tm, xm = fits[side]
-                out.append(xm + sign * rate * (ts - tm))
-            elif spare is not None:
-                out.append(pos + sign * spare * (ts - t_seen))
+                tm, xm = fits[side][1], fits[side][2]
+            elif self.edges[side]:
+                tm, xm = self.edges[side][-1]
             else:
-                return None
+                out.append(None)
+                continue
+            out.append(xm + sign * rate * (ts - tm))
+        mid = self.middle()
+        for side, pos, sign in ((0, left, 1.0), (1, right, -1.0)):
+            if out[side] is None:
+                other = out[1 - side]
+                if other is not None and mid is not None:
+                    out[side] = 2.0 * mid - other
+                else:
+                    out[side] = pos + sign * rate * (ts - t_seen)
         return out
 
     def fail_time(self, now):
@@ -711,8 +1043,19 @@ class Round:
             return None
         return now + max(0.0, width) / closing + self.cfg["fail_lag"]
 
-    def changed(self, view, t):
-        """不靠判定字的兜底：这一帧是不是已经换了回合（色区换了位置，或游标跳回了出发点）。"""
+    def restarted(self, view, stop_x):
+        """命中后的停顿里：这一帧是不是新回合已经开始了。只认两样——色区换了位置，或者游标回到了出发点一带
+        （比停住的位置靠左、离左端不远）。「游标离开了停住的位置」不算：停着的游标偶尔会被读偏（特效、牙口的白牙），
+        12-09 两次因此把停顿当成结束、按旧回合的色区出了手。"""
+        if self.changed(view, cursor=False):
+            return True
+        return (view.cursor is not None and view.cursor < stop_x - 6.0
+                and view.cursor - self.lo <= self.cfg["jump_back"])
+
+    def changed(self, view, t=None, cursor=True):
+        """不靠判定字的兜底：这一帧是不是已经换了回合（色区换了位置，或游标跳回了出发点）。
+        cursor=False 时不看游标——命中后的停顿里游标是停着的，只看色区。
+        t：这一帧的时刻。游标被挡住一阵再出现时，这段时间里它本来就在走，要从「往回跳了多少」里扣掉。"""
         if view.yellow and view.yellow_clear and self.yellow_sure:
             if abs(view.yellow[0] - self.yellow[0]) > 8 or abs(view.yellow[1] - self.yellow[1]) > 8:
                 return True
@@ -722,10 +1065,12 @@ class Round:
                 return True
             if clear[1] and view.blue_clear[1] and view.blue[1] > right + 8:
                 return True
-        if view.cursor is not None and self.ready() and self.frames >= 2:
-            v = self.speed()[0]
-            near_start = view.cursor <= self.lo + v * 0.3
-            if near_start and abs(view.cursor - float(self.where(t))) > 60:
+        if cursor and view.cursor is not None and self.seen is not None:
+            p = view.cursor - self.lo        # 和上一次看见的位置比，而不是和模型比：游标停着的时候模型还在往前推
+            walked = 0.0                     # 上次看见到现在，它自己能走出多远（中间被牙口、图标挡住的时候）
+            if t is not None and self.seen_t is not None and self.speed()[0] is not None:
+                walked = self.speed()[0] * max(0.0, t - self.seen_t)
+            if self.seen - p > self.cfg["jump_back"] + walked and p < 0.5 * self.cfg["jump_back"]:
                 return True
         return False
 
@@ -752,7 +1097,12 @@ class Round:
             return out
         ts = np.arange(start, end, 0.004)
         x = self.lo + _fold(self._path(ts), self.span)
-        margin = cfg["margin"] * self.unsure(ts, 0.0 if cold else spread, reach)
+        out.margin_x = cfg["margin"] if limits.margin is None else limits.margin
+        unsure = self.unsure(ts, 0.0 if cold else spread, reach)
+        margin = out.margin_x * unsure
+        # 黄区自己的余量：单元临时改了倍数就跟它；否则用黄区专用的倍数（不比蓝区的大）
+        out.margin_y = out.margin_x if limits.margin is not None or limits.margin_yellow is None else min(out.margin_x, limits.margin_yellow)
+        margin_y = out.margin_y * unsure
         free = np.ones(len(ts), dtype=bool)
         for a, b in limits.blocked:
             free &= (x <= a - margin) | (x >= b + margin)
@@ -784,10 +1134,22 @@ class Round:
         yel_in = yel_fit = None
         if yellow and not cold:
             yel_in = (x >= yellow[0]) & (x <= yellow[1])
-            yel_fit = (x >= yellow[0] + margin) & (x <= yellow[1] - margin)
+            yel_fit = (x >= yellow[0] + margin_y) & (x <= yellow[1] - margin_y)
 
         ib, out.miss_blue = first(blue_in, blue_fit)
         iy, out.miss_yellow = first(yel_in, yel_fit)
+        if iy is None and yel_in is not None and edges is not None:
+            # 黄区里留不出两头的余量。但它外面挨着蓝区的那一头，偏出去也只是 HIT、不会点空：那一头不用留。
+            # 两头都挨着蓝区就瞄黄区正中；只有一头挨着，就在「另一头留足余量」的那一段里瞄正中
+            # （left、right 是蓝区连上贴着它的黄区之后的两头。黄区的这一头要真在这一整段里面、离段的那一头还有余量，才算挨着蓝区）
+            lo = np.where(alive & (left + margin <= yellow[0]) & (yellow[0] <= right), yellow[0], yellow[0] + margin_y)
+            hi = np.where(alive & (right - margin >= yellow[1]) & (yellow[1] >= left), yellow[1], yellow[1] - margin_y)
+            ok = yel_in & (x >= lo) & (x <= hi) & free
+            if ok.any():
+                iy = int(np.argmax(ok))
+                stop = iy + int(np.argmin(ok[iy:])) if not ok[iy:].all() else len(ok)
+                iy += int(np.argmin(np.abs(x - (lo + hi) / 2.0)[iy:stop]))
+                out.miss_yellow, out.backed = None, True
         if cold and ib is not None:      # 头一趟经过蓝区的那一段里，取离两边最远的那一刻
             ok = blue_fit & free
             stop = ib + int(np.argmin(ok[ib:])) if not ok[ib:].all() else len(ok)
@@ -795,7 +1157,7 @@ class Round:
         if ib is not None:
             out.t_blue, out.margin_blue, out.width_blue = float(ts[ib]), float(margin[ib]), float(width[ib])
         if iy is not None:
-            out.t_yellow, out.margin_yellow, out.width_yellow = float(ts[iy]), float(margin[iy]), float(yellow[1] - yellow[0])
+            out.t_yellow, out.margin_yellow, out.width_yellow = float(ts[iy]), float(margin_y[iy]), float(yellow[1] - yellow[0])
 
         if ib is None and iy is None:
             return out
@@ -832,6 +1194,10 @@ class Operator:
         self.pauses = []          # 近几次量到的「命中后停顿」
         self.firsts = []          # 近几回合「开局到第一次稳能点中」
         self.idle = 0             # 连着几个回合因为余量留不出而没出手
+        self.badge_seen = None    # 最近一次认到警示牌：(列区间, 时刻)
+        self.loose_at = None      # 最近一次有技能单元放宽余量倍数的时刻；隔 1 秒以上再放宽算新的一段
+        self.loose_misses = 0     # 这一段里放宽之后落空了几次
+        self.yellow_misses = 0    # 这条鱼瞄黄区点空了几次：够多就不再给黄区单独放宽
         self.returns = 0          # 这条鱼已经从收场链回来过几次
 
     def cycle(self):
@@ -842,13 +1208,30 @@ class Operator:
     def pause(self):
         return min([self.cfg["hit_pause"]] + self.pauses)
 
+    def loosened(self, limits, t):
+        """这一帧有没有技能单元把余量倍数放宽（锁定时只剩黄区可打）。同一段里落空够多次就收回，恢复平时的倍数；
+        隔 1 秒以上再放宽算新的一段，次数重新数。"""
+        if limits.margin is None or limits.margin >= self.cfg["margin"]:
+            return False
+        if self.loose_at is None or t - self.loose_at > 1.0:
+            self.loose_misses = 0
+        self.loose_at = t
+        if self.loose_misses >= self.cfg["loose_misses"]:
+            limits.margin = None
+            return False
+        return True
+
     def play(self, io, resumed=False):
         """resumed：这次是收场链认到「判定条还在」又回来的，不是新的一条鱼。"""
         cfg = self.cfg
         begin = io.now()
         self.returns = self.returns + 1 if resumed else 0
+        if not resumed:
+            self.carry.widths = []       # 蓝区起始多宽是这条鱼自己的，换了鱼重新量
+            self.yellow_misses = 0
+        self.badge_seen = None
         stats = {"frames": 0, "rounds": 0, "taps": 0, "hit": 0, "crit": 0, "miss": 0, "fail": 0, "no_text": 0,
-                 "ok": 0, "near": 0, "bad": 0}
+                 "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0}
         rnd = click = pause = shown = last_text = ring_lost_at = None
         ring_seen, ring_gone = False, 0
         last_image = begin
@@ -865,6 +1248,9 @@ class Operator:
                    "ring_lost": _r(None if ring_lost_at is None else ring_lost_at - begin),
                    "last_text": last_text, "delay": _r(self.delay.value(), 4), "delay_spread": _r(self.delay.spread(), 4),
                    "cycle": _r(self.cycle())}
+            if click:                                # 最后一击还没见分晓判定条就没了：留痕里也给它一行，免得出手和结果对不上数
+                queue.append({"k": "res", "got": _r(io.now() - begin, 4), "text": None, "zone": click["zone"], "verdict": None,
+                              "aim_x": _r(click["x"], 1), "by": "end"})
             queue.append({"k": "end", **out})
             return out
 
@@ -877,6 +1263,12 @@ class Operator:
             if t - sampled.get(why, -9.0) >= cfg["sample_gap"]:
                 sampled[why] = t
                 io.sample(img, why)
+
+        def keep_shot(one):
+            """这一击出手前的那帧还攥着没留（只留没打对的那种设法）：现在留下。"""
+            if one.get("shot"):
+                io.sample(one["shot"][0], "tap", one["shot"][1])
+                one["shot"] = None
 
         def new_round():
             nonlocal rnd
@@ -908,7 +1300,10 @@ class Operator:
             last_image = t
             self.delay.grab += 0.3 * ((t - t_req) - self.delay.grab)
             grab_cost = self.delay.grab
-            view = read_frame(img, cfg, self.units)
+            hold = self.badge_seen[0] if self.badge_seen and t - self.badge_seen[1] <= cfg["badge_hold"] else None
+            view = read_frame(img, cfg, self.units, hold)
+            if view.badge:
+                self.badge_seen = (view.badge, t)
             stats["frames"] += 1
             if cfg["watch"]:
                 sample(img, "watch", t)              # 只看不点：隔一阵留一张整帧，定位置与颜色用
@@ -919,6 +1314,10 @@ class Operator:
                 line["units"] = view.units
             if view.unknown:
                 line["odd"] = view.unknown
+            if view.badge:
+                line["badge"] = view.badge
+            elif hold:
+                line["badge_held"] = hold
             event = view.text if view.text != shown else None    # 字刚出现、或换了一种字，才算一次
             shown = view.text
             if view.text:
@@ -935,14 +1334,24 @@ class Operator:
                     ring_gone += 1
                     if ring_gone == 1:
                         ring_lost_at = t
-                    if ring_gone >= cfg["end_frames"]:
+                    if ring_gone >= cfg["end_frames"] and t - ring_lost_at >= cfg["end_seconds"]:
                         return done("ended")
                     if not view.bar:
                         continue
 
+                # 出手之后游标停住了没有。打中才会停：没打中它接着走，FAIL 它回左端。判定字被挡住、认错的时候拿它当辅助
+                stop_kind = None
+                if click and rnd is not None and rnd.rested(view, t) >= cfg["stop_time"]:
+                    stop_kind = "crit" if rnd.yellow and rnd.yellow[0] <= view.cursor <= rnd.yellow[1] else "hit"
+                if event in ("fail", "miss") and (pause or stop_kind):
+                    line["text_off"] = event         # 游标明明停着：这个字不认（淡出的 HIT 丢了光晕像 MISS，旁边沾点红像 FAIL）
+                    sample(img, "text_off", t)
+                    event = None
                 if event == "fail":
                     stats["fail"] += 1
+                    sample(img, "fail", t)           # FAIL 不常见、又容易被别的红色骗到：认成 FAIL 的那一帧留着，事后能看
                     if click:                        # 这一击还没见分晓回合就结束了
+                        keep_shot(click)
                         queue.append({"k": "res", "got": line["got"], "text": "fail", "zone": click["zone"],
                                       "verdict": None, "aim_x": _r(click["x"], 1)})
                         click = None
@@ -950,8 +1359,8 @@ class Operator:
                 # —— 命中后的停顿：等游标挪窝或色区换位置 ——
                 fed = False
                 if pause:
-                    still = view.cursor is None or abs(view.cursor - pause["x"]) <= 6
-                    if still and not rnd.changed(view, t) and event != "fail" and t - pause["t"] < 3.0:
+                    # 停顿里只有两样算新回合开始了：游标回到了出发点一带，或者色区换了位置。判定字和模型都不看
+                    if not rnd.restarted(view, pause["x"]) and t - pause["t"] < 3.0:
                         line["wait"] = "pause"
                         continue
                     stop_t, pause = pause["t"], None
@@ -967,6 +1376,11 @@ class Operator:
 
                 # —— 上一击的结果：只看判定字 ——
                 if click:
+                    by_stop = stop_kind is not None and event not in ("hit", "crit")
+                    if by_stop:
+                        # 没见到字（被警示牌挡住了，或者认错了），但游标停住了：按打中算。停在黄区里是 CRITICAL，否则是 HIT
+                        event = stop_kind
+                        stats["by_stop"] += 1
                     if event in ("hit", "crit"):
                         # 字出现的这一帧游标已经停住：它停的位置在模型上对应的时刻就是落点时刻
                         x = view.cursor if view.cursor is not None else click["x"]
@@ -978,27 +1392,51 @@ class Operator:
                         verdict = VERDICT[(click["zone"], event)]
                         stats[event] += 1
                         stats[verdict] += 1
-                        if cfg["keep_taps"]:
+                        if cfg["keep_taps"] and (cfg["keep_taps"] != "bad" or verdict != "ok"):
+                            keep_shot(click)
                             io.sample(img, "res", {"text": event, "verdict": verdict, "x": x, "aim_x": click["x"]})
                         queue.append({"k": "res", "got": line["got"], "text": event, "zone": click["zone"],
                                       "verdict": verdict, "x": _r(x, 1), "aim_x": _r(click["x"], 1),
-                                      "delay": _r(measured, 4), "used": trusted})
+                                      "delay": _r(measured, 4), "used": trusted, **({"by": "stop"} if by_stop else {})})
                         click, pause = None, {"t": stop_t, "x": x}
                         line["wait"] = "pause"
                         io.sleep_until(stop_t + self.pause() - grab_cost)   # 下一帧正好落在新回合开头
                         continue
-                    if event == "miss":
-                        stats["miss"] += 1
-                        stats["bad"] += 1
+                    # 字说 MISS：先别信。负载高时结果帧来得晚，HIT 的光晕已经淡了，读出来就是 MISS（12-10 一轮 24 次里 22 次是这样）。
+                    # 打中了游标会停、没打中它接着走：记下这一帧游标在哪，等它挪了窝才算真点空；停住了由上面「按停住算」接手
+                    doubt = click.get("doubt")
+                    if event == "miss" and doubt is None and view.cursor is not None:
+                        click["doubt"] = doubt = (t, view.cursor)
+                        line["text_wait"] = "miss"
+                        missed = False
+                    elif doubt is not None:
+                        missed = (view.cursor is not None and abs(view.cursor - doubt[1]) > 3.0) or t - doubt[0] > cfg["doubt_wait"]
+                    else:
+                        missed = event == "miss"
+                    if missed:
+                        # 瞄的是蓝区、字出来时蓝区锁着：点在灰块上了，游戏出的是「BLOCK」（白字、没有光晕，和 MISS 分不开）。
+                        # 这是出手后才锁上的，不算打错
+                        barred = [s for name in ("teeth", "shell") for s in view.units.get(name, [])] + list(view.unknown)
+                        near = cfg["block_near"]
+                        on_bar = any(a - near <= click["x"] <= b + near for a, b in barred)   # 落点挨着牙口、贝壳：点在它上面了，出的也是 BLOCK
+                        said, verdict = ("block", None) if on_bar or (click["zone"] == "blue" and "lock" in view.units) else ("miss", "bad")
+                        stats[said] += 1
+                        if verdict:
+                            stats[verdict] += 1
+                        self.loose_misses += bool(click["loose"])
+                        self.yellow_misses += click["zone"] == "yellow" and said == "miss"
                         if cfg["keep_taps"]:
-                            io.sample(img, "res", {"text": "miss", "verdict": "bad", "aim_x": click["x"]})
-                        queue.append({"k": "res", "got": line["got"], "text": "miss", "zone": click["zone"],
-                                      "verdict": "bad", "aim_x": _r(click["x"], 1)})
+                            keep_shot(click)
+                            io.sample(img, "res", {"text": said, "verdict": verdict, "aim_x": click["x"]})
+                        queue.append({"k": "res", "got": line["got"], "text": said, "zone": click["zone"],
+                                      "verdict": verdict, "aim_x": _r(click["x"], 1)})
                         click = None
-                    elif t > click["until"]:
+                    elif doubt is None and t > click["until"]:
                         stats["no_text"] += 1
                         queue.append({"k": "res", "got": line["got"], "text": None, "zone": click["zone"],
                                       "verdict": None, "aim_x": _r(click["x"], 1)})
+                        self.loose_misses += bool(click["loose"])
+                        keep_shot(click)
                         io.sample(img, "no_text")
                         click = None
                     else:
@@ -1014,9 +1452,13 @@ class Operator:
                 if not fed and rnd.add(view, t) == "still":
                     line["wait"] = "still"
                     continue
+                if rnd.frames == 1 and cfg["keep_taps"] == "all":
+                    io.sample(img, "round")          # 每回合头一帧：这一回合色区怎么摆的。事后看「该打黄区没打」「没来得及出手」用
                 v, v_err = rnd.speed()
                 line.update({"rnd": stats["rounds"], "n": rnd.frames, "v": _r(v, 1), "ve": _r(v_err, 1),
-                             "meas": rnd.measured, "shrink": [_r(r, 1) for r in rnd.rates()], "lost": bool(rnd.lost),
+                             "meas": rnd.measured, "shrink": [_r(r, 1) for r in rnd.rates()], "mid": _r(rnd.middle(), 1),
+                             "w0": _r(self.carry.width0(), 1),
+                             "lost": bool(rnd.lost),
                              "miss": _r(self.carry.miss, 1)})
 
                 # —— 技能单元加条件 ——
@@ -1027,6 +1469,9 @@ class Operator:
                         unit.rule(view.units[unit.name], limits)
                         taken = unit.act(view.units[unit.name], io) or taken
                 limits.blocked.extend(view.unknown)
+                if cfg["margin_yellow"] is not None and self.yellow_misses < cfg["loose_misses"]:
+                    limits.margin_yellow = cfg["margin_yellow"]
+                loose = self.loosened(limits, t)
                 if view.units or view.unknown:
                     sample(img, "skill", t)
                 if taken:
@@ -1041,7 +1486,8 @@ class Operator:
                                   reach=delay + grab_cost + cfg["commit_slack"] + cfg["act_lead"], cold=cold)
                 rnd.starved = rnd.starved or "no_margin" in (pick.miss_blue, pick.miss_yellow)
                 soonest = [c for c in (pick.t_blue, pick.t_yellow) if c is not None]
-                if soonest and not rnd.first_done and rnd.start_time() is not None:
+                # 冷启动时瞄的是蓝区正中、不是最早能点中的那一刻，算进来会把回合周期估大
+                if soonest and not cold and not rnd.first_done and rnd.start_time() is not None:
                     rnd.first_done = True
                     self.firsts = (self.firsts + [max(0.0, min(soonest) - rnd.start_time())])[-cfg["cycle_keep"]:]
                 submit = None if pick.t is None else pick.t - delay
@@ -1055,15 +1501,22 @@ class Operator:
                               "m_blue": _r(pick.margin_blue, 1), "m_yel": _r(pick.margin_yellow, 1),
                               "w_blue": _r(pick.width_blue, 1), "w_yel": _r(pick.width_yellow, 1),
                               "cycle": _r(pick.cycle), "k_cycles": pick.k, "left": _r(pick.left), "cold": pick.cold,
-                              "delay": _r(delay, 4), "spread": _r(spread, 4), "blocked": limits.blocked or None})
+                              "delay": _r(delay, 4), "spread": _r(spread, 4), "blocked": limits.blocked or None,
+                              **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
+                              **({"margin_y": pick.margin_y} if pick.margin_y != pick.margin_x else {}),
+                              **({"margin_x": pick.margin_x} if loose else {})})
                 if then != "tap":
                     continue
                 io.sleep_until(submit)
                 if io.stopping():
                     return done("stopped")
+                shot = None
                 if cfg["keep_taps"]:
-                    io.sample(img, "tap", {"x": pick.x, "zone": pick.zone, "why": pick.why, "blue": view.blue,
-                                           "yellow": view.yellow, "cursor": view.cursor})
+                    shot = (img, {"x": pick.x, "zone": pick.zone, "why": pick.why, "blue": view.blue,
+                                  "yellow": view.yellow, "cursor": view.cursor})
+                    if cfg["keep_taps"] != "bad":
+                        io.sample(img, "tap", shot[1])
+                        shot = None                      # 已经留了；"bad" 时先攥着，等结果出来不对再留
                 t_submit, t_done, ok = io.tap()
                 stats["taps"] += 1
                 rnd.tapped = True
@@ -1071,7 +1524,7 @@ class Operator:
                 queue.append({"k": "tap", "submit": _r(t_submit - begin, 4), "done": _r(t_done - begin, 4),
                               "ok": bool(ok), "zone": pick.zone, "aim": _r(aim - begin, 4), "x": _r(pick.x, 1)})
                 if ok:
-                    click = {"submit": t_submit, "aim": aim, "zone": pick.zone, "x": pick.x,
+                    click = {"submit": t_submit, "aim": aim, "zone": pick.zone, "x": pick.x, "loose": loose, "shot": shot,
                              "until": aim + cfg["text_wait"] * spread + cfg["text_for"] + grab_cost}
                     # 判定字只停留一小会儿：让下一帧正好在它停留的正中间返回，别让两帧一前一后把它夹过去。
                     # 冷启动时 delay 不准、算不出「正中间」：一帧接一帧地取，并且隔一击错开半个字长，免得每次都夹过去

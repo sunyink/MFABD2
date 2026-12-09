@@ -128,5 +128,236 @@
         },
         "post_delay": 0,
         "rate_limit": 0
+    },
+    "test_fishing_loop": {
+        "desc": "钓鱼截图操作器测试入口·连着钓：在钓点的待机画面启动，一竿接一竿，最多 30 竿，中途可手动停止。整段是一个任务，只有头一条鱼是冷启动，后面接着用前面量到的 delay 等数据。每条鱼写留痕 debug/custom.log.fishing_operator.jsonl.log，日志里报一行结果；不出调试图（连着钓出图太多、还拖慢下一竿，要看图用 test_fishing_play 跑单条），样本小图只留技能、FAIL 和没打对的那几击。本节点是分派口：判定条还在就回操作器；看到抛竿键就抛下一竿；都不是就点一下屏幕中间（跳上鱼动画、关收获或升级弹窗）再回来看。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "rate_limit": 300,
+        "next": [
+            "test_fishing_loop_back",
+            "test_fishing_loop_cast",
+            "test_fishing_loop_done",
+            "test_fishing_loop_tap"
+        ],
+        "focus": "测试钓鱼操作器：连着钓"
+    },
+    "test_fishing_loop_back": {
+        "desc": "判定条还在（借倒计时圆圈的两个颜色识别）：操作器提前返回了，回去接着打。同一条鱼回去超过两次，操作器自己会放弃。",
+        "recognition": "Or",
+        "any_of": [
+            "Detect_CountDown_Green",
+            "Detect_CountDown_Red"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "resumed": true,
+            "keep": "all"
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ]
+    },
+    "test_fishing_loop_cast": {
+        "desc": "待机画面（借 Fishing_Already_Setsail 认抛竿键上的鱼钩）：抛一竿，最多 30 竿。抛法由 FishingCast 定：默认轻点；从 test_fishing_loop_charge 进来的蓄满再松。等咬钩多久、多久查一次都由本节点管（timeout、rate_limit 管的是本节点 next 列表）：每 300 毫秒查一次，30 秒没咬钩就结束。",
+        "max_hit": 30,
+        "recognition": "And",
+        "all_of": [
+            "Fishing_Already_Setsail"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingCast",
+        "post_delay": 0,
+        "timeout": 30000,
+        "rate_limit": 300,
+        "next": [
+            "test_fishing_loop_bite",
+            "test_fishing_loop_full",
+            "test_fishing_loop_void"
+        ]
+    },
+    "test_fishing_loop_bite": {
+        "desc": "等咬钩：借 Detect_Took_Bait 的识别，认到就点抛竿键提竿。等多久、多久查一次由上一个节点 test_fishing_loop_cast 管。",
+        "recognition": "And",
+        "all_of": [
+            "Detect_Took_Bait"
+        ],
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            1130,
+            570
+        ],
+        "post_delay": 0,
+        "next": [
+            "test_fishing_loop_run"
+        ]
+    },
+    "test_fishing_loop_run": {
+        "desc": "打一条鱼。keep=all：每一击的出手帧、结果帧和每个回合的头一帧都存成条带小图（debug/fishing_operator/，一张约 76 KB，30 条鱼约 180 张、13 MB），一条鱼打完才写盘、不拖出手。嫌多就把 keep 改成 bad（只留没打对的）。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "keep": "all"
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ]
+    },
+    "test_fishing_loop_done": {
+        "desc": "30 竿抛完、又回到待机画面：结束。",
+        "recognition": "And",
+        "all_of": [
+            "Fishing_Already_Setsail"
+        ],
+        "pre_delay": 0,
+        "action": "StopTask",
+        "post_delay": 0,
+        "focus": "测试钓鱼操作器：30 竿钓完"
+    },
+    "test_fishing_loop_tap": {
+        "desc": "兜底：既没有判定条也没有抛竿键（上鱼动画、收获弹窗、升级弹窗），点一下屏幕中间，再回分派口看。最多 400 下。",
+        "max_hit": 400,
+        "pre_delay": 0,
+        "action": "Click",
+        "target": [
+            640,
+            360
+        ],
+        "post_delay": 0,
+        "rate_limit": 600,
+        "next": [
+            "test_fishing_loop"
+        ]
+    },
+    "test_fishing_loop_ab": {
+        "desc": "钓鱼截图操作器测试入口·连着钓并轮换对比：先登记对比计划，再进 test_fishing_loop 照常连着钓。这里登记的是牙口在场时的 k——0（哪个区先到打哪个）与 null（不改 k、照常打）一条鱼换一次；要比别的参数就改 plan。每条鱼用的是哪一种记在留痕那条鱼的 arm 里，日志里每条鱼的那行末尾也带着。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "teeth_k": [
+                    0.0,
+                    null
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼操作器：连着钓（牙口 k 轮换对比）"
+    },
+    "test_fishing_loop_full": {
+        "desc": "背包满了：抛竿时屏幕上方跳出一行「背包已满，请清理背包。」（繁体客户端是「背包已滿」），竿抛不出去。认到就结束，不用干等 30 秒。位置是安卓 12-09 夜里烟波湖的截图上量的：字居中，x 544–736、y 160–178。",
+        "recognition": "OCR",
+        "roi": [
+            440,
+            150,
+            400,
+            40
+        ],
+        "expected": [
+            "背包已"
+        ],
+        "pre_delay": 0,
+        "action": "StopTask",
+        "post_delay": 0,
+        "focus": "测试钓鱼操作器：背包满了，停下"
+    },
+    "test_fishing_loop_ab_margin": {
+        "desc": "钓鱼截图操作器测试入口·连着钓并轮换对比余量倍数：2（现在的值）与 1.5 一条鱼换一次，再进 test_fishing_loop 照常连着钓。看的是瞄黄区的那些击：出 HIT（偏）和 MISS（错）有没有变多、黄区窄的鱼上能不能多打出几击。每条鱼用的哪个值记在留痕那条鱼的 arm 里。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "margin": [
+                    2.0,
+                    1.5
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼操作器：连着钓（余量倍数 2 对 1.5）"
+    },
+    "test_fishing_loop_void": {
+        "desc": "抛竿之后又看到待机的鱼钩图标：可能是这一竿作废了（整点切昼夜时黑屏转场，线没了、人回到待机），也可能只是刚抛出去、图标还没换成水花（实测抛后 0.2 秒还是鱼钩，2 秒时已是水花）。所以先等 1.5 秒，再由下一个节点复核；复核不中就在这里接着等咬钩。",
+        "recognition": "And",
+        "all_of": [
+            "Fishing_Already_Setsail"
+        ],
+        "pre_delay": 0,
+        "action": "DoNothing",
+        "post_delay": 1500,
+        "timeout": 30000,
+        "rate_limit": 300,
+        "next": [
+            "test_fishing_loop_bite",
+            "test_fishing_loop_full",
+            "test_fishing_loop_void_sure"
+        ]
+    },
+    "test_fishing_loop_void_sure": {
+        "desc": "隔了 1.5 秒还是鱼钩图标：这一竿确实作废了，回分派口重抛。",
+        "recognition": "And",
+        "all_of": [
+            "Fishing_Already_Setsail"
+        ],
+        "pre_delay": 0,
+        "action": "DoNothing",
+        "post_delay": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼操作器：这一竿作废了，重抛"
+    },
+    "test_fishing_loop_charge": {
+        "desc": "钓鱼截图操作器测试入口·连着钓（蓄满抛竿）：先登记「每一竿蓄满再松手」，再进 test_fishing_loop 照常连着钓。抛竿只分两种：轻点（test_fishing_loop）与蓄满（本入口）。每一竿在日志里报一行、在留痕里记一行 k=cast。需启动Agent；蓄力弧的位置只在安卓上量过。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingCast",
+        "custom_action_param": {
+            "set": {
+                "level": 1.0,
+                "keep": "all"
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼操作器：连着钓（蓄力抛竿）"
+    },
+    "test_fishing_cast": {
+        "desc": "钓鱼测试入口·只抛一竿（蓄满）：在钓点的待机画面启动，按住抛竿键、蓄力条快涨满时松手，然后结束——不等咬钩、不提竿。日志报一行（松手那一帧读到几成、松手后蓄力条停在哪）；留痕里记一行 k=cast（按住时与松手后的曲线）；每一帧抛竿键一带存成小图 debug/fishing_operator/cast_*.png。需启动Agent。",
+        "recognition": "And",
+        "all_of": [
+            "Fishing_Already_Setsail"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingCast",
+        "custom_action_param": {
+            "level": 1.0,
+            "keep": true
+        },
+        "post_delay": 0,
+        "focus": "测试钓鱼：蓄力抛一竿"
     }
 }
