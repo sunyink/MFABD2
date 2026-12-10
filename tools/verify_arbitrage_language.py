@@ -235,6 +235,13 @@ class LanguageTests(unittest.TestCase):
             self.assertEqual(overlay[parent]["all_of"][index]["expected"],
                              BASE[parent]["all_of"][index]["expected"])
             overlay[parent]["all_of"][index].pop("expected")
+        # The locked-cart Or is overridden as a whole for PC geometry; its toast words must stay identical to base.
+        locked = "Arbitrage_Sell_PackShopSwich_Locked"
+        base_toast = [b for b in BASE[locked]["any_of"] if b.get("sub_name") == "LockedToast"]
+        pc_toast = [b for b in overlay[locked]["any_of"] if b.get("sub_name") == "LockedToast"]
+        self.assertEqual(len(pc_toast), 1)
+        self.assertEqual(pc_toast[0]["expected"], base_toast[0]["expected"])
+        pc_toast[0].pop("expected")
         walk(overlay)
         for resource in self.resources:
             config = resource.get_node_data(cart.RESCUE_NODE)["attach"]
