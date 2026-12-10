@@ -163,8 +163,9 @@ class BatchNumericPatch(CustomAction):
 # ==============================================================================
 # 卡带名单：自选采集范围（WhiteListPatch）与调试直采（DebugListPatch）
 # ==============================================================================
-# 两者都从各自节点的 attach 读三类编号（StoryPack / CharacterPack / EventPack，界面输入框注入，
+# 两者都从各自节点的 attach 读两类编号（StoryPack / CharacterPack，界面输入框注入，
 # 语法同屏蔽：1,3~5），只改具名卡带节点 Collect_Pack_<类>_<N> 的 enabled；节点范围从节点表枚举。
+# 12-03 改版前的活动游戏卡已并成角色 13～17（节点 Collect_Pack_Character_13..17），不再单列一类。
 #   范围：全局生效，只做减法——范围外的具名卡带全部禁用，没填的类别整类关闭，无名卡兜底也关闭，不启用任何节点。
 #         与排除（屏蔽）重叠时自然以排除为准，默认不支持采集的卡带（Story_20 / Character_8）也不会被打开。
 #         三类都没有有效编号时视为没开，不修改。
@@ -177,7 +178,6 @@ UNNAMED_PACK_NODE = "Collect_Pack_Unnamed"
 PACK_TYPES = (
     ("StoryPack", "Collect_Pack_Story_"),
     ("CharacterPack", "Collect_Pack_Character_"),
-    ("EventPack", "Collect_Pack_Event_"),
 )
 
 

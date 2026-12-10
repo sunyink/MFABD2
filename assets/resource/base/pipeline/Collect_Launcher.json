@@ -104,7 +104,7 @@
         ]
     },
     "Collect_BlackList_User": {
-        "desc": "应用「排除卡带」 | 按 attach 中三类编号禁用对应具名卡带；空名单不修改节点。节点保持启用，interface 关闭功能时将 action 改为 DoNothing，后续仍进入自选采集范围节点 Collect_WhiteList_User。",
+        "desc": "应用「排除卡带」 | 按 attach 中剧情、角色两类编号禁用对应具名卡带（角色 13～17 是 12-03 改版并入的原活动卡）；空名单不修改节点。节点保持启用，interface 关闭功能时将 action 改为 DoNothing，后续仍进入自选采集范围节点 Collect_WhiteList_User。",
         "action": "Custom",
         "custom_action": "BatchNumericPatch",
         "custom_action_param": {
@@ -127,15 +127,6 @@
                     "patch": {
                         "enabled": false
                     }
-                },
-                {
-                    "attach_key": "EventPack",
-                    "input_string": "",
-                    "pre_string": "Collect_Pack_Event_",
-                    "post_string": "",
-                    "patch": {
-                        "enabled": false
-                    }
                 }
             ]
         },
@@ -145,7 +136,7 @@
         "focus": "<span style=\"color:Crimson\">CM.P.应用排除卡带</span>"
     },
     "Collect_WhiteList_User": {
-        "desc": "应用「自选采集卡带范围」 | 从 attach 读取三类编号，全局生效：范围外的具名卡带全部禁用，没填的类别整类关闭，无名卡兜底 Collect_Pack_Unnamed 也关闭；三类都没有有效编号时视为没开、不修改。只禁用、不启用，所以与排除卡带重叠时以排除为准，默认不支持采集的卡带也不会被打开。节点保持启用，interface 关闭功能时将 action 改为 DoNothing，后续仍进入目标选择器。",
+        "desc": "应用「自选采集卡带范围」 | 从 attach 读取剧情、角色两类编号，全局生效：范围外的具名卡带全部禁用，没填的类别整类关闭，无名卡兜底 Collect_Pack_Unnamed 也关闭；两类都没有有效编号时视为没开、不修改。只禁用、不启用，所以与排除卡带重叠时以排除为准，默认不支持采集的卡带也不会被打开。节点保持启用，interface 关闭功能时将 action 改为 DoNothing，后续仍进入目标选择器。",
         "action": "Custom",
         "custom_action": "WhiteListPatch",
         "custom_action_param": {
@@ -182,8 +173,7 @@
                     "label": "每周奖励",
                     "pack_prefix": [
                         "Collect_Pack_Story_",
-                        "Collect_Pack_Character_",
-                        "Collect_Pack_Event_"
+                        "Collect_Pack_Character_"
                     ],
                     "switch": "Collect_FeatureSwitch_WeeklyPack"
                 },
@@ -194,10 +184,7 @@
                 },
                 {
                     "label": "角色",
-                    "pack_prefix": [
-                        "Collect_Pack_Character_",
-                        "Collect_Pack_Event_"
-                    ],
+                    "pack_prefix": "Collect_Pack_Character_",
                     "switch": "Collect_FeatureSwitch_CharacterPack"
                 }
             ]
@@ -1815,11 +1802,11 @@
             "Collect_Pack_Character_6",
             "Collect_Pack_Character_7",
             "Collect_Pack_Character_8",
-            "Collect_Pack_Event_1",
-            "Collect_Pack_Event_2",
-            "Collect_Pack_Event_3",
-            "Collect_Pack_Event_4",
-            "Collect_Pack_Event_5"
+            "Collect_Pack_Character_13",
+            "Collect_Pack_Character_14",
+            "Collect_Pack_Character_15",
+            "Collect_Pack_Character_16",
+            "Collect_Pack_Character_17"
         ]
     },
     "Collect_Pack_Unnamed": {
@@ -2733,8 +2720,8 @@
             "Collect_Pack_Prepare"
         ]
     },
-    "Collect_Pack_Event_1": {
-        "desc": "在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。",
+    "Collect_Pack_Character_13": {
+        "desc": "角色游戏卡 13 夏日骑士（原活动游戏卡 1，12-03 改版并入角色页签）：在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。12-10 起节点名与完成记录卡名由 Event_1 改为 Character_13，与界面编号一致。",
         "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": "[Anchor]PackFrame_Loc",
@@ -2750,14 +2737,14 @@
                 "action": "Custom",
                 "custom_action": "MarkComplete",
                 "custom_action_param": {
-                    "card_name": "Event_1_夏日骑士",
+                    "card_name": "Character_13_夏日骑士",
                     "cycle_type": "g_weekly"
                 }
             }
         },
         "anchor": {
-            "Pack_Click": "Collect_Pack_Event_1",
-            "CurrentCollectPack": "Collect_Pack_Event_1",
+            "Pack_Click": "Collect_Pack_Character_13",
+            "CurrentCollectPack": "Collect_Pack_Character_13",
             "PackScan_Return": "Collect_PackScan_Prepare",
             "Pack_Bypass": "Collect_IM_Entry",
             "Skirmish_Resume": "Collect_IM_Rejoin"
@@ -2767,8 +2754,8 @@
             "Collect_Pack_Prepare"
         ]
     },
-    "Collect_Pack_Event_2": {
-        "desc": "在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。",
+    "Collect_Pack_Character_14": {
+        "desc": "角色游戏卡 14 恶梦之冬（原活动游戏卡 2，12-03 改版并入角色页签）：在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。12-10 起节点名与完成记录卡名由 Event_2 改为 Character_14，与界面编号一致。",
         "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": "[Anchor]PackFrame_Loc",
@@ -2784,14 +2771,14 @@
                 "action": "Custom",
                 "custom_action": "MarkComplete",
                 "custom_action_param": {
-                    "card_name": "Event_2_恶梦之冬",
+                    "card_name": "Character_14_恶梦之冬",
                     "cycle_type": "g_weekly"
                 }
             }
         },
         "anchor": {
-            "Pack_Click": "Collect_Pack_Event_2",
-            "CurrentCollectPack": "Collect_Pack_Event_2",
+            "Pack_Click": "Collect_Pack_Character_14",
+            "CurrentCollectPack": "Collect_Pack_Character_14",
             "PackScan_Return": "Collect_PackScan_Prepare"
         },
         "post_delay": 0,
@@ -2799,8 +2786,8 @@
             "Collect_Pack_Prepare"
         ]
     },
-    "Collect_Pack_Event_3": {
-        "desc": "在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。",
+    "Collect_Pack_Character_15": {
+        "desc": "角色游戏卡 15 海滨天使（原活动游戏卡 3，12-03 改版并入角色页签）：在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。12-10 起节点名与完成记录卡名由 Event_3 改为 Character_15，与界面编号一致。",
         "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": "[Anchor]PackFrame_Loc",
@@ -2816,14 +2803,14 @@
                 "action": "Custom",
                 "custom_action": "MarkComplete",
                 "custom_action_param": {
-                    "card_name": "Event_3_海滨天使",
+                    "card_name": "Character_15_海滨天使",
                     "cycle_type": "g_weekly"
                 }
             }
         },
         "anchor": {
-            "Pack_Click": "Collect_Pack_Event_3",
-            "CurrentCollectPack": "Collect_Pack_Event_3",
+            "Pack_Click": "Collect_Pack_Character_15",
+            "CurrentCollectPack": "Collect_Pack_Character_15",
             "PackScan_Return": "Collect_PackScan_Prepare",
             "Pack_Bypass": "Collect_IM_Entry",
             "Skirmish_Resume": "Collect_IM_Rejoin"
@@ -2833,8 +2820,8 @@
             "Collect_Pack_Prepare"
         ]
     },
-    "Collect_Pack_Event_4": {
-        "desc": "在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。",
+    "Collect_Pack_Character_16": {
+        "desc": "角色游戏卡 16 记忆边缘（原活动游戏卡 5，12-03 改版并入角色页签）：在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。12-10 起节点名与完成记录卡名由 Event_4 改为 Character_16，与界面编号一致。",
         "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": "[Anchor]PackFrame_Loc",
@@ -2850,14 +2837,14 @@
                 "action": "Custom",
                 "custom_action": "MarkComplete",
                 "custom_action_param": {
-                    "card_name": "Event_4_记忆边缘",
+                    "card_name": "Character_16_记忆边缘",
                     "cycle_type": "g_weekly"
                 }
             }
         },
         "anchor": {
-            "Pack_Click": "Collect_Pack_Event_4",
-            "CurrentCollectPack": "Collect_Pack_Event_4",
+            "Pack_Click": "Collect_Pack_Character_16",
+            "CurrentCollectPack": "Collect_Pack_Character_16",
             "PackScan_Return": "Collect_PackScan_Prepare",
             "Pack_Bypass": "Collect_IM_Entry",
             "Skirmish_Resume": "Collect_IM_Rejoin"
@@ -2867,8 +2854,8 @@
             "Collect_Pack_Prepare"
         ]
     },
-    "Collect_Pack_Event_5": {
-        "desc": "在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。",
+    "Collect_Pack_Character_17": {
+        "desc": "角色游戏卡 17 戏水女王（原活动游戏卡 7，12-03 改版并入角色页签）：在已定位的当前卡框内查询身份；进入只看探针与运行态启用，不再读取完成存档或重复查徽章。12-10 起节点名与完成记录卡名由 Event_5 改为 Character_17，与界面编号一致。",
         "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": "[Anchor]PackFrame_Loc",
@@ -2884,14 +2871,14 @@
                 "action": "Custom",
                 "custom_action": "MarkComplete",
                 "custom_action_param": {
-                    "card_name": "Event_5_戏水女王",
+                    "card_name": "Character_17_戏水女王",
                     "cycle_type": "g_weekly"
                 }
             }
         },
         "anchor": {
-            "Pack_Click": "Collect_Pack_Event_5",
-            "CurrentCollectPack": "Collect_Pack_Event_5",
+            "Pack_Click": "Collect_Pack_Character_17",
+            "CurrentCollectPack": "Collect_Pack_Character_17",
             "PackScan_Return": "Collect_PackScan_Prepare",
             "Pack_Bypass": "Collect_IM_Entry",
             "Skirmish_Resume": "Collect_IM_Rejoin"
