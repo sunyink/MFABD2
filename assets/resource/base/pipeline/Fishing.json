@@ -217,12 +217,13 @@
         "desc": "咬钩：鱼标上方冒出感叹号。识别区 2026-12-09 放大过：感叹号是从下往上冒、再往上飘的，模板左上角在 y 176–199 之间走，原来的区域 [626,185,25,53] 比它矮，飘上去之后顶端有 4 px 在外面，得分贴着门槛（最低 0.61，有一次 0.596 没过）。安卓烟波湖两轮共约 1070 张等咬钩的原图上：有感叹号的最低 0.76，没有的最高 0.50。PC 用的也是这一份，没单独核过。",
         "recognition": "TemplateMatch",
         "roi": [
-            622,
-            170,
-            36,
-            78
+            612,
+            163,
+            54,
+            116
         ],
-        "template": "Fishing_took_bait.png",
+        "template": "Fishing_took_bait_GE.png",
+        "green_mask": true,
         "threshold": 0.6,
         "action": "Click",
         "target": [
