@@ -5,6 +5,8 @@
 
 from copy import deepcopy
 from pathlib import Path
+import json
+import re
 import sys
 from types import SimpleNamespace as NS
 import unittest
@@ -198,8 +200,28 @@ class CartridgeRescueTests(unittest.TestCase):
 
     def test_family_number_ranges_are_used(self):
         self.assertTrue(cart.valid_number("19", "story", cart.DEFAULT_CONFIG))
-        for number, family in [("19", "character"), ("8", "event"), ("15", "event"), ("1", "manager"), ("0", "story")]:
+        for number, family in [("19", "character"), ("18", "character"), ("8", "event"), ("15", "event"),
+                               ("1", "manager"), ("0", "story")]:
             self.assertFalse(cart.valid_number(number, family, cart.DEFAULT_CONFIG))
+
+    def test_merged_character_carts_13_to_17_dispatch(self):
+        # 2026-12-03 改版：原活动游戏卡 1/2/3/5/7 成了角色游戏卡 13～17（12-10 价目表豆子在角色 15 被拒收）
+        for number in ("13", "14", "15", "16", "17"):
+            with self.subTest(number=number):
+                self.assertTrue(cart.valid_number(number, "character", cart.DEFAULT_CONFIG))
+                for raw in (f"角色游戏卡{number}", f"角色遊戲卡帶{number}"):
+                    self.assertEqual(cart.cartridge_identity(raw), ("character", number))
+                patterns = cart.cartridge_expected(f"角色游戏卡{number}")
+                for shown in (f"角色游戏卡{number}", f"角色遊戲卡帶{number}"):
+                    self.assertTrue(any(re.search(p, shown) for p in patterns), shown)
+        # 柜台列表里同屏有 1 和 13：两边不能互相冒认
+        one, thirteen = cart.cartridge_expected("角色游戏卡1"), cart.cartridge_expected("角色游戏卡13")
+        self.assertFalse(any(re.search(p, "角色游戏卡13") for p in one))
+        self.assertFalse(any(re.search(p, "角色游戏卡1") for p in thirteen))
+        # 节点 attach 与 py 默认值一致，免得 attach 把范围又收回去
+        node = json.loads((Path(__file__).resolve().parents[1] / "assets/resource/base/pipeline/Arbitrage.json")
+                          .read_text(encoding="utf-8"))[cart.RESCUE_NODE]
+        self.assertEqual(node["attach"]["number_ranges"], cart.DEFAULT_CONFIG["number_ranges"])
 
     def test_general_bad_digit_can_be_corrected_not_only_prefixed(self):
         result, _ = self.choose("故事遊戲卡带", "0", score=.4, reads="9")
