@@ -64,7 +64,7 @@
         ]
     },
     "Agt_FishOperator_Cfg": {
-        "desc": "【py 独占，勿挂进管路】钓鱼截图操作器的参数：FishingOperator／FishingLook 读它的 attach，盖在 agent/utils/fishing_operator.py 的默认值上；没写的项用默认值。这里是安卓端（1280×720）2026-12-08 实测的：band=色区带[x,y,宽,高]；turn=游标折返的两端 x；ring=倒计时圆圈[圆心x,圆心y,取样内半径,外半径]；text=判定字区[x,y,宽,高]，下沿要让开跟着鱼标走的「xxxCM」白字；text_under=光晕色连字区下面这么多行一起数（FAIL 的红光晕一半在字的下方）；badge_under=找技能警示牌（鱼标上的红底「!!!」）时从字区顶往下多看的行数，认到就把它占的列从字区里剔掉；cursor_halo=游标两侧认不准的光晕宽度；tap_point=出手点哪；delay_start=任务头一击用的 delay 起步值（秒，大概值即可，打中一次后就换成实测的）。还能写 colors（按颜色名覆盖 HSV 范围）、k、margin 等。PC 的位置在 pc 覆盖包的同名节点里。margin=余量倍数（核心默认 2；安卓 2026-12-09 实机对比后取 1.5）。margin_yellow=黄区单独用的余量倍数（安卓 2026-12-10 取 1.2：第三章黄区多是 15–23 px，按 1.5 倍常留不出；试过 1，模拟里抖动大时点空多得不划算；一条鱼里瞄黄区点空到 2 次就收回）。",
+        "desc": "【py 独占，勿挂进管路】钓鱼截图操作器的参数：FishingOperator／FishingLook 读它的 attach，盖在 agent/utils/fishing_operator.py 的默认值上；没写的项用默认值。这里是安卓端（1280×720）2026-12-08 实测的：band=色区带[x,y,宽,高]；turn=游标折返的两端 x；ring=倒计时圆圈[圆心x,圆心y,取样内半径,外半径]；text=判定字区[x,y,宽,高]，下沿要让开跟着鱼标走的「xxxCM」白字；text_under=光晕色连字区下面这么多行一起数（FAIL 的红光晕一半在字的下方）；badge_under=找技能警示牌（鱼标上的红底「!!!」）时从字区顶往下多看的行数，认到就把它占的列从字区里剔掉；cursor_halo=游标两侧认不准的光晕宽度；tap_point=出手点哪；delay_start=任务头一击用的 delay 起步值（秒，大概值即可，打中一次后就换成实测的）。还能写 colors（按颜色名覆盖 HSV 范围）、k、margin 等。PC 的位置在 pc 覆盖包的同名节点里。margin=余量倍数（核心默认 2；安卓 2026-12-09 实机对比后取 1.5）。margin_yellow=黄区单独用的余量倍数（安卓 2026-12-10 取 1.2：第三章黄区多是 15–23 px，按 1.5 倍常留不出；试过 1，模拟里抖动大时点空多得不划算；降档时最后撤它）。yellow_squeeze=黄区窄到两头的余量都留不出、又不挨着蓝区时，改瞄它的正中，条件是半宽不小于「预计落点可能偏的像素 × 这个数」；这样打有两三成会点空，只在它比蓝区先到时打；一条鱼里瞄黄区连着点空 2 次降一档，先撤它、再连着点空 2 次撤 margin_yellow（安卓 2026-12-10 取 0.6：地图 3 的黄区多是 7–8 px，孤立在蓝区外的原先一律不打）。黄区按宽窄分三档：宽＝留得出余量，窄＝yellow_squeeze，细＝yellow_thin（更冒险，默认不开）；说明在 agent/utils/fishing_operator.py 的默认值旁。",
         "enabled": false,
         "attach": {
             "band": [
@@ -98,7 +98,8 @@
             "text_under": 10,
             "badge_under": 40,
             "margin": 1.5,
-            "margin_yellow": 1.2
+            "margin_yellow": 1.2,
+            "yellow_squeeze": 0.6
         }
     },
     "Detect_CountDown": {

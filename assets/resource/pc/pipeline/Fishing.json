@@ -17,7 +17,7 @@
         ]
     },
     "Agt_FishOperator_Cfg": {
-        "desc": "[PC覆盖] 钓鱼截图操作器的位置：PC 的判定条比安卓小一圈（约 1/1.2）。数值是 2026-12-07 录像与 12-08 截图上量的约数，PC 实机还没核。attach 按键合并，这里没写的键沿用 base（安卓）的值：delay_start 写 null 表示 PC 没有实测的起步值、让操作器自己估；text_under、badge_under 按 PC 的字高另写。margin 明写 2：安卓的 1.5 是安卓实机对比出来的，PC 没量过。margin_yellow 明写 null：黄区单独放宽是安卓实机上定的，PC 没量过。",
+        "desc": "[PC覆盖] 钓鱼截图操作器的位置：PC 的判定条比安卓小一圈（约 1/1.2）。数值是 2026-12-07 录像与 12-08 截图上量的约数，PC 实机还没核。attach 按键合并，这里没写的键沿用 base（安卓）的值：delay_start 写 null 表示 PC 没有实测的起步值、让操作器自己估；text_under、badge_under 按 PC 的字高另写。margin 明写 2：安卓的 1.5 是安卓实机对比出来的，PC 没量过。margin_yellow 明写 null：黄区单独放宽是安卓实机上定的，PC 没量过。yellow_squeeze 明写 null：窄黄区瞄正中也是安卓实机上定的。",
         "attach": {
             "band": [
                 482,
@@ -46,7 +46,8 @@
             "delay_start": null,
             "badge_under": 34,
             "margin": 2.0,
-            "margin_yellow": null
+            "margin_yellow": null,
+            "yellow_squeeze": null
         }
     }
 }

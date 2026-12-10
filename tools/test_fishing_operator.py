@@ -595,6 +595,40 @@ class Choose(unittest.TestCase):
         plenty = wide.choose(t, 0.1, 0.01, Limits(blue=False, margin=1.0, squeeze=0.5), 1.0, 1.0)
         self.assertEqual((plenty.zone, plenty.squeezed, plenty.margin_y), ("yellow", False, 1.0))   # 留得出余量的照旧
 
+    def test_lone_narrow_yellow_is_aimed_at_its_middle_only_when_it_comes_first(self):
+        """12-10 夜地图 3：黄区多是 7–8 px，孤立在蓝区外的两头都留不出余量、一律不打，只靠蓝区打不完（16 条跑了 9 条）。
+        yellow_squeeze：这种黄区改瞄正中。有两三成会点空，所以只在它比蓝区先到时打，不为它放过眼前的蓝区。"""
+        early, t = model(yellow=(610.0, 618.0))                  # 黄区在蓝区左边，游标先到它
+        plain = pick(early, t)
+        self.assertEqual((plain.zone, plain.why, plain.miss_yellow), ("blue", "only_blue", "no_margin"))
+        bold = pick(early, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((bold.zone, bold.why, bold.squeezed, bold.tier), ("yellow", "yellow_first", True, "narrow"))
+        self.assertAlmostEqual(bold.x, 613.5, delta=1.0)
+        self.assertLess(bold.t, bold.t_blue)
+        shaky = pick(early, t, limits=Limits(squeeze_yellow=0.5), spread=0.06)   # 抖动大，半宽够不上：照旧只打蓝区
+        self.assertEqual((shaky.zone, shaky.squeezed), ("blue", False))
+        late, t = model(yellow=(790.0, 798.0))                   # 黄区在蓝区右边，蓝区先到
+        out = pick(late, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((out.zone, out.why, out.squeezed), ("blue", "not_worth", True))
+        self.assertIsNotNone(out.t_yellow)                       # 留痕里看得出：黄区够得着，是没为它等
+        wide, t = model(yellow=(600.0, 632.0))                   # 留得出余量的黄区照旧，不算硬点
+        out = pick(wide, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((out.squeezed, out.tier), (False, "wide"))
+
+    def test_yellow_falls_into_one_of_three_tiers(self):
+        """用户 12-10 夜：按黄区宽窄定三档、各用各的参数，冒险的打法封在窄的两档里。宽窄是拿半宽和预计偏差比。"""
+        rnd, t = model(yellow=(610.0, 618.0))                    # 8 px，孤立在蓝区左边；预计偏差约 4.9 px，半宽是它的 0.8 倍
+        tiers = {name: pick(rnd, t, limits=limits).tier for name, limits in (
+            ("都不开", Limits()),
+            ("窄档够得上", Limits(squeeze_yellow=0.6, squeeze_thin=0.3)),
+            ("窄档够不上、细档够得上", Limits(squeeze_yellow=0.9, squeeze_thin=0.5)),
+            ("两档都够不上", Limits(squeeze_yellow=0.95, squeeze_thin=0.9)),
+            ("只开细档", Limits(squeeze_thin=0.5)))}
+        self.assertEqual(tiers, {"都不开": None, "窄档够得上": "narrow", "窄档够不上、细档够得上": "thin", "两档都够不上": None, "只开细档": "thin"})
+        inside, t = model(yellow=(690.0, 698.0))                 # 在蓝区里面的黄区：两头偏出去都是 HIT，不分档
+        out = pick(inside, t, limits=Limits(squeeze_yellow=0.6, squeeze_thin=0.3))
+        self.assertEqual((out.zone, out.backed, out.squeezed, out.tier), ("yellow", True, False, None))
+
     def test_ink_over_a_zone_does_not_forbid_the_tap(self):
         """墨只挡视线、不挡点击（用户 12-10）：墨不进禁点区；黄区看清过之后被墨盖住，照样瞄它。"""
         from utils.fishing_operator import Ink
@@ -881,6 +915,32 @@ class Model(unittest.TestCase):
         fresh.add(View(ring=True, cursor=520.0, yellow=(760, 774), yellow_edges=(True, False)), 0.0)  # 这条鱼的宽度还不知道
         self.assertEqual((fresh.yellow, fresh.yellow_filled), ((760, 774), False))
 
+    def test_yellow_steps_down_a_tier_after_misses_in_a_row(self):
+        """连着点空就降档（用户 12-10 夜）：先撤最冒险的那一样，细 → 窄 → 黄区单独的倍数；打中一次黄区就重新数。"""
+        def risks(op):
+            limits = Limits()
+            op.yellow_risks(limits)
+            return limits.squeeze_thin, limits.squeeze_yellow, limits.margin_yellow
+
+        op = Operator({"yellow_thin": 0.4, "yellow_squeeze": 0.6, "margin_yellow": 1.2})
+        self.assertEqual(risks(op), (0.4, 0.6, 1.2))
+        op.yellow_result(False)
+        op.yellow_result(True)                                   # 点空一次又打中：不算连着
+        op.yellow_result(False)
+        self.assertEqual((op.yellow_drop, risks(op)), (0, (0.4, 0.6, 1.2)))
+        op.yellow_result(False)                                  # 连着两次
+        self.assertEqual((op.yellow_drop, risks(op)), (1, (None, 0.6, 1.2)))
+        op.yellow_result(False)
+        op.yellow_result(False)
+        self.assertEqual(risks(op), (None, None, 1.2))
+        op.yellow_result(False)
+        op.yellow_result(False)
+        self.assertEqual(risks(op), (None, None, None))
+        plain = Operator({"yellow_squeeze": 0.6, "margin_yellow": 1.2})    # 没开细档：头一次降档撤的就是窄档
+        plain.yellow_result(False)
+        plain.yellow_result(False)
+        self.assertEqual(risks(plain), (None, None, 1.2))
+
     def test_squeeze_goes_away_with_the_loosening(self):
         op = Operator()
         limits = Limits(margin=1.0, squeeze=0.5)
@@ -1038,6 +1098,22 @@ class WholeFish(unittest.TestCase):
         self.assertEqual(set(on["results"]), {"ended"})
         self.assertGreater(on["crit"], off["crit"])
         self.assertLess(on["seconds"], off["seconds"])           # 模拟器里点在灰块上按点空扣 1 秒（比实机严），照样更快
+
+    def test_narrow_yellow_fish_get_more_criticals_with_the_squeeze(self):
+        """整条鱼黄区都只有 7–8 px：开了 yellow_squeeze 打到的黄区更多；瞄黄区点空两次就收回，不会一路点空下去。"""
+        game = dict(rounds=None, yellow=(7.0, 8.5))
+        off = play_many("adb", 40, seed=20261210, **game)
+        on = play_many("adb", 40, seed=20261210, cfg={"yellow_squeeze": 0.6}, **game)
+        self.assertFalse([line for line in off["lines"] if line["k"] == "pick" and line.get("squeezed")])
+        taps = [line for line in on["lines"] if line["k"] == "pick" and line.get("squeezed") and line["zone"] == "yellow" and line["then"] == "tap"]
+        self.assertGreaterEqual(len(taps), 10)
+        self.assertEqual(set(on["results"]), {"ended"})
+        self.assertGreater(on["crit"], off["crit"])
+        self.assertGreaterEqual(on["caught"], off["caught"] - 1)
+        ends = [line for line in on["lines"] if line["k"] == "end"]
+        self.assertTrue(any(line["ytier"] == "narrow" and line["squeezed"] for line in ends))   # 每条鱼的结束行里记着黄区用到哪一档
+        self.assertTrue(all(line["squeezed_ok"] <= line["squeezed"] and line["ydrop"] <= 3 for line in ends))
+        self.assertTrue(all(line["tier"] == "narrow" for line in taps))
 
     def test_teeth(self):
         total = self.check("pc_aug", 0.85, 0.08, teeth=True)

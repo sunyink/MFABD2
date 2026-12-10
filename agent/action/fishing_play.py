@@ -236,6 +236,17 @@ class MaaIO:
             mfaalog.debug(f"[Fishing] 留痕文件写入失败: {e!r}")
 
 
+def _yellow_note(out):
+    """日志里提一句这条鱼的黄区是哪一档打的。"""
+    name = {"wide": "宽", "narrow": "窄", "thin": "细", "backed": "挨蓝区"}.get(out.get("ytier"))
+    if not name:
+        return ""
+    width = "" if out.get("yw") is None else f" {out['yw']:g}px"
+    aimed = f"，正中 {out['squeezed']} 中 {out['squeezed_ok']}" if out.get("squeezed") else ""
+    dropped = f"，降档 {out['ydrop']}" if out.get("ydrop") else ""
+    return f"｜黄区 {name}{width}{aimed}{dropped}"
+
+
 @AgentServer.custom_action("FishingOperator")
 class FishingOperatorAction(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
@@ -283,6 +294,7 @@ class FishingOperatorAction(CustomAction):
         mfaalog.debug(f"[Fishing] {out}")
         mfaalog.info(f"[Fishing] {out['result']}：{out['rounds']} 回合，出手 {out['taps']}（对 {out['ok']}／偏 {out['near']}／错 {out['bad']}"
                      f"，没见到字 {out['no_text']}，按游标停住算打中 {out.get('by_stop', 0)}），FAIL {out['fail']}，delay {out['delay']}±{out['delay_spread']}"
+                     + _yellow_note(out)
                      + (f"｜这条用的 {arm}" if arm else ""))
         return out["result"] != "stopped"
 

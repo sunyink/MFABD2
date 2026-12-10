@@ -144,6 +144,15 @@ DEFAULTS = {
     # 出手
     "margin": 2.0,                   # 误差余量 = 预计落点可能偏的像素 × 这个倍数
     "margin_yellow": None,           # 黄区单独用的倍数（不写就和上面一样）。黄区窄，按蓝区的倍数常留不出；写小一点就是更敢打黄区
+    # 黄区按宽窄分三档，各用各的参数（宽窄是拿半宽和「预计落点可能偏的像素」比，不是固定的像素数；挨着蓝区的那一头本来就不留余量，不分档）：
+    #   宽 wide：按上面的倍数两头留得出余量，照常打——绝大多数情形在这一档；
+    #   窄 narrow：留不出，但半宽不小于「预计偏差 × yellow_squeeze」，改瞄它的正中；
+    #   细 thin：连 yellow_squeeze 都够不上，但不小于「预计偏差 × yellow_thin」，也瞄正中——更冒险，默认不开。
+    # 窄、细两档有两三成以上会点空，所以只在黄区比蓝区先到时打，不为它放过眼前的蓝区。
+    # 一条鱼里瞄黄区连着点空 loose_misses 次就降一档：先撤最冒险的那一样（细 → 窄 → 黄区单独的倍数），这条鱼不再升回去。None 是不开这一档。
+    # 起因：安卓地图 3 的鱼黄区多是 7–8 px（鱼竿等级低），孤立在蓝区外的一律不打，只靠蓝区打不完（12-10 夜 16 条跑了 9 条）
+    "yellow_squeeze": None,
+    "yellow_thin": None,
     "k": 1.0,                        # 黄区比蓝区晚到不超过 k 个回合周期就等黄区
     "cycle_guess": 1.0,              # 回合周期没量到之前的值（秒）
     "cycle_keep": 5,
@@ -365,6 +374,8 @@ class Limits:
     margin: float | None = None                      # 临时改余量倍数
     margin_yellow: float | None = None               # 黄区用的余量倍数（主循环按配置填；瞄黄区点空够多次就不填了）
     squeeze: float | None = None                     # 只剩黄区可打、余量又留不出时，改瞄黄区正中的门槛（见 lock_squeeze）
+    squeeze_yellow: float | None = None              # 蓝区也可打时，窄黄区改瞄正中的门槛（主循环按配置 yellow_squeeze 填）
+    squeeze_thin: float | None = None                # 更窄的一档的门槛（配置 yellow_thin）
 
 
 class Unit:
@@ -784,6 +795,7 @@ class Choice:
     margin_y: float = 0.0                # 黄区用的余量倍数
     backed: bool = False                 # 黄区这一击靠的是「偏出去也还在蓝区里」：黄区里没留足两头的余量
     squeezed: bool = False               # 只剩黄区可打、余量留不出，改瞄的黄区正中（margin_y 记的是半宽折成的倍数）
+    tier: str | None = None              # 黄区够得着时按哪一档算的：wide 留足余量 / narrow 瞄正中 / thin 更窄的瞄正中；挨着蓝区的不分档
 
 
 class Round:
@@ -1218,8 +1230,12 @@ class Round:
                 stop = iy + int(np.argmin(ok[iy:])) if not ok[iy:].all() else len(ok)
                 iy += int(np.argmin(np.abs(x - (lo + hi) / 2.0)[iy:stop]))
                 out.miss_yellow, out.backed = None, True
-        if iy is None and yel_in is not None and not limits.blue and limits.squeeze is not None:
-            # 只剩黄区可打（蓝区锁着），按放宽的倍数还是留不出：不点就整段锁定白等。改瞄黄区正中——
+        if iy is not None and not out.backed:
+            out.tier = "wide"
+        squeeze = limits.squeeze_yellow if limits.blue else limits.squeeze
+        thin = limits.squeeze_thin if limits.blue else None
+        if iy is None and yel_in is not None and (squeeze is not None or thin is not None):
+            # 黄区窄到两头的余量都留不出。蓝区锁着时不点就整段锁定白等；蓝区可打时只靠蓝区又常常打不完。改瞄黄区正中——
             # 黄区的半宽够得上「预计落点可能偏的像素 × squeeze」才点；够不上（环境慢、黄区又窄）照旧不点
             ok = yel_in & free
             if ok.any():
@@ -1227,9 +1243,12 @@ class Round:
                 stop = i0 + int(np.argmin(ok[i0:])) if not ok[i0:].all() else len(ok)
                 j = i0 + int(np.argmin(np.abs(x[i0:stop] - (yellow[0] + yellow[1] - 1) / 2.0)))
                 half = (yellow[1] - yellow[0]) / 2.0
-                if half >= limits.squeeze * unsure[j]:
-                    iy, out.miss_yellow, out.squeezed = j, None, True
-                    out.margin_y = round(float(half / unsure[j]), 2)
+                ratio = float(half / unsure[j])
+                tier = ("narrow" if squeeze is not None and ratio >= squeeze
+                        else "thin" if thin is not None and ratio >= thin else None)
+                if tier:
+                    iy, out.miss_yellow, out.squeezed, out.tier = j, None, True, tier
+                    out.margin_y = round(ratio, 2)
                     margin_y = np.full(len(ts), half)
         if cold and ib is not None:      # 头一趟经过蓝区的那一段里，取离两边最远的那一刻
             ok = blue_fit & free
@@ -1248,6 +1267,8 @@ class Round:
             pick, out.zone, out.why = iy, "yellow", "only_yellow"
         elif out.t_yellow <= out.t_blue:
             pick, out.zone, out.why = iy, "yellow", "yellow_first"
+        elif out.squeezed:
+            pick, out.zone, out.why = ib, "blue", "not_worth"    # 瞄正中硬点的黄区有两三成会点空：它先到才打，不为它等
         elif out.t_yellow - out.t_blue < k * cycle:
             pick, out.zone, out.why = iy, "yellow", "worth"
         else:
@@ -1278,7 +1299,8 @@ class Operator:
         self.badge_seen = None    # 最近一次认到警示牌：(列区间, 时刻)
         self.loose_at = None      # 最近一次有技能单元放宽余量倍数的时刻；隔 1 秒以上再放宽算新的一段
         self.loose_misses = 0     # 这一段里放宽之后落空了几次
-        self.yellow_misses = 0    # 这条鱼瞄黄区点空了几次：够多就不再给黄区单独放宽
+        self.yellow_misses = 0    # 这条鱼瞄黄区连着点空了几次（打中一次黄区就清零）
+        self.yellow_drop = 0      # 这条鱼黄区的打法已经降了几档
         self.returns = 0          # 这条鱼已经从收场链回来过几次
 
     def cycle(self):
@@ -1302,6 +1324,26 @@ class Operator:
             return False
         return True
 
+    def yellow_risks(self, limits):
+        """黄区三档里冒险的那几样，按这条鱼已经降了几档填进 limits：最冒险的先撤（细 → 窄 → 黄区单独的倍数）。"""
+        kept = [name for name in ("yellow_thin", "yellow_squeeze", "margin_yellow") if self.cfg[name] is not None][self.yellow_drop:]
+        if "margin_yellow" in kept:
+            limits.margin_yellow = self.cfg["margin_yellow"]
+        if "yellow_squeeze" in kept:
+            limits.squeeze_yellow = self.cfg["yellow_squeeze"]
+        if "yellow_thin" in kept:
+            limits.squeeze_thin = self.cfg["yellow_thin"]
+
+    def yellow_result(self, hit):
+        """瞄黄区的一击见了分晓。连着点空 loose_misses 次降一档；打中一次就重新数。"""
+        if hit:
+            self.yellow_misses = 0
+            return
+        self.yellow_misses += 1
+        if self.yellow_misses >= self.cfg["loose_misses"]:
+            self.yellow_drop += 1
+            self.yellow_misses = 0
+
     def play(self, io, resumed=False):
         """resumed：这次是收场链认到「判定条还在」又回来的，不是新的一条鱼。"""
         cfg = self.cfg
@@ -1312,10 +1354,11 @@ class Operator:
             self.carry.yellows = []      # 黄区多宽也是
             for unit in self.units:
                 unit.reset()
-            self.yellow_misses = 0
+            self.yellow_misses = self.yellow_drop = 0
         self.badge_seen = None
         stats = {"frames": 0, "rounds": 0, "taps": 0, "hit": 0, "crit": 0, "miss": 0, "fail": 0, "no_text": 0,
-                 "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0}
+                 "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0, "squeezed": 0, "squeezed_ok": 0}
+        tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
         rnd = click = pause = shown = last_text = ring_lost_at = None
         ring_seen, ring_gone = False, 0
         last_image = begin
@@ -1331,7 +1374,10 @@ class Operator:
             out = {"result": result, "seconds": round(io.now() - begin, 3), **stats, "returns": self.returns,
                    "ring_lost": _r(None if ring_lost_at is None else ring_lost_at - begin),
                    "last_text": last_text, "delay": _r(self.delay.value(), 4), "delay_spread": _r(self.delay.spread(), 4),
-                   "cycle": _r(self.cycle())}
+                   "cycle": _r(self.cycle()),
+                   # 黄区：这条鱼多宽、出手用到的最窄一档（一次没瞄过黄区是 None）、降了几档
+                   "yw": _r(self.carry.yellow0(), 0), "ytier": next((n for n in ("thin", "narrow", "wide", "backed") if n in tiers), None),
+                   "ydrop": self.yellow_drop}
             if click:                                # 最后一击还没见分晓判定条就没了：留痕里也给它一行，免得出手和结果对不上数
                 queue.append({"k": "res", "got": _r(io.now() - begin, 4), "text": None, "zone": click["zone"], "verdict": None,
                               "aim_x": _r(click["x"], 1), "by": "end"})
@@ -1478,6 +1524,9 @@ class Operator:
                         verdict = VERDICT[(click["zone"], event)]
                         stats[event] += 1
                         stats[verdict] += 1
+                        if click["zone"] == "yellow":
+                            self.yellow_result(True)
+                            stats["squeezed_ok"] += bool(click["squeezed"] and event == "crit")
                         if cfg["keep_taps"] and (cfg["keep_taps"] != "bad" or verdict != "ok"):
                             keep_shot(click)
                             io.sample(img, "res", {"text": event, "verdict": verdict, "x": x, "aim_x": click["x"]})
@@ -1510,7 +1559,8 @@ class Operator:
                         if verdict:
                             stats[verdict] += 1
                         self.loose_misses += bool(click["loose"])
-                        self.yellow_misses += click["zone"] == "yellow" and said == "miss"
+                        if click["zone"] == "yellow" and said == "miss":
+                            self.yellow_result(False)
                         if cfg["keep_taps"]:
                             keep_shot(click)
                             io.sample(img, "res", {"text": said, "verdict": verdict, "aim_x": click["x"]})
@@ -1557,8 +1607,7 @@ class Operator:
                         unit.rule(view.units[unit.name], limits)
                         taken = unit.act(view.units[unit.name], io) or taken
                 limits.blocked.extend(view.unknown)
-                if cfg["margin_yellow"] is not None and self.yellow_misses < cfg["loose_misses"]:
-                    limits.margin_yellow = cfg["margin_yellow"]
+                self.yellow_risks(limits)
                 loose = self.loosened(limits, t)
                 if not loose:
                     limits.squeeze = None            # 瞄正中硬点是放宽的一部分：没在放宽（没开、或落空够多次收回了）就不用
@@ -1593,7 +1642,8 @@ class Operator:
                               "cycle": _r(pick.cycle), "k_cycles": pick.k, "left": _r(pick.left), "cold": pick.cold,
                               "delay": _r(delay, 4), "spread": _r(spread, 4), "blocked": limits.blocked or None,
                               **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
-                              **({"squeezed": True} if pick.squeezed and pick.zone == "yellow" else {}),
+                              **({"squeezed": True} if pick.squeezed else {}),
+                              **({"tier": pick.tier} if pick.tier else {}),
                               **({"margin_y": pick.margin_y} if pick.margin_y != pick.margin_x else {}),
                               **({"margin_x": pick.margin_x} if loose else {})})
                 if then != "tap":
@@ -1611,11 +1661,15 @@ class Operator:
                 t_submit, t_done, ok = io.tap()
                 stats["taps"] += 1
                 rnd.tapped = True
+                if pick.zone == "yellow":
+                    tiers.add(pick.tier or "backed")
+                    stats["squeezed"] += bool(pick.squeezed)
                 aim = t_submit + delay
                 queue.append({"k": "tap", "submit": _r(t_submit - begin, 4), "done": _r(t_done - begin, 4),
                               "ok": bool(ok), "zone": pick.zone, "aim": _r(aim - begin, 4), "x": _r(pick.x, 1)})
                 if ok:
                     click = {"submit": t_submit, "aim": aim, "zone": pick.zone, "x": pick.x, "loose": loose, "shot": shot,
+                             "squeezed": pick.squeezed and pick.zone == "yellow",
                              "until": aim + cfg["text_wait"] * spread + cfg["text_for"] + grab_cost}
                     # 判定字只停留一小会儿：让下一帧正好在它停留的正中间返回，别让两帧一前一后把它夹过去。
                     # 冷启动时 delay 不准、算不出「正中间」：一帧接一帧地取，并且隔一击错开半个字长，免得每次都夹过去
