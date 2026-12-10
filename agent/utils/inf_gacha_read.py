@@ -26,6 +26,7 @@ SCREEN = (720, 1280)
 YELLOW_ROWS = 2   # 一列里至少几个黄色像素才算星星的一列
 CLUSTER_GAP = 12  # 同一簇星星里黄色列的空隙上限（星距约 11 像素；卡与卡之间的空隙 ≥ 25）
 CLUSTER_MIN = 15  # 一簇星星至少多宽（3★ 最窄 27），排除光效里零星的黄点
+STRIP_PAD = 8     # 卡面条在读卡范围外四周多留的像素，只为看图方便
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,27 @@ class Layout:
         if len(layout.centers) != 10 or len(layout.face) != 4 or len(layout.stars) != 3 or len(layout.widths) != 3:
             raise ValueError(f"Agt_InfGacha_Layout 的 attach 不完整：{attach}")
         return layout
+
+    @property
+    def strip(self) -> tuple:
+        """卡面条 (x0, y0, x1, y1)：read_page 会读到的全部像素（脸部带含 pad、星星行、卡中心 ±drift），四周再留 STRIP_PAD。
+        测试方式每页只存这一块（约整屏的 40%）；贴回黑底重读与整屏逐项一致（12-07 ADB、PC 各 60 张实测）。"""
+        dx, fy, fw, fh = self.face
+        y0s, y1s, half = self.stars
+        first, last = self.centers[0], self.centers[-1]
+        x0 = min(first - half, first + dx - self.pad) - self.drift - STRIP_PAD
+        x1 = max(last + half, last + dx + fw + self.pad) + self.drift + STRIP_PAD
+        y0 = min(fy - self.pad, y0s) - STRIP_PAD
+        y1 = max(fy + fh + self.pad, y1s) + STRIP_PAD
+        return max(0, x0), max(0, y0), min(SCREEN[1], x1), min(SCREEN[0], y1)
+
+
+def from_strip(strip: np.ndarray, box: tuple) -> np.ndarray:
+    """卡面条贴回黑底 1280×720 整屏，供 read_page 重读。"""
+    x0, y0, x1, y1 = box
+    canvas = np.zeros((*SCREEN, 3), dtype=np.uint8)
+    canvas[y0:y1, x0:x1] = strip
+    return canvas
 
 
 @dataclass(frozen=True)
@@ -212,9 +234,8 @@ class Rule:
     must_count: int           # B：必出张数 M ≥ B
     want_count: int           # C：想要张数 W ≥ C（W 含必出）
     pair: tuple               # (D, E)：M ≥ D 且 W ≥ E
-    mode: str                 # normal 正常；record 试跑留档（每页存整屏图）；stress 压力试验（从不判停）
+    mode: str                 # normal 正常；record 试跑留档；stress 压力试验（从不判停）。后两种每页留图
     max_pages: int            # 最多读几页结果（含第一页），到了就停；0 不限
-    debug_shots: bool = False # 调试口：开着时正常方式也每页存整屏图（压力试验除外）；不进 interface，正式发布前在节点里关掉
 
     @classmethod
     def from_attach(cls, attach: dict) -> "Rule":
@@ -234,7 +255,6 @@ class Rule:
             pair=(int(attach.get("pair_must") or 0), int(attach.get("pair_want") or 0)),
             mode=mode,
             max_pages=int(attach.get("max_pages") or 0),
-            debug_shots=bool(attach.get("debug_shots")),
         )
 
     @property
@@ -243,8 +263,8 @@ class Rule:
 
     @property
     def record(self) -> bool:
-        """每页（含每次重认）存整屏图：试跑留档，或调试口开着且不是压力试验（压力试验上万页，存图会占几十 GB）。"""
-        return self.mode == "record" or (self.debug_shots and not self.stress)
+        """测试方式（试跑留档、压力试验）：每页存卡面条，每次重认存整屏图。正常方式只存停下那页。"""
+        return self.mode in ("record", "stress")
 
     @property
     def empty(self) -> bool:

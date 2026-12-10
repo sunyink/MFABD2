@@ -360,7 +360,7 @@
         "count": 7000
     },
     "InfGacha_Judge": {
-        "desc": "认 10 张卡并按 Agt_InfGacha_Rule 判停（设计 §4.4），达标就停在结果页交用户手动购买，同时留截图。不等按钮：卡出齐就能判。py 读卡见 agent/utils/inf_gacha_read.py，同一帧只读一次、五路共用；每页的判定与截图记在 debug/inf_gacha/<开始时刻>/。",
+        "desc": "认 10 张卡并按 Agt_InfGacha_Rule 判停（设计 §4.4），达标就停在结果页交用户手动购买。不等按钮：卡出齐就能判。py 读卡见 agent/utils/inf_gacha_read.py，同一帧只读一次、五路共用；每页的判定记在 debug/inf_gacha/<开始时刻>/，存不存图见 Agt_InfGacha_Rule 的 mode。",
         "recognition": "Custom",
         "custom_recognition": "InfGachaJudge",
         "custom_recognition_param": {
@@ -587,7 +587,7 @@
         }
     },
     "Agt_InfGacha_Rule": {
-        "desc": "py独占，勿挂进管路。判停条件（设计 §4.4），满足任一即停；数字写 0 表示不用这一条。由「小工具」的无限抽抽乐选项按键注入。必出 / 想要：界面「④ 卡池」逐件选择写 pick_<服装编号> = must / want（tools/gen_inf_gacha_interface.py 生成，一件一个键）；must、want 两个键也可直接给编号列表或逗号分隔的文本（离线验证用）；想要自动包含必出；five_star_total 十连 5★ 总数 ≥ A；must_count 必出张数 ≥ B；want_count 想要张数 ≥ C；pair_must、pair_want 必出 ≥ D 且想要 ≥ E；mode 运行方式：normal 正常、record 试跑留档（每页存整屏图）、stress 压力试验（从不判停，只记录）；max_pages 最多读几页结果（含第一页），0 不限；debug_shots 调试口（不进 interface）：开着时正常方式也每页存整屏图（压力试验除外），开发期默认开、正式发布前改 false。记录在 debug/inf_gacha/<开始时刻>/。",
+        "desc": "py独占，勿挂进管路。判停条件（设计 §4.4），满足任一即停；数字写 0 表示不用这一条。由「小工具」的无限抽抽乐选项按键注入。必出 / 想要：界面「④ 卡池」逐件选择写 pick_<服装编号> = must / want（tools/gen_inf_gacha_interface.py 生成，一件一个键）；must、want 两个键也可直接给编号列表或逗号分隔的文本（离线验证用）；想要自动包含必出；five_star_total 十连 5★ 总数 ≥ A；must_count 必出张数 ≥ B；want_count 想要张数 ≥ C；pair_must、pair_want 必出 ≥ D 且想要 ≥ E；mode 运行方式：normal 正常（每页记一行，只在停在「认不出」时存图）、record 试跑留档、stress 压力试验（从不判停），后两种另外每页存卡面条、每次重认与停下存整屏图；在 VS Code 插件里跑时正常方式也按测试方式留图，供调试（py 认 PI_CLIENT_NAME=VsCode，不进 interface）；max_pages 最多读几页结果（含第一页），0 不限。记录在 debug/inf_gacha/<开始时刻>/。",
         "enabled": false,
         "attach": {
             "must": "",
@@ -598,8 +598,7 @@
             "pair_must": 0,
             "pair_want": 0,
             "mode": "normal",
-            "max_pages": 0,
-            "debug_shots": true
+            "max_pages": 0
         }
     }
 }
