@@ -1,15 +1,55 @@
 {
     "AutoBattle_Entry": {
-        "desc": "[模块入口]检测是否存在自动战斗界面",
+        "desc": "[模块入口]检测是否存在自动战斗界面（开场弹出潜力锁定提醒也算）",
         "recognition": "Or",
         "any_of": [
             "AutoBattle_Is_Auto",
-            "AutoBattle_TabTo_Auto"
+            "AutoBattle_TabTo_Auto",
+            "AutoBattle_PotentialLock_Msg"
         ],
         "next": [
+            "[JumpBack]AutoBattle_PotentialLock_Msg",
             "AutoBattle_Is_Auto",
             "[JumpBack]AutoBattle_TabTo_Auto"
         ]
+    },
+    "AutoBattle_PotentialLock_Msg": {
+        "desc": "战斗开场的「潜力锁定提醒」弹窗（队伍里有潜力还锁着的服装）点确认，继续打。标题和确认键都认到才点，点的是确认键。繁体标题「潛力鎖定通知」查自语言库 LocalTextTable 1000。框按 12-09 用户 PC 截图换算后放大，安卓按 PC 界面约为安卓 0.84 倍推算一并罩住，安卓未实测",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    470,
+                    215,
+                    340,
+                    125
+                ],
+                "expected": [
+                    "潜力锁定",
+                    "潛力鎖定"
+                ]
+            },
+            {
+                "sub_name": "Confirm",
+                "recognition": "OCR",
+                "roi": [
+                    600,
+                    400,
+                    290,
+                    130
+                ],
+                "expected": [
+                    "确认",
+                    "確認"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000,
+        "focus": "潜力锁定提醒：点确认继续战斗"
     },
     "AutoBattle_Is_Auto": {
         "recognition": "Or",
@@ -19,6 +59,7 @@
         ],
         "post_delay": 5000,
         "next": [
+            "[JumpBack]AutoBattle_PotentialLock_Msg",
             "AutoBattle_Settlement_Victory",
             "AutoBattle_Settlement_Defeat",
             "AutoBattle_Is_Auto"
