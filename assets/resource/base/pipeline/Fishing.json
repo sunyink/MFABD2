@@ -504,8 +504,21 @@
         ],
         "post_wait_freezes": 800,
         "next": [
-            "[JumpBack]SellFish_Start",
+            "[JumpBack]Fishing_InitialSell_Switch",
             "Custom_Fishing_Task"
+        ]
+    },
+    "Fishing_InitialSell_Switch": {
+        "desc": "开局清包,每个任务只走一次。借 SellFish_Start 的识别:卖鱼图标在就去卖,不在就跳过、直接开钓。只做一次的 max_hit 必须挂在这里而不是 SellFish_Start 上 —— py 攒够 sell_interval 条和收尾时都会 run_task(SellFish_Start),命中次数在同一任务里跨 run_task 累计,挂在那边第二次起一步不走、鱼留在包里。",
+        "max_hit": 1,
+        "recognition": "Or",
+        "any_of": [
+            "SellFish_Start"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "SellFish_Start"
         ]
     },
     "Rec_Fishing_UI_Tpl": {
@@ -632,8 +645,27 @@
         "action": "Click",
         "post_delay": 2000
     },
+    "SellFish_BagFull": {
+        "desc": "背包满了就卖一次鱼：认屏幕上方居中那行「背包已满，请清理背包。」（繁体「背包已滿」），认到就走卖鱼链，卖完在 SellFish_End 退栈。给调用方 [JumpBack] 挂：卖鱼要好几秒，退回调用方时那行字早没了，本节点不会再认到，不会连着卖。这行字是背包满时按抛竿键才弹的，每按一下弹一行（PC 往上叠）；字在 y 150–185 一带，ROI 四周各放宽几十像素，OCR 才检测得到字。",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            120,
+            600,
+            100
+        ],
+        "expected": [
+            "背包已"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "SellFish_Start"
+        ],
+        "focus": "背包满了，去卖鱼"
+    },
     "SellFish_Start": {
-        "max_hit": 1,
+        "desc": "卖鱼链入口:点顶栏卖鱼图标进商店。开局清包(Fishing_InitialSell_Switch)与 py 定期、收尾卖鱼共用本节点,所以不写 max_hit —— 协议默认即不限次;写成有限值会让同一任务里第二次起直接空返回。也不能写 0:实测 0 是一次都不命中。",
         "recognition": "TemplateMatch",
         "roi": [
             802,
@@ -753,7 +785,8 @@
         "action": "Click",
         "post_delay": 2000,
         "next": [
-            "SellFish_SwichAll"
+            "[JumpBack]SellFish_SwichAll",
+            "SellFish_ActionButt"
         ],
         "focus": "开始出售鱼获"
     },
@@ -774,6 +807,26 @@
         "focus": "没有鱼获"
     },
     "SellFish_SwichAll": {
+        "desc": "全选开关处于「关」时点开它;已经是开就不命中,由 SellFish_ActionButt(它的识别就是「全选已开」)接手。点完不写 next,退回 SellFish_SellModOn 重新认一次开关状态 —— 旧写法不认状态、点了就走,next 里又带着自己,开关会在开/关之间来回翻。关态判据:开关右半边轨道为灰色。",
+        "recognition": "ColorMatch",
+        "roi": [
+            1026,
+            656,
+            13,
+            11
+        ],
+        "method": 40,
+        "lower": [
+            80,
+            0,
+            165
+        ],
+        "upper": [
+            150,
+            30,
+            200
+        ],
+        "count": 60,
         "action": "Click",
         "target": [
             1004,
@@ -782,10 +835,6 @@
             25
         ],
         "post_delay": 2000,
-        "next": [
-            "SellFish_ActionButt",
-            "SellFish_SwichAll"
-        ],
         "focus": "全选"
     },
     "Agt_FishCast_Cfg": {
