@@ -22,6 +22,7 @@ FishingCast：抛一竿。按住抛竿键，看按钮左边那道蓄力弧填到
   set      只登记、不抛竿：{"level": 1.0} 之后这次任务里每一竿都照这个蓄力
   位置与颜色（抛竿键、蓄力弧的圆心半径角度、填上的颜色）在 Agt_FishCast_Cfg 的 attach 里，各端各写。
   蓄力条按下约 0.2 秒后开始涨、0.4 秒涨满、到顶立刻回落（安卓实测），所以不等看到涨满：正在涨、再过 lead 秒就到时就松手。
+  按下 dead 秒（默认 1）弧还一点没涨，就是这一竿没按上（背包满了、正赶上转场）：松手，留痕那一行带 dead。
   每一竿在留痕里记一行 k=cast：要几成、松手那一帧读到几成、按了多久、按住时与松手后的蓄力曲线。
 
 FishingLook：看一眼。等判定条出现（最多 wait 秒，默认 6），取一帧，报出操作器认到了什么，并出这一帧的调试图。
@@ -77,6 +78,9 @@ CAST_DEFAULTS = {
     # 松手到游戏认到大约要这么久：预计这么久之后涨到要的成数，现在就松。12-09 夜 30 竿按 0.08 松，蓄力条定在 0.90–1.0（半数 0.94），所以再晚一点
     "lead": 0.06,
     "gone": 0.6,                                     # 涨起来过之后读数连着这么久是 0：弧不见了（游戏自己把竿抛出去了），松手
+    # 按下这么久弧还一点没涨：这一竿没按上（背包满了、正赶上切昼夜的转场），松手，别按满 max_ms。
+    # 正常 0.2 秒就开始涨。12-10 背包满时每一竿都按满了 6 秒，松手时「背包已满」那行字早没了，认不到
+    "dead": 1.0,
     "after": 0.3,                                    # 松手之后再看这么久，记下蓄力条停在哪
     "tap_ms": 100,
     "max_ms": 6000,
@@ -327,6 +331,7 @@ class FishingCastAction(CustomAction):
         x, y = (int(v) for v in cfg["point"])
         curve, after, shots = [], [], []
         peak, zero_since, prev, rise, rate = 0.0, None, 0.0, None, float(cfg["rate"])
+        dead = False
 
         def look(into, t0):
             job = controller.post_screencap().wait()
@@ -365,6 +370,9 @@ class FishingCastAction(CustomAction):
                     break                            # 再过 lead 秒就到了：现在松，生效时正好
                 if peak >= 0.3 and zero_since is not None and t - zero_since >= cfg["gone"]:
                     break                            # 弧不见了
+                if peak <= 0.0 and t >= cfg["dead"]:
+                    dead = True
+                    break                            # 弧一直没涨：没按上
         finally:
             controller.post_touch_up().wait()
         held = time.perf_counter() - t0
@@ -372,12 +380,15 @@ class FishingCastAction(CustomAction):
             look(after, t0)
         got = curve[-1][1] if curve else 0.0
         settled = after[-1][1] if after else None    # 松手后蓄力条会定住：最后读到的就是游戏认的那个力度
-        if level > 0.0:
+        if dead:
+            mfaalog.info(f"[Fishing] 抛竿：按了 {held:.2f} 秒蓄力条一点没涨，松手（这一竿没按上：背包满了，或正赶上转场）")
+        elif level > 0.0:
             mfaalog.info(f"[Fishing] 抛竿（蓄到 {level:g}）：松手那一帧读到 {got:.2f}，蓄力条定在 {settled}；按了 {held:.2f} 秒，看了 {len(curve)} 帧")
         for i, shot in enumerate(shots):
             _save_png(shot, f"cast_{tag}_{i:02d}.png")
         MaaIO(context, {}, tag).flush({"k": "cast", "at": time.time(), "want": level, "got": got, "settled": settled, "peak": round(peak, 3),
-                                       "held": round(held, 3), "rate": round(rate, 2), "lead": cfg["lead"], "curve": curve, "after": after})
+                                       "held": round(held, 3), "rate": round(rate, 2), "lead": cfg["lead"], "curve": curve, "after": after,
+                                       **({"dead": True} if dead else {})})
         return not tasker.stopping
 
 

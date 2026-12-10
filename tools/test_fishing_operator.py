@@ -27,6 +27,8 @@ PROFILES = {
     "pc_aug": dict(grab=(0.174, 0.02), stale=0.02, tap=(0.06, 0.01)),     # 8 月 PC 实测的截图往返
     "slow": dict(grab=(0.22, 0.05), stale=0.04, tap=(0.09, 0.03)),
     "pc_jitter": dict(grab=(0.174, 0.02), stale=0.02, tap=(0.06, 0.01), shot_at=(0.2, 0.8)),
+    # 贴着安卓 12-10 低负载那轮配的：取帧 22 ms，delay 约 0.116 秒、抖动约 0.013 秒（fast 档比实机干净，预测偏差只有一两个像素）
+    "adb": dict(grab=(0.022, 0.005), stale=0.03, tap=(0.075, 0.012), shot_at=(0.0, 1.0)),
 }
 KEYS = ("taps", "hit", "crit", "miss", "fail", "no_text", "ok", "near", "bad", "rounds")
 
@@ -258,6 +260,39 @@ class ReadFrame(unittest.TestCase):
         self.assertEqual(view.blue_clear, (True, False))
         self.assertEqual(view.unknown, [])
 
+    def test_yellow_half_under_ink_keeps_its_clear_edge(self):
+        """黄区右半截被墨盖着：读到的只是露出来的那截，但左边那一头是看得清的。"""
+        view = read(scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(776, 840)))
+        self.assertIn("ink", view.units)
+        self.assertEqual(view.yellow[0], 760)
+        self.assertLess(view.yellow[1], 786)
+        self.assertEqual((view.yellow_edges, view.yellow_clear), ((True, False), False))
+        view = read(scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(700, 774)))   # 换成左半截被盖
+        self.assertEqual(view.yellow[1], 790)
+        self.assertEqual(view.yellow_edges, (False, True))
+
+    def test_yellow_nibbled_by_the_ink_fringe_is_still_read(self):
+        """墨团的毛边啃掉黄区一部分：那几列黄的行不够整列（剩下的是墨的暗色），以前整个黄区读不到（12-10 样本 34 帧里 12 帧）。"""
+        frame = scene(cursor=530, blue=(600, 700), yellow=(760, 768), ink=(772, 840))
+        x0, y0, _, h = DEFAULTS["band"]
+        frame[y0 + 12:y0 + h, 763:772] = (60, 60, 60)            # 毛边：黄区右边几列的下半截是暗的
+        view = read(frame)
+        self.assertEqual(view.yellow[0], 760)
+        self.assertGreaterEqual(view.yellow[1], 767)
+        self.assertEqual(view.yellow_edges, (True, False))
+        plain = scene(cursor=530, blue=(600, 700), yellow=(760, 768))
+        plain[y0 + 12:y0 + h, 763:772] = (60, 60, 60)            # 没有墨的时候，这样的残片不认
+        self.assertIsNone(read(plain).yellow)
+
+    def test_units_are_not_asked_before_the_bar_shows_up(self):
+        """判定条还没出来（圆圈不在）：水面的浪花会被认成贝壳、墨。主循环这时不让单元认。"""
+        frame = scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(640, 700), ring=False)
+        self.assertIn("ink", read(frame).units)                  # 单独调用时照旧认
+        view = read_frame(frame, DEFAULTS, [u() for u in UNITS], need_ring=True)
+        self.assertEqual(view.units, {})
+        shown = scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(640, 700))
+        self.assertIn("ink", read_frame(shown, DEFAULTS, [u() for u in UNITS], need_ring=True).units)
+
     def test_lock(self):
         view = read(scene(gray=True))
         self.assertIn("lock", view.units)
@@ -369,6 +404,7 @@ class ReadFrame(unittest.TestCase):
         state = unit.sense(Look(scene(gray=True), dict(DEFAULTS)))
         unit.rule(state, limits)
         self.assertEqual((limits.blue, limits.margin), (False, DEFAULTS["lock_margin"]))
+        self.assertEqual(limits.squeeze, DEFAULTS["lock_squeeze"])
         unit, limits = Lock(), Limits()
         unit.rule(unit.sense(Look(scene(gray=True), dict(DEFAULTS, lock_margin=None))), limits)
         self.assertIsNone(limits.margin)
@@ -445,6 +481,15 @@ class ReadFrame(unittest.TestCase):
         view = read(scene(cursor=750.0, blue=(600, 700), yellow=(740, 765), tornado=True))   # 旋涡盖住整个黄区
         self.assertAlmostEqual(view.cursor, 750.0, delta=2.0)
         self.near(view.blue, (600, 700))
+
+    def test_swirl_half_under_the_teeth_does_not_place_the_cursor(self):
+        """旋涡有一头钻到牙口底下：露出来的那截的正中不是游标。这一帧当游标没读到，由模型往前推。"""
+        view = read(scene(cursor=640.0, blue=(500, 560), yellow=(760, 785), teeth=(650, 700), tornado=True))
+        self.assertIn("tornado", view.units)
+        self.assertIn("teeth", view.units)
+        self.assertIsNone(view.cursor)
+        view = read(scene(cursor=560.0, blue=(500, 520), yellow=(760, 785), teeth=(650, 700), tornado=True))   # 离牙口还远：照旧
+        self.assertAlmostEqual(view.cursor, 560.0, delta=2.0)
 
     def test_red_line_at_the_rim_of_the_swirl_is_not_the_cursor(self):
         image = scene(cursor=560.0, blue=(600, 700), yellow=(740, 765), tornado=True)
@@ -530,6 +575,40 @@ class Choose(unittest.TestCase):
         out = pick(*model(), limits=Limits(blue=False))
         self.assertEqual((out.zone, out.why, out.miss_blue), ("yellow", "only_yellow", "off"))
         self.assertIsNone(out.left)                             # 锁住时蓝区不收，回合没有期限
+
+    def test_locked_narrow_yellow_is_aimed_at_its_middle(self):
+        """12-10 第三章：墨迹＋锁定的鱼黄区只有 7–8 px，锁定时倍数放宽到 1 也留不出，整段锁定一下不点、全跑了。
+        只剩黄区可打时改瞄它的正中：半宽够得上「预计偏差 × squeeze」才点。"""
+        rnd, t = model(blue=None, yellow=(770.0, 778.0), frames=6)
+        loose = rnd.choose(t, 0.1, 0.01, Limits(blue=False, margin=1.0), 1.0, 1.0)
+        self.assertEqual((loose.zone, loose.miss_yellow), (None, "no_margin"))        # 光放宽到 1 倍：留不出
+        tight = rnd.choose(t, 0.1, 0.01, Limits(blue=False, margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertEqual((tight.zone, tight.why, tight.squeezed), ("yellow", "only_yellow", True))
+        self.assertAlmostEqual(tight.x, 773.5, delta=1.0)
+        self.assertTrue(0.5 <= tight.margin_y < 1.0)                                  # 留痕里记的是半宽折成的倍数
+        self.assertAlmostEqual(tight.margin_yellow, 4.0)
+        shaky = rnd.choose(t, 0.1, 0.06, Limits(blue=False, margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertEqual((shaky.zone, shaky.miss_yellow, shaky.squeezed), (None, "no_margin", False))   # 抖动大：照旧不点
+        unlocked = rnd.choose(t, 0.1, 0.01, Limits(margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertFalse(unlocked.squeezed)                                           # 蓝区没锁着就不硬点
+        wide, t = model(blue=None, yellow=(770.0, 800.0), frames=6)
+        plenty = wide.choose(t, 0.1, 0.01, Limits(blue=False, margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertEqual((plenty.zone, plenty.squeezed, plenty.margin_y), ("yellow", False, 1.0))   # 留得出余量的照旧
+
+    def test_ink_over_a_zone_does_not_forbid_the_tap(self):
+        """墨只挡视线、不挡点击（用户 12-10）：墨不进禁点区；黄区看清过之后被墨盖住，照样瞄它。"""
+        from utils.fishing_operator import Ink
+        limits = Limits()
+        Ink().rule([(760, 810)], limits)
+        self.assertEqual(limits.blocked, [])
+        rnd, t = model()                                         # 黄区 770–802 看清过
+        for i in range(1, 4):                                    # 之后墨团盖住黄区那一带：黄区、游标都读不到
+            hidden = View(ring=True, units={"ink": [(750, 830)]})
+            hidden.blue, hidden.blue_clear = (640.0, 760.0 - 40.0 * (t + 0.02 * i)), (True, False)
+            rnd.add(hidden, t + 0.02 * i)
+        out = pick(rnd, t + 0.06, limits=limits)
+        self.assertIsNotNone(out.t_yellow)
+        self.assertAlmostEqual(rnd.yellow[0], 770.0)
 
     def test_nothing_reachable_means_no_tap(self):
         out = pick(*model(blue=(640.0, 650.0), rates=(0.0, 0.0), yellow=(700.0, 708.0)))
@@ -780,6 +859,37 @@ class Model(unittest.TestCase):
         self.assertEqual((loose.zone, loose.margin_x), ("yellow", 1.0))
         self.assertLess(loose.margin_yellow, 10.0)
 
+    def test_yellow_half_under_ink_is_filled_to_this_fish_width(self):
+        """盖着不等于点不到：同一条鱼黄区一样宽（实测差不到 1 px），露出一头就能把整个黄区补出来。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        first = Round(cfg, carry, Delay(cfg))
+        first.add(View(ring=True, cursor=520.0, yellow=(600, 630), yellow_clear=True, yellow_edges=(True, True)), 0.0)
+        self.assertEqual(carry.yellow0(), 30.0)                  # 前一个回合完整看到过：30 px
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.add(View(ring=True, cursor=520.0, yellow=(760, 774), yellow_edges=(True, False)), 1.0)   # 右半截在墨下
+        self.assertEqual((rnd.yellow, rnd.yellow_filled, rnd.yellow_sure), ((760, 790.0), True, False))
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.add(View(ring=True, cursor=520.0, yellow=(776, 790), yellow_edges=(False, True)), 1.0)   # 左半截在墨下
+        self.assertEqual((rnd.yellow, rnd.yellow_filled), ((760.0, 790), True))
+        rnd.add(View(ring=True, cursor=530.0, yellow=(761, 790), yellow_clear=True, yellow_edges=(True, True)), 1.05)
+        self.assertEqual((rnd.yellow, rnd.yellow_filled, rnd.yellow_sure), ((761, 790), False, True))   # 看清了就用看清的
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.add(View(ring=True, cursor=520.0, yellow=(760, 774), yellow_edges=(False, False)), 2.0)  # 两头都看不清：不猜
+        self.assertEqual((rnd.yellow, rnd.yellow_filled), ((760, 774), False))
+        fresh = Round(cfg, Carry(cfg), Delay(cfg))
+        fresh.add(View(ring=True, cursor=520.0, yellow=(760, 774), yellow_edges=(True, False)), 0.0)  # 这条鱼的宽度还不知道
+        self.assertEqual((fresh.yellow, fresh.yellow_filled), ((760, 774), False))
+
+    def test_squeeze_goes_away_with_the_loosening(self):
+        op = Operator()
+        limits = Limits(margin=1.0, squeeze=0.5)
+        self.assertTrue(op.loosened(limits, 0.1))
+        self.assertEqual(limits.squeeze, 0.5)
+        op.loose_misses = DEFAULTS["loose_misses"]
+        self.assertFalse(op.loosened(limits, 0.5))
+        self.assertEqual((limits.margin, limits.squeeze), (None, None))                # 落空够多次：一并收回
+
     def test_loosening_is_taken_back_after_enough_misses(self):
         op = Operator()
         self.assertFalse(op.loosened(Limits(), 0.0))                                   # 没有单元放宽
@@ -816,6 +926,36 @@ class Model(unittest.TestCase):
         back = View(ring=True, cursor=486.0)                    # 真的跳回出发点才算
         self.assertTrue(rnd.changed(back))
         self.assertFalse(rnd.changed(back, cursor=False))
+
+    def test_speed_from_frames_too_close_together_is_not_trusted(self):
+        """12-10 龙卷那条鱼：丢了旧帧之后，三帧估出来的位置（隔 25 毫秒）量出 153、12.8 px/s，模型以为游标停在黄区里，出手点在了灰块上。
+        拟合自己估的误差比速度的一半还大，就不算量到，接着用手上的值。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        carry.speed, carry.speeds = 280.0, [280.0]
+        rnd = Round(cfg, carry, Delay(cfg))
+        for i, x in enumerate((580.0, 584.0, 586.0)):            # 三帧挤在 50 毫秒里，位置又不准：斜率只有 60
+            rnd.add(View(ring=True, cursor=x), 0.025 * i)
+        self.assertFalse(rnd.measured)
+        self.assertEqual(rnd.speed()[0], 280.0)                  # 沿用上一回合的
+        for i in range(3, 9):                                    # 帧多了、跨的时间够了，就量出来了
+            rnd.add(View(ring=True, cursor=580.0 + 280.0 * 0.025 * i), 0.025 * i)
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 280.0, delta=40.0)
+        first = Round(cfg, Carry(cfg), Delay(cfg))               # 任务头一个回合没有可沿用的：再粗也只能先用它
+        first.add(View(ring=True, cursor=520.0), 0.0)
+        first.add(View(ring=True, cursor=526.0), 0.04)
+        self.assertTrue(first.measured)
+
+    def test_units_forget_their_state_for_a_new_fish(self):
+        """上一条鱼在锁定里结束：锁定单元记着「锁过」，不清的话下一条鱼开头几帧还报锁定（12-10 140331）。"""
+        from utils.fishing_operator import Lock
+        op = Operator()
+        lock = next(u for u in op.units if isinstance(u, Lock))
+        lock.on = True
+        game = sim.Game(np.random.default_rng(1), hp=1)
+        op.play(sim.SimIO(game, np.random.default_rng(2), **PROFILES["fast"]))
+        self.assertFalse(lock.on)
 
     def test_one_stray_frame_is_not_a_speed_change(self):
         rnd, t = model(frames=6)                                # 200 px/s，最后在 620
@@ -886,6 +1026,18 @@ class WholeFish(unittest.TestCase):
         blocked = [line for line in total["lines"] if line["k"] == "res" and line["text"] == "block"]
         self.assertTrue(blocked)                                 # 那几击游戏出的是 BLOCK：记成 block，不算打错
         self.assertTrue(all(line["verdict"] is None and line["zone"] == "blue" for line in blocked))
+
+    def test_lock_with_a_narrow_yellow(self):
+        """锁定时只剩 7–8 px 的黄区（安卓第三章的墨迹＋锁定鱼）：改瞄正中能打到；关掉的话锁定里多半一下不点。"""
+        game = dict(lock=True, rounds=None, yellow=(7.0, 8.5))
+        off = play_many("adb", 40, seed=20261210, cfg={"lock_squeeze": None}, **game)
+        on = play_many("adb", 40, seed=20261210, **game)
+        squeezed = [line for line in on["lines"] if line["k"] == "pick" and line.get("squeezed") and line["then"] == "tap"]
+        self.assertFalse([line for line in off["lines"] if line["k"] == "pick" and line.get("squeezed")])
+        self.assertGreaterEqual(len(squeezed), 10)
+        self.assertEqual(set(on["results"]), {"ended"})
+        self.assertGreater(on["crit"], off["crit"])
+        self.assertLess(on["seconds"], off["seconds"])           # 模拟器里点在灰块上按点空扣 1 秒（比实机严），照样更快
 
     def test_teeth(self):
         total = self.check("pc_aug", 0.85, 0.08, teeth=True)

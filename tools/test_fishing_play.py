@@ -192,6 +192,18 @@ class FishingPlayTests(unittest.TestCase):
         ok, events, taken = self.cast([0.2, 0.5], task_id=8)                       # 别的任务不受影响
         self.assertEqual(taken, [])
 
+    def test_cast_lets_go_when_the_arc_never_rises(self):
+        """背包满了（或正赶上转场）按不上：弧一直不涨。以前按满 6 秒才松，「背包已满」那行字早没了；现在 1 秒没动就松。"""
+        ok, events, taken = self.cast([0.0] * 400, level=1.0)
+        cast = self.last_cast()
+        self.assertTrue(ok)
+        self.assertEqual(events[-1], ("up",))
+        self.assertTrue(cast.get("dead"))
+        self.assertLess(cast["held"], 1.6)
+        self.assertLess(len(taken), 120)
+        ok, events, taken = self.cast([0.0, 0.0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0, 0.9, 0.7], level=1.0)
+        self.assertNotIn("dead", self.last_cast())                                # 正常涨起来的不受影响
+
     def test_cast_lets_go_when_the_arc_vanishes(self):
         ok, events, taken = self.cast([0.3, 0.6] + [0.0] * 80, level=1.0)          # 弧不见了：游戏自己抛出去了，0.6 秒后松手
         self.assertLess(len(self.last_cast()["curve"]), 45)

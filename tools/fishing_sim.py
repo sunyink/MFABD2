@@ -45,18 +45,20 @@ class Game:
 
     def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
-                 odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None):
+                 odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
+                 yellow=(13, 33)):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
         tornado：(判定条出现后几秒起, 几秒止)，这期间条槽边框变红、游标变成套着旋涡的红线；
         hide_text：HIT、CRITICAL 的字被挡住看不见的概率（警示牌正好压在上面）；
         late_text：(哪种字, 晚几秒)，打中后本来的字看不见，过一会儿冒出一个错的（淡出的字被认错）。
+        yellow：自己随机摆色区时黄区多宽（最窄, 最宽）；安卓第三章实测有只有 7–8 px 的。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
         self.ink, self.lock, self.teeth, self.odd, self.ring_flash = ink, lock, teeth, odd, ring_flash
-        self.rounds, self.width = rounds, width
+        self.rounds, self.width, self.yellow_width = rounds, width, yellow
         self.t_bar, self.t_end = t_bar, t_bar + seconds
         self.now = t_bar
         self.speed = speed
@@ -94,7 +96,7 @@ class Game:
             return
         w = rng.uniform(*self.width)
         left = rng.uniform(LO + 20, HI - 15 - w)
-        yw = rng.uniform(13, 33)
+        yw = rng.uniform(*self.yellow_width)
         kind = rng.choice(["touch", "far", "inside"], p=[0.6, 0.25, 0.15])
         rates = [SHRINK, SHRINK]
         if kind == "inside" and w > yw + 20:

@@ -36,6 +36,8 @@ DEFAULTS = {
         "blue": [[95, 130, 250], [115, 255, 255]],
         "yellow": [[15, 40, 250], [35, 255, 255]],
         "ink": [[0, 0, 0], [180, 255, 45]],
+        # 墨团毛边上半遮着的暗色（没黑透）。只用来认「被墨啃掉一部分的黄区」：那几列里不是黄的行是这种暗色
+        "ink_dim": [[0, 0, 0], [180, 255, 90]],
         # 锁定时蓝区变成的灰块。安卓 12-09 夜那条鱼的灰块偏暗偏蓝（饱和度 5–46、亮度 98–146），原来的下限 110 只够认到三成的像素
         "gray": [[0, 0, 90], [180, 60, 200]],
         # 牙口（咬人）：粉色的牙床、暗红的口腔，色相在正红偏紫一侧（安卓无损样本：色相 174–180、亮度 80 以上）。
@@ -84,6 +86,9 @@ DEFAULTS = {
     "lock_min": 30,                  # 灰色连成这么宽才可能是锁定（蓝区自己就这么宽）
     "lock_margin": 1.0,              # 锁定时的余量倍数：只剩窄窄的黄区可打，按平时的 2 倍留往往一下都点不了（写 None 就不放宽）
     "loose_misses": 2,               # 余量放宽之后落空到这么多次，这一段里就恢复平时的倍数
+    # 只剩黄区可打（蓝区锁着）、按上面放宽的倍数还是留不出时：改瞄黄区正中，只要黄区的半宽不小于「预计落点可能偏的像素 × 这个数」。
+    # 实测落点落在 ±0.5 倍以内的约六成、±0.7 倍以内约七成半（高低负载差不多）；写 None 就不这样硬点
+    "lock_squeeze": 0.5,
     "teeth_rows": 0.35,              # 一列里这么大比例的行是牙口的红才算（中间隔着白牙和数字，到不了整列）
     "teeth_gap": 14,                 # 牙口里白牙、数字那几列不够红：隔开不超过这么多列就接成一块
     "teeth_min": 24,                 # 接起来到这么宽才算牙口（实测 52 px 上下；龙卷时变红的条槽边框只有几列）
@@ -92,6 +97,8 @@ DEFAULTS = {
     "shell_rows": 0.6,               # 一列里这么大比例的行是贝壳的淡紫才算（实测真贝壳九成以上的列够，误认的光晕不到一成）
     "shell_min": 36,                 # 连成这么宽才算贝壳（一个约 54 px）
     "ink_pad": 8,                    # 墨团的边是毛的：两头各多挡这么多列，紧挨着它的色区边不算看得清
+    "ink_reach": 12,                 # 离墨团这么近以内的列，黄区可能被它的毛边啃掉一部分：黄的行不够整列也认（见 ink_eaten）
+    "ink_eaten": 0.2,                # ……只要黄的行有这么大比例、其余的行是墨的暗色（合起来够 solid_rows）
     "block_near": 14,                # 落点离不许点的区间（牙口、贝壳、不明的列）这么近以内、又没打中：算点在它上面了（出的是 BLOCK）
     "tornado_above": 8,              # 条槽的上边框在色区带上方这么多行以内（各端差一两行）：取其中最红的一行
     "tornado_inset": 30,             # 量边框时两头各让开这么多列（圆角）
@@ -105,6 +112,9 @@ DEFAULTS = {
     # 运动模型
     "fit_window": 0.6,               # 速度与边缘只用本回合最近这么多秒里的帧
     "fit_frames": 12,                # 且最多这么多帧（取帧快的端一样看满这段时间；每帧 0.17 秒的端是 4 帧）
+    # 拟合出来的速度，它自己估的误差超过速度的这么多倍：这几帧隔得太近（或读数是估的），不算量到，接着用手上的值。
+    # 安卓两帧才隔 24 毫秒，两三帧量出过 153±133、12.8±95 这样的数（12-10 龙卷那条鱼，照着它出手点在了灰块上）
+    "fit_trust": 0.5,
     "cursor_noise": 4.0,             # 单帧游标位置的不确定量 px 的起步值；之后按实际残差更新
     "pixel_err": 2.0,
     "carry_err": 0.15,               # 沿用上一个速度、又没有近几回合的变动量可参考时，按速度的这个比例算误差
@@ -213,6 +223,7 @@ class Look:
         self.badge = None                                # 字区里技能警示牌占的列区间（read_text 认到时填）
         self.locked = False                              # 这一帧锁定在不在场（锁定单元填，别的单元看）
         self.shells = []                                 # 这一帧认到的贝壳（牙口单元顺手认的，贝壳单元取）
+        self.inked = None                                # 墨在场时：离墨团不远的列（墨单元填）。黄区在这些列里可能只露出一部分行
         self.hidden = np.zeros(self.w, dtype=bool)       # 被挡住、底下有什么看不见的列
         self.claimed = np.zeros(self.w, dtype=bool)      # 已经有单元认领的列
 
@@ -330,6 +341,7 @@ class View:
     yellow: tuple | None = None
     blue_clear: tuple = (False, False)               # 蓝区左右边缘是否看得清（没被游标、墨团挡着，也没挨着黄区）
     yellow_clear: bool = False                       # 黄区两头是否都看得清
+    yellow_edges: tuple = (False, False)             # 黄区左、右两头各自看不看得清（一头被墨盖着时，另一头还能用）
     blocked: list = field(default_factory=list)      # 禁点区间
     unknown: list = field(default_factory=list)      # 不明的列连成的区间
     text: str | None = None
@@ -352,6 +364,7 @@ class Limits:
     k: float | None = None                           # 临时改 k
     margin: float | None = None                      # 临时改余量倍数
     margin_yellow: float | None = None               # 黄区用的余量倍数（主循环按配置填；瞄黄区点空够多次就不填了）
+    squeeze: float | None = None                     # 只剩黄区可打、余量又留不出时，改瞄黄区正中的门槛（见 lock_squeeze）
 
 
 class Unit:
@@ -373,6 +386,9 @@ class Unit:
         """接管动作：自己做完一串动作就返回 True，这一帧主循环不出手。"""
         return False
 
+    def reset(self):
+        """换了一条鱼：清掉自己跨帧记着的状态。"""
+
 
 class Ink(Unit):
     """喷墨：墨团盖住的地方什么都看不见。色区靠没被盖住的边补全，游标靠模型推。"""
@@ -387,8 +403,11 @@ class Ink(Unit):
         look.hidden |= cols
         look.claimed |= cols
         pad = look.cfg["ink_pad"]        # 墨团的边是毛的，够黑的列之外还有一圈半遮着的：紧挨着它的色区边读到的是墨的边，不是色区的
+        reach = look.cfg["ink_reach"]
+        look.inked = np.zeros(look.w, dtype=bool)
         for a, b in spans:
             look.hidden[max(0, a - look.x0 - pad):b - look.x0 + pad] = True
+            look.inked[max(0, a - look.x0 - reach):b - look.x0 + reach] = True
         return spans
 
 
@@ -397,6 +416,7 @@ class Lock(Unit):
 
     name = "lock"
     margin = None
+    squeeze = None
     on = False                           # 认到过灰块、之后蓝区还没读回来：这期间就算哪一帧灰块没认到（被游标、牙口盖住一截），也照锁定算
 
     def sense(self, look):
@@ -409,7 +429,11 @@ class Lock(Unit):
         # 给后面的单元看的：蓝区的颜色几乎没有了才算锁着（有一小片灰、蓝区却还在的，不是锁定；204310 那张牙口压在蓝区上的就是）
         look.locked = int(look.cols("blue", look.cfg["zone_rows"]).sum()) < look.cfg["zone_min"]
         self.margin = look.cfg["lock_margin"]
+        self.squeeze = look.cfg["lock_squeeze"]
         return spans
+
+    def reset(self):
+        self.on = False                  # 上一条鱼在锁定里结束的话，这个记号会带到下一条鱼开头（12-10 140331 头 10 帧）
 
     def fix(self, state, view):
         if view.blue is not None:        # 锁定是蓝区自己变灰了：还读得到蓝区，那片灰就不是它（特效、光晕都会凑出一小片灰）；锁过的也到此为止
@@ -422,6 +446,7 @@ class Lock(Unit):
     def rule(self, state, limits):
         limits.blue = False
         limits.margin = self.margin      # 只剩黄区可打：余量按放宽的倍数留，不然整段锁定一下都点不了
+        limits.squeeze = self.squeeze    # 黄区窄到放宽了也留不出时，改瞄它的正中
 
 
 class Teeth(Unit):
@@ -491,9 +516,11 @@ class Tornado(Unit):
     """
 
     name = "tornado"
+    cut = False                          # 这一帧旋涡有一头被牙口、墨、贝壳盖着：看到的只是它露出来的那截
 
     def sense(self, look):
         cfg = look.cfg
+        self.cut = False
         x0, y0, w, _ = cfg["band"]
         top, inset = max(0, y0 - cfg["tornado_above"]), cfg["tornado_inset"]
         box = look.frame[top:y0 - 1, x0 + inset:x0 + w - inset, :3]
@@ -508,11 +535,17 @@ class Tornado(Unit):
         if zone is None:
             return []                    # 边框红了，旋涡还没出来（或命中后暂时没了）：在场，但没有要挡的列
         a, b = zone
+        self.cut = bool(look.hidden[max(0, a - 2):a].any() or look.hidden[b:b + 2].any())
         look.hidden[max(0, a - cfg["tornado_pad"]):b + cfg["tornado_pad"]] = True
         return [(look.x0 + a, look.x0 + b)]
 
     def fix(self, state, view):
         for a, b in state:
+            if self.cut:
+                # 露出来的那截的正中不是游标（12-10：旋涡钻到牙口底下，露出的一截钉在牙口边上不动，模型以为游标停了）；
+                # 这一截里读到的红线也多半是别的东西。这一帧当游标没读到，按模型往前推
+                view.cursor, view.coarse = None, False
+                continue
             mid = (a + b - 1) / 2.0
             # 游标就在旋涡正中（实测差 0–6 px）：读到的红线离正中远的不是它（旋涡边上黄区的边、别处的红），拿正中顶替
             if view.cursor is None or abs(view.cursor - mid) > max(8.0, (b - a) / 4.0):
@@ -523,8 +556,9 @@ class Tornado(Unit):
 UNITS = (Ink, Lock, Shell, Teeth, Tornado)
 
 
-def read_frame(frame, cfg, units=(), hold=None):
-    """认一帧：圆圈、判定字、色区带，再让各技能单元认自己的东西。hold 见 read_text。"""
+def read_frame(frame, cfg, units=(), hold=None, need_ring=False):
+    """认一帧：圆圈、判定字、色区带，再让各技能单元认自己的东西。hold 见 read_text。
+    need_ring：圆圈不在就不让技能单元认——判定条还没出来时，水面的浪花会被认成贝壳（12-10 白天烟波湖每条鱼开头都有）。"""
     look = Look(frame, cfg)
     view = View()
     view.ring_share = ring_share(frame, cfg)
@@ -533,6 +567,8 @@ def read_frame(frame, cfg, units=(), hold=None):
     view.badge = look.badge
     if not look.ok:
         return view
+    if need_ring and not view.ring:
+        units = ()
     for unit in units:
         state = unit.sense(look)
         if state is not None:
@@ -549,6 +585,13 @@ def _read_band(look, view):
     white = look.cols("cursor", cfg["cursor_rows"])
     blue = look.cols("blue", cfg["zone_rows"])
     yellow = look.cols("yellow", cfg["solid_rows"])
+    if look.inked is not None:
+        # 墨只挡视线、不挡点击。黄区被墨团的毛边啃掉一部分时，那几列黄的行不够整列，剩下的行是墨的暗色：
+        # 挨着墨团的这种列照样算黄区（它靠墨的那一头落在挡住的列旁边，不会被当成看得清的边）
+        look.cols("ink_dim", 1.0)
+        part = look._mask["yellow"]
+        eaten = (part >= max(1, int(round(look.rows * cfg["ink_eaten"])))) &                 (part + look._mask["ink_dim"] >= max(1, int(round(look.rows * cfg["solid_rows"]))))
+        yellow = yellow | (eaten & look.inked)
     hidden = look.hidden.copy()
     lo, hi = cfg["cursor_width"]
     found = [r for r in _runs(white & ~look.claimed) if lo <= r[1] - r[0] <= hi]
@@ -582,7 +625,8 @@ def _read_band(look, view):
         yel_near[max(0, yel[0] - cfg["zone_gap"]):yel[1] + cfg["zone_gap"]] = True
         yel_wide[max(0, yel[0] - cfg["edge_yellow"] + 2):yel[1] + cfg["edge_yellow"] - 2] = True
         view.yellow = (x0 + yel[0], x0 + yel[1])
-        view.yellow_clear = all(clear(*yel))
+        view.yellow_edges = clear(*yel)
+        view.yellow_clear = all(view.yellow_edges)
     blu = _zone(blue, hidden | yel_near, cfg["zone_gap"], cfg["zone_min"])
     if blu:
         view.blue = (x0 + blu[0], x0 + blu[1])
@@ -603,6 +647,7 @@ def _read_band(look, view):
             return bool(beside[max(0, edge - 1):edge + 1].any())
 
         if yel and (touched(yel[0]) or touched(yel[1])):
+            view.yellow_edges = (view.yellow_edges[0] and not touched(yel[0]), view.yellow_edges[1] and not touched(yel[1]))
             view.yellow_clear = False
         if blu:
             view.blue_clear = (view.blue_clear[0] and not touched(blu[0]), view.blue_clear[1] and not touched(blu[1]))
@@ -681,6 +726,7 @@ class Carry:
         self.speeds = []                 # 近几回合各自量到的速度
         self.shrink = None               # 上一个量到的每边收缩速度
         self.widths = []                 # 这条鱼各回合量到的「回合开始时蓝区多宽」（同一条鱼每回合一样）
+        self.yellows = []                # 这条鱼两头都看得清时读到的黄区宽度（同一条鱼各回合差不到 1 px，位置每回合换）
         self.noise = cfg["cursor_noise"]
         self.reach = 0.3                 # 出手那一刻要往后推多久（delay 加取一帧的时间），由主循环每帧更新
         self.miss = cfg["cursor_noise"]  # 实测：往后推 reach 这么久的预测，到时候和看到的位置差多少像素
@@ -695,6 +741,10 @@ class Carry:
 
     def width0(self):
         return float(np.median(self.widths)) if self.widths else None
+
+    def yellow0(self):
+        """这条鱼的黄区多宽；还没完整看到过就是 None。"""
+        return float(np.median(self.yellows)) if self.yellows else None
 
     def speed_err(self):
         if len(self.speeds) >= 2:
@@ -733,6 +783,7 @@ class Choice:
     margin_x: float = 0.0                # 这次用的余量倍数
     margin_y: float = 0.0                # 黄区用的余量倍数
     backed: bool = False                 # 黄区这一击靠的是「偏出去也还在蓝区里」：黄区里没留足两头的余量
+    squeezed: bool = False               # 只剩黄区可打、余量留不出，改瞄的黄区正中（margin_y 记的是半宽折成的倍数）
 
 
 class Round:
@@ -761,6 +812,7 @@ class Round:
         self.sized = False        # 本回合的起始宽度记过没有
         self.yellow = None
         self.yellow_sure = False  # 黄区是不是完整看到过
+        self.yellow_filled = False  # 现在记着的黄区是不是按这条鱼的宽度补全的（只看到一头）
         self.first_done = False   # 「开局到第一次稳能点中」记过没有
         self.past = []            # 过去每帧拟合出的直线 (拟合时刻, 时刻均值, 路程均值, 速度)，留着到时候核对预测
         self.tapped = False       # 本回合出过手没有
@@ -925,8 +977,11 @@ class Round:
         slope, _, _, spread = _line(self.cur)
         if slope <= 0:
             return
+        v_err = float(np.hypot(self.carry.noise, cfg["pixel_err"]) / np.sqrt(spread))
+        if v_err > cfg["fit_trust"] * slope and (self.v is not None or self.carry.speed is not None):
+            return                       # 量得太粗，不算量到：手上有值（本回合早先量的，或上一回合留下的）就接着用它
         self.v, self.measured = slope, True
-        self.v_err = float(np.hypot(self.carry.noise, cfg["pixel_err"]) / np.sqrt(spread))
+        self.v_err = v_err
         _, tm, sm, _ = _line(self.cur)
         self.past.append((self.cur[-1][0], tm, sm, slope))
 
@@ -958,8 +1013,21 @@ class Round:
                 if not self.sized and self.whole and rate is not None and begun is not None and self.speed()[0] is not None:
                     self.sized = True    # 折回回合开始那一刻有多宽：留给这条鱼后面的回合用
                     self.carry.widths.append((view.blue[1] - view.blue[0]) + 2.0 * rate * max(0.0, t - begun))
-        if view.yellow and (view.yellow_clear or not self.yellow_sure):
-            self.yellow, self.yellow_sure = view.yellow, view.yellow_clear
+        if view.yellow and view.yellow_clear:
+            self.yellow, self.yellow_sure, self.yellow_filled = view.yellow, True, False
+            self.carry.yellows = (self.carry.yellows + [view.yellow[1] - view.yellow[0]])[-60:]
+        elif view.yellow and not self.yellow_sure:
+            self.yellow, self.yellow_filled = self._whole_yellow(view)
+
+    def _whole_yellow(self, view):
+        """黄区只读到一截（另一截被墨、牙口盖着）。盖着不等于点不到：这条鱼的黄区多宽是知道的，
+        露出来的那一头又看得清，就从那一头按宽度补全。返回 (区间, 是不是补全的)。"""
+        width = self.carry.yellow0()
+        a, b = view.yellow
+        left, right = view.yellow_edges
+        if width is None or left == right or b - a >= width - 1.0:
+            return view.yellow, False    # 宽度还不知道、两头都看不清、或者读到的已经差不多是整个
+        return ((a, a + width) if left else (b - width, b)), True
 
     def _fit_edge(self, side):
         """这条边本回合量到的 (往里收的速度, 参考时刻, 参考位置)；量不出来返回 None。"""
@@ -1150,6 +1218,19 @@ class Round:
                 stop = iy + int(np.argmin(ok[iy:])) if not ok[iy:].all() else len(ok)
                 iy += int(np.argmin(np.abs(x - (lo + hi) / 2.0)[iy:stop]))
                 out.miss_yellow, out.backed = None, True
+        if iy is None and yel_in is not None and not limits.blue and limits.squeeze is not None:
+            # 只剩黄区可打（蓝区锁着），按放宽的倍数还是留不出：不点就整段锁定白等。改瞄黄区正中——
+            # 黄区的半宽够得上「预计落点可能偏的像素 × squeeze」才点；够不上（环境慢、黄区又窄）照旧不点
+            ok = yel_in & free
+            if ok.any():
+                i0 = int(np.argmax(ok))
+                stop = i0 + int(np.argmin(ok[i0:])) if not ok[i0:].all() else len(ok)
+                j = i0 + int(np.argmin(np.abs(x[i0:stop] - (yellow[0] + yellow[1] - 1) / 2.0)))
+                half = (yellow[1] - yellow[0]) / 2.0
+                if half >= limits.squeeze * unsure[j]:
+                    iy, out.miss_yellow, out.squeezed = j, None, True
+                    out.margin_y = round(float(half / unsure[j]), 2)
+                    margin_y = np.full(len(ts), half)
         if cold and ib is not None:      # 头一趟经过蓝区的那一段里，取离两边最远的那一刻
             ok = blue_fit & free
             stop = ib + int(np.argmin(ok[ib:])) if not ok[ib:].all() else len(ok)
@@ -1217,7 +1298,7 @@ class Operator:
             self.loose_misses = 0
         self.loose_at = t
         if self.loose_misses >= self.cfg["loose_misses"]:
-            limits.margin = None
+            limits.margin = limits.squeeze = None
             return False
         return True
 
@@ -1228,6 +1309,9 @@ class Operator:
         self.returns = self.returns + 1 if resumed else 0
         if not resumed:
             self.carry.widths = []       # 蓝区起始多宽是这条鱼自己的，换了鱼重新量
+            self.carry.yellows = []      # 黄区多宽也是
+            for unit in self.units:
+                unit.reset()
             self.yellow_misses = 0
         self.badge_seen = None
         stats = {"frames": 0, "rounds": 0, "taps": 0, "hit": 0, "crit": 0, "miss": 0, "fail": 0, "no_text": 0,
@@ -1301,7 +1385,7 @@ class Operator:
             self.delay.grab += 0.3 * ((t - t_req) - self.delay.grab)
             grab_cost = self.delay.grab
             hold = self.badge_seen[0] if self.badge_seen and t - self.badge_seen[1] <= cfg["badge_hold"] else None
-            view = read_frame(img, cfg, self.units, hold)
+            view = read_frame(img, cfg, self.units, hold, need_ring=not ring_seen)
             if view.badge:
                 self.badge_seen = (view.badge, t)
             stats["frames"] += 1
@@ -1310,6 +1394,8 @@ class Operator:
             line = {"k": "f", "req": _r(t_req - begin, 4), "got": _r(t - begin, 4), "ring": _r(view.ring_share, 2),
                     "cur": _r(view.cursor, 1), "blue": view.blue, "bc": view.blue_clear, "yel": view.yellow,
                     "yc": view.yellow_clear, "text": view.text, "ts": view.text_share}
+            if view.yellow and not view.yellow_clear:
+                line["ye"] = view.yellow_edges
             if view.units:
                 line["units"] = view.units
             if view.unknown:
@@ -1460,6 +1546,8 @@ class Operator:
                              "w0": _r(self.carry.width0(), 1),
                              "lost": bool(rnd.lost),
                              "miss": _r(self.carry.miss, 1)})
+                if rnd.yellow_filled:
+                    line["yfill"] = [_r(rnd.yellow[0], 1), _r(rnd.yellow[1], 1)]   # 黄区只看到一头，按这条鱼的宽度补全的
 
                 # —— 技能单元加条件 ——
                 limits = Limits()
@@ -1472,8 +1560,10 @@ class Operator:
                 if cfg["margin_yellow"] is not None and self.yellow_misses < cfg["loose_misses"]:
                     limits.margin_yellow = cfg["margin_yellow"]
                 loose = self.loosened(limits, t)
-                if view.units or view.unknown:
-                    sample(img, "skill", t)
+                if not loose:
+                    limits.squeeze = None            # 瞄正中硬点是放宽的一部分：没在放宽（没开、或落空够多次收回了）就不用
+                if (view.units or view.unknown) and view.ring:
+                    sample(img, "skill", t)          # 圆圈已经没了的那几帧不留：钓上后的浪花也会被认成技能
                 if taken:
                     line["wait"] = "unit"
                     continue
@@ -1503,6 +1593,7 @@ class Operator:
                               "cycle": _r(pick.cycle), "k_cycles": pick.k, "left": _r(pick.left), "cold": pick.cold,
                               "delay": _r(delay, 4), "spread": _r(spread, 4), "blocked": limits.blocked or None,
                               **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
+                              **({"squeezed": True} if pick.squeezed and pick.zone == "yellow" else {}),
                               **({"margin_y": pick.margin_y} if pick.margin_y != pick.margin_x else {}),
                               **({"margin_x": pick.margin_x} if loose else {})})
                 if then != "tap":
