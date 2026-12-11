@@ -592,11 +592,10 @@
         "post_delay": 2000
     },
     "DailySettle_Hunt_Assign": {
-        "desc": "清零做完后先按选项设好狩猎场章节、圣石洞穴属性，再分配米饭与火把：四段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。",
+        "desc": "清零做完后分米饭、按选项设好圣石洞穴属性、分火把：三段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。狩猎场章节在米饭段里、轮到②狩猎场时才设。",
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
-            "[JumpBack]DailySettle_Grounds_Set",
             "[JumpBack]DailySettle_Hunt_Rice",
             "[JumpBack]DailySettle_Cave_Set",
             "[JumpBack]DailySettle_Hunt_Torch",
@@ -605,7 +604,7 @@
         ]
     },
     "DailySettle_Hunt_Rice": {
-        "desc": "米饭这一段：免费米饭已用完就不分；否则按①双倍时先打、②平时打的顺序，第一个命中的行点 MAX 拿走全部米饭。都没命中（选了不打）就结束这一段。",
+        "desc": "米饭这一段：免费米饭已用完就不分；否则按①双倍时先打、②平时打的顺序，第一个命中的行点 MAX 拿走全部米饭。①没命中、②是狩猎场时，先回跳设好狩猎场章节再回来看②；①命中就不碰狩猎场设定。都没命中（选了不打）就结束这一段。",
         "max_hit": 1,
         "pre_delay": 0,
         "post_delay": 0,
@@ -615,6 +614,7 @@
             "DailySettle_Hunt_DoubleExpBefore",
             "DailySettle_Hunt_DoubleGold",
             "DailySettle_Hunt_DoubleExpAfter",
+            "[JumpBack]DailySettle_Grounds_Set",
             "DailySettle_Hunt_NormalGrounds",
             "DailySettle_Hunt_NormalGold",
             "DailySettle_Hunt_NormalExp"
@@ -846,14 +846,13 @@
         ]
     },
     "DailySettle_Grounds_Set": {
-        "desc": "狩猎场设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。只做一次，出问题退回分配接着做下一段。",
+        "desc": "狩猎场设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。由米饭段在①双倍没命中、轮到②狩猎场时回跳进来，米饭给了双倍行就不设；免费米饭已用完由米饭段先拦下。只做一次，做完或出问题都退回米饭段，副标题不是最高难度狩猎场就不打。",
         "enabled": true,
         "max_hit": 1,
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 1,
         "next": [
-            "DailySettle_Hunt_NoRice",
             "DailySettle_Grounds_Ok_C7",
             "DailySettle_Grounds_Ok_C9",
             "DailySettle_Grounds_Ok_C1",
