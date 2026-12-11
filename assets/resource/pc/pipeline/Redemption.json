@@ -1,20 +1,128 @@
 {
     "Rec_Redemption_Challenge_Title_Ocr": {
-        "desc": "[PC覆盖] 「惡魔城救贖之塔」约 [170,238,144,22]（12-03 PC 截图）。",
+        "desc": "[PC覆盖] 整列同 Rec_PVP_Challenge_TitleAny_Ocr 的 PC 列。12-11 PC 恶魔城在第 4 行，裁切后标题框 [195,319,108,17]（左边小图标被单独认成「+」；全屏 OCR 时图标连读、框从 167 起）。",
         "roi": [
-            162,
-            233,
-            160,
-            32
+            164,
+            70,
+            140,
+            560
         ]
     },
     "Rec_Redemption_Challenge_KeyZero_Ocr": {
-        "desc": "[PC覆盖] 钥匙图标 x≈1002–1016，数字从 x≈1019 起，y≈237–256（12-03 PC 截图）；窗口左端压在图标里。",
+        "desc": "[PC覆盖] 标题框 [195,319,108,17] → 窗口 [955,311,118,29]，读出「10/10」[1000,315,64,23]（12-11 PC）。数字右对齐到 x≈1061，「立即前往」从 1115 起。左边放宽的理由见 base。",
+        "roi_offset": [
+            760,
+            -8,
+            10,
+            12
+        ]
+    },
+    "Redemption_CardMenu_Enter": {
+        "desc": "[PC覆盖] 点位与防双击照 pc 的 Global_BackToPve_ToCardMenu：点 (1174,650)，等顶栏静止。",
+        "target": [
+            1174,
+            650,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                364,
+                13,
+                587,
+                59
+            ]
+        }
+    },
+    "Redemption_CardMenu_Swip": {
+        "desc": "[PC覆盖] x=30 在 PC 是列表外死区、拖不动，照 pc 的 Global_BackToPve_PVEBookSwipe 挪到 x=150。",
+        "begin": [
+            150,
+            650
+        ],
+        "end": [
+            150,
+            200
+        ]
+    },
+    "Redemption_Guide_Wait": {
+        "desc": "[PC覆盖] × 约 (892,168)；12-11 离线有指南（转圈中与书已画出）都是 56 像素、没有指南 0。",
         "roi": [
-            1008,
-            238,
-            58,
-            19
+            877,
+            153,
+            30,
+            30
+        ],
+        "count": 35
+    },
+    "Redemption_CardMenu_Plus": {
+        "desc": "[PC覆盖] 名字「惡魔城」[344,453,44,19]、「+」(420,351)（12-11 PC）。",
+        "roi": [
+            0,
+            75,
+            1279,
+            645
+        ],
+        "target_offset": [
+            66,
+            -112,
+            -24,
+            1
+        ]
+    },
+    "Redemption_CardMenu_Touch": {
+        "desc": "[PC覆盖] 点名字框往上约 80 的卡面 (370,372)，避开左下 SEASON 角标（12-11 PC）。",
+        "target_offset": [
+            16,
+            -91,
+            -24,
+            1
+        ]
+    },
+    "Rec_Redemption_Guide_Title_Ocr": {
+        "desc": "[PC覆盖] 「惡魔城」[504,178,61,26]（12-11 PC）。",
+        "roi": [
+            470,
+            165,
+            130,
+            50
+        ]
+    },
+    "Rec_Redemption_Guide_Level_Ocr": {
+        "desc": "[PC覆盖] 「攻略最高等級」[478,381,116,21]、「Lv.7」[516,405,39,21]（12-11 PC），同样连标签行一起框。",
+        "roi": [
+            450,
+            370,
+            170,
+            65
+        ]
+    },
+    "Rec_Redemption_Guide_LevelNone_Ocr": {
+        "desc": "[PC覆盖] 与 Level 同一格。繁体写「無」（12-11 ADB 繁体实采；PC 上没打过的号未见过，位置按「Lv.7」那一格推）。",
+        "roi": [
+            450,
+            370,
+            170,
+            65
+        ]
+    },
+    "Redemption_Guide_HasFloor": {
+        "desc": "[PC覆盖] 关闭 × 约 (892,168)（12-11 PC）。",
+        "target": [
+            880,
+            156,
+            24,
+            24
+        ]
+    },
+    "Redemption_Guide_NoFloor": {
+        "desc": "[PC覆盖] 关闭 × 约 (892,168)（12-11 PC）。",
+        "target": [
+            880,
+            156,
+            24,
+            24
         ]
     },
     "Redemption_ToPack": {
@@ -390,10 +498,16 @@
         ],
         "post_delay": 1500,
         "next": [
-            "Redemption_Evil_Redemption_JustFree_Err",
-            "Redemption_Evil_Redemption_PageBackHub"
+            "Redemption_KeyZero_End"
         ],
         "focus": "REM.免费钥匙不足弹窗,点击确认退出"
+    },
+    "Redemption_KeyZero_End": {
+        "desc": "[PC覆盖] 记完钥匙已空，先接 JustFree_Err 点「取消」关掉还留着的快速战斗子菜单，再回主页（就是改版前 PC 版 QuickBattNoAP 的 next，原样挪到这里）。",
+        "next": [
+            "Redemption_Evil_Redemption_JustFree_Err",
+            "Redemption_Evil_Redemption_PageBackHub"
+        ]
     },
     "Redemption_Evil_Redemption_MAX": {
         "roi": [

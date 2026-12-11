@@ -9,7 +9,7 @@
         ]
     },
     "Redemption_Daily_Switch": {
-        "desc": "读取当前存档的肉鸽塔日常记录,未完成才进入;可通过强制重跑选项绕过",
+        "desc": "读取当前存档的肉鸽塔日常记录,未完成才进入;可通过强制重跑选项绕过 | 进卡带前先看今天有没有记下「钥匙 0」（KeyZero_Skip）；已在恶魔城箱庭就直接往上走；否则经传统卡带（游戏卡珍藏集）看本赛季救赎之塔最高攻略等级，有等级才从珍藏集进卡带（CardMenu_Open）。",
         "recognition": "Custom",
         "custom_recognition": "CheckCoolDown",
         "custom_recognition_param": {
@@ -17,22 +17,261 @@
             "cycle_type": "g_daily"
         },
         "pre_delay": 0,
-        "anchor": {
-            "QCPack": "Redemption_ToPack"
-        },
         "post_delay": 0,
         "next": [
+            "Redemption_KeyZero_Skip",
             "Redemption_Mapck",
             "[JumpBack]Redemption_Evil_Settlement",
             "[JumpBack]StartGame_Special",
             "[JumpBack]PVP_PerOperationsMain_Error",
-            "[JumpBack]Global_BackToQC_Battleplay_Anc",
             "[JumpBack]Global_WaitingForLoading",
-            "[JumpBack]Global_ToSandBox"
+            "Redemption_CardMenu_Open"
         ]
     },
+    "Redemption_KeyZero_Skip": {
+        "desc": "今天恶魔城钥匙已经是 0/N：不进卡带，本任务结束 | 记录 Redemption_KeyZero 由两处写：竞技场任务停在挑战玩法页时顺手读到 0/N（Redemption_Challenge_KeyZero_Mark），或之前进塔认到「钥匙不足」（Redemption_KeyZero_End）。按游戏日刷新（北京时间 08:00）；强制重跑选项会把本节点关掉。",
+        "enabled": true,
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "targets": [
+                {
+                    "card_name": "Redemption_KeyZero",
+                    "cycle_type": "g_daily"
+                }
+            ],
+            "match": "all_done"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "REM.今天恶魔城钥匙已用完(0/N),不进塔,本任务结束"
+    },
+    "Redemption_CardMenu_Open": {
+        "desc": "打开传统卡带（游戏卡珍藏集），认战斗玩法行恶魔城卡带下面的名字，点卡带右上角「+」看本赛季救赎之塔最高攻略等级：有等级就从这里进卡带，写着「无」（赛季清零后还没打过）就回主页结束 | 指南已开直接判，开了但书还没画完就等；「查看战场奖励」开着时卡带下面没有名字，先关掉；认得到名字就点「+」，认不到先往下拖（打开时滚到当前卡带那一行，当前卡在上面几行时战斗玩法行在屏幕外）；在主页点右下当前卡带进珍藏集；都不是先回主页。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "Redemption_Guide_HasFloor",
+            "Redemption_Guide_NoFloor",
+            "[JumpBack]Redemption_Guide_Wait",
+            "[JumpBack]Redemption_CardMenu_LabelOn",
+            "[JumpBack]Redemption_CardMenu_Plus",
+            "[JumpBack]Redemption_CardMenu_Swip",
+            "[JumpBack]Redemption_CardMenu_Enter",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Global_ToHomePage"
+        ],
+        "focus": "RM.经传统卡带看恶魔城本赛季最高攻略等级"
+    },
+    "Redemption_CardMenu_Enter": {
+        "desc": "在主页：点右下角当前卡带，进游戏卡珍藏集 | 识别与点位照抄 Global_BackToPve_ToCardMenu（它的 next 接着去找剧情行、左划到头，不能直接连）。最多 3 次。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_ToCardMenu"
+        ],
+        "action": "Click",
+        "target": [
+            1111,
+            650
+        ],
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                364,
+                13,
+                587,
+                73
+            ]
+        },
+        "post_delay": 3000
+    },
+    "Redemption_CardMenu_Swip": {
+        "desc": "在珍藏集里还认不到恶魔城卡带：贴左边缘往上拖，让下面的战斗玩法行露出来 | 珍藏集打开时停在顶部（剧情、角色两行），战斗玩法行的卡带在屏幕外，拖一次就到底（12-11 ADB 实测）。识别借 Global_BackToPve_CardMenu_Tp1（标题「游戏卡珍藏集」）。最多 3 次。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1"
+        ],
+        "action": "Swipe",
+        "begin": [
+            30,
+            650
+        ],
+        "end": [
+            30,
+            200
+        ],
+        "end_hold": 800,
+        "duration": 500,
+        "post_delay": 1500
+    },
+    "Redemption_Guide_Wait": {
+        "desc": "指南开着、书还没画完：等一秒再判 | PC 点「+」后先出遮罩、右上角 × 和左右箭头，书要过一两秒才画出来（12-11 PC 实测）。认 × 的纯白笔画（亮度 ≥245、连通）：12-11 离线 ADB 有指南 81–82 像素、没有指南 0。排在 HasFloor/NoFloor 之后、LabelOn/Plus 之前：遮罩下面压暗的「恶魔城」名字还读得出，不先等就会被 Plus 当成卡带再点一次「+」，点到书外把指南关掉。最多等 15 次。",
+        "max_hit": 15,
+        "recognition": "ColorMatch",
+        "roi": [
+            928,
+            113,
+            30,
+            30
+        ],
+        "lower": [
+            245,
+            245,
+            245
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "connected": true,
+        "count": 50,
+        "pre_delay": 0,
+        "post_delay": 1000
+    },
+    "Redemption_CardMenu_LabelOn": {
+        "desc": "珍藏集里「查看战场奖励」开着（卡带下面是奖励图标、没有名字）：点一下关掉，卡带下面就显示名字 | 识别借 Global_BackToPve_CardMenu_Tp1（在珍藏集）与 Global_CardMenu_RewardBubble_TurnOFF（开关是黄的），点开关那一框（box_index 1）。回故事 1 的链也会关这个开关。最多 3 次。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1",
+            "Global_CardMenu_RewardBubble_TurnOFF"
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000
+    },
+    "Redemption_CardMenu_Plus": {
+        "desc": "珍藏集战斗玩法行：认恶魔城卡带下面的名字「恶魔城」，点卡带右上角的「+」打开指南 | 名字只在「查看战场奖励」关着时显示（LabelOn 负责关）。整页找、不靠行标题定位（打开、拖动后这一行上下位置不定，当前卡带所在行还会被横向挪开约 50px）。「+」中心在名字框左上角往右 91、往上 123（12-11 ADB：名字 [412,591,56,24]、「+」(503,468)）。点完等一秒；书还没画完由 Redemption_Guide_Wait 接着等。指南开着时它的标题也叫「恶魔城」，所以 Open 里指南的两个判断排在本节点前面。最多 3 次。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            0,
+            90,
+            1280,
+            630
+        ],
+        "expected": [
+            "^[恶惡]魔城$"
+        ],
+        "action": "Click",
+        "target_offset": [
+            81,
+            -133,
+            -36,
+            -4
+        ],
+        "post_delay": 1000
+    },
+    "Rec_Redemption_Guide_Title_Ocr": {
+        "desc": "[识别]珍藏集卡带指南（点「+」弹出的书本）左页顶上的标题「恶魔城」。12-11 ADB 约 [479,144,71,29]。",
+        "recognition": "OCR",
+        "roi": [
+            440,
+            130,
+            150,
+            55
+        ],
+        "expected": [
+            "[恶惡]魔城"
+        ]
+    },
+    "Rec_Redemption_Guide_Level_Ocr": {
+        "desc": "[识别]指南左页「救赎之塔 · 最高攻略等级」下面的等级数 | 简体写「7级」（12-11 ADB [493,413,43,27]），繁体写「Lv.7」（12-11 PC）；赛季清零后写「无」（见 LevelNone）。要求 1 起头，免得显示成 0 级被当成打过。roi 连上面标签行一起框：只框数字那一行时 OCR 漏掉「7」、只读出「级」（12-11 ADB 实测），标签行本身不含数字，不会命中。",
+        "recognition": "OCR",
+        "roi": [
+            410,
+            375,
+            210,
+            80
+        ],
+        "expected": [
+            "(^|[^0-9])[1-9]\\d*\\s*[级級]",
+            "^[Ll][Vv]\\.?\\s*[1-9]\\d*$"
+        ]
+    },
+    "Rec_Redemption_Guide_LevelNone_Ocr": {
+        "desc": "[识别]指南左页「最高攻略等级」下面写的是「无」（本赛季还没打过；赛季清零后也是这样）| 12-11 实采：简体 101-3 新号「无」[501,414,31,26]，ADB 繁体「無」[503,414,27,26]（用户采），右页同时是「无分数」。roi 与 Rec_Redemption_Guide_Level_Ocr 相同，整格只认这一个字，标签行不会命中。",
+        "recognition": "OCR",
+        "roi": [
+            410,
+            375,
+            210,
+            80
+        ],
+        "expected": [
+            "^[无無]$"
+        ]
+    },
+    "Redemption_Guide_HasFloor": {
+        "desc": "指南里读到本赛季救赎之塔最高攻略等级：关掉指南（点右上角 ×），从珍藏集点卡带进恶魔城。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_Redemption_Guide_Title_Ocr",
+            "Rec_Redemption_Guide_Level_Ocr"
+        ],
+        "action": "Click",
+        "target": [
+            930,
+            115,
+            26,
+            26
+        ],
+        "post_delay": 1000,
+        "next": [
+            "Redemption_CardMenu_Touch"
+        ],
+        "focus": "RM.恶魔城本赛季已打过,进卡带"
+    },
+    "Redemption_Guide_NoFloor": {
+        "desc": "指南里最高攻略等级写着「无」（本赛季清零后还没打过，快速战斗用不了）：关掉指南，回主页，本任务结束 | 正向认「无」，不拿「认不到等级」兜底：指南还没画完时两边都不中，等下一帧再判。不写完成记录：玩家当天自己打过一次，下一轮就能接上。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_Redemption_Guide_Title_Ocr",
+            "Rec_Redemption_Guide_LevelNone_Ocr"
+        ],
+        "action": "Click",
+        "target": [
+            930,
+            115,
+            26,
+            26
+        ],
+        "post_delay": 1000,
+        "next": [
+            "Global_ToHomePage",
+            "Global_ToHomePage_Enter"
+        ],
+        "focus": "RM.恶魔城本赛季还没打过(最高攻略等级:无),不进塔,本任务结束"
+    },
+    "Redemption_CardMenu_Touch": {
+        "desc": "关掉指南后点恶魔城卡带本身，直接加载进恶魔城箱庭（12-11 ADB 实测没有确认框），接箱庭确认链 | 识别借 Redemption_CardMenu_Plus（卡带下面的名字），点名字框往上约 90 的卡面，避开左下 SEASON 角标；还认得到名字说明没点进去，再点。最多 3 次。",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Redemption_CardMenu_Plus"
+        ],
+        "action": "Click",
+        "target_offset": [
+            18,
+            -101,
+            -36,
+            -4
+        ],
+        "post_delay": 5000,
+        "next": [
+            "Redemption_Mapck",
+            "[JumpBack]Redemption_Evil_Settlement",
+            "[JumpBack]Global_WaitingForLoading",
+            "Redemption_CardMenu_Touch"
+        ],
+        "focus": "RM.从珍藏集进恶魔城卡带"
+    },
     "Redemption_ToPack": {
-        "desc": "点击箱庭卡带",
+        "desc": "点击箱庭卡带 | 备用：快速卡带玩法页签里点恶魔城卡带（调用方先设锚点 QCPack）。12-11 起肉鸽塔改走传统卡带（Redemption_CardMenu_Open），本节点暂无调用方，留着省得重测。",
         "recognition": "TemplateMatch",
         "roi": [
             28,
@@ -140,30 +379,49 @@
         ]
     },
     "Rec_Redemption_Challenge_Title_Ocr": {
-        "desc": "[识别]每日结算「挑战玩法」页第三行的标题「恶魔城·救赎之塔」。备用：和 KeyZero 一起判今天钥匙用完没有，目前没有调用方（用户 12-05：恶魔城导航意义不大，先把钥匙认出来给后面用）。",
+        "desc": "[识别]挑战玩法页左列整列找「恶魔城·救赎之塔」这一行的标题 | 行序会变（12-05 在第 3 行、12-11 在第 4 行，赛季结算期间整页也会重排，见 #631），所以整列找。roi 右沿把标题切成「恶魔城·救」，简繁框宽一样（12-11 ADB [235,382,103,21]），钥匙窗口按这个框偏移。",
         "recognition": "OCR",
         "roi": [
-            222,
-            282,
-            180,
-            32
+            200,
+            85,
+            140,
+            635
         ],
         "expected": [
             "[恶惡]魔城"
         ]
     },
     "Rec_Redemption_Challenge_KeyZero_Ocr": {
-        "desc": "[识别]挑战玩法页恶魔城一行的钥匙读数是 0/N（紫色钥匙图标后面）。窗口左端压在图标里，免得切掉十位把 10/10 读成 0/10；「0」前一位不是数字才算。目前没有调用方，见 Title_Ocr。",
+        "desc": "[识别]挑战玩法页恶魔城一行的钥匙读数是 0/N | roi 借标题框偏移，12-11 ADB 标题框 [235,382,103,21] → 窗口 [892,378,153,29]，读出「10/10」。窗口左边特意放宽到钥匙图标左边的空白：标题框左端会随 OCR 切法变（PC 上图标与标题连读时差近 30px），左端一旦落进数字里就会把 10/10 切成 0/10 误判；多框进空白或不带数字的字样都不影响。右边停在「立刻前往」（x≈1084）之前。「0」前一位不是数字才算。",
         "recognition": "OCR",
-        "roi": [
-            952,
-            287,
-            73,
-            22
+        "roi": "Rec_Redemption_Challenge_Title_Ocr",
+        "roi_offset": [
+            657,
+            -4,
+            50,
+            8
         ],
         "expected": [
             "(^|[^0-9])0\\s*/\\s*\\d+"
         ]
+    },
+    "Redemption_Challenge_KeyZero_Mark": {
+        "desc": "挑战玩法页恶魔城一行的钥匙是 0/N：记下今天钥匙已空（Redemption_KeyZero），肉鸽塔任务入口据此直接结束 | 挂在竞技场 PVP_Challenge_Open 的 next 首位，竞技场停在这页时顺手读，肉鸽塔不必再开一次。认不到（钥匙不为 0，或这一行不在页面上）什么都不记，肉鸽塔照常进卡带。记一次就够（max_hit 1）；写存档失败按默认退栈，竞技场照常往下走。",
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            "Rec_Redemption_Challenge_Title_Ocr",
+            "Rec_Redemption_Challenge_KeyZero_Ocr"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Redemption_KeyZero",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
+        "focus": "REM.恶魔城钥匙 0/N,已记今天不用进塔"
     },
     "Redemption_Evil_Move": {
         "recognition": "Or",
@@ -599,8 +857,23 @@
         ],
         "post_delay": 2000,
         "next": [
-            "Redemption_Evil_Redemption_PageBackHub"
+            "Redemption_KeyZero_End"
         ]
+    },
+    "Redemption_KeyZero_End": {
+        "desc": "快速战斗认到「钥匙不足」：记下今天钥匙已空（同 Redemption_Challenge_KeyZero_Mark），当天再跑肉鸽塔就不进卡带，然后回主页。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Redemption_KeyZero",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
+        "next": [
+            "Redemption_Evil_Redemption_PageBackHub"
+        ],
+        "focus": "REM.钥匙不足,已记今天不用再进塔"
     },
     "Redemption_Evil_Redemption_MAX": {
         "recognition": "OCR",

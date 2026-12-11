@@ -13,11 +13,12 @@
         ]
     },
     "PVP_Challenge_Open": {
-        "desc": "打开每日结算的「挑战玩法」页签，看镜中之战这一行：免费鲜血鸡尾酒 0/N 就结束本任务，否则点「立刻前往」进竞技场箱庭 | 已在挑战页签直接判；停在每日结算页签先点左侧双剑切过去；在主页先收掉后台打完还没看的结算，再点左侧「每日结算」入口；都不是先回主页。",
+        "desc": "打开每日结算的「挑战玩法」页签，看镜中之战这一行：免费鲜血鸡尾酒 0/N 就结束本任务，否则点「立刻前往」进竞技场箱庭 | 已在挑战页签直接判；停在每日结算页签先点左侧双剑切过去；在主页先收掉后台打完还没看的结算，再点左侧「每日结算」入口；都不是先回主页。 | 顺手：恶魔城钥匙 0/N 就给肉鸽塔记一笔（[JumpBack]Redemption_Challenge_KeyZero_Mark，排首位，记一次就让位）。",
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 30000,
         "next": [
+            "[JumpBack]Redemption_Challenge_KeyZero_Mark",
             "PVP_Challenge_Settling",
             "PVP_Challenge_NoAP",
             "PVP_Challenge_Go",
