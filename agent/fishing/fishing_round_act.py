@@ -1,0 +1,435 @@
+"""一竿：抛竿 → 等咬钩 → 提竿 → 小游戏 → 收场，回到待机为止。正式任务的钓鱼循环每转一圈调一次 FishingRound。
+
+为什么这一整段收在一个动作里：等咬钩、收场都要连着看几十上百帧。挂成节点让框架去认的话，调试模式下每认一次存一张图，
+一条鱼上百张（2026-12 之前的测试入口就是这样）。这里只向控制器要截图、在本地读图（fishing_see.py），不出图；
+要留什么图由 debug 这个参数定（fishing_io.py 的调试图模式）。位置、模板、门槛、各个时限仍写在节点里，这里只读。
+
+和管路怎么衔接：
+  管路给进来的  画面在钓点上（待机、线在水里、判定条在、弹窗没关都认，从认到的那一步接着做）
+  交回管路的    动作返回 true，画面回到待机；这一竿的结局记在这次任务的账上（fishing_session.py）。
+                下一步去哪也在这里定：平常什么都不设，管路照静态的 next 再钓一竿；要拐出去时把锚点 FishLoop_Detour
+                指到该去的节点（分派口 Fishing_Loop 的 next 头一项就是它），三种情形——
+                  stop    截止条件到了（开钓前、每钓完一竿各问一遍）    → 收尾
+                  nobite  这一竿一直没咬钩                              → 挪一步再钓
+                  stuck   连着几竿走不完                                → 停下
+                各去哪个节点写在 Agt_FishRound_Cfg 的 detour 里；被指到的节点自己负责把锚点清掉。
+                不用识别节点来分路：自定义识别每问一次，调试模式下框架也存一张图（实测每条鱼多 4 张）。
+  用到的节点    Agt_FishRound_Cfg 的 attach 存参数：待机、咬钩各借哪个节点的识别；背包满了走哪个节点卖鱼
+                （那个节点的识别是卖鱼组件的入口，这里在本地帧上先认到，再从它开始跑一遍卖鱼链）。
+                Agt_FishStop_Cfg 的 attach 存截止条件：count／minutes／level／coins，0 是不设；
+                level、coins 要读数，读数用哪个节点写在 level_read、coins_read 里（没写就不读，那一条等于没设）。
+
+FishingRound 的 custom_action_param（都可省）：
+  debug  调试图模式 off／lite／taps／draw。不写用 lite；这次任务登记过的优先
+  watch  true 只看不点（校位置用，鱼会跑）
+  cfg    操作器的参数节点，默认 Agt_FishOperator_Cfg
+  set    只登记、不钓：{"debug": "taps", "level": 1.0} 之后这次任务里每一竿都照这个来（level 是抛竿力度，0 轻点、1 蓄满）
+
+FishingCast：只抛一竿，不等咬钩（量蓄力条用）。level 抛竿力度；max_ms 最多按住多久；keep true 把抛竿键一带的每一帧存成小图；
+  set 同上，只登记。
+FishingReport：在日志里报这次任务钓了多少。
+
+一竿的结局见 fishing_session.py。每一竿在留痕里记一行 k=round，抛竿另记一行 k=cast。
+"""
+
+import time
+
+from maa.agent.agent_server import AgentServer
+from maa.context import Context
+from maa.custom_action import CustomAction
+
+from utils import mfaalog
+from .fishing_cast import CAST_DEFAULTS, CAST_NODE, cast_note, cast_once
+from .fishing_io import debug_mode, node_attach, operator_config, params_of, save_png, stamp, task_id_of, write_trail
+from .fishing_play_act import play_fish
+from .fishing_see import Seer
+from .fishing_session import DONE, limit_of, parse_number, session, stop_reason
+
+ROUND_NODE = "Agt_FishRound_Cfg"
+STOP_NODE = "Agt_FishStop_Cfg"
+DETOUR_ANCHOR = "FishLoop_Detour"            # 钓鱼循环分派口 next 头一项消费的锚点
+STOP_DEFAULTS = {"count": 0, "minutes": 0, "level": 0, "coins": 0, "level_read": "", "coins_read": ""}
+ROUND_DEFAULTS = {
+    "packs": ["base"],                       # 当前加载的资源包，覆盖包排前面：找模板图用（覆盖包在自己的同名节点里把自己加到前头）
+    "standby": "Fishing_Already_Setsail",    # 待机：借这个节点的模板、识别区、门槛（抛竿键上的鱼钩）
+    "bite": "Detect_Took_Bait",              # 咬钩：借这个节点的（鱼标上方的感叹号）
+    "bag_full": "SellFish_BagFull",          # 背包满了：这个节点的识别认「背包已满」那行字，认到就从它开始跑卖鱼链。写空就不管背包
+    "dismiss": [640, 360],                   # 收场时点哪：跳上鱼动画、关收获与升级弹窗。点这里不会抛竿
+    "poll": 0.06,                            # 等咬钩、收场时每看一眼之后歇多久（秒）。感叹号只亮不到 1 秒
+    "void_after": 1.5,                       # 抛竿键上的鱼钩连着亮这么久：竿没抛出去（刚抛出去时鱼钩也会再亮 0.2–2 秒）
+    "bite_wait": 30.0,                       # 等咬钩最多这么久
+    "probe_max": 3,                          # 一竿里最多补按几下抛竿键
+    "full_looks": 3,                         # 每补按一下之后看几眼有没有「背包已满」（经框架的文字识别，只在补按之后才看）
+    "full_gap": 0.35,                        # ……每隔这么久看一眼
+    "hook_max": 2,                           # 提竿之后判定条没出来（没提上，线还在水里）：最多再等这么多回咬钩
+    "escape_window": 1.0,                    # 判定条没了之后这么久以内自己回到待机：鱼跑了。过了这么久才开始点屏幕，点回待机的算钓上
+    "dismiss_gap": 0.4,                      # 收场时每隔这么久点一下
+    "settle_max": 20.0,                      # 收场最多这么久，还回不到待机就算认不出画面
+    "sell_back": 4.0,                        # 卖完鱼之后等这么久回到待机
+    "stuck_after": 3,                        # 连着这么多竿没走完（没抛出去、没咬钩、认不出画面、出错）就报 stuck，别再试了
+    # 要拐出钓鱼循环时各去哪个节点（见文件头）。某一项写空，那种情形就不拐、照常再钓一竿
+    "detour": {"stop": "Fishing_End", "nobite": "Fishing_Round_NoBite", "stuck": "Fishing_Round_Stuck"},
+}
+OUTCOME_NAMES = {"caught": "钓上了", "escaped": "鱼跑了", "sold": "背包满了，卖了一次鱼", "void": "竿没抛出去", "nobite": "一直没咬钩",
+                 "lost": "画面认不出来", "error": "出错了", "stuck": "连着几竿走不完，停下"}
+
+
+class Round:
+    """一竿从头到尾。只在 run() 里推进；每一步看画面都是本地读图。"""
+
+    def __init__(self, context, task_id, params):
+        self.context, self.task_id, self.params = context, task_id, params
+        self.tasker = context.tasker
+        self.controller = context.tasker.controller
+        self.sess = session(task_id)
+        self.cfg = {**ROUND_DEFAULTS, **node_attach(context, ROUND_NODE)}
+        self.op_cfg = operator_config(context, params.get("cfg"))
+        self.cast_cfg = {**CAST_DEFAULTS, **node_attach(context, CAST_NODE)}
+        self.mode = debug_mode(self.sess.settings.get("debug") or params.get("debug"))
+        self.watch = bool(params.get("watch", False))
+        self.point = [int(v) for v in self.cast_cfg["point"]]
+        self.warned = []
+        self.see = Seer(context, self.cfg, self.op_cfg, warn=self.warn)
+        self.tag = stamp()
+        self.line = {"k": "round", "tag": self.tag, "task": task_id, "at": time.time(), "debug": self.mode["name"], "steps": []}
+        self.last_image = None
+        self.taps = 0                        # 最近一次等回待机时点了几下屏幕
+
+    # ---- 手脚 ----
+
+    def warn(self, text):
+        if text not in self.warned:
+            self.warned.append(text)
+            mfaalog.warning(f"[Fishing] {text}")
+
+    def stopping(self):
+        return bool(self.tasker.stopping)
+
+    def grab(self):
+        job = self.controller.post_screencap().wait()
+        image = job.get() if job.succeeded else None
+        if image is None or getattr(image, "ndim", 0) != 3:
+            return None
+        self.last_image = image
+        return image
+
+    def tap(self, point):
+        return self.controller.post_click(int(point[0]), int(point[1])).wait().succeeded
+
+    def step(self, name, **more):
+        self.line["steps"].append({"s": name, "t": round(time.time() - self.line["at"], 2), **more})
+
+    def stop_reason(self):
+        """截止条件到了哪一条（一句话）；都没到返回空。等级、钓鱼币设了又配了读数节点的，先在当前画面上读一遍。"""
+        limits = {**STOP_DEFAULTS, **node_attach(self.context, STOP_NODE)}
+        image = None
+        for by in ("level", "coins"):
+            node = limits.get(f"{by}_read")
+            if limit_of(limits.get(by)) <= 0 or not node:
+                continue
+            image = self.grab() if image is None else image
+            if image is None:
+                break
+            try:
+                detail = self.context.run_recognition(str(node), image)
+            except Exception as e:
+                mfaalog.debug(f"[Fishing] 读数节点 {node} 出错: {e!r}")
+                continue
+            if detail is not None and detail.hit:
+                value = parse_number(getattr(detail.best_result, "text", ""))
+                if value is not None:
+                    self.sess.readings[by] = value
+        return stop_reason(self.sess, limits)
+
+    def detour(self, why):
+        """下一步不再钓一竿，拐到 why 对应的节点去。返回拐成了没有（没配去处、锚点没设上都算没拐成）。"""
+        node = (self.cfg.get("detour") or {}).get(why)
+        if not node:
+            return False
+        try:
+            return bool(self.context.set_anchor(DETOUR_ANCHOR, str(node)))
+        except Exception as e:
+            mfaalog.error(f"[Fishing] 锚点 {DETOUR_ANCHOR} 没设上（要去 {node}）: {e!r}")
+            return False
+
+    # ---- 各段 ----
+
+    def first_look(self):
+        """进来时画面在哪一步。返回 "cast"（待机，可以抛）／"bar"（判定条在）／"bite"（正咬钩）／"lost"／"stopped"。"""
+        begin = time.perf_counter()
+        image = self.grab()
+        while image is None and time.perf_counter() - begin < 2.0 and not self.stopping():
+            time.sleep(self.cfg["poll"])
+            image = self.grab()
+        if image is None:
+            return "lost"
+        if self.see.bar(image):
+            return "bar"
+        if self.see.has("standby", image):
+            return "cast"
+        self.step("recover")                 # 既不是待机也没有判定条：上一竿的弹窗没关完，或线还在水里。点着屏幕等它回到认得的画面
+        seen = self.until_standby(tapping_from=0.0, also_bite=True)
+        return "cast" if seen == "standby" else seen
+
+    def cast(self):
+        """抛一竿。返回抛竿的记录；抛竿键按不下去返回 None。"""
+        shots = [] if self.mode["cast"] else None
+        info = cast_once(self.tasker, self.cast_cfg, self.sess.settings.get("level"), shots)
+        if info is None:
+            self.warn("抛竿键按不下去（这种输入方式可能不支持按住）")
+            return None
+        note = cast_note(info)
+        if note:
+            mfaalog.info(f"[Fishing] {note}")
+        for i, shot in enumerate(shots or []):
+            save_png(shot, f"cast_{self.tag}_{i:02d}.png")
+        write_trail([info])
+        self.step("cast", want=info["want"], held=info["held"], **({"dead": True} if info.get("dead") else {}))
+        return info
+
+    def wait_bite(self, pressed, check_full):
+        """抛竿键按下之后一直看到出结果：
+          bite／bar  咬钩了／判定条已经在了
+          void       抛竿键上的鱼钩连着亮了 void_after 秒：竿没抛出去，或者线没了（整点切昼夜的转场会把线收掉）
+          full       补按之后认到「背包已满」（check_full 时才看）
+          nobite     等了 bite_wait 秒没咬钩
+          stopped    用户停止"""
+        cfg = self.cfg
+        hook_since, looks = pressed, 0       # 按下那一刻鱼钩是亮着的
+        while not self.stopping():
+            image = self.grab()
+            now = time.perf_counter()
+            if image is not None:
+                if self.see.bar(image):
+                    return "bar"
+                if self.see.has("bite", image):
+                    return "bite"
+                if self.see.has("standby", image):
+                    hook_since = now if hook_since is None else hook_since
+                    if check_full and looks < cfg["full_looks"] and now - pressed >= cfg["full_gap"] * (looks + 1):
+                        looks += 1
+                        if self.bag_full(image):
+                            return "full"
+                    if now - hook_since >= cfg["void_after"]:
+                        return "void"
+                else:
+                    hook_since = None
+            if now - pressed >= cfg["bite_wait"]:
+                return "nobite"
+            time.sleep(cfg["poll"])
+        return "stopped"
+
+    def bag_full(self, image):
+        """这一帧上有没有「背包已满」那行字。用的是卖鱼组件入口节点自己的识别（文字识别，经框架）。"""
+        node = self.cfg.get("bag_full")
+        if not node:
+            return False
+        try:
+            detail = self.context.run_recognition(node, image)
+        except Exception as e:
+            mfaalog.debug(f"[Fishing] 认背包满出错: {e!r}")
+            return False
+        return bool(detail is not None and detail.hit)
+
+    def sell(self):
+        """背包满了：从卖鱼组件的入口节点开始跑一遍卖鱼链。入口的识别刚在本地帧上认到过（那行字只留一两秒，等框架再认一遍可能已经没了），
+        所以这一遍让它直接放行。卖完回到待机算 sold，回不到待机算 lost。"""
+        node = self.cfg["bag_full"]
+        try:
+            detail = self.context.run_task(node, {node: {"recognition": "DirectHit"}})
+        except Exception as e:
+            mfaalog.error(f"[Fishing] 卖鱼链出错: {e!r}")
+            detail = None
+        names = [n.name for n in (getattr(detail, "nodes", None) or []) if getattr(n, "name", "")]
+        self.step("sell", nodes=names)
+        if self.until_standby(tapping_from=None, limit=self.cfg["sell_back"]) == "standby":
+            return "sold"
+        self.warn(f"卖鱼链走完没回到待机（走过的节点：{names}）")
+        return "lost"
+
+    def reel_in(self):
+        """一直没咬钩：点一下抛竿键把线收回来，回到待机。"""
+        self.tap(self.point)
+        self.step("reel")
+        self.until_standby(tapping_from=None, limit=3.0)
+
+    def play(self, resumed):
+        out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch)
+        result = out["result"] if out else "error"
+        self.step("play", result=result, **({"resumed": True} if resumed else {}))
+        return result
+
+    def until_standby(self, tapping_from, limit=None, also_bite=False):
+        """看到回到待机为止。tapping_from：过了这么多秒还没回来就开始点屏幕（None 是只看不点）。
+        返回 "standby"／"bar"（判定条又在了）／"bite"／"lost"（到时限还没回来）／"stopped"；self.taps 是点了几下。"""
+        cfg = self.cfg
+        limit = cfg["settle_max"] if limit is None else limit
+        begin, last_tap, self.taps = time.perf_counter(), None, 0
+        while not self.stopping():
+            image = self.grab()
+            now = time.perf_counter()
+            if image is not None:
+                if self.see.bar(image):
+                    return "bar"
+                if self.see.has("standby", image):
+                    return "standby"
+                if also_bite and self.see.has("bite", image):
+                    return "bite"
+            if now - begin >= limit:
+                return "lost"
+            if tapping_from is not None and now - begin >= tapping_from and (last_tap is None or now - last_tap >= cfg["dismiss_gap"]):
+                self.tap(cfg["dismiss"])
+                self.taps += 1
+                last_tap = time.perf_counter()
+            time.sleep(cfg["poll"])
+        return "stopped"
+
+    def settle(self):
+        """判定条没了之后：escape_window 秒内自己回到待机的是鱼跑了；过了才开始点屏幕、点回待机的是钓上了。
+        判定条又冒出来（操作器提前返回了）就回去接着打；同一条鱼回去太多次，操作器自己会放弃，这里就干等它消失。"""
+        begin = time.perf_counter()
+        while True:
+            seen = self.until_standby(tapping_from=self.cfg["escape_window"])
+            if seen == "bar":
+                if self.play(resumed=True) == "stopped":
+                    return "stopped"
+                if time.perf_counter() - begin >= 3 * self.cfg["settle_max"]:
+                    seen = "lost"
+                else:
+                    time.sleep(self.cfg["poll"])
+                    continue
+            self.step("settle", seen=seen, taps=self.taps, seconds=round(time.perf_counter() - begin, 2))
+            if seen == "standby":
+                return "caught" if self.taps > 0 else "escaped"
+            return seen                      # lost／stopped
+
+    def run(self):
+        seen = self.first_look()
+        if seen in ("lost", "stopped"):
+            return seen
+        probes = hooks = 0
+        if seen == "cast":
+            info = self.cast()
+            if info is None:
+                return "void"
+            seen = "void" if info.get("dead") else self.wait_bite(time.perf_counter(), False)
+        while True:
+            if seen == "void":
+                if probes >= self.cfg["probe_max"]:
+                    return "void"
+                probes += 1                  # 补按一下（轻点）：没满的话这一下就是正常抛竿；满了会再弹一行「背包已满」
+                self.tap(self.point)
+                self.step("probe", n=probes)
+                seen = self.wait_bite(time.perf_counter(), True)
+            elif seen == "full":
+                return self.sell()
+            elif seen == "nobite":
+                self.reel_in()
+                return "nobite"
+            elif seen == "stopped":
+                return "stopped"
+            else:                            # bite／bar
+                if seen == "bite":
+                    self.tap(self.point)     # 提竿
+                    self.step("hook")
+                result = self.play(resumed=False)
+                if result == "stopped":
+                    return "stopped"
+                if result == "no_bar" and hooks < self.cfg["hook_max"]:
+                    hooks += 1               # 判定条没出来：没提上，线多半还在水里，接着等咬钩
+                    seen = self.wait_bite(time.perf_counter(), False)
+                    continue
+                return self.settle()
+
+
+@AgentServer.custom_action("FishingRound")
+class FishingRoundAction(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        try:
+            params = params_of(argv)
+        except Exception as e:
+            mfaalog.error(f"[Fishing] FishingRound 的参数读不了: {e!r}")
+            params = {}
+        task_id = task_id_of(argv)
+        sess = session(task_id)
+        if isinstance(params.get("set"), dict):
+            sess.settings.update(params["set"])
+            mfaalog.info(f"[Fishing] 这次任务的设定：{sess.settings}")
+            return True
+        one, stuck_after = None, ROUND_DEFAULTS["stuck_after"]
+        try:
+            one = Round(context, task_id, params)
+            stuck_after = one.cfg["stuck_after"]
+            reason = one.stop_reason()               # 开钓前先问一遍：已经到了就不抛这一竿
+            if reason:
+                mfaalog.info(f"[Fishing] 截止：{reason}")
+                return one.detour("stop")            # 拐不出去就让动作失败：宁可停在这里，也不要空转
+            outcome = one.run()
+        except Exception as e:
+            mfaalog.error(f"[Fishing] 这一竿出错: {e!r}")
+            outcome = "error"
+        if outcome == "stopped":
+            return False
+        if one is not None and outcome == "lost" and one.mode["samples"] and one.last_image is not None:
+            save_png(one.last_image, f"{one.tag}_lost.png")      # 认不出的画面留一张整帧
+        told = sess.note(outcome, stuck_after)
+        mfaalog.info(f"[Fishing] 第 {sess.rounds} 竿：{OUTCOME_NAMES.get(outcome, outcome)}"
+                     + (f"；{OUTCOME_NAMES['stuck']}" if told == "stuck" else "")
+                     + f"（累计钓上 {sess.caught}、跑了 {sess.escaped}）")
+        route = "stuck" if told == "stuck" else "nobite" if outcome == "nobite" else ""
+        if one is not None:
+            try:
+                reason = one.stop_reason() if outcome in DONE else ""    # 钓完（或卖完）再问一遍
+            except Exception as e:
+                mfaalog.error(f"[Fishing] 问截止条件出错: {e!r}")
+                reason = ""
+            if reason and not route:
+                mfaalog.info(f"[Fishing] 截止：{reason}")
+                route = "stop"
+            turned = one.detour(route) if route else True
+            write_trail([{**one.line, "outcome": outcome, "told": told, "route": route,
+                          "caught": sess.caught, "escaped": sess.escaped, "sold": sess.sold}])
+            if route in ("stop", "stuck") and not turned:
+                mfaalog.error(f"[Fishing] 该停了（{route}）却拐不出钓鱼循环，就地结束")
+                return False
+        elif told == "stuck":
+            return False
+        return True
+
+
+@AgentServer.custom_action("FishingCast")
+class FishingCastAction(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        try:
+            params = params_of(argv)
+            sess = session(task_id_of(argv))
+            if isinstance(params.get("set"), dict):
+                sess.settings.update(params["set"])
+                mfaalog.info(f"[Fishing] 这次任务的设定：{sess.settings}")
+                return True
+            cfg = {**CAST_DEFAULTS, **node_attach(context, CAST_NODE), **({"max_ms": params["max_ms"]} if "max_ms" in params else {})}
+            shots, tag = ([] if params.get("keep") else None), stamp()
+            info = cast_once(context.tasker, cfg, params.get("level", sess.settings.get("level")), shots)
+            if info is None:
+                mfaalog.info("[Fishing] 抛竿键按不下去（这种输入方式可能不支持按住）")
+                return False
+            note = cast_note(info)
+            if note:
+                mfaalog.info(f"[Fishing] {note}")
+            for i, shot in enumerate(shots or []):
+                save_png(shot, f"cast_{tag}_{i:02d}.png")
+            write_trail([info])
+            return not context.tasker.stopping
+        except Exception as e:
+            mfaalog.error(f"[Fishing] 抛竿出错: {e!r}")
+            return False
+
+
+@AgentServer.custom_action("FishingReport")
+class FishingReportAction(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        try:
+            mfaalog.info(f"[Fishing] 钓鱼结束：{session(task_id_of(argv)).summary()}")
+        except Exception as e:
+            mfaalog.error(f"[Fishing] 报数出错: {e!r}")
+        return True

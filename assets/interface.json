@@ -427,9 +427,10 @@
             ],
             "option": [
                 "钓鱼地点",
-                "目标次数"
+                "目标次数",
+                "蓄满抛竿"
             ],
-            "description": "自动导航至指定钓鱼点，持续钓鱼至目标条数后结束。<br>注意：受鱼类判定复杂度影响，成功率因鱼种而异。适合挂机刷普通鱼类经验与兑换币。<br><span style=\"color:Crimson;font-size:12px\">钓鱼模块重构进行中，当前为先行版，行为与参数可能随后续版本调整。</span>"
+            "description": "自动导航至指定钓鱼点，一竿接一竿钓到截止条件（目标条数、时长，谁先到算谁；都填 0 就一直钓）后结束。背包满了会自动卖鱼再接着钓。<br>注意：受鱼类判定复杂度影响，成功率因鱼种而异。适合挂机刷普通鱼类经验与兑换币。<br><span style=\"color:Crimson;font-size:12px\">钓鱼模块重构进行中，当前为先行版，行为与参数可能随后续版本调整。</span>"
         },
         {
             "name": "[全局]库存结账",
@@ -2531,7 +2532,16 @@
                     "default": "100",
                     "verify": "^(\\d+)$",
                     "pattern_msg": "应为非负整数",
-                    "description": "达到目标条数后自动结束流程。"
+                    "description": "钓上这么多条后自动结束；填 0 不按条数停。只数钓上的，跑掉的不算。"
+                },
+                {
+                    "name": "钓鱼时长分钟",
+                    "label": "钓鱼时长（分钟）",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^(\\d+)$",
+                    "pattern_msg": "应为非负整数",
+                    "description": "钓满这么多分钟后自动结束；填 0 不按时长停。和目标条数谁先到算谁，两个都填 0 就一直钓到手动停止。"
                 }
             ],
             "pipeline_override": {
@@ -2539,8 +2549,31 @@
                     "custom_action_param": {
                         "max_count": "{目标钓鱼条数}"
                     }
+                },
+                "Agt_FishStop_Cfg": {
+                    "attach": {
+                        "count": "{目标钓鱼条数}",
+                        "minutes": "{钓鱼时长分钟}"
+                    }
                 }
             }
+        },
+        "蓄满抛竿": {
+            "type": "switch",
+            "description": "启用后每一竿都按住抛竿键、蓄力条快满时再松手；关闭时轻点一下就抛。<br>蓄得越满越容易遇到难钓的鱼，刷普通鱼的经验与兑换币建议关闭。",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Fishing_Loop_Charge": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
         },
         "选择要刷取的技能": {
             "type": "select",

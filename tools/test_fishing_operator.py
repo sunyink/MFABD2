@@ -16,7 +16,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 sys.path.insert(0, str(ROOT / "tools"))
-from utils.fishing_operator import (DEFAULTS, UNITS, Carry, Delay, Limits, Operator, Round, View,  # noqa: E402
+from fishing.fishing_operator import (DEFAULTS, UNITS, Carry, Delay, Limits, Operator, Round, View,  # noqa: E402
                                     read_frame)
 import fishing_sim as sim  # noqa: E402
 
@@ -399,7 +399,7 @@ class ReadFrame(unittest.TestCase):
         self.assertNotIn("teeth", read(image).units)
 
     def test_lock_loosens_the_margin(self):
-        from utils.fishing_operator import Look, Lock
+        from fishing.fishing_operator import Look, Lock
         unit, limits = Lock(), Limits()
         state = unit.sense(Look(scene(gray=True), dict(DEFAULTS)))
         unit.rule(state, limits)
@@ -410,7 +410,7 @@ class ReadFrame(unittest.TestCase):
         self.assertIsNone(limits.margin)
 
     def test_teeth_k_can_be_left_alone(self):
-        from utils.fishing_operator import Look, Teeth
+        from fishing.fishing_operator import Look, Teeth
         cfg = dict(DEFAULTS, teeth_k=None)
         unit, limits = Teeth(), Limits()
         state = unit.sense(Look(scene(teeth=(700, 734)), cfg))
@@ -631,7 +631,7 @@ class Choose(unittest.TestCase):
 
     def test_ink_over_a_zone_does_not_forbid_the_tap(self):
         """墨只挡视线、不挡点击（用户 12-10）：墨不进禁点区；黄区看清过之后被墨盖住，照样瞄它。"""
-        from utils.fishing_operator import Ink
+        from fishing.fishing_operator import Ink
         limits = Limits()
         Ink().rule([(760, 810)], limits)
         self.assertEqual(limits.blocked, [])
@@ -1009,7 +1009,7 @@ class Model(unittest.TestCase):
 
     def test_units_forget_their_state_for_a_new_fish(self):
         """上一条鱼在锁定里结束：锁定单元记着「锁过」，不清的话下一条鱼开头几帧还报锁定（12-10 140331）。"""
-        from utils.fishing_operator import Lock
+        from fishing.fishing_operator import Lock
         op = Operator()
         lock = next(u for u in op.units if isinstance(u, Lock))
         lock.on = True

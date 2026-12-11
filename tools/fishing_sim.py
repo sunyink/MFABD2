@@ -1,4 +1,4 @@
-"""钓鱼小游戏模拟器：给 agent/utils/fishing_operator.py 离线整局跑用。
+"""钓鱼小游戏模拟器：给 agent/fishing/fishing_operator.py 离线整局跑用。
 
 规则照 2026-12-07 两段 PC 录像量到的写：回合开始游标从左端向右匀速走、到两端折返；蓝区往里收，收没后 0.1 秒
 判 FAIL 并立刻开下一回合；点在蓝区或黄区里游标停住、出 HIT 或 CRITICAL，0.5 秒后开下一回合；点在外面出 MISS、

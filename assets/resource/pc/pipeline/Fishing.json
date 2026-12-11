@@ -49,5 +49,12 @@
             "margin_yellow": null,
             "yellow_squeeze": null
         }
+    },
+    "Fishing_Start": {
+        "desc": "[PC覆盖·暂时] PC 还走旧钓鱼链：base 的 Fishing_Start 已改进新的钓鱼循环（Fishing_Loop），那套只在安卓上实机过。PC 的位置、卖鱼页都核完之后删掉这一条，PC 就跟着 base 走。",
+        "next": [
+            "[JumpBack]Fishing_InitialSell_Switch",
+            "Custom_Fishing_Task"
+        ]
     }
 }

@@ -190,7 +190,6 @@ def real_binding(python_version, maafw_version):
     try:
         import action
         import recognition
-        import fishing_agent
         from utils.log_event_sink import LogEventSink
     finally:
         sys.setprofile(previous_profile)

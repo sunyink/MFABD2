@@ -56,6 +56,7 @@
         ]
     },
     "Weekly_Fishing_Start": {
+        "desc": "周常钓鱼：这一周还没做就把钓鱼的截止条件改成「钓上 3 条，最多 10 分钟」（新链读 Agt_FishStop_Cfg；旧链的 Custom_Fishing_Task 仍是试 3 次），再去钓。钓完从 Fishing_Exit 经锚点 Weekly_Fishing 回来。",
         "recognition": "Custom",
         "custom_recognition": "CheckCoolDown",
         "custom_recognition_param": {
@@ -65,12 +66,18 @@
         "action": "Custom",
         "custom_action": "PatchPipeline",
         "custom_action_param": {
-            "target": "Custom_Fishing_Task",
-            "patch": {
-                "custom_action_param": {
-                    "max_count": 3
+            "patches": {
+                "Agt_FishStop_Cfg": {
+                    "attach": {
+                        "count": 3,
+                        "minutes": 10
+                    }
                 },
-                "next": "[Anchor]Weekly_Fishing"
+                "Custom_Fishing_Task": {
+                    "custom_action_param": {
+                        "max_count": 3
+                    }
+                }
             }
         },
         "next": [
@@ -88,7 +95,7 @@
         ]
     },
     "Weekly_Fishing_Anchor_Goto": {
-        "desc": "去钓鱼（只走一次）：钓完由 Custom_Fishing_Task 经锚点 Weekly_Fishing 回到 Weekly_Fishing_Anchor，这时本节点已用掉，落到 Done 记完成。",
+        "desc": "去钓鱼（只走一次）：钓完由 Fishing_Exit 经锚点 Weekly_Fishing 回到 Weekly_Fishing_Anchor，这时本节点已用掉，落到 Done 记完成。",
         "max_hit": 1,
         "next": [
             "Fishing_Entry"

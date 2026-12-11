@@ -28,7 +28,11 @@ from .bag_scan import *
 from .bag_stock import *
 from .ledger_point import *
 from .clear_node_hit_count import *
-from .fishing_play import *
+# 钓鱼的代码单独在 agent/fishing/ 里（见那里的 __init__.py）；注册的入口照旧列在这里。
+# fishing_legacy_act 是旧内核：PC 与 PlayCover 迁到新链之前还在用。
+from fishing.fishing_play_act import *
+from fishing.fishing_round_act import *
+from fishing.fishing_legacy_act import *
 from .arbitrage_flow import *
 from .inventory_archive import *
 from .arbitrage_replenish import *

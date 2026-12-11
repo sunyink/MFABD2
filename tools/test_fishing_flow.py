@@ -1,0 +1,577 @@
+"""钓鱼一竿的流程（agent/fishing/ 的 fishing_round_act、fishing_see、fishing_session）的离线测试。
+
+Run: python -B -m unittest tools.test_fishing_flow -v
+不用 Maa、设备和网络：maa 用桩顶替；画面来自下面的 Boat——船上的一竿从待机到收场，判定条那一段交给 tools/fishing_sim.py。
+待机的鱼钩、咬钩的感叹号用的是仓库里的真模板图（base/image），识别区与门槛照 base 节点的写法。
+验的是：一竿各种结局走不走得通、交回管路时账记得对不对、该拐出钓鱼循环时锚点指得对不对、等咬钩与收场是不是真的没经框架识别、本地算的模板分数对不对。
+"""
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import types
+import unittest
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "agent"))
+sys.path.insert(0, str(ROOT / "tools"))
+import fishing_sim as sim  # noqa: E402
+from test_fishing_play import Job, load_fishing  # noqa: E402
+
+IMAGES = ROOT / "assets/resource/base/image"
+HOOK_AT, BANG_AT = (1090, 520), (630, 190)       # 鱼钩、感叹号贴在哪（各自的识别区里）
+CAST, CENTER = (1130, 570), (640, 360)
+NODES = {                                        # get_node_data 给的就是这种嵌套（2026-12-11 拿真框架加载 base 包读过）
+    "Fishing_Already_Setsail": {"recognition": {"type": "TemplateMatch", "param": {
+        "roi": [1057, 483, 162, 175], "roi_offset": [0, 0, 0, 0], "template": ["Fishhook.png"], "threshold": [0.7], "green_mask": True, "method": 5}}},
+    "Detect_Took_Bait": {"recognition": {"type": "TemplateMatch", "param": {
+        "roi": [612, 163, 54, 116], "roi_offset": [0, 0, 0, 0], "template": ["Fishing_took_bait_GE.png"], "threshold": [0.6], "green_mask": True, "method": 5}}},
+}
+
+
+def template(name):
+    """模板图（BGR）与它不是绿幕的像素。"""
+    bgr = np.array(Image.open(IMAGES / name).convert("RGB"))[..., ::-1]
+    used = ~((bgr[..., 0] == 0) & (bgr[..., 1] == 255) & (bgr[..., 2] == 0))
+    return bgr, used
+
+
+def paste(frame, at, name):
+    bgr, used = template(name)
+    x, y = at
+    frame[y:y + bgr.shape[0], x:x + bgr.shape[1]][used] = bgr[used]
+
+
+class Boat:
+    """船上的一竿：standby 待机 → line 线在水里 → bite 咬钩 → bar 判定条（fishing_sim 的一条鱼）→ popup 收获弹窗 → standby。
+    时钟是虚拟的：取一帧、点一下、睡一会儿都往前走。"""
+
+    def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby"):
+        self.rng, self.hp, self.seconds = rng, hp, seconds
+        self.bite_after, self.popup_taps, self.swallow, self.full, self.bites = bite_after, popup_taps, swallow, full, bites
+        self.t, self.state = 0.0, start
+        self.t_line = self.t_bite = 0.0
+        self.popup_left = popup_taps
+        self.toast_until = -1.0              # 「背包已满」那行字亮到几时
+        self.game, self.fish = None, []      # 这一竿的鱼；所有鱼的结局
+        self.clicks = []
+        self.base = rng.integers(30, 90, size=(720, 1280, 3), dtype=np.uint8)
+
+    def tick(self):
+        if self.state == "line" and self.bites and self.t >= self.t_line + self.bite_after:
+            self.state, self.t_bite = "bite", self.t
+        elif self.state == "bite" and self.t >= self.t_bite + 0.88:
+            self.state, self.t_line = "line", self.t                 # 没提竿：感叹号没了，线还在水里
+        elif self.state == "bar":
+            self.game.advance(self.t)
+            if self.game.gone is not None and self.t >= self.game.gone:
+                self.fish.append(self.game.result)
+                self.state, self.popup_left = ("popup" if self.game.result == "caught" else "standby"), self.popup_taps
+
+    def step(self, seconds):
+        self.t += seconds
+        self.tick()
+
+    def frame(self):
+        frame = self.base.copy()
+        if self.state == "bar":
+            sim.paint(frame, self.game.look(self.t))
+        elif self.state == "standby":
+            paste(frame, HOOK_AT, "Fishhook.png")
+        elif self.state == "bite":
+            paste(frame, BANG_AT, "Fishing_took_bait_GE.png")
+        return frame
+
+    def press_cast(self):
+        if self.state == "standby":
+            if self.full:
+                self.toast_until = self.t + 1.5                      # 背包满：抛不出去，弹一行字
+            elif self.swallow > 0:
+                self.swallow -= 1                                    # 这一下被吞了（转场）
+            else:
+                self.state, self.t_line = "line", self.t
+        elif self.state == "bite":
+            self.state = "bar"
+            self.game = sim.Game(self.rng, t_bar=self.t + 0.3, hp=self.hp, seconds=self.seconds, rounds=None)
+        elif self.state == "bar":
+            self.game.click(self.t)
+        elif self.state == "line":
+            self.state = "standby"                                   # 没咬钩时按抛竿键：收线
+
+    def click(self, x, y):
+        self.tick()
+        self.clicks.append((x, y))
+        if (x, y) == CAST:
+            self.press_cast()
+        elif self.state == "popup":
+            self.popup_left -= 1
+            if self.popup_left <= 0:
+                self.state = "standby"
+
+
+class BoatController:
+    info = {"stub": True}
+
+    def __init__(self, boat):
+        self.boat = boat
+
+    def post_screencap(self):
+        self.boat.step(0.03)
+        return Job(self.boat.frame())
+
+    def post_click(self, x, y):
+        self.boat.click(x, y)
+        self.boat.step(0.05)
+        return Job(None)
+
+    def post_touch_down(self, x, y):
+        self.boat.click(x, y)
+        return Job(None)
+
+    def post_touch_up(self):
+        return Job(None)
+
+
+class BoatClock:
+    def __init__(self):
+        self.boat = None
+
+    def perf_counter(self):
+        return self.boat.t
+
+    def monotonic(self):
+        return self.boat.t
+
+    def sleep(self, seconds):
+        self.boat.step(max(0.0, seconds))
+
+    def time(self):
+        return 1765000000.0 + self.boat.t
+
+    def strftime(self, fmt):
+        return f"t{int(self.boat.t * 1000):07d}"
+
+
+class FlowCase(unittest.TestCase):
+    def setUp(self):
+        self.said = []
+        self.log = types.SimpleNamespace(info=self.said.append, warning=self.said.append, error=self.fail, debug=lambda m: None)
+        self.mods = load_fishing(self.log)
+        self.io, self.rounds, self.sessions, self.see = (self.mods[n] for n in ("io", "round_act", "session", "see"))
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.io.DEBUG_DIR = Path(self.dir.name)
+        self.io.KEEP_DIR = Path(self.dir.name) / "fishing_operator"
+        self.clock = BoatClock()
+        for module in self.mods.values():
+            if hasattr(module, "time"):
+                module.time = self.clock
+        self.rng = np.random.default_rng(5)
+        self.attach = {}
+        self.sold_by = []
+
+    def world(self, **boat_args):
+        """摆好一条船，返回 (context, boat)。"""
+        boat = Boat(self.rng, **boat_args)
+        self.clock.boat = boat
+        self.recognized, self.tasks, self.anchors = [], [], []
+        self.texts = {}                                              # 读数节点认到的字
+
+        def recognize(name, image, pipeline_override=None):
+            self.recognized.append(name)
+            if name == "SellFish_BagFull":
+                return types.SimpleNamespace(hit=boat.toast_until > boat.t, best_result=None)
+            return types.SimpleNamespace(hit=name in self.texts, best_result=types.SimpleNamespace(text=self.texts.get(name)))
+
+        def run_task(entry, pipeline_override=None):
+            self.tasks.append((entry, pipeline_override))
+            boat.full = False                                        # 卖完了
+            boat.step(6.0)
+            return types.SimpleNamespace(nodes=[types.SimpleNamespace(name=n) for n in (entry, "SellFish_Start", "SellFish_End")])
+
+        tasker = types.SimpleNamespace(controller=BoatController(boat), stopping=False)
+        def set_anchor(name, node):
+            self.anchors.append((name, node))
+            return True
+
+        context = types.SimpleNamespace(tasker=tasker, get_node_object=lambda name: types.SimpleNamespace(attach=self.attach.get(name, {})),
+                                        get_node_data=lambda name: NODES.get(name), run_recognition=recognize, run_task=run_task,
+                                        set_anchor=set_anchor)
+        return context, boat
+
+    def argv(self, task_id=7, **params):
+        return types.SimpleNamespace(custom_action_param=json.dumps(params), task_detail=types.SimpleNamespace(task_id=task_id))
+
+    def round(self, context, task_id=7, **params):
+        return self.rounds.FishingRoundAction().run(context, self.argv(task_id=task_id, **params))
+
+    def trail(self, kind=None):
+        path = self.io.DEBUG_DIR / self.io.TRAIL_NAME
+        lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+        return [line for line in lines if kind is None or line["k"] == kind]
+
+    def account(self):
+        return self.sessions.session(7)
+
+
+class RoundTests(FlowCase):
+    def test_a_round_catches_a_fish_and_hands_back_at_standby(self):
+        context, boat = self.world()
+        self.assertTrue(self.round(context))
+        self.assertEqual((boat.state, boat.fish), ("standby", ["caught"]))
+        account = self.account()
+        self.assertEqual((account.last, account.caught, account.escaped, account.rounds), ("caught", 1, 0, 1))
+        self.assertEqual(boat.clicks[0], CAST)                                   # 头一下是抛竿
+        self.assertEqual(boat.clicks.count(CENTER), boat.popup_taps)             # 收场点到弹窗关掉为止，回到待机就不再点
+        self.assertEqual(self.recognized, [])                                    # 等咬钩、收场都没经框架识别：调试模式下不出图
+        self.assertEqual((self.tasks, self.anchors), ([], []))                   # 平常不设锚点：管路照静态的 next 再钓一竿
+        line = self.trail("round")[-1]
+        self.assertEqual((line["outcome"], line["told"], line["route"], line["caught"]), ("caught", "caught", "", 1))
+        self.assertEqual([s["s"] for s in line["steps"]], ["cast", "hook", "play", "settle"])
+        self.assertEqual(self.trail("cast")[-1]["want"], 0.0)                    # 没登记力度：轻点
+
+    def test_a_fish_that_gets_away_is_not_counted(self):
+        context, boat = self.world(hp=500, seconds=2.5)                          # 打不完，倒计时走完鱼就跑
+        self.assertTrue(self.round(context))
+        self.assertEqual((boat.state, boat.fish), ("standby", ["lost"]))
+        account = self.account()
+        self.assertEqual((account.last, account.caught, account.escaped), ("escaped", 0, 1))
+        self.assertNotIn(CENTER, boat.clicks)                                    # 自己回到待机的：一下都不用点
+
+    def test_watch_only_never_strikes(self):
+        context, boat = self.world(seconds=2.0)
+        self.assertTrue(self.round(context, watch=True))
+        self.assertEqual(boat.clicks, [CAST, CAST])                              # 只有抛竿和提竿那两下
+        self.assertEqual(self.account().last, "escaped")
+
+    def test_bag_full_runs_the_sell_chain_from_its_entry_node(self):
+        context, boat = self.world(full=True)
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.account().last, "sold")
+        self.assertEqual((self.account().sold, self.account().caught), (1, 0))
+        self.assertEqual(self.tasks, [("SellFish_BagFull", {"SellFish_BagFull": {"recognition": "DirectHit"}})])
+        self.assertEqual(set(self.recognized), {"SellFish_BagFull"})             # 只有补按之后才看背包满，看的是入口节点自己的识别
+        self.assertLessEqual(len(self.recognized), 3)
+        self.assertEqual(boat.clicks, [CAST, CAST])                              # 抛竿一下、补按一下
+        self.assertTrue(self.round(context))                                     # 卖完下一竿照常钓
+        self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+
+    def test_bag_full_is_ignored_when_no_sell_entry_is_configured(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bag_full": ""}}
+        context, boat = self.world(full=True)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.tasks, self.recognized), ("void", [], []))
+
+    def test_a_swallowed_cast_is_pressed_again(self):
+        context, boat = self.world(swallow=1)                                    # 头一下被转场吞了
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+        self.assertEqual([s["s"] for s in self.trail("round")[-1]["steps"]][:2], ["cast", "probe"])
+        self.assertEqual(self.tasks, [])                                         # 没认到背包满：不卖
+
+    def test_a_cast_that_never_goes_out_gives_up_after_a_few_presses(self):
+        context, boat = self.world(swallow=99)
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.account().last, "void")
+        self.assertEqual(boat.clicks.count(CAST), 1 + self.rounds.ROUND_DEFAULTS["probe_max"])
+
+    def test_no_bite_reels_in_and_three_bad_rounds_in_a_row_are_stuck(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_wait": 4}}
+        context, boat = self.world(bites=False)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.state), ("nobite", "standby"))    # 收了线，回到待机
+        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_Round_NoBite")])  # 拐去挪一步
+        self.round(context)
+        self.assertEqual(self.account().last, "nobite")
+        self.round(context)
+        self.assertEqual(self.account().last, "stuck")                           # 第三竿还是没咬钩：对外报 stuck
+        self.assertEqual(self.anchors[-1], ("FishLoop_Detour", "Fishing_Round_Stuck"))
+        line = self.trail("round")[-1]
+        self.assertEqual((line["outcome"], line["route"]), ("nobite", "stuck"))  # 留痕里这一竿本来的结局还在
+        self.assertTrue(any("停下" in text for text in self.said))
+
+    def test_stuck_with_nowhere_to_go_fails_the_action_instead_of_spinning(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_wait": 4, "stuck_after": 1, "detour": {}}}
+        context, boat = self.world(bites=False)
+        self.log.error = self.said.append
+        self.assertFalse(self.round(context))
+        self.assertEqual(self.anchors, [])
+
+    def test_a_good_round_clears_the_bad_streak(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_wait": 4}}
+        context, boat = self.world(bites=False)
+        self.round(context)
+        self.round(context)
+        boat.bites = True
+        self.round(context)
+        self.assertEqual((self.account().last, self.account().streak), ("caught", 0))
+
+    def test_a_missed_hook_keeps_waiting_for_the_next_bite(self):
+        context, boat = self.world()
+        original, missed = boat.press_cast, []
+
+        def press():                                                             # 头一次提竿没提上
+            if boat.state == "bite" and not missed:
+                missed.append(boat.t)
+                return
+            original()
+
+        boat.press_cast = press
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+        steps = [s["s"] for s in self.trail("round")[-1]["steps"]]
+        self.assertEqual(steps.count("hook"), 2)
+
+    def test_a_popup_left_on_screen_is_tapped_away_before_casting(self):
+        context, boat = self.world(start="popup")
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+        self.assertEqual(self.trail("round")[-1]["steps"][0]["s"], "recover")
+
+    def test_a_bar_already_on_screen_is_played_without_casting(self):
+        context, boat = self.world(start="bite")
+        boat.t_bite = 0.0
+        boat.press_cast()                                                        # 已经提了竿，判定条马上出来
+        boat.clicks.clear()
+        boat.step(0.6)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+        self.assertEqual([s["s"] for s in self.trail("round")[-1]["steps"]], ["play", "settle"])
+
+    def test_a_screen_that_never_comes_back_is_lost_and_keeps_a_full_frame(self):
+        self.attach = {"Agt_FishRound_Cfg": {"settle_max": 3}}
+        context, boat = self.world(start="popup", popup_taps=10 ** 6)
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.account().last, "lost")
+        self.assertTrue(list(self.io.KEEP_DIR.glob("*_lost.png")))
+
+    def test_stop_returns_false_and_records_nothing(self):
+        context, boat = self.world()
+        context.tasker.stopping = True
+        self.assertFalse(self.round(context))
+        self.assertEqual(self.account().rounds, 0)
+
+    def test_settings_registered_for_the_task_apply_to_later_rounds(self):
+        context, boat = self.world()
+        self.assertTrue(self.round(context, set={"debug": "off", "level": 0.0}))
+        self.assertEqual((boat.clicks, self.account().rounds), ([], 0))          # 只登记，不钓
+        self.round(context, debug="draw")                                        # 节点里写的是 draw，登记过的 off 优先
+        self.assertEqual(self.trail("round")[-1]["debug"], "off")
+        self.assertEqual(self.recognized, [])
+        self.assertFalse(list(self.io.KEEP_DIR.glob("*.png")) if self.io.KEEP_DIR.exists() else [])
+
+    def test_draw_mode_echoes_frames_through_the_framework_only_after_the_fish(self):
+        context, boat = self.world()
+        self.round(context, debug="draw")
+        self.assertTrue(self.recognized)
+        self.assertTrue(all(name.startswith("FishDbg_") for name in self.recognized))
+
+    def test_missing_template_falls_back_to_framework_recognition_and_says_so(self):
+        self.attach = {"Agt_FishRound_Cfg": {"packs": ["no_such_pack"], "settle_max": 1}}
+        context, boat = self.world()
+        self.round(context)
+        self.assertIn("Fishing_Already_Setsail", self.recognized)                # 本地算不了：改用框架识别
+        self.assertTrue(any("Fishing_Already_Setsail" in text and "框架识别" in text for text in self.said))
+
+
+class StopTests(FlowCase):
+    def stop(self, **limits):
+        self.attach = {"Agt_FishStop_Cfg": limits}
+
+    def test_count_stops_after_the_fish_that_reaches_it(self):
+        self.stop(count=2)
+        context, boat = self.world()
+        self.round(context)
+        self.assertEqual(self.anchors, [])
+        self.round(context)
+        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_End")])     # 第二条钓上：拐去收尾
+        self.assertEqual(self.trail("round")[-1]["route"], "stop")
+        self.assertEqual(sum("截止" in text for text in self.said), 1)
+        clicks = len(boat.clicks)
+        self.assertTrue(self.round(context))                                     # 万一又被叫到：开钓前就问出来了，不抛竿
+        self.assertEqual((len(boat.clicks), self.account().rounds, self.anchors[-1]), (clicks, 2, ("FishLoop_Detour", "Fishing_End")))
+
+    def test_count_from_interface_may_arrive_as_text(self):
+        self.stop(count="1", minutes="0")
+        context, boat = self.world()
+        self.round(context)
+        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_End")])
+
+    def test_minutes_stops_before_casting(self):
+        self.stop(minutes=30)
+        context, boat = self.world()
+        self.round(context)
+        self.assertEqual(self.anchors, [])
+        boat.step(31 * 60)
+        clicks = len(boat.clicks)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.anchors, len(boat.clicks)), ([("FishLoop_Detour", "Fishing_End")], clicks))
+        self.assertTrue(any("分钟" in text and "截止" in text for text in self.said))
+
+    def test_zero_or_missing_limits_never_stop(self):
+        context, boat = self.world()
+        for limits in ({}, dict(count=0, minutes=0, level=0, coins=0), dict(count="0", minutes="", level=None, coins="abc"), dict(count=-5)):
+            self.stop(**limits)
+            self.round(context)
+            boat.step(10 ** 5)
+        self.assertEqual((self.anchors, self.account().caught), ([], 4))
+
+    def test_level_and_coins_are_read_through_their_nodes(self):
+        context, boat = self.world()
+        self.texts = {"Fishing_Level_Ocr": "Lv.9", "Fishing_Coin_Ocr": "5,528"}
+        self.stop(level=10, level_read="Fishing_Level_Ocr", coins=6000, coins_read="Fishing_Coin_Ocr")
+        self.round(context)
+        self.assertEqual((self.anchors, self.account().caught), ([], 1))         # 都还没到：照钓
+        self.assertEqual(self.account().readings, {"level": 9, "coins": 5528})
+        self.assertIn("钓鱼等级 9、钓鱼币 5528", self.account().summary())
+        self.texts["Fishing_Coin_Ocr"] = "6,010"
+        clicks = len(boat.clicks)
+        self.round(context)
+        self.assertEqual((self.anchors, len(boat.clicks)), ([("FishLoop_Detour", "Fishing_End")], clicks))
+        self.assertTrue(any("钓鱼币 6010" in text for text in self.said))
+
+    def test_a_limit_without_a_reading_node_or_without_a_reading_never_stops(self):
+        context, boat = self.world()
+        self.texts = {"Fishing_Coin_Ocr": "99,999"}
+        self.stop(coins=5000)                                                    # 没配读数节点：等于没设
+        self.round(context)
+        self.stop(coins=5000, coins_read="No_Such_Node")                         # 配了但读不到
+        self.round(context)
+        self.assertEqual((self.anchors, self.account().caught), ([], 2))
+        self.assertEqual(self.recognized.count("Fishing_Coin_Ocr"), 0)
+
+    def test_stop_with_nowhere_to_go_fails_the_action(self):
+        self.attach = {"Agt_FishStop_Cfg": {"count": 1}, "Agt_FishRound_Cfg": {"detour": {"stop": ""}}}
+        context, boat = self.world()
+        self.log.error = self.said.append
+        self.assertFalse(self.round(context))                                    # 该停了却没处去：动作失败，不空转
+        self.assertEqual(self.account().caught, 1)
+
+    def test_another_task_starts_a_fresh_account(self):
+        self.stop(count=1)
+        context, boat = self.world()
+        self.round(context)
+        self.assertEqual(self.account().caught, 1)
+        self.anchors.clear()
+        self.round(context, task_id=8)                                           # 另一个任务：从 0 数起，照钓
+        self.assertEqual(self.sessions.session(8).caught, 1)
+        self.assertEqual(boat.fish, ["caught", "caught"])
+
+    def test_report_says_how_it_went(self):
+        context, boat = self.world()
+        self.round(context)
+        self.rounds.FishingReportAction().run(context, self.argv())
+        self.assertTrue(any("钓上 1 条" in text and "钓鱼结束" in text for text in self.said))
+
+
+class SeeTests(unittest.TestCase):
+    def setUp(self):
+        self.see = load_fishing(types.SimpleNamespace(info=print, warning=print, error=print, debug=lambda m: None))["see"]
+        self.rng = np.random.default_rng(11)
+
+    def brute(self, patch, bgr, used):
+        """照定义老老实实算一遍：模板、窗口各自按通道减掉掩码内的均值，再求归一化相关。"""
+        h, w = used.shape
+        t = bgr.astype(np.float64)
+        t = (t - (t * used[..., None]).sum(axis=(0, 1)) / used.sum()) * used[..., None]
+        out = np.zeros((patch.shape[0] - h + 1, patch.shape[1] - w + 1))
+        for row in range(out.shape[0]):
+            for col in range(out.shape[1]):
+                win = patch[row:row + h, col:col + w].astype(np.float64)
+                win = (win - (win * used[..., None]).sum(axis=(0, 1)) / used.sum()) * used[..., None]
+                bottom = np.sqrt((win ** 2).sum() * (t ** 2).sum())
+                out[row, col] = (win * t).sum() / bottom if bottom > 0 else 0.0
+        return out
+
+    def test_scores_match_the_definition_with_and_without_a_mask(self):
+        for green in (False, True):
+            bgr = self.rng.integers(0, 256, size=(9, 7, 3), dtype=np.uint8)
+            if green:
+                bgr[self.rng.random((9, 7)) < 0.4] = (0, 255, 0)
+            used = ~((bgr[..., 0] == 0) & (bgr[..., 1] == 255) & (bgr[..., 2] == 0)) if green else np.ones((9, 7), dtype=bool)
+            patch = self.rng.integers(0, 256, size=(23, 31, 3), dtype=np.uint8)
+            patch[5:14, 11:18][used] = bgr[used]                                 # 贴一份上去：这里该是满分
+            got = self.see.Template(bgr, green).scores(patch)
+            np.testing.assert_allclose(got, self.brute(patch, bgr, used), atol=1e-9)
+            self.assertAlmostEqual(float(got[5, 11]), 1.0, places=9)
+            self.assertEqual(np.unravel_index(int(np.argmax(got)), got.shape), (5, 11))
+
+    def test_flat_windows_score_zero_and_small_patches_are_refused(self):
+        bgr = self.rng.integers(0, 256, size=(6, 6, 3), dtype=np.uint8)
+        one = self.see.Template(bgr)
+        self.assertTrue(np.all(one.scores(np.full((12, 12, 3), 77, dtype=np.uint8)) == 0.0))
+        self.assertIsNone(one.scores(np.zeros((5, 12, 3), dtype=np.uint8)))
+
+    def test_base_nodes_find_the_real_templates_where_they_are_pasted(self):
+        frame = self.rng.integers(30, 90, size=(720, 1280, 3), dtype=np.uint8)
+        hook, why = self.see.read_spec(NODES["Fishing_Already_Setsail"], ("base",))
+        bang, _ = self.see.read_spec(NODES["Detect_Took_Bait"], ("base",))
+        self.assertIsNone(why)
+        self.assertFalse(hook.best(frame)[2] or bang.best(frame)[2])             # 什么都没贴：都认不到
+        paste(frame, HOOK_AT, "Fishhook.png")
+        paste(frame, BANG_AT, "Fishing_took_bait_GE.png")
+        score, box, ok = hook.best(frame)
+        self.assertTrue(ok)
+        self.assertGreater(score, 0.99)
+        self.assertEqual(box, [*HOOK_AT, 91, 95])
+        score, box, ok = bang.best(frame)
+        self.assertEqual((ok, box), (True, [*BANG_AT, 17, 49]))
+
+    def test_nodes_that_cannot_be_matched_locally_say_why(self):
+        cases = [
+            (None, "读不到"),
+            ({"recognition": {"type": "OCR", "param": {}}}, "OCR"),
+            ({"recognition": {"type": "TemplateMatch", "param": {"roi": "Some_Node", "template": ["Fishhook.png"]}}}, "识别区"),
+            ({"recognition": {"type": "TemplateMatch", "param": {"roi": [0, 0, 9, 9], "template": ["Fishhook.png"], "method": 10001}}}, "算法"),
+            ({"recognition": {"type": "TemplateMatch", "param": {"roi": [0, 0, 9, 9], "template": ["No_Such.png"]}}}, "找不到"),
+            ({"recognition": {"type": "TemplateMatch", "param": {"roi": [0, 0, 9, 9], "roi_offset": [0, 4, 0, 0], "template": ["Fishhook.png"]}}}, "偏移"),
+        ]
+        for data, word in cases:
+            spec, why = self.see.read_spec(data, ("base",))
+            self.assertIsNone(spec)
+            self.assertIn(word, why)
+        flat, why = self.see.read_spec({"recognition": "TemplateMatch", "roi": [1057, 483, 162, 175], "template": "Fishhook.png",
+                                        "green_mask": True}, ("base",))          # 扁平写法也认；门槛没写用 0.7
+        self.assertEqual((why, flat.thresholds), (None, [0.7]))
+
+    def test_overlay_pack_is_searched_first(self):
+        with tempfile.TemporaryDirectory() as root:
+            for pack in ("base", "pc"):
+                (Path(root) / pack / "image").mkdir(parents=True)
+                Image.new("RGB", (4, 4), (10, 20, 30)).save(Path(root) / pack / "image" / "same.png")
+            Image.new("RGB", (4, 4)).save(Path(root) / "base" / "image" / "only_base.png")
+            self.see._RESOURCE_DIRS = (Path(root),)
+            self.assertEqual(self.see.find_image("same.png", ("pc", "base")).parts[-3], "pc")
+            self.assertEqual(self.see.find_image("same.png", ("base",)).parts[-3], "base")
+            self.assertEqual(self.see.find_image("only_base.png", ("pc", "base")).parts[-3], "base")
+            self.assertIsNone(self.see.find_image("nowhere.png", ("pc", "base")))
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        self.sessions = load_fishing(types.SimpleNamespace(info=print, warning=print, error=print, debug=lambda m: None))["session"]
+
+    def test_parse_number(self):
+        for text, value in (("Lv.9", 9), ("5,528", 5528), ("１２", 12), ("759/1208", 759), ("12，345 枚", 12345), ("", None), (None, None), ("abc", None)):
+            self.assertEqual(self.sessions.parse_number(text), value, text)
+
+    def test_note_counts_and_reports_stuck(self):
+        one = self.sessions.Session(1, started=0.0)
+        self.assertEqual(self.sessions.stop_reason(one, {"count": 1}), "")
+        self.assertEqual([one.note(o, 3) for o in ("caught", "escaped", "void", "lost", "sold", "error", "nobite")],
+                         ["caught", "escaped", "void", "lost", "sold", "error", "nobite"])
+        self.assertEqual((one.caught, one.escaped, one.sold, one.rounds, one.streak), (1, 1, 1, 7, 2))
+        self.assertEqual(one.note("void", 3), "stuck")
+        self.assertEqual(one.note("void", 0), "void")                            # 上限写 0：不报 stuck
+        self.assertIn("钓上 1 条、跑了 1 条，卖鱼 1 次", one.summary(now=90.0))
+        self.assertIn("钓上 1 条", self.sessions.stop_reason(one, {"count": 1, "minutes": 1}, now=30.0))        # 两条里先到的那条
+        self.assertIn("分钟", self.sessions.stop_reason(one, {"count": 0, "minutes": 1}, now=90.0))
+        self.assertEqual(self.sessions.stop_reason(one, {"count": 0, "minutes": 0}, now=10 ** 9), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

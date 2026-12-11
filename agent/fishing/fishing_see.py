@@ -1,0 +1,190 @@
+"""钓鱼的本地读图：待机（抛竿键上的鱼钩）、咬钩（感叹号）、判定条在不在。
+
+为什么不用框架的识别：等咬钩、收场这两段要连着看几十上百帧。经框架识别的话，调试模式下每认一次存一张图、
+写一段识别记录，一条鱼就是上百张。这里只向控制器要截图，在本地算，所以不出图。
+
+怎么保证和节点是一回事：位置、模板、门槛都还写在节点里（待机借 Fishing_Already_Setsail、咬钩借 Detect_Took_Bait），
+这里读节点的 roi / template / threshold / green_mask，按框架 TemplateMatch 默认的算法（带掩码的归一化相关系数，
+OpenCV 的 TM_CCOEFF_NORMED）在本地算同一个分数。节点照常可以拿 roishot、MaaMCP 核对，核出来的分数与这里一致。
+模板文件读不到、节点不是模板匹配时退回框架识别（会出图），并在日志里说一声。
+
+只依赖 numpy 与 Pillow，不碰 maa：框架那头的东西（读节点、退回框架识别）都从 context 进来。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from .fishing_operator import ring_share
+
+_ROOT = Path(__file__).resolve().parents[2]
+_RESOURCE_DIRS = (_ROOT / "assets" / "resource", _ROOT / "resource")     # 源码目录、发布包
+_TEMPLATES = {}                  # (路径, 改动时刻, 掩不掩绿) → Template
+_VAR_FLOOR = 1.0                 # 窗口里的颜色几乎一样（方差和不到这么多）就不算分：分母近 0，算出来的是噪声
+
+
+def find_image(rel, packs):
+    """模板图在哪。packs 是当前加载的资源包，覆盖包排前面（同名文件后加载的包盖先加载的）。"""
+    for base in _RESOURCE_DIRS:
+        for pack in packs:
+            path = base / pack / "image" / rel
+            if path.is_file():
+                return path
+    return None
+
+
+class Template:
+    """一张模板图，连同它的掩码与算分要用的中间量。算法与 OpenCV 带掩码的 TM_CCOEFF_NORMED 相同：
+    模板、窗口各自按通道减掉掩码内的均值，再求归一化相关。"""
+
+    def __init__(self, bgr, green_mask=False):
+        bgr = np.ascontiguousarray(bgr[..., :3])
+        self.h, self.w = bgr.shape[:2]
+        if green_mask:               # 框架的做法：纯绿 (0, 255, 0) 的像素不参与
+            used = ~((bgr[..., 0] == 0) & (bgr[..., 1] == 255) & (bgr[..., 2] == 0))
+        else:
+            used = np.ones((self.h, self.w), dtype=bool)
+        self.mask = used.astype(np.float64)
+        self.count = float(self.mask.sum())
+        values = bgr.astype(np.float64)
+        mean = (values * self.mask[..., None]).sum(axis=(0, 1)) / max(self.count, 1.0)
+        self.zero = (values - mean) * self.mask[..., None]
+        self.norm = float(np.sqrt((self.zero ** 2).sum()))
+        self._kernels = {}           # 窗口所在小图的 (高, 宽) → 模板与掩码的频域形式
+
+    def _kernel(self, shape):
+        if shape not in self._kernels:
+            zero = np.conj(np.fft.rfft2(self.zero, s=shape, axes=(0, 1)))
+            mask = np.conj(np.fft.rfft2(self.mask, s=shape))
+            self._kernels[shape] = (zero, mask)
+        return self._kernels[shape]
+
+    def scores(self, patch):
+        """patch 里每个位置的得分，形状 (高 - 模板高 + 1, 宽 - 模板宽 + 1)；放不下模板时返回 None。"""
+        height, width = patch.shape[:2]
+        if height < self.h or width < self.w or self.count <= 0 or self.norm <= 0:
+            return None
+        shape = (height, width)
+        zero, mask = self._kernel(shape)
+        image = patch[..., :3].astype(np.float64)
+        rows, cols = height - self.h + 1, width - self.w + 1
+        spectrum = np.fft.rfft2(image, axes=(0, 1))
+        cross = np.fft.irfft2((spectrum * zero).sum(axis=2), s=shape)[:rows, :cols]
+        total = np.fft.irfft2(spectrum * mask[..., None], s=shape, axes=(0, 1))[:rows, :cols]
+        squares = np.fft.irfft2(np.fft.rfft2((image * image).sum(axis=2)) * mask, s=shape)[:rows, :cols]
+        spread = squares - (total * total).sum(axis=2) / self.count
+        out = np.zeros((rows, cols), dtype=np.float64)
+        ok = spread > _VAR_FLOOR
+        out[ok] = cross[ok] / (np.sqrt(spread[ok]) * self.norm)
+        return np.clip(out, -1.0, 1.0)
+
+
+def load_template(path, green_mask):
+    key = (str(path), path.stat().st_mtime_ns, bool(green_mask))
+    if key not in _TEMPLATES:
+        rgb = np.array(Image.open(path).convert("RGB"))
+        _TEMPLATES[key] = Template(rgb[..., ::-1], green_mask)
+    return _TEMPLATES[key]
+
+
+class Spec:
+    """一个 TemplateMatch 节点读出来的：识别区、模板、各自的门槛。"""
+
+    def __init__(self, roi, templates, thresholds):
+        self.roi, self.templates, self.thresholds = roi, templates, thresholds
+
+    def best(self, image):
+        """整张图上的最高分与它的框 (分数, [x, y, 宽, 高], 过没过门槛)。识别区按图的大小截断。"""
+        x, y, w, h = self.roi
+        left, top = max(0, x), max(0, y)
+        patch = image[top:min(image.shape[0], y + h), left:min(image.shape[1], x + w)]
+        found = (0.0, None, False)
+        for template, threshold in zip(self.templates, self.thresholds):
+            scores = template.scores(patch)
+            if scores is None:
+                continue
+            row, col = np.unravel_index(int(np.argmax(scores)), scores.shape)
+            score = float(scores[row, col])
+            if found[1] is None or score > found[0]:
+                found = (score, [left + int(col), top + int(row), template.w, template.h], score >= threshold)
+        return found
+
+
+def read_spec(data, packs):
+    """把 get_node_data 给的节点定义读成 Spec。不是模板匹配、用了别的算法、图找不到，都返回 (None, 原因)。"""
+    if not isinstance(data, dict):
+        return None, "读不到节点"
+    reco, param = data.get("recognition"), {}
+    if isinstance(reco, dict):       # get_node_data 给的是 {type, param} 这种嵌套
+        kind, inner = reco.get("type"), reco.get("param")
+        if isinstance(inner, dict):
+            param = inner
+    else:
+        kind, param = reco, data
+    if kind != "TemplateMatch":
+        return None, f"识别方式是 {kind}"
+    if param.get("method", 5) != 5:
+        return None, f"匹配算法是 {param.get('method')}"
+    roi = param.get("roi")
+    if not (isinstance(roi, (list, tuple)) and len(roi) == 4 and all(isinstance(v, (int, float)) for v in roi)):
+        return None, f"识别区是 {roi!r}"
+    if any(param.get("roi_offset") or []):
+        return None, "带识别区偏移"
+    names = param.get("template") or []
+    names = [names] if isinstance(names, str) else list(names)
+    raw = param.get("threshold", 0.7)
+    raw = list(raw) if isinstance(raw, (list, tuple)) else [raw]
+    green = bool(param.get("green_mask", False))
+    templates, thresholds = [], []
+    for index, name in enumerate(names):
+        path = find_image(name, packs)
+        if path is None:
+            return None, f"模板 {name} 在 {list(packs)} 里找不到"
+        templates.append(load_template(path, green))
+        thresholds.append(float(raw[index] if index < len(raw) else raw[-1] if raw else 0.7))
+    if not templates:
+        return None, "没写模板"
+    return Spec([int(v) for v in roi], templates, thresholds), None
+
+
+class Seer:
+    """这一竿里看画面用的。what 取 "standby"（待机）或 "bite"（咬钩），各借哪个节点由 cfg 定。"""
+
+    def __init__(self, context, cfg, op_cfg, warn=None):
+        self.context, self.op_cfg, self.warn = context, op_cfg, warn
+        self.packs = tuple(cfg.get("packs") or ("base",))
+        self.nodes = {"standby": cfg["standby"], "bite": cfg["bite"]}
+        self._specs = {}
+
+    def _spec(self, what):
+        if what not in self._specs:
+            node = self.nodes[what]
+            try:
+                spec, why = read_spec(self.context.get_node_data(node), self.packs)
+            except Exception as e:
+                spec, why = None, repr(e)
+            if spec is None and self.warn:
+                self.warn(f"节点 {node} 在本地算不了（{why}），这一竿改用框架识别，调试模式下会出图")
+            self._specs[what] = spec
+        return self._specs[what]
+
+    def score(self, what, image):
+        """(分数, 框, 过没过)。本地算不了时分数是 None，过没过取框架识别的结果。"""
+        spec = self._spec(what)
+        if spec is not None:
+            return spec.best(image)
+        try:
+            detail = self.context.run_recognition(self.nodes[what], image)
+        except Exception:
+            detail = None
+        return None, None, bool(detail is not None and detail.hit)
+
+    def has(self, what, image):
+        return self.score(what, image)[2]
+
+    def bar(self, image):
+        """判定条在不在：看倒计时圆圈，和操作器用的是同一个判据。"""
+        return ring_share(image, self.op_cfg) >= self.op_cfg["ring_share"]

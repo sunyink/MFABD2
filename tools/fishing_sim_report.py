@@ -14,7 +14,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 sys.path.insert(0, str(ROOT / "tools"))
-from utils.fishing_operator import Operator  # noqa: E402
+from fishing.fishing_operator import Operator  # noqa: E402
 import fishing_sim as sim  # noqa: E402
 from test_fishing_operator import PROFILES, play_many  # noqa: E402
 
