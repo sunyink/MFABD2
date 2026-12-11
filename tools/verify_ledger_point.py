@@ -330,6 +330,26 @@ class LedgerPointTests(unittest.TestCase):
         self.assertEqual((self.events("ledger_mark"), self.scans), ([], []))
         self.assertEqual(point._STATES, {})
 
+    def test_vscode_without_the_config_task_does_nothing_and_says_so_once(self):
+        """插件里从节点直接启动只跑那一个节点、不带选项：没跑过「⚙️ 库存记账」就不盘、不留标记，提示只说一次；
+        跑过配置任务就照它下发的。"""
+        ledger_config._INJECTED.clear()
+        point._VSCODE_NOTED.clear()
+        self.addCleanup(point._VSCODE_NOTED.clear)
+        vscode, said = SimpleNamespace(source="injected", client=ledger_config.VSCODE_CLIENT), []
+        with patch.object(point, "current_session", lambda: vscode), patch.object(point.mfaalog, "info", said.append):
+            with patch.object(point, "sync_from_context", side_effect=AssertionError("关着时不该碰账号")):
+                self.task("Mail_HomePage", 101)
+                self.assertTrue(self.run_point("begin", "daily", 101, "Mail_HomePage"))
+                self.assertTrue(self.run_point("end", "daily", 101, "Mail_HomePage"))
+            self.assertEqual((self.events("ledger_mark"), self.scans, self.reports), ([], [], []))
+            self.assertEqual(len(said), 1)
+            ledger_config.remember_injected({"scan": "Yes"})           # 任务配置里排了「⚙️ 库存记账」、选 Yes
+            self.task("Pass_HomePage", 102)
+            self.run_point("begin", "daily", 102, "Pass_HomePage")
+        self.assertEqual(len(self.events("ledger_mark")), 1)
+        self.assertEqual(len(self.scans), 1)
+
     def test_full_range_option_scans_everything_but_only_when_the_rule_says_scan(self):
         ledger_config.remember_injected({"full": "每次全盘"})
         self.task("Arbitrage_Start", 101)
@@ -766,6 +786,23 @@ class LedgerConfigTests(unittest.TestCase):
         ledger_config.remember_injected({"scan": "No", "full": "", "report": "Yes"})
         self.assertEqual(ledger_config.ledger_options(session), {"scan": False, "full": False, "report": True})
         ledger_config.remember_injected({})
+
+    def test_vscode_skips_the_ledger_until_the_config_task_runs(self):
+        """VS Code 插件没跑过配置任务按不盘（其余两项照默认）；跑过就和别的客户端一样。只看插件，别的客户端不受影响。"""
+        self.addCleanup(ledger_config.remember_injected, {})
+        ledger_config._INJECTED.clear()
+        vscode = SimpleNamespace(source="injected", client=ledger_config.VSCODE_CLIENT)
+        self.assertEqual(ledger_config.ledger_options(vscode), {"scan": False, "full": False, "report": True})
+        self.assertTrue(ledger_config.vscode_unset(vscode))
+        for other in (SimpleNamespace(source="injected", client="MXU"), SimpleNamespace(source="injected")):
+            self.assertEqual(ledger_config.ledger_options(other), ledger_config.DEFAULTS)
+            self.assertFalse(ledger_config.vscode_unset(other))
+        ledger_config.remember_injected({})                                     # 跑过配置任务，选项都没下发
+        self.assertEqual(ledger_config.ledger_options(vscode), ledger_config.DEFAULTS)
+        self.assertFalse(ledger_config.vscode_unset(vscode))
+        ledger_config.remember_injected({"scan": "No"})
+        self.assertEqual(ledger_config.ledger_options(vscode), {"scan": False, "full": False, "report": True})
+        self.assertFalse(ledger_config.vscode_unset(vscode))                    # 是选了关，不是没跑配置任务
 
     def test_unreadable_instance_file_keeps_last_good_then_defaults(self):
         import tempfile
