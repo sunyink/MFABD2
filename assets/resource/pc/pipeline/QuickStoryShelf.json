@@ -1,0 +1,55 @@
+{
+    "QuickStoryShelf_Heading": {
+        "recognition": "OCR",
+        "roi": [
+            0,
+            80,
+            1280,
+            580
+        ],
+        "expected": [
+            "剧情游戏卡",
+            "劇情遊戲卡"
+        ]
+    },
+    "QuickStoryShelf_Badges": {
+        "recognition": "TemplateMatch",
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "template": [
+            "QuickStoryShelf_badge.png"
+        ],
+        "threshold": [
+            0.65
+        ]
+    },
+    "QuickStoryShelf_Numbers": {
+        "recognition": "OCR",
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "expected": [
+            "^[0-9]{1,2}$"
+        ]
+    },
+    "QuickStoryShelf_Labels": {
+        "recognition": "OCR",
+        "roi": [
+            0,
+            0,
+            1280,
+            720
+        ],
+        "expected": [
+            "可进行.*难度",
+            "可進行.*難度"
+        ]
+    }
+}

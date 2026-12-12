@@ -4,6 +4,7 @@ import ctypes as C
 import ntpath
 import os
 import re
+import time
 from ctypes import wintypes as W
 
 from .common import Cancelled, PreparationError
@@ -12,6 +13,7 @@ GAME_EXE = "browndust ii.exe"
 STARTER_EXE = "browndust2starter.exe"
 GAME_CLASS = "UnityWndClass"
 GAME_TITLE = "BrownDust II"
+WPF_ASYNCWINDOWPLACEMENT = 0x0004
 
 
 class ProcessEntry(C.Structure):
@@ -20,6 +22,12 @@ class ProcessEntry(C.Structure):
                 ("th32ModuleID", W.DWORD), ("cntThreads", W.DWORD),
                 ("th32ParentProcessID", W.DWORD), ("pcPriClassBase", W.LONG),
                 ("dwFlags", W.DWORD), ("szExeFile", W.WCHAR * 260)]
+
+
+class WindowPlacement(C.Structure):
+    _fields_ = [("length", W.UINT), ("flags", W.UINT), ("showCmd", W.UINT),
+                ("ptMinPosition", W.POINT), ("ptMaxPosition", W.POINT),
+                ("rcNormalPosition", W.RECT)]
 
 
 class WindowsAPI:
@@ -41,6 +49,8 @@ class WindowsAPI:
             (self.user, "GetWindowTextW", C.c_int, [W.HWND, W.LPWSTR, C.c_int]),
             (self.user, "GetClientRect", W.BOOL, [W.HWND, C.POINTER(W.RECT)]),
             (self.user, "GetWindowRect", W.BOOL, [W.HWND, C.POINTER(W.RECT)]),
+            (self.user, "GetWindowPlacement", W.BOOL, [W.HWND, C.POINTER(WindowPlacement)]),
+            (self.user, "SetWindowPlacement", W.BOOL, [W.HWND, C.POINTER(WindowPlacement)]),
             (self.user, "ShowWindowAsync", W.BOOL, [W.HWND, C.c_int]),
             (self.user, "SetWindowPos", W.BOOL, [W.HWND, W.HWND, C.c_int, C.c_int, C.c_int, C.c_int, W.UINT]),
             (self.user, "PostMessageW", W.BOOL, [W.HWND, W.UINT, W.WPARAM, W.LPARAM]),
@@ -73,6 +83,29 @@ class WindowsAPI:
             self.user.SetThreadDpiAwarenessContext(self.previous_dpi)
             self.previous_dpi = None
 
+    def placement(self, hwnd):
+        placement = WindowPlacement()
+        placement.length = C.sizeof(placement)
+        if not self.user.GetWindowPlacement(hwnd, C.byref(placement)):
+            raise C.WinError(C.get_last_error())
+        return placement
+
+    def restore_placement(self, hwnd, placement):
+        request = WindowPlacement.from_buffer_copy(placement)
+        request.flags |= WPF_ASYNCWINDOWPLACEMENT
+        if not self.user.SetWindowPlacement(hwnd, C.byref(request)):
+            raise C.WinError(C.get_last_error())
+        # 跨线程还原会投递到游戏窗口。确认位置后再让下一轮任务采样。
+        deadline = time.monotonic() + 1
+        while True:
+            current = self.placement(hwnd)
+            if (current.showCmd == placement.showCmd
+                    and bytes(current.rcNormalPosition) == bytes(placement.rcNormalPosition)):
+                return
+            if time.monotonic() >= deadline:
+                raise PreparationError("已请求还原，但未在 1 秒内确认窗口位置和状态")
+            time.sleep(0.02)
+
     def _processes(self):
         snapshot = self.kernel.CreateToolhelp32Snapshot(2, 0)
         if snapshot == C.c_void_p(-1).value:
@@ -103,7 +136,7 @@ class WindowsAPI:
         finally:
             self.kernel.CloseHandle(handle)
 
-    def _pid(self, hwnd):
+    def window_pid(self, hwnd):
         pid = W.DWORD()
         self.user.GetWindowThreadProcessId(hwnd, C.byref(pid))
         return pid.value
@@ -120,7 +153,7 @@ class WindowsAPI:
 
     def is_game(self, hwnd):
         return bool(self.user.IsWindow(hwnd) and self._class(hwnd) == GAME_CLASS
-                    and ntpath.basename(self.process_path(self._pid(hwnd))).lower() == GAME_EXE)
+                    and ntpath.basename(self.process_path(self.window_pid(hwnd))).lower() == GAME_EXE)
 
     def scan(self):
         processes = self._processes()
@@ -130,7 +163,7 @@ class WindowsAPI:
         def collect(hwnd, _):
             if not self.user.IsWindowVisible(hwnd):
                 return True
-            exe = processes.get(self._pid(hwnd), "")
+            exe = processes.get(self.window_pid(hwnd), "")
             # Match the UI's main-window filter before handing control back;
             # a transient Unity window with no final title is not connectable.
             if exe == GAME_EXE and self.is_game(hwnd) and self._title(hwnd) == GAME_TITLE:

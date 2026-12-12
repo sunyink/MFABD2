@@ -518,7 +518,7 @@
                 "PC客户端"
             ],
             "default_case": "Yes",
-            "description": "每个任务开始时先校正分辨率、再最小化游戏，减少后台操作时窗口跳动的干扰。<br>最小化后框架仍能截图：它会把窗口设为透明并开启点击穿透，这是 MaaFramework 自身的后台截图机制；想查看画面，点任务栏中的游戏即可恢复。任务结束或停止时，框架可能自动恢复窗口。<br>下一个任务开始时生效。",
+            "description": "每个任务开始时先校正分辨率、再最小化游戏，减少后台操作时窗口跳动的干扰。<br>最小化后框架仍能截图：它会把窗口设为透明并开启点击穿透，这是 MaaFramework 自身的后台截图机制；想查看画面，点任务栏中的游戏即可恢复。同一队列的事项之间保持窗口状态。整队结束或停止、控制器空闲后，恢复队列开始前的位置和大小。<br>下一个任务开始时生效。",
             "cases": [
                 {
                     "name": "No",
@@ -2532,6 +2532,121 @@
                     "option": [
                         "连续精炼次数"
                     ]
+                },
+                {
+                    "name": "快速剧情挑战（PC 书架）",
+                    "description": "可从主页、章节地图、结算页或游戏卡珍藏集启动。工具会自动进入书架。其他页面请先打开游戏卡珍藏集，显示“剧情游戏卡”一行。批量模式依次挑战可进行的困难和极难，指定模式只跑所选章节和难度。续跑模式从已经打开的快速剧情挑战页开始。战败时停止。",
+                    "pipeline_override": {
+                        "SemiAuto_HomePage": {
+                            "next": [
+                                "Env_AgentLost_Stop",
+                                "QuickStoryRun_Start"
+                            ]
+                        }
+                    },
+                    "option": [
+                        "快速剧情运行范围"
+                    ]
+                }
+            ]
+        },
+        "快速剧情运行范围": {
+            "type": "select",
+            "label": "挑战范围",
+            "controller": [
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "cases": [
+                {
+                    "name": "批量（困难和极难）",
+                    "pipeline_override": {
+                        "QuickStoryRun_Mode": {
+                            "attach": {
+                                "mode": "batch"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "指定章节和难度",
+                    "pipeline_override": {
+                        "QuickStoryRun_Mode": {
+                            "attach": {
+                                "mode": "single"
+                            }
+                        }
+                    },
+                    "option": [
+                        "快速剧情指定章节",
+                        "快速剧情指定难度"
+                    ]
+                },
+                {
+                    "name": "续跑当前章节",
+                    "description": "从已经打开的快速剧情挑战页开始，完成当前难度后停止。",
+                    "pipeline_override": {
+                        "SemiAuto_HomePage": {
+                            "next": [
+                                "Env_AgentLost_Stop",
+                                "QuickStory_Start"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "快速剧情指定章节": {
+            "type": "input",
+            "controller": [
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "inputs": [
+                {
+                    "name": "快速剧情章节号",
+                    "label": "章节号",
+                    "pipeline_type": "int",
+                    "default": "1",
+                    "verify": "^([1-9]|1[0-9]|20)$",
+                    "pattern_msg": "请输入 1 到 20"
+                }
+            ],
+            "pipeline_override": {
+                "QuickStoryRun_Chapter": {
+                    "attach": {
+                        "chapter": "{快速剧情章节号}"
+                    }
+                }
+            }
+        },
+        "快速剧情指定难度": {
+            "type": "select",
+            "label": "难度",
+            "controller": [
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "cases": [
+                {
+                    "name": "困难",
+                    "pipeline_override": {
+                        "QuickStoryRun_Difficulty": {
+                            "attach": {
+                                "difficulty": "hard"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "极难",
+                    "pipeline_override": {
+                        "QuickStoryRun_Difficulty": {
+                            "attach": {
+                                "difficulty": "very_hard"
+                            }
+                        }
+                    }
                 }
             ]
         },

@@ -1,0 +1,286 @@
+{
+    "QuickStory_Start": {
+        "desc": "从当前卡带的快速剧情挑战页面开始。",
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_ChapterPage"
+        ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "QuickStory_Auto"
+        },
+        "next": [
+            "QuickStory_Dispatch"
+        ],
+        "focus": "快速剧情挑战开始"
+    },
+    "QuickStory_ChapterPage": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    780,
+                    10,
+                    325,
+                    65
+                ],
+                "expected": [
+                    "当前战斗力",
+                    "當前戰鬥力"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    85,
+                    650,
+                    170,
+                    60
+                ],
+                "expected": [
+                    "前往当前探索",
+                    "前往當前探索"
+                ]
+            }
+        ]
+    },
+    "QuickStory_ChapterAuto": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_ChapterPage",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    990,
+                    650,
+                    205,
+                    55
+                ],
+                "expected": [
+                    "自动进行",
+                    "自動進行"
+                ]
+            }
+        ],
+        "action": "Click",
+        "target": [
+            1096,
+            672,
+            2,
+            2
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Dispatch"
+        ]
+    },
+    "QuickStory_ChapterBattle": {
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_ChapterPage",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    990,
+                    650,
+                    205,
+                    55
+                ],
+                "expected": [
+                    "^战斗$",
+                    "^戰鬥$"
+                ]
+            }
+        ],
+        "action": "Click",
+        "target": [
+            1096,
+            672,
+            2,
+            2
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Dispatch"
+        ]
+    },
+    "QuickStory_Reward": {
+        "recognition": "OCR",
+        "roi": [
+            535,
+            635,
+            210,
+            55
+        ],
+        "expected": [
+            "点击画面.*返回",
+            "點擊畫面.*返回"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "QuickStory_Dispatch"
+        ]
+    },
+    "QuickStory_SkipConfirm": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    510,
+                    280,
+                    270,
+                    115
+                ],
+                "expected": [
+                    "跳过对话",
+                    "跳過對話"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    640,
+                    400,
+                    120,
+                    75
+                ],
+                "expected": [
+                    "确认",
+                    "確認"
+                ]
+            }
+        ],
+        "action": "Click",
+        "target": [
+            697,
+            420,
+            2,
+            2
+        ],
+        "post_delay": 2000,
+        "next": [
+            "QuickStory_Dispatch"
+        ]
+    },
+    "QuickStory_SkipTalk": {
+        "recognition": "OCR",
+        "roi": [
+            1055,
+            50,
+            90,
+            40
+        ],
+        "expected": [
+            "^F2$"
+        ],
+        "action": "Click",
+        "target": [
+            1093,
+            40,
+            2,
+            2
+        ],
+        "post_delay": 1500,
+        "next": [
+            "QuickStory_Dispatch"
+        ]
+    },
+    "QuickStory_Auto": {
+        "max_hit": 60,
+        "recognition": "Or",
+        "any_of": [
+            "Rec_<AutoBattle_Is_Auto>_Ocr_01",
+            "Rec_<AutoBattle_Is_Auto>_Ocr_02"
+        ],
+        "post_delay": 5000,
+        "next": [
+            "QuickStory_Dispatch"
+        ]
+    },
+    "QuickStory_AutoTimeout": {
+        "recognition": "Or",
+        "any_of": [
+            "Rec_<AutoBattle_Is_Auto>_Ocr_01",
+            "Rec_<AutoBattle_Is_Auto>_Ocr_02"
+        ],
+        "action": "Custom",
+        "custom_action": "QuickStoryBattleFailed",
+        "on_error": [],
+        "focus": "战斗等待超过上限，停止任务"
+    },
+    "QuickStory_Victory": {
+        "recognition": "And",
+        "all_of": [
+            "AutoBattle_Settlement_Victory"
+        ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "QuickStory_Auto"
+        },
+        "next": [
+            "QuickStory_Leave"
+        ]
+    },
+    "QuickStory_Leave": {
+        "recognition": "OCR",
+        "roi": [
+            1050,
+            645,
+            185,
+            65
+        ],
+        "expected": [
+            "离开",
+            "離開"
+        ],
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Dispatch"
+        ]
+    },
+    "QuickStory_Defeat": {
+        "recognition": "And",
+        "all_of": [
+            "AutoBattle_Settlement_Defeat"
+        ],
+        "action": "Custom",
+        "custom_action": "QuickStoryBattleFailed",
+        "on_error": [],
+        "focus": "快速剧情挑战战斗失败，停止"
+    },
+    "QuickStory_Dispatch": {
+        "next": [
+            "QuickStory_Complete",
+            "QuickStory_Defeat",
+            "QuickStory_Victory",
+            "QuickStory_Reward",
+            "QuickStory_SkipConfirm",
+            "QuickStory_ChapterAuto",
+            "QuickStory_ChapterBattle",
+            "QuickStory_SkipTalk",
+            "QuickStory_Auto",
+            "QuickStory_AutoTimeout",
+            "[JumpBack]AutoBattle_TabTo_Auto"
+        ],
+        "on_error": []
+    },
+    "QuickStory_Complete": {
+        "recognition": "OCR",
+        "roi": [
+            675,
+            205,
+            475,
+            125
+        ],
+        "expected": [
+            "完成主[线線]任[务務].*(困难|困難|极难|極難)"
+        ],
+        "focus": "当前难度主线已完成"
+    }
+}
