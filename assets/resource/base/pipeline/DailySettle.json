@@ -58,6 +58,7 @@
     },
     "DailySettle_HomeEntry_Tpl": {
         "desc": "主页面左侧,一键日常入口",
+        "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": [
             93,
