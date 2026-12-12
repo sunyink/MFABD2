@@ -47,15 +47,13 @@
         "focus": "REM.今天恶魔城钥匙已用完(0/N),不进塔,本任务结束"
     },
     "Redemption_CardMenu_Open": {
-        "desc": "打开传统卡带（游戏卡珍藏集），认战斗玩法行恶魔城卡带下面的名字，点卡带右上角「+」看本赛季救赎之塔最高攻略等级：有等级就从这里进卡带，写着「无」（赛季清零后还没打过）就回主页结束 | 指南已开直接判（点「+」之后等 4 秒，书画完再判）；「查看战场奖励」开着时卡带下面没有名字，先关掉；认得到名字就点「+」，认不到先往下拖（打开时滚到当前卡带那一行，当前卡在上面几行时战斗玩法行在屏幕外）；在主页点右下当前卡带进珍藏集；都不是先回主页。",
+        "desc": "打开传统卡带（游戏卡珍藏集），认战斗玩法行恶魔城卡带下面的名字，点卡带右上角「+」看本赛季救赎之塔最高攻略等级：有等级就从这里进卡带，写着「无」（赛季清零后还没打过）就回主页结束 | 「查看战场奖励」开着时卡带下面没有名字，先关掉；认得到名字就点「+」，指南里的等级由 Plus 后面的 CardMenu_PostWait 判，本节点不认指南；认不到名字先往下拖（打开时滚到当前卡带那一行，当前卡在上面几行时战斗玩法行在屏幕外）；在主页点右下当前卡带进珍藏集；都不是先回主页。PostWait 超时（指南里等级和「无」都认不出）回到这里重走。",
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 30000,
         "next": [
-            "Redemption_Guide_HasFloor",
-            "Redemption_Guide_NoFloor",
             "[JumpBack]Redemption_CardMenu_LabelOn",
-            "[JumpBack]Redemption_CardMenu_Plus",
+            "Redemption_CardMenu_Plus",
             "[JumpBack]Redemption_CardMenu_Swip",
             "[JumpBack]Redemption_CardMenu_Enter",
             "[JumpBack]Global_WaitingForLoading",
@@ -119,7 +117,7 @@
         "post_delay": 2000
     },
     "Redemption_CardMenu_Plus": {
-        "desc": "珍藏集战斗玩法行：认恶魔城卡带下面的名字「恶魔城」，再在名字框左上方找「+」圆钮，点圆钮本身（box_index 1）打开指南 | 名字只在「查看战场奖励」关着时显示（LabelOn 负责关）。名字整页找、不靠行标题定位（打开、拖动后这一行上下位置不定，当前卡带所在行还会被横向挪开约 50px）。圆钮模板与回故事 1 左划共用（Sub_CardMenu_PackPlus_Tpl）；窗口按名字框偏移，12-12 ADB 101-3：名字 [412,399,56,24] → 窗口 [431,254,102,72]，圆钮 [493,265,22,22] 0.995。点完等 4 秒让书画完（PC 先转圈 1–2 秒）。指南开着时它的标题也叫「恶魔城」，所以 Open 里指南的两个判断排在本节点前面。最多 3 次。",
+        "desc": "珍藏集战斗玩法行：认恶魔城卡带下面的名字「恶魔城」，再在名字框左上方找「+」圆钮，点圆钮本身（box_index 1）打开指南 | 名字只在「查看战场奖励」关着时显示（LabelOn 负责关）。名字整页找、不靠行标题定位（打开、拖动后这一行上下位置不定，当前卡带所在行还会被横向挪开约 50px）。圆钮模板与回故事 1 左划共用（Sub_CardMenu_PackPlus_Tpl）；窗口按名字框偏移，12-12 ADB 101-3：名字 [412,399,56,24] → 窗口 [431,254,102,72]，圆钮 [493,265,22,22] 0.995。点完等 4 秒让书画完（PC 先转圈 1–2 秒），接 CardMenu_PostWait 判等级。指南的标题也叫「恶魔城」，指南开着时名字 OCR 会认到它（圆钮窗口随之落到屏幕最上沿）。最多 3 次。",
         "max_hit": 3,
         "recognition": "And",
         "all_of": [
@@ -152,7 +150,25 @@
         ],
         "box_index": 1,
         "action": "Click",
-        "post_delay": 4000
+        "post_delay": 4000,
+        "next": [
+            "Redemption_CardMenu_PostWait"
+        ]
+    },
+    "Redemption_CardMenu_PostWait": {
+        "desc": "点完「+」等指南里的等级：只认 Guide_HasFloor / Guide_NoFloor，书没画完就继续截图再认，最多等 8 秒 | 两个判断单独放这里、不放进 Open：Open 末项回主页（不在主页就命中）会把书没画完的那一帧接走（PR #648 评审指出）。超时回 Open 重走。与 Plus 一一对应，最多 3 次。",
+        "max_hit": 3,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 8000,
+        "next": [
+            "Redemption_Guide_HasFloor",
+            "Redemption_Guide_NoFloor"
+        ],
+        "on_error": [
+            "Redemption_CardMenu_Open",
+            "Global_Null"
+        ]
     },
     "Rec_Redemption_Guide_Title_Ocr": {
         "desc": "[识别]珍藏集卡带指南（点「+」弹出的书本）左页顶上的标题「恶魔城」。12-11 ADB 约 [479,144,71,29]。也给 Redemption_CardMenu_Touch 判指南关没关（NotRecognition）。",
@@ -213,7 +229,7 @@
         "focus": "RM.恶魔城本赛季已打过,进卡带"
     },
     "Redemption_Guide_NoFloor": {
-        "desc": "指南里最高攻略等级写着「无」（本赛季清零后还没打过，快速战斗用不了）：点左上角 (1,1) 关掉指南，回主页，本任务结束 | 正向认「无」，不拿「认不到等级」兜底：指南还没画完时两边都不中，等下一帧再判。不写完成记录：玩家当天自己打过一次，下一轮就能接上。",
+        "desc": "指南里最高攻略等级写着「无」（本赛季清零后还没打过，快速战斗用不了）：点左上角 (1,1) 关掉指南，回主页，本任务结束 | 正向认「无」，不拿「认不到等级」兜底：指南还没画完时两边都不中，由 CardMenu_PostWait 接着截图再判。不写完成记录：玩家当天自己打过一次，下一轮就能接上。",
         "recognition": "And",
         "all_of": [
             "Rec_Redemption_Guide_Title_Ocr",
