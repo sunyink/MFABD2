@@ -128,13 +128,14 @@
         ]
     },
     "Fishing_Entry": {
-        "desc": "next 在 base 的基础上、紧跟 Fishing_Already_Setsail 插入 Fishing_PlayCover_ReelIn:线还在水里时先收线,再走原有识别。其余字段继承 base。12-07 base 改走快速卡带进钓鱼卡带,本列表照抄 base 新列表;iOS 上快速卡带这条路没跑过。",
+        "desc": "next 在 base 的基础上、紧跟 Fishing_Already_Setsail 插入 Fishing_PlayCover_ReelIn:线还在水里时先收线,再走原有识别。其余字段继承 base。12-07 base 改走快速卡带进钓鱼卡带,本列表照抄 base 新列表;iOS 上快速卡带这条路没跑过。12-12 照 base 插入 Fishing_Entry_InShop(人在鱼店里先退出来),iOS 上没验。",
         "next": [
             "Env_AgentLost_Stop",
             "Fishing_Already_Setsail",
             "Fishing_PlayCover_ReelIn",
             "Fishing_InMap",
             "[JumpBack]Fishing_InMap_TalkSkip",
+            "[JumpBack]Fishing_Entry_InShop",
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]Fishing_QuickCart",
             "[JumpBack]Global_ToSandBox"

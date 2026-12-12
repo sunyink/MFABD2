@@ -355,10 +355,32 @@
             "Fishing_Already_Setsail",
             "Fishing_InMap",
             "[JumpBack]Fishing_InMap_TalkSkip",
+            "[JumpBack]Fishing_Entry_InShop",
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]Fishing_QuickCart",
             "[JumpBack]Global_ToSandBox"
         ]
+    },
+    "Fishing_Entry_InShop": {
+        "desc": "开始时人在鱼店里（卖完鱼没退出来）：认店里 NPC 的对话，点左上返回回到船上（借 SellFish_End），回入口重认。必须排在 Global_WaitingForLoading 前面：鱼店列表空了时中间那块是纯黑，会被它的「大色块-黑」认成载入黑屏，每 5 秒命中一次、一直空转（12-12 实机）。对话只有鱼店有，販售页与購買页各一句；简体取自文本库 LocalTextTable 38087／38598（販售）、38086／38597（購買）。購買页那句的位置没实采。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            380,
+            120,
+            860,
+            60
+        ],
+        "expected": [
+            "釣了這麼多呀",
+            "钓了这么多呀",
+            "精心挑選的優質釣魚工具",
+            "渔具都是精心挑选"
+        ],
+        "next": [
+            "SellFish_End"
+        ],
+        "focus": "钓鱼：人在鱼店里，先退出来"
     },
     "Fishing_QuickCart": {
         "desc": "在箱庭（认得到快速卡带按钮）时设锚点 QCPack → Fishing_PackIn，交给快速卡带生活玩法页签链去点钓鱼卡带。最多 2 次：人已在钓鱼卡带、却不在码头时，点当前卡带只会关掉列表、不重新加载，封顶免得来回打转。",
