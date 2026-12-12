@@ -15,7 +15,7 @@
         ]
     },
     "Custom_Fishing_Task": {
-        "desc": "【旧链】旧钓鱼内核 FishingAction（agent/fishing/fishing_legacy_act.py）。安卓已改走 Fishing_Loop；PC、PlayCover 的覆盖包还把 Fishing_Start 指到这里，迁完之后连同 Casting_Rod、Move_Forward、Fishing_Minigame_*、Rec_FishMinigame_* 一起删。钓完从 Fishing_Exit 出去。",
+        "desc": "【旧链】旧钓鱼内核 FishingAction（agent/fishing/fishing_legacy_act.py）。安卓、PC 已改走 Fishing_Loop（PC 12-12 迁）；PlayCover 的覆盖包还把 Fishing_Start 指到这里，迁完之后连同 Casting_Rod、Move_Forward、Fishing_Minigame_*、Rec_FishMinigame_* 一起删。钓完从 Fishing_Exit 出去。",
         "action": "Custom",
         "custom_action": "FishingAction",
         "custom_action_param": {
@@ -107,7 +107,7 @@
         }
     },
     "Agt_FishRound_Cfg": {
-        "desc": "【py 独占，勿挂进管路】一竿（FishingRound）的参数：读它的 attach，盖在 agent/fishing/fishing_round_act.py 的默认值上，没写的项用默认值。standby=待机借哪个节点的识别（抛竿键上的鱼钩）；bite=咬钩借哪个节点的（感叹号）——这两个节点的 roi、template、threshold、green_mask 由 py 读去、在本地按框架同一种算法算，改它们就是改 py 认什么；bag_full=背包满了从哪个节点起跑卖鱼链（它的识别认「背包已满」那行字），写空字符串就不管背包；detour=要拐出钓鱼循环时各去哪个节点（stop 截止条件到了／nobite 这一竿没咬钩／stuck 连着几竿走不完），py 把锚点 FishLoop_Detour 指过去；packs=当前加载的资源包、覆盖包排前面，py 找模板图用（覆盖包在自己的同名节点里写成 [\"pc\", \"base\"] 这样）；dismiss=收场时点哪；bite_wait=等咬钩最多多少秒；stuck_after=连着几竿走不完就停。其余时限见 py 默认值旁的说明。",
+        "desc": "【py 独占，勿挂进管路】一竿（FishingRound）的参数：读它的 attach，盖在 agent/fishing/fishing_round_act.py 的默认值上，没写的项用默认值。standby=待机借哪个节点的识别（抛竿键上的鱼钩）；bite=咬钩借哪个节点的（感叹号）——这两个节点的 roi、template、threshold、green_mask 由 py 读去、在本地按框架同一种算法算，改它们就是改 py 认什么；bite_ring=咬钩的辅助判据：抛竿键外那圈白环的圆心 x、y、半径（咬钩时出现、从 12 点顺时针往回缩约 2.4 秒，py 看 12 点左段白、右段不白；感叹号没认到时它也算咬钩），这里是安卓 12-12 夜间录帧量的，写空就只认感叹号；看哪两段、多白算白、几成算数可以用 ring_left／ring_right／ring_width／ring_white／ring_lit／ring_dark 覆盖（默认值与含义见 agent/fishing/fishing_see.py 的 RING_DEFAULTS），现场微调不用改 py；提竿后也复用这个判据：按下去 rehook_after 秒判定条没出来、感叹号或白环还在就再按，最多 rehook_max 下；line=线在水里借哪个节点的识别（抛竿键上的水花图标；认到就不点屏幕、直接等咬钩）；bag_full=背包满了从哪个节点起跑卖鱼链（它的识别认「背包已满」那行字），写空字符串就不管背包；detour=要拐出钓鱼循环时各去哪个节点（stop 截止条件到了／nobite 这一竿没咬钩／stuck 连着几竿走不完），py 把锚点 FishLoop_Detour 指过去；packs=当前加载的资源包、覆盖包排前面，py 找模板图用（覆盖包在自己的同名节点里写成 [\"pc\", \"base\"] 这样）；dismiss=收场时点哪；bite_wait=等咬钩最多多少秒；stuck_after=连着几竿走不完就停。其余时限见 py 默认值旁的说明。",
         "enabled": false,
         "attach": {
             "packs": [
@@ -115,6 +115,11 @@
             ],
             "standby": "Fishing_Already_Setsail",
             "bite": "Detect_Took_Bait",
+            "bite_ring": [
+                1135,
+                570,
+                87.5
+            ],
             "bag_full": "SellFish_BagFull",
             "dismiss": [
                 640,
@@ -251,7 +256,7 @@
         "count": 10
     },
     "Detect_Took_Bait": {
-        "desc": "【Py 引用】咬钩：鱼标上方冒出感叹号。识别区 2026-12-09 放大过：感叹号是从下往上冒、再往上飘的，模板左上角在 y 176–199 之间走，原来的区域 [626,185,25,53] 比它矮，飘上去之后顶端有 4 px 在外面，得分贴着门槛（最低 0.61，有一次 0.596 没过）。安卓烟波湖两轮共约 1070 张等咬钩的原图上：有感叹号的最低 0.76，没有的最高 0.50。PC 用的也是这一份，没单独核过。正式钓鱼循环里它不进管路：FishingRound 读它的 roi、template、threshold、green_mask，在本地按同一种算法认（Agt_FishRound_Cfg 的 bite），所以改这四项就是改 py 认什么；action、target、timeout 只有旧链与测试入口在用。",
+        "desc": "【Py 引用】咬钩：鱼标上方冒出感叹号。识别区 2026-12-09 放大过：感叹号是从下往上冒、再往上飘的，模板左上角在 y 176–199 之间走，原来的区域 [626,185,25,53] 比它矮，飘上去之后顶端有 4 px 在外面，得分贴着门槛（最低 0.61，有一次 0.596 没过）。安卓烟波湖两轮共约 1070 张等咬钩的原图上：有感叹号的最低 0.76，没有的最高 0.50。PC 用的也是这一份：12-12 PC 录帧核过，感叹号与安卓同位置同大小，咬钩时 0.60–0.93、不咬钩最高 0.47。正式钓鱼循环里它不进管路：FishingRound 读它的 roi、template、threshold、green_mask，在本地按同一种算法认（Agt_FishRound_Cfg 的 bite），所以改这四项就是改 py 认什么；action、target、timeout 只有旧链与测试入口在用。",
         "recognition": "TemplateMatch",
         "roi": [
             612,
@@ -280,6 +285,23 @@
         ],
         "template": [
             "Fishhook.png"
+        ],
+        "green_mask": true,
+        "next": [
+            "Fishing_Start"
+        ]
+    },
+    "Fishing_Entry_LineOut": {
+        "desc": "【Py 引用】线在水里：任务开始前竿就抛出去了，抛竿键上是水花图标（不是待机的鱼钩）。以前入口认不出这个画面，会一路退到回箱庭；认到就直接进 Fishing_Start，由 FishingRound 接着等咬钩（不点屏幕）。FishingRound 也借它的 roi、template、green_mask 在本地认（Agt_FishRound_Cfg 的 line）。模板思路取自 PlayCover 的 Fishing_PlayCover_ReelIn（iOS 实机裁的 Reelin_playcover.png，在安卓上 0.96）；LineOut.png 是安卓 12-12 白天无损截图上同一位置裁的 90×90，掩码照它。安卓实测：线在水里 1.0、待机 0.22。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            1057,
+            483,
+            162,
+            175
+        ],
+        "template": [
+            "Fish/LineOut.png"
         ],
         "green_mask": true,
         "next": [
@@ -349,10 +371,11 @@
         ]
     },
     "Fishing_Entry": {
-        "desc": "钓鱼 task 入口（自动钓鱼、周常钓鱼都从这里进）：已在船上直接开钓，已在码头就点「开始钓鱼」，否则经快速卡带生活玩法页签点钓鱼卡带（Fishing_QuickCart），不在箱庭先回箱庭。12-03 改版后主页「经营管理」没了，不再经餐馆鱼笼（用户 12-07 定）。",
+        "desc": "钓鱼 task 入口（自动钓鱼、周常钓鱼都从这里进）：已在船上直接开钓（待机，或竿已经抛出去了），已在码头就点「开始钓鱼」，否则经快速卡带生活玩法页签点钓鱼卡带（Fishing_QuickCart），不在箱庭先回箱庭。12-03 改版后主页「经营管理」没了，不再经餐馆鱼笼（用户 12-07 定）。",
         "next": [
             "Env_AgentLost_Stop",
             "Fishing_Already_Setsail",
+            "Fishing_Entry_LineOut",
             "Fishing_InMap",
             "[JumpBack]Fishing_InMap_TalkSkip",
             "[JumpBack]Fishing_Entry_InShop",
@@ -559,7 +582,7 @@
         ]
     },
     "Fishing_Start": {
-        "desc": "已在钓点的船上（钓鱼 UI 在）：先清一次包（Fishing_InitialSell_Switch，每个任务一次），再进钓鱼循环。选了蓄满抛竿时先经 Fishing_Loop_Charge 登记。PC、PlayCover 在各自的覆盖包里把 next 指回旧链 Custom_Fishing_Task。",
+        "desc": "已在钓点的船上（钓鱼 UI 在）：先清一次包（Fishing_InitialSell_Switch，每个任务一次），再进钓鱼循环。选了蓄满抛竿时先经 Fishing_Loop_Charge 登记。PlayCover 在覆盖包里把 next 指回旧链 Custom_Fishing_Task（PC 12-12 起跟 base 走）。",
         "recognition": "Or",
         "any_of": [
             "Rec_Fishing_UI_Tpl",
@@ -686,7 +709,7 @@
         ]
     },
     "Fishing_Exit": {
-        "desc": "钓鱼出口：等顶栏卖鱼图标亮出来再出去（借 SellFish_Start 的识别）。周常进来时由 Weekly_Fishing_Anchor 设了返回锚点 Weekly_Fishing，从这里回周常链记完成；单独跑自动钓鱼时没人设，就地结束（锚点出口：没设时立即结束，不等 timeout）。为什么等图标：收完最后一条鱼时顶栏图标在淡入，左上角的 UI 却早就在了（12-12 实机同一帧：卖鱼图标 0.51、Rec_Fishing_UI_Tpl 0.99）；出口不看画面的话，排在前面的收尾清包只有一帧的机会，认不到就走了。借同一个识别，同一帧上两个一起中或一起不中，图标没亮时都等着（每秒认一次，最多等 Fishing_End 的 20 秒，超时按默认退栈、周常不记完成）。新旧两条链都从这里出去；PC、PlayCover 的覆盖包暂时改回不看画面。",
+        "desc": "钓鱼出口：等顶栏卖鱼图标亮出来再出去（借 SellFish_Start 的识别）。周常进来时由 Weekly_Fishing_Anchor 设了返回锚点 Weekly_Fishing，从这里回周常链记完成；单独跑自动钓鱼时没人设，就地结束（锚点出口：没设时立即结束，不等 timeout）。为什么等图标：收完最后一条鱼时顶栏图标在淡入，左上角的 UI 却早就在了（12-12 实机同一帧：卖鱼图标 0.51、Rec_Fishing_UI_Tpl 0.99）；出口不看画面的话，排在前面的收尾清包只有一帧的机会，认不到就走了。借同一个识别，同一帧上两个一起中或一起不中，图标没亮时都等着（每秒认一次，最多等 Fishing_End 的 20 秒，超时按默认退栈、周常不记完成）。新旧两条链都从这里出去；PlayCover 的覆盖包暂时改回不看画面（PC 的 SellFish_Start 改认图标下的「T」牌，跟 base 一样等）。",
         "recognition": "Or",
         "any_of": [
             "SellFish_Start"
@@ -841,8 +864,8 @@
         ],
         "focus": "背包满了，去卖鱼"
     },
-    "SellFish_Start": {
-        "desc": "卖鱼链入口:点顶栏卖鱼图标进商店。开局清包(Fishing_InitialSell_Switch)与 py 定期、收尾卖鱼共用本节点,所以不写 max_hit —— 协议默认即不限次;写成有限值会让同一任务里第二次起直接空返回。也不能写 0:实测 0 是一次都不命中。",
+    "Rec_Fishing_SellIco_Tpl": {
+        "desc": "[识别]顶栏卖鱼图标（SellFish_Start 的两个判据之一）。图标是半透明白色，背景是天空，白天、云多时可能认不出，所以另有鱼饵包兜着。PC 在覆盖包里换成图标下方的键位提示牌「T」。",
         "recognition": "TemplateMatch",
         "roi": [
             802,
@@ -852,6 +875,28 @@
         ],
         "template": [
             "Fish/Sell_ico.png"
+        ]
+    },
+    "Rec_Fishing_Bait_Tpl": {
+        "desc": "[识别]待机画面抛竿键左边的鱼饵包按钮（SellFish_Start 的两个判据之一，用户 12-12 提议）。卡面基本不透明、昼夜不变；只裁上半截，避开右下角会变的数量。安卓 12-12 夜间截图上裁的 52×30。门槛 0.85：PC 上同类模板昼夜互测 0.93，线在水里时（按钮收起）水面反光能到 0.69。和顶栏一起显隐：抛竿后收起，回到待机才出来。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            915,
+            570,
+            95,
+            75
+        ],
+        "template": [
+            "Fish/Bait.png"
+        ],
+        "threshold": 0.85
+    },
+    "SellFish_Start": {
+        "desc": "卖鱼链入口:人在船上待机(顶栏卖鱼图标、鱼饵包任一认得到)就点卖鱼图标的固定坐标进商店。另加鱼饵包是用户 12-12 提议的:图标是半透明的,白天背景亮时认不稳,鱼饵包和它一起显隐、卡面不透明。十字键也试过,底板半透明,天空岛白天满屏白云时只有 0.635,用户 12-12 定去掉。开局清包(Fishing_InitialSell_Switch)、收尾清包、出口(Fishing_Exit)都借本节点的识别等「待机 UI 出来了」。与 py 定期、收尾卖鱼共用本节点,所以不写 max_hit —— 协议默认即不限次;写成有限值会让同一任务里第二次起直接空返回。也不能写 0:实测 0 是一次都不命中。next 带自己重试:点了商店没开、待机 UI 还在就再点一下(12-12 PC 收尾清包有一次点了没开,商店页等满 20 秒退栈,鱼留在包里;同样的时机另一次就开了,原因没查到)。",
+        "recognition": "Or",
+        "any_of": [
+            "Rec_Fishing_SellIco_Tpl",
+            "Rec_Fishing_Bait_Tpl"
         ],
         "action": "Click",
         "target": [
@@ -862,7 +907,8 @@
         ],
         "post_delay": 2000,
         "next": [
-            "SellFish_Shop"
+            "SellFish_Shop",
+            "SellFish_Start"
         ]
     },
     "SellFish_Shop": {
@@ -1015,7 +1061,7 @@
         "focus": "全选"
     },
     "Agt_FishCast_Cfg": {
-        "desc": "【py 独占，勿挂进管路】抛竿的参数（FishingRound 与 FishingCast 都读它）。level：0 轻点一下，1 蓄满再松（越满越容易遇到难钓的鱼）。point=抛竿键；arc=蓄力弧的圆心 x、y、中线半径、起止角度（屏幕坐标，0 向右、90 向下，从左下顺时针绕到右上）；fill=填上的那一截的颜色（HSV；只看亮度 200 以上，没填的是暗青）。位置是安卓 2026-12-09 夜的截图上量的，PC 要另量。",
+        "desc": "【py 独占，勿挂进管路】抛竿的参数（FishingRound 与 FishingCast 都读它）。level：0 轻点一下，1 蓄满再松（越满越容易遇到难钓的鱼）。point=抛竿键；arc=蓄力弧的圆心 x、y、中线半径、起止角度（屏幕坐标，0 向右、90 向下，从左下顺时针绕到右上）；fill=填上的那一截的颜色（HSV；只看亮度 200 以上，没填的是暗青）。位置是安卓 2026-12-09 夜的截图上量的；PC 的在 pc 覆盖包的同名节点里。",
         "enabled": false,
         "attach": {
             "level": 0.0,

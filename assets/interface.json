@@ -423,6 +423,8 @@
             "entry": "Fishing_Entry",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "option": [

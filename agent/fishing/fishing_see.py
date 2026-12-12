@@ -8,6 +8,12 @@
 OpenCV 的 TM_CCOEFF_NORMED）在本地算同一个分数。节点照常可以拿 roishot、MaaMCP 核对，核出来的分数与这里一致。
 模板文件读不到、节点不是模板匹配时退回框架识别（会出图），并在日志里说一声。
 
+咬钩另有一个辅助判据（用户 2026-12-12 提议）：咬钩那一刻抛竿键外面出现一圈细白环，从 12 点开始顺时针往回缩，约 2.4 秒缩完
+（感叹号只亮 0.85 秒）。环在时 12 点左侧那一段是白的、右侧那一段不是（刚出现的一两帧是满圈，右侧也白）；咬钩前两侧都不白。
+这样认，背景整片发白（云海之类）时两侧都白、不会误报。位置写在 Agt_FishRound_Cfg 的 bite_ring（圆心 x、y、半径），没写就不用；
+看哪两段、多白算白、几成算数也能在那里覆盖（RING_DEFAULTS 的键）。提竿后也用它：判定条没出来、记号还在，就再按一下。
+12-12 两端实测见 priv doc/agent/fishing_v2/钓鱼任务流_设计.md §12.4。
+
 只依赖 numpy 与 Pillow，不碰 maa：框架那头的东西（读节点、退回框架识别）都从 context 进来。
 """
 
@@ -24,6 +30,35 @@ _ROOT = Path(__file__).resolve().parents[2]
 _RESOURCE_DIRS = (_ROOT / "assets" / "resource", _ROOT / "resource")     # 源码目录、发布包
 _TEMPLATES = {}                  # (路径, 改动时刻, 掩不掩绿) → Template
 _VAR_FLOOR = 1.0                 # 窗口里的颜色几乎一样（方差和不到这么多）就不算分：分母近 0，算出来的是噪声
+# 咬钩白环的判据参数。位置（bite_ring）各端写在 Agt_FishRound_Cfg 里；下面这几项也能在那里按同名的键覆盖，现场微调不用改 py
+RING_DEFAULTS = {
+    "ring_left": [250, 266],     # 12 点左边看的那一段（屏幕角度，0 向右、90 向下，270 是 12 点）
+    "ring_right": [274, 290],    # 12 点右边看的那一段
+    "ring_width": 1.5,           # 半径两侧各看多宽（取 ±0.5、±1.5 四圈；环宽 3–4 像素）
+    "ring_white": 230,           # 三个通道都不低于这个才算白（环是纯白 255，咬钩前那圈细灰线、水面都在 200 以下）
+    "ring_lit": 0.8,             # 左段至少这么多成是白……
+    "ring_dark": 0.2,            # ……右段至多这么多成是白，才算环在
+}
+
+
+def ring_points(ring, arc, width=1.5):
+    """白环上一段弧的取样点：每 1 度一点，半径取 r 两侧 width 以内每隔 1 像素一圈。返回 (xs, ys)，形状 (圈数, 点数)。"""
+    cx, cy, r = (float(v) for v in ring[:3])
+    angles = np.radians(np.arange(arc[0], arc[1] + 0.5, 1.0))
+    radii = r + np.arange(-float(width), float(width) + 0.01, 1.0)
+    xs = np.rint(cx + radii[:, None] * np.cos(angles)[None, :]).astype(int)
+    ys = np.rint(cy + radii[:, None] * np.sin(angles)[None, :]).astype(int)
+    return xs, ys
+
+
+def arc_lit(image, points, white=230):
+    """一段弧有几成是白的（每个角度上几圈里有一点是白就算）。取样点出了图就当没有。"""
+    xs, ys = points
+    h, w = image.shape[:2]
+    if xs.min() < 0 or ys.min() < 0 or xs.max() >= w or ys.max() >= h:
+        return 0.0
+    lit = image[ys, xs, :3].min(axis=2) >= white
+    return float(lit.any(axis=0).mean())
 
 
 def find_image(rel, packs):
@@ -151,13 +186,20 @@ def read_spec(data, packs):
 
 
 class Seer:
-    """这一竿里看画面用的。what 取 "standby"（待机）或 "bite"（咬钩），各借哪个节点由 cfg 定。"""
+    """这一竿里看画面用的。what 取 "standby"（待机）、"bite"（咬钩）、"line"（线在水里），各借哪个节点由 cfg 定；
+    line 没配节点就当认不到。"""
 
     def __init__(self, context, cfg, op_cfg, warn=None):
         self.context, self.op_cfg, self.warn = context, op_cfg, warn
         self.packs = tuple(cfg.get("packs") or ("base",))
-        self.nodes = {"standby": cfg["standby"], "bite": cfg["bite"]}
+        self.nodes = {"standby": cfg["standby"], "bite": cfg["bite"], "line": cfg.get("line") or ""}
         self._specs = {}
+        self.ring_cfg = {**RING_DEFAULTS, **{k: cfg[k] for k in RING_DEFAULTS if cfg.get(k) is not None}}
+        ring = cfg.get("bite_ring") or []
+        self._ring = None
+        if len(ring) >= 3:
+            width = self.ring_cfg["ring_width"]
+            self._ring = (ring_points(ring, self.ring_cfg["ring_left"], width), ring_points(ring, self.ring_cfg["ring_right"], width))
 
     def _spec(self, what):
         if what not in self._specs:
@@ -183,7 +225,26 @@ class Seer:
         return None, None, bool(detail is not None and detail.hit)
 
     def has(self, what, image):
+        if not self.nodes.get(what):
+            return False
         return self.score(what, image)[2]
+
+    def ring(self, image):
+        """咬钩白环在不在：12 点左段白、右段不白。没配位置就是不在。"""
+        if self._ring is None:
+            return False
+        white = self.ring_cfg["ring_white"]
+        return (arc_lit(image, self._ring[0], white) >= self.ring_cfg["ring_lit"]
+                and arc_lit(image, self._ring[1], white) <= self.ring_cfg["ring_dark"])
+
+    def bite(self, image):
+        """咬钩了没有：认到感叹号返回 "mark"；感叹号没认到、白环在、又不是待机画面，返回 "ring"；都不是返回空。
+        白环要排除待机：抛竿后鱼钩还会亮 1–2 秒，那时误认成咬钩就会去点抛竿键，等于又抛一竿。"""
+        if self.has("bite", image):
+            return "mark"
+        if self.ring(image) and not self.has("standby", image):
+            return "ring"
+        return ""
 
     def bar(self, image):
         """判定条在不在：看倒计时圆圈，和操作器用的是同一个判据。"""

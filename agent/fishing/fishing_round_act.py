@@ -54,6 +54,10 @@ ROUND_DEFAULTS = {
     "packs": ["base"],                       # 当前加载的资源包，覆盖包排前面：找模板图用（覆盖包在自己的同名节点里把自己加到前头）
     "standby": "Fishing_Already_Setsail",    # 待机：借这个节点的模板、识别区、门槛（抛竿键上的鱼钩）
     "bite": "Detect_Took_Bait",              # 咬钩：借这个节点的（鱼标上方的感叹号）
+    "line": "Fishing_Entry_LineOut",         # 线在水里（任务开始前就抛出去了，抛竿键上是水花图标）：借这个节点的。写空就不认，走 recover
+    "bite_ring": [],                         # 咬钩的辅助判据：抛竿键外那圈白环的圆心 x、y、半径（fishing_see.py）。不写就只认感叹号
+    "rehook_after": 1.0,                     # 提竿按下去这么久判定条还没出来、咬钩的记号（感叹号或白环）还在：再按一下
+    "rehook_max": 1,                         # ……最多再按几下。白环约 2.4 秒才缩完，再按一下还来得及
     "bag_full": "SellFish_BagFull",          # 背包满了：这个节点的识别认「背包已满」那行字，认到就从它开始跑卖鱼链。写空就不管背包
     "dismiss": [640, 360],                   # 收场时点哪：跳上鱼动画、关收获与升级弹窗。点这里不会抛竿
     "poll": 0.06,                            # 等咬钩、收场时每看一眼之后歇多久（秒）。感叹号只亮不到 1 秒
@@ -95,6 +99,7 @@ class Round:
         self.line = {"k": "round", "tag": self.tag, "task": task_id, "at": time.time(), "debug": self.mode["name"], "steps": []}
         self.last_image = None
         self.taps = 0                        # 最近一次等回待机时点了几下屏幕
+        self.bite_by = ""                    # 最近一次认到咬钩凭的是什么：mark 感叹号／ring 白环
 
     # ---- 手脚 ----
 
@@ -126,6 +131,19 @@ class Round:
 
     def tap(self, point):
         return self.controller.post_click(int(point[0]), int(point[1])).wait().succeeded
+
+    def press(self, point):
+        """按住再松：抛竿键上的按动（补按、提竿、收线）都用它，按多久与抛竿的轻点相同（Agt_FishCast_Cfg 的 tap_ms）。
+        框架默认的点击按得太短，抛竿键不认：12-12 两端实测管路 Click 抛不出竿、补按在待机画面上点了也没抛出去，按住 100 毫秒以上就认。
+        判定条是松手那一刻才出来的（用户 12-12），提竿按久一点没有坏处。"""
+        x, y = int(point[0]), int(point[1])
+        if not self.controller.post_touch_down(x, y).wait().succeeded:
+            return False
+        try:
+            time.sleep(float(self.cast_cfg["tap_ms"]) / 1000.0)
+        finally:
+            self.controller.post_touch_up().wait()
+        return True
 
     def step(self, name, **more):
         self.line["steps"].append({"s": name, "t": round(time.time() - self.line["at"], 2), **more})
@@ -166,7 +184,7 @@ class Round:
     # ---- 各段 ----
 
     def first_look(self):
-        """进来时画面在哪一步。返回 "cast"（待机，可以抛）／"bar"（判定条在）／"bite"（正咬钩）／"lost"／"stopped"。"""
+        """进来时画面在哪一步。返回 "cast"（待机，可以抛）／"bar"（判定条在）／"bite"（正咬钩）／"line"（线在水里，等咬钩就行）／"lost"／"stopped"。"""
         begin = time.perf_counter()
         image = self.grab()
         while image is None and time.perf_counter() - begin < 2.0 and not self.stopping():
@@ -178,7 +196,13 @@ class Round:
             return "bar"
         if self.see.has("standby", image):
             return "cast"
-        self.step("recover")                 # 既不是待机也没有判定条：上一竿的弹窗没关完，或线还在水里。点着屏幕等它回到认得的画面
+        self.bite_by = self.see.bite(image)
+        if self.bite_by:
+            return "bite"
+        if self.see.has("line", image):
+            self.step("line")                # 任务开始前竿就抛出去了（抛竿键上是水花图标）：不点屏幕，直接等咬钩
+            return "line"
+        self.step("recover")                 # 都不是：上一竿的弹窗没关完之类。点着屏幕等它回到认得的画面
         seen = self.until_standby(tapping_from=0.0, also_bite=True)
         return "cast" if seen == "standby" else seen
 
@@ -198,22 +222,23 @@ class Round:
         self.step("cast", want=info["want"], held=info["held"], **({"dead": True} if info.get("dead") else {}))
         return info
 
-    def wait_bite(self, pressed, check_full):
-        """抛竿键按下之后一直看到出结果：
+    def wait_bite(self, pressed, check_full, lit=True):
+        """抛竿键按下之后（或认到线在水里之后，lit=False）一直看到出结果：
           bite／bar  咬钩了／判定条已经在了
           void       抛竿键上的鱼钩连着亮了 void_after 秒：竿没抛出去，或者线没了（整点切昼夜的转场会把线收掉）
           full       补按之后认到「背包已满」（check_full 时才看）
           nobite     等了 bite_wait 秒没咬钩
           stopped    用户停止"""
         cfg = self.cfg
-        hook_since, looks = pressed, 0       # 按下那一刻鱼钩是亮着的
+        hook_since, looks = (pressed if lit else None), 0   # 按下那一刻鱼钩是亮着的；线本来就在水里时不是
         while not self.stopping():
             image = self.grab()
             now = time.perf_counter()
             if image is not None:
                 if self.see.bar(image):
                     return "bar"
-                if self.see.has("bite", image):
+                self.bite_by = self.see.bite(image)
+                if self.bite_by:
                     return "bite"
                 if self.see.has("standby", image):
                     hook_since = now if hook_since is None else hook_since
@@ -259,10 +284,40 @@ class Round:
         return "lost"
 
     def reel_in(self):
-        """一直没咬钩：点一下抛竿键把线收回来，回到待机。"""
-        self.tap(self.point)
+        """一直没咬钩：按一下抛竿键把线收回来，回到待机。"""
+        self.press(self.point)
         self.step("reel")
         self.until_standby(tapping_from=None, limit=3.0)
+
+    def hook(self):
+        """提竿：按一下抛竿键。按下去 rehook_after 秒判定条还没出来、咬钩的记号（感叹号或白环，和等咬钩同一个判据）还在，
+        就再按，最多再按 rehook_max 下（用户 12-12：白环条件复用）。白环约 2.4 秒才缩完，感叹号只亮 0.85 秒。
+        返回 bar（判定条出来了）／gone（记号没了：多半提上了、判定条还在路上，也可能鱼走了，交给小游戏去等）／stopped。
+        留痕的 hook 一步记 by（凭什么认的咬钩）、bar 或 gone（按下后多久），再按的那几下记 rehook。"""
+        cfg = self.cfg
+        for n in range(1 + max(0, int(cfg["rehook_max"]))):
+            self.press(self.point)
+            pressed = time.perf_counter()
+            self.step("hook" if n == 0 else "rehook", by=self.bite_by)
+            while not self.stopping():
+                image = self.grab()
+                now = time.perf_counter()
+                if image is not None:
+                    if self.see.bar(image):
+                        self.line["steps"][-1]["bar"] = round(now - pressed, 2)
+                        return "bar"
+                    by = self.see.bite(image)
+                    if not by:
+                        self.line["steps"][-1]["gone"] = round(now - pressed, 2)
+                        return "gone"
+                    self.bite_by = by
+                if now - pressed >= cfg["rehook_after"]:
+                    break
+                time.sleep(cfg["poll"])
+            else:
+                return "stopped"
+        self.line["steps"][-1]["still"] = True      # 按满了记号还在：交给小游戏去等判定条，等不到就接着等下一回咬钩
+        return "gone"
 
     def play(self, resumed):
         out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch)
@@ -286,8 +341,10 @@ class Round:
                     return "bar"
                 if self.see.has("standby", image):
                     return "standby"
-                if also_bite and self.see.has("bite", image):
-                    return "bite"
+                if also_bite:
+                    self.bite_by = self.see.bite(image)
+                    if self.bite_by:
+                        return "bite"
             if now - begin >= limit:
                 return "lost"
             if tapping_from is not None and now - begin >= tapping_from and (last_tap is None or now - last_tap >= cfg["dismiss_gap"]):
@@ -326,12 +383,14 @@ class Round:
             if info is None:
                 return "void"
             seen = "void" if info.get("dead") else self.wait_bite(time.perf_counter(), False)
+        elif seen == "line":
+            seen = self.wait_bite(time.perf_counter(), False, lit=False)
         while True:
             if seen == "void":
                 if probes >= self.cfg["probe_max"]:
                     return "void"
                 probes += 1                  # 补按一下（轻点）：没满的话这一下就是正常抛竿；满了会再弹一行「背包已满」
-                self.tap(self.point)
+                self.press(self.point)
                 self.step("probe", n=probes)
                 seen = self.wait_bite(time.perf_counter(), True)
             elif seen == "full":
@@ -342,9 +401,8 @@ class Round:
             elif seen == "stopped":
                 return "stopped"
             else:                            # bite／bar
-                if seen == "bite":
-                    self.tap(self.point)     # 提竿
-                    self.step("hook")
+                if seen == "bite" and self.hook() == "stopped":
+                    return "stopped"
                 result = self.play(resumed=False)
                 if result == "stopped":
                     return "stopped"

@@ -25,12 +25,17 @@ from test_fishing_play import AgentTasker, Job, load_fishing  # noqa: E402
 IMAGES = ROOT / "assets/resource/base/image"
 HOOK_AT, BANG_AT = (1090, 520), (630, 190)       # 鱼钩、感叹号贴在哪（各自的识别区里）
 CAST, CENTER = (1130, 570), (640, 360)
+RING = (1135, 570, 87.5)                         # 咬钩白环（安卓 12-12 量的）
+RING_SECONDS = 2.4                               # 白环从满圈缩完要多久
 NODES = {                                        # get_node_data 给的就是这种嵌套（2026-12-11 拿真框架加载 base 包读过）
     "Fishing_Already_Setsail": {"recognition": {"type": "TemplateMatch", "param": {
         "roi": [1057, 483, 162, 175], "roi_offset": [0, 0, 0, 0], "template": ["Fishhook.png"], "threshold": [0.7], "green_mask": True, "method": 5}}},
     "Detect_Took_Bait": {"recognition": {"type": "TemplateMatch", "param": {
         "roi": [612, 163, 54, 116], "roi_offset": [0, 0, 0, 0], "template": ["Fishing_took_bait_GE.png"], "threshold": [0.6], "green_mask": True, "method": 5}}},
+    "Fishing_Entry_LineOut": {"recognition": {"type": "TemplateMatch", "param": {
+        "roi": [1057, 483, 162, 175], "roi_offset": [0, 0, 0, 0], "template": ["Fish/LineOut.png"], "threshold": [0.7], "green_mask": True, "method": 5}}},
 }
+SPLASH_AT = (1095, 525)                          # 线在水里时抛竿键上的水花图标贴在哪
 
 
 def template(name):
@@ -46,13 +51,24 @@ def paste(frame, at, name):
     frame[y:y + bgr.shape[0], x:x + bgr.shape[1]][used] = bgr[used]
 
 
+def paint_ring(frame, left, ring=RING):
+    """咬钩白环：还剩 left 成（1 是满圈），从 12 点往逆时针方向那一段还在（游戏里是从 12 点顺时针往回缩）。"""
+    cx, cy, r = ring
+    for a in np.arange(270.0 - 360.0 * left, 270.0 + 0.25, 0.25):
+        for rr in (r - 1.5, r - 0.5, r + 0.5, r + 1.5):
+            frame[int(round(cy + rr * np.sin(np.radians(a)))), int(round(cx + rr * np.cos(np.radians(a))))] = 255
+
+
 class Boat:
     """船上的一竿：standby 待机 → line 线在水里 → bite 咬钩 → bar 判定条（fishing_sim 的一条鱼）→ popup 收获弹窗 → standby。
     时钟是虚拟的：取一帧、点一下、睡一会儿都往前走。"""
 
-    def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby"):
+    def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby",
+                 mark=True, ring=False, bite_for=0.88):
         self.rng, self.hp, self.seconds = rng, hp, seconds
         self.bite_after, self.popup_taps, self.swallow, self.full, self.bites = bite_after, popup_taps, swallow, full, bites
+        self.mark, self.ring = mark, ring    # 咬钩时画不画感叹号、白环
+        self.bite_for = bite_for             # 一次咬钩能提竿的时长（感叹号亮 0.88 秒；白环约 2.4 秒）
         self.t, self.state = 0.0, start
         self.t_line = self.t_bite = 0.0
         self.popup_left = popup_taps
@@ -64,7 +80,7 @@ class Boat:
     def tick(self):
         if self.state == "line" and self.bites and self.t >= self.t_line + self.bite_after:
             self.state, self.t_bite = "bite", self.t
-        elif self.state == "bite" and self.t >= self.t_bite + 0.88:
+        elif self.state == "bite" and self.t >= self.t_bite + self.bite_for:
             self.state, self.t_line = "line", self.t                 # 没提竿：感叹号没了，线还在水里
         elif self.state == "bar":
             self.game.advance(self.t)
@@ -82,8 +98,14 @@ class Boat:
             sim.paint(frame, self.game.look(self.t))
         elif self.state == "standby":
             paste(frame, HOOK_AT, "Fishhook.png")
+        elif self.state == "line":
+            paste(frame, SPLASH_AT, "Fish/LineOut.png")
         elif self.state == "bite":
-            paste(frame, BANG_AT, "Fishing_took_bait_GE.png")
+            paste(frame, SPLASH_AT, "Fish/LineOut.png")
+            if self.mark:
+                paste(frame, BANG_AT, "Fishing_took_bait_GE.png")
+            if self.ring:
+                paint_ring(frame, max(0.0, 1.0 - (self.t - self.t_bite) / RING_SECONDS))
         return frame
 
     def press_cast(self):
@@ -330,15 +352,20 @@ class RoundTests(FlowCase):
         context, boat = self.world()
         self.log.error = self.said.append
 
-        def broken(x, y):
-            raise RuntimeError("点不下去")
+        real, presses = context.tasker.real.post_touch_down, []
 
-        context.tasker.real.post_click = broken                                 # 抛竿是按住，提竿是点：咬钩那一下出错
+        def broken(x, y):
+            presses.append((x, y))
+            if len(presses) > 1:
+                raise RuntimeError("按不下去")
+            return real(x, y)
+
+        context.tasker.real.post_touch_down = broken                            # 抛竿那一下好的，咬钩后提竿那一下出错
         self.assertTrue(self.round(context))                                     # 出错不让动作失败：管路接着钓下一竿
         line = self.trail("round")[-1]
         self.assertEqual((line["outcome"], self.account().last), ("error", "error"))
         self.assertEqual(len(line["err"]), 1)
-        self.assertIn("点不下去", line["err"][0])                               # 控制台那句原文，留痕里也有
+        self.assertIn("按不下去", line["err"][0])                               # 控制台那句原文，留痕里也有
         self.assertEqual([s["s"] for s in line["steps"]], ["cast"])
 
     def test_an_error_before_the_round_is_set_up_still_leaves_a_trail_line(self):
@@ -372,6 +399,21 @@ class RoundTests(FlowCase):
         self.assertTrue(self.round(context))
         self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
         self.assertEqual(self.trail("round")[-1]["steps"][0]["s"], "recover")
+
+    def test_a_round_that_starts_with_the_line_out_waits_for_the_bite_without_tapping(self):
+        context, boat = self.world(start="line")                                # 任务开始前竿就抛出去了
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+        steps = [s["s"] for s in self.trail("round")[-1]["steps"]]
+        self.assertEqual(steps, ["line", "hook", "play", "settle"])
+        self.assertEqual(boat.clicks[0], CAST)                                   # 头一下就是提竿：没去点屏幕中间
+
+    def test_without_a_line_node_the_line_out_falls_back_to_tapping(self):
+        self.attach = {"Agt_FishRound_Cfg": {"line": ""}}
+        context, boat = self.world(start="line")
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.trail("round")[-1]["steps"][0]["s"], "recover")
+        self.assertEqual(boat.clicks[0], CENTER)
 
     def test_a_bar_already_on_screen_is_played_without_casting(self):
         context, boat = self.world(start="bite")
@@ -417,6 +459,87 @@ class RoundTests(FlowCase):
         self.round(context)
         self.assertIn("Fishing_Already_Setsail", self.recognized)                # 本地算不了：改用框架识别
         self.assertTrue(any("Fishing_Already_Setsail" in text and "框架识别" in text for text in self.said))
+
+
+class RingTests(FlowCase):
+    """咬钩的辅助判据：抛竿键外的白环（fishing_see.Seer.ring／bite）。"""
+
+    def hook_by(self):
+        return [s.get("by") for s in self.trail("round")[-1]["steps"] if s["s"] == "hook"]
+
+    def seer(self, ring=RING):
+        context = types.SimpleNamespace(get_node_data=lambda name: NODES.get(name), run_recognition=None)
+        cfg = {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "packs": ["base"], "bite_ring": list(ring or [])}
+        return self.see.Seer(context, cfg, {})
+
+    def test_a_bite_seen_only_by_the_ring_is_still_hooked(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        context, boat = self.world(mark=False, ring=True)                       # 感叹号没认到（云、背景）
+        self.assertTrue(self.round(context))
+        self.assertEqual((boat.state, boat.fish), ("standby", ["caught"]))
+        self.assertEqual(self.hook_by(), ["ring"])
+
+    def test_the_mark_is_named_when_both_are_there(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        context, boat = self.world(ring=True)
+        self.round(context)
+        self.assertEqual(self.hook_by(), ["mark"])
+
+    def test_without_a_configured_place_the_ring_is_ignored(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_wait": 4}}
+        context, boat = self.world(mark=False, ring=True)
+        self.round(context)
+        self.assertEqual(self.account().last, "nobite")
+
+    def test_ring_shapes(self):
+        see, blank = self.seer(), np.full((720, 1280, 3), 60, np.uint8)
+        frame = blank.copy()
+        self.assertFalse(see.ring(frame))                                        # 没有环
+        paint_ring(frame, 1.0)
+        self.assertFalse(see.ring(frame))                                        # 刚出现的满圈：右段也白，等下一帧
+        frame = blank.copy()
+        paint_ring(frame, 0.7)
+        self.assertTrue(see.ring(frame))                                         # 缩了三成：左白右不白
+        frame = blank.copy()
+        paint_ring(frame, 0.03)
+        self.assertFalse(see.ring(frame))                                        # 快缩完了：左段也不够白
+        frame = blank.copy()
+        frame[440:520, 1000:1280] = 255                                          # 整片发白（云海）：两侧都白，不算
+        self.assertFalse(see.ring(frame))
+        self.assertFalse(self.seer(ring=None).ring(frame))
+
+    def test_ring_thresholds_can_be_set_on_the_node(self):
+        frame = np.full((720, 1280, 3), 60, np.uint8)
+        paint_ring(frame, 1.0)
+        self.assertFalse(self.seer().ring(frame))
+        context = types.SimpleNamespace(get_node_data=lambda name: NODES.get(name), run_recognition=None)
+        cfg = {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "bite_ring": list(RING), "ring_dark": 1.0}
+        self.assertTrue(self.see.Seer(context, cfg, {}).ring(frame))            # 右段放宽到全白也算：满圈那一帧就认
+
+    def test_a_hook_that_did_not_take_is_pressed_again_while_the_ring_is_still_there(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        context, boat = self.world(ring=True, bite_for=RING_SECONDS)
+        original, missed = boat.press_cast, []
+
+        def press():                                                             # 头一下提竿没按上
+            if boat.state == "bite" and not missed:
+                missed.append(boat.t)
+                return
+            original()
+
+        boat.press_cast = press
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+        steps = self.trail("round")[-1]["steps"]
+        self.assertEqual([s["s"] for s in steps if s["s"] in ("hook", "rehook", "play")], ["hook", "rehook", "play"])
+        self.assertNotIn("still", steps[[s["s"] for s in steps].index("rehook")])
+
+    def test_a_ring_on_the_standby_screen_is_not_a_bite(self):
+        see, frame = self.seer(), np.full((720, 1280, 3), 60, np.uint8)
+        paint_ring(frame, 0.7)
+        self.assertEqual(see.bite(frame), "ring")
+        paste(frame, HOOK_AT, "Fishhook.png")                                    # 抛竿键上的鱼钩还亮着：是待机，不是咬钩
+        self.assertEqual(see.bite(frame), "")
 
 
 class StopTests(FlowCase):
