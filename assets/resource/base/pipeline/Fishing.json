@@ -636,7 +636,7 @@
         "focus": "钓鱼：没等到咬钩，挪一步再钓"
     },
     "Fishing_End": {
-        "desc": "钓鱼收尾（截止条件到了，FishingRound 经锚点 FishLoop_Detour 指到这里）：报这次钓了多少，卖一次鱼（Fishing_FinalSell_Switch，每个任务一次），再走出口。",
+        "desc": "钓鱼收尾（截止条件到了，FishingRound 经锚点 FishLoop_Detour 指到这里）：报这次钓了多少，卖一次鱼（Fishing_FinalSell_Switch，每个任务一次），再走出口。进来时刚收完最后一条鱼，顶栏卖鱼图标还在淡入；清包与出口认的都是这个图标，一起等它亮出来（见 Fishing_Exit）。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "FishingReport",
@@ -664,7 +664,11 @@
         ]
     },
     "Fishing_Exit": {
-        "desc": "钓鱼出口：周常进来时由 Weekly_Fishing_Anchor 设了返回锚点 Weekly_Fishing，从这里回周常链记完成；单独跑自动钓鱼时没人设，就地结束（锚点出口：没设时立即结束，不等 timeout）。新旧两条链都从这里出去。",
+        "desc": "钓鱼出口：等顶栏卖鱼图标亮出来再出去（借 SellFish_Start 的识别）。周常进来时由 Weekly_Fishing_Anchor 设了返回锚点 Weekly_Fishing，从这里回周常链记完成；单独跑自动钓鱼时没人设，就地结束（锚点出口：没设时立即结束，不等 timeout）。为什么等图标：收完最后一条鱼时顶栏图标在淡入，左上角的 UI 却早就在了（12-12 实机同一帧：卖鱼图标 0.51、Rec_Fishing_UI_Tpl 0.99）；出口不看画面的话，排在前面的收尾清包只有一帧的机会，认不到就走了。借同一个识别，同一帧上两个一起中或一起不中，图标没亮时都等着（每秒认一次，最多等 Fishing_End 的 20 秒，超时按默认退栈、周常不记完成）。新旧两条链都从这里出去；PC、PlayCover 的覆盖包暂时改回不看画面。",
+        "recognition": "Or",
+        "any_of": [
+            "SellFish_Start"
+        ],
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 5000,

@@ -30,6 +30,10 @@
             "settle_wait": 1.5
         }
     },
+    "Fishing_Exit": {
+        "desc": "[暂时] 出口不看画面：base 的 Fishing_Exit 借 SellFish_Start 等卖鱼图标，本包的 SellFish_Start 认的是抛竿键，旧链钓完时抛竿键在不在没核过，先保持原样。迁新链时删掉这一条。",
+        "recognition": "DirectHit"
+    },
     "Fishing_Start": {
         "desc": "入场判据换成抛竿按钮,且不再顺手清包。base 用「卖鱼图标可见」入场,而 iOS 端该图标在天空/海面背景上模板匹配不出来(有无图标只差 0.03),每次新开一轮都卡死;顺带触发的入场清包又会把游戏带进商店并停在那里。抛竿按钮只要在船上就一定在(实测 0.99),用它入场后直接进钓鱼循环。清包由「攒够 sell_interval 条自动卖」与「鱼包满导致抛竿失效时的卖鱼自救」两条路负责。",
         "recognition": "TemplateMatch",
