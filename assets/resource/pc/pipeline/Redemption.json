@@ -1,20 +1,138 @@
 {
     "Rec_Redemption_Challenge_Title_Ocr": {
-        "desc": "[PC覆盖] 「惡魔城救贖之塔」约 [170,238,144,22]（12-03 PC 截图）。",
+        "desc": "[PC覆盖] 整列同 Rec_PVP_Challenge_TitleAny_Ocr 的 PC 列。12-11 PC 恶魔城在第 4 行，裁切后标题框 [195,319,108,17]（左边小图标被单独认成「+」；全屏 OCR 时图标连读、框从 167 起）。",
         "roi": [
-            162,
-            233,
-            160,
-            32
+            164,
+            70,
+            140,
+            560
         ]
     },
     "Rec_Redemption_Challenge_KeyZero_Ocr": {
-        "desc": "[PC覆盖] 钥匙图标 x≈1002–1016，数字从 x≈1019 起，y≈237–256（12-03 PC 截图）；窗口左端压在图标里。",
+        "desc": "[PC覆盖] 标题框 [195,319,108,17] → 窗口 [955,311,118,29]，读出「10/10」[1000,315,64,23]（12-11 PC）。数字右对齐到 x≈1061，「立即前往」从 1115 起。左边放宽的理由见 base。",
+        "roi_offset": [
+            760,
+            -8,
+            10,
+            12
+        ]
+    },
+    "Redemption_CardMenu_Enter": {
+        "desc": "[PC覆盖] 点位与防双击照 pc 的 Global_BackToPve_ToCardMenu：点 (1174,650)，等顶栏静止。",
+        "target": [
+            1174,
+            650,
+            1,
+            1
+        ],
+        "post_wait_freezes": {
+            "time": 300,
+            "target": [
+                364,
+                13,
+                587,
+                59
+            ]
+        }
+    },
+    "Redemption_CardMenu_Swip": {
+        "desc": "[PC覆盖] x=30 在 PC 是列表外死区、拖不动，照 pc 的 Global_BackToPve_PVEBookSwipe 挪到 x=150。",
+        "begin": [
+            150,
+            650
+        ],
+        "end": [
+            150,
+            200
+        ]
+    },
+    "Redemption_CardMenu_Plus": {
+        "desc": "[PC覆盖] all_of 整段替换：名字 OCR 框照 PC 画面（宽 1279），圆钮模板换 PC 版 PackPlus_PC.png（18×18，同 PC 的 Sub_CardMenu_PackPlus_Tpl）。12-12 PC：名字 [342,453,48,19] → 窗口 [358,333,89,61]，圆钮 [411,341,18,18] 0.985；点圆钮打开指南、关指南点 (1,1) 都实点过。",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    0,
+                    75,
+                    1279,
+                    645
+                ],
+                "expected": [
+                    "^[恶惡]魔城$"
+                ]
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": "OCR",
+                "roi_offset": [
+                    16,
+                    -120,
+                    41,
+                    42
+                ],
+                "template": [
+                    "CardMenu/PackPlus_PC.png"
+                ]
+            }
+        ]
+    },
+    "Redemption_CardMenu_Touch": {
+        "desc": "[PC覆盖] all_of 整段替换：名字 OCR 框照 PC 画面，其余同 base。点名字框往上约 80 的卡面 (370,372)，避开左下 SEASON 角标（12-11 PC）。12-12 PC 带 Agent 从主页走到这里点进恶魔城箱庭。",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    0,
+                    75,
+                    1279,
+                    645
+                ],
+                "expected": [
+                    "^[恶惡]魔城$"
+                ]
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_Redemption_Guide_Title_Ocr"
+                }
+            }
+        ],
+        "target_offset": [
+            16,
+            -91,
+            -24,
+            1
+        ]
+    },
+    "Rec_Redemption_Guide_Title_Ocr": {
+        "desc": "[PC覆盖] 「惡魔城」[504,178,61,26]（12-11 PC）。",
         "roi": [
-            1008,
-            238,
-            58,
-            19
+            470,
+            165,
+            130,
+            50
+        ]
+    },
+    "Rec_Redemption_Guide_Level_Ocr": {
+        "desc": "[PC覆盖] 「攻略最高等級」[478,381,116,21]、「Lv.7」[516,405,39,21]（12-11 PC），同样连标签行一起框。",
+        "roi": [
+            450,
+            370,
+            170,
+            65
+        ]
+    },
+    "Rec_Redemption_Guide_LevelNone_Ocr": {
+        "desc": "[PC覆盖] 与 Level 同一格。繁体写「無」（12-11 ADB 繁体实采；PC 上没打过的号未见过，位置按「Lv.7」那一格推）。",
+        "roi": [
+            450,
+            370,
+            170,
+            65
         ]
     },
     "Redemption_ToPack": {
@@ -390,10 +508,16 @@
         ],
         "post_delay": 1500,
         "next": [
-            "Redemption_Evil_Redemption_JustFree_Err",
-            "Redemption_Evil_Redemption_PageBackHub"
+            "Redemption_KeyZero_End"
         ],
         "focus": "REM.免费钥匙不足弹窗,点击确认退出"
+    },
+    "Redemption_KeyZero_End": {
+        "desc": "[PC覆盖] 记完钥匙已空，先接 JustFree_Err 点「取消」关掉还留着的快速战斗子菜单，再回主页（就是改版前 PC 版 QuickBattNoAP 的 next，原样挪到这里）。",
+        "next": [
+            "Redemption_Evil_Redemption_JustFree_Err",
+            "Redemption_Evil_Redemption_PageBackHub"
+        ]
     },
     "Redemption_Evil_Redemption_MAX": {
         "roi": [

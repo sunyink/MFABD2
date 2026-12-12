@@ -4,6 +4,8 @@
 - MFAA：直接读本实例配置里那个任务的选项。任务勾不勾、跑没跑都不影响；没存过的值跟 interface 的默认。
 - 其他客户端：选项的覆盖只在那个任务里生效，任务跑到时由动作 LedgerConfig 把 Agt_Ledger_Inject.attach 记进内存；
   没跑过就按默认。
+- VS Code 插件例外：没跑过那个任务时不盘（其余两项照默认）。从节点直接启动只跑那一个节点、不带任何选项，
+  配置任务轮不到执行，调试时每趟都要多花几分钟盘点。要在插件里调记账，把任务排进任务配置、选 Yes。
 不因为配置读不成而拦任何流程：实例配置读不到，沿用上一次读成的，从没读成过才按默认（盘、范围按规则、出报表）。
 已经存下的选择对着本文件的 CASES 认，不靠 interface.json——它只用来查「没存过的选项默认是哪个」，读不到就用内置默认。
 所以 interface.json 在不在、放在哪（发布包在安装根；开发时在 assets/ 下，项目根没有），都不会把存下的「No」变回「开」。
@@ -25,9 +27,10 @@ OPTIONS = {"scan": "记账盘点", "full": "记账盘点范围", "report": "记�
 CASES = {"scan": ("Yes", "No"), "full": ("按规则", "每次全盘"), "report": ("Yes", "No")}
 _ON = {"scan": "Yes", "full": "每次全盘", "report": "Yes"}
 DEFAULTS = {"scan": True, "full": False, "report": True}
+VSCODE_CLIENT = "VsCode"  # VS Code 插件（Maa Pipeline Support）拉起 Agent 时注入的 PI_CLIENT_NAME
 
 _LOCK = threading.Lock()
-_INJECTED: dict = {}      # 其他客户端：LedgerConfig 记下的选择
+_INJECTED: dict = {}      # 其他客户端：LedgerConfig 记下的选择；空着表示本进程还没跑过配置任务
 _LAST_GOOD: dict = {}     # MFAA：实例号 → 上一次读成的结果
 
 
@@ -129,8 +132,21 @@ def remember_injected(attach) -> dict:
     return dict(options)
 
 
+def _vscode_unset(session) -> bool:
+    """调用方持有 _LOCK。"""
+    return getattr(session, "client", "") == VSCODE_CLIENT and not _INJECTED
+
+
+def vscode_unset(session) -> bool:
+    """此刻是不是「VS Code 插件里、还没跑过配置任务、因此按不盘算」。"""
+    if getattr(session, "source", None) == "mfaa":
+        return False
+    with _LOCK:
+        return _vscode_unset(session)
+
+
 def ledger_options(session) -> dict:
-    """当前生效的三个开关。session：utils.account_sync.current_session() 给的选档会话（来源、项目根、实例号）。"""
+    """当前生效的三个开关。session：utils.account_sync.current_session() 给的选档会话（来源、项目根、实例号、客户端）。"""
     if getattr(session, "source", None) == "mfaa":
         instance = session.instance_id
         options = read_instance(session.project_root, instance)
@@ -140,4 +156,6 @@ def ledger_options(session) -> dict:
             _LAST_GOOD[instance] = options
             return dict(options)
     with _LOCK:
+        if _vscode_unset(session):
+            return {**DEFAULTS, "scan": False}
         return {**DEFAULTS, **_INJECTED}
