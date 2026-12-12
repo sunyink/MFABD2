@@ -48,6 +48,7 @@ _LOCK = threading.Lock()
 _STATES: dict = {}    # 账号 → LedgerState。键是账号编号，不是对象地址。
 _CURSORS: dict = {}   # 账号 → 上一条标记的时刻（秒）
 _SETTINGS: dict = {}  # 本进程从节点 Agt_Ledger_Config 读成过的名单与阈值；空着表示还没读成过
+_VSCODE_NOTED: list = []  # 本进程已经说过「VS Code 里没跑配置任务、按不盘算」
 
 
 def _label(mark: str, kind) -> str:
@@ -355,8 +356,13 @@ def _run(context: Context, argv: CustomAction.RunArg) -> None:
     mark, kind = str(params.get("mark") or ""), params.get("type")
     if mark not in ledger_rules.MARKS:
         raise ValueError(f"参数 mark 不对：{mark!r}")
-    options = ledger_config.ledger_options(current_session())
+    session = current_session()
+    options = ledger_config.ledger_options(session)
     if not options["scan"]:
+        if not _VSCODE_NOTED and ledger_config.vscode_unset(session):
+            _VSCODE_NOTED.append(True)
+            mfaalog.info("[Ledger] VS Code 里没跑过「⚙️ 库存记账」，这次不盘点、不记账；"
+                         "要调记账，把它排进任务配置最前、选 Yes")
         return
     # stop=False：账号未确认时只是不记账，不替所在流程停任务。
     if not sync_from_context(context, where="LedgerPoint", stop=False):
