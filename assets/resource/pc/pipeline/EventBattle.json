@@ -469,6 +469,14 @@
             22
         ]
     },
+    "Rec_Mamono_Damage_Challenged_Ocr": {
+        "roi": [
+            681,
+            168,
+            175,
+            37
+        ]
+    },
     "SeasonEvent_ReMamono_Enter": {
         "desc": "",
         "roi": [

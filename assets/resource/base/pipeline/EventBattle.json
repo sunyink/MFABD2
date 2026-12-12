@@ -1362,17 +1362,11 @@
         "focus": "E.从EASY开始逐级讨伐"
     },
     "SeasonEvent_MamonoFollow_cyclegone": {
-        "desc": "执行过魔兽了(打过一场,或逐档都已完成讨伐),按入口打本周期的存档。去向由锚点MamonoCycle_Mark决定,两个入口的Switch各自设置;未设置时直接退栈,不打标",
+        "desc": "本周期挑战过魔兽了(当前档伤害非0或已完成讨伐,以游戏的本周记录为凭),按入口打本周期的存档。配队失败等一场没打时当前档读作0,不命中,退栈不打标。去向由锚点MamonoCycle_Mark决定,两个入口的Switch各自设置;未设置时直接退栈,不打标",
         "recognition": "And",
         "all_of": [
             "Even_MamonoFollowUp_MamonoEnter",
-            {
-                "recognition": "Or",
-                "any_of": [
-                    "SeasonEvent_MamonoFollow_UnChallenged",
-                    "SeasonEvent_MamonoFollow_ChallengePassed"
-                ]
-            }
+            "Rec_Mamono_Damage_Challenged_Ocr"
         ],
         "pre_delay": 0,
         "post_delay": 0,
@@ -1981,6 +1975,21 @@
         ],
         "expected": [
             "(?<![\\d,，.])(?!0\\s*[/:：|\\-~])(?!(\\d+(?:[,，.]\\d+)*)\\s*[/:：|\\-~]\\s*\\1(?!\\d))(?!(\\d+)[,，.](\\d+)\\s*[/:：|\\-~]\\s*\\2[,，.]\\3(?!\\d))\\d[\\d,，.]*\\s*[/:：|\\-~]\\s*\\d[\\d,，.]*"
+        ]
+    },
+    "Rec_Mamono_Damage_Challenged_Ocr": {
+        "desc": "[识别]当前档本周期挑战过:最高伤害量非0,或已完成讨伐。框同SeasonEvent_MamonoFollow_UnChallenged;周期刷新后各档读作0。抽出来是给pc覆盖roi",
+        "recognition": "OCR",
+        "roi": [
+            814,
+            189,
+            149,
+            37
+        ],
+        "expected": [
+            "完成讨伐",
+            "完成討伐",
+            "[1-9][\\d,，.]*$"
         ]
     },
     "Cpt_Mamono_HP_Hunting_Clr": {
