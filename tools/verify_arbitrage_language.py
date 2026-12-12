@@ -235,6 +235,13 @@ class LanguageTests(unittest.TestCase):
             self.assertEqual(overlay[parent]["all_of"][index]["expected"],
                              BASE[parent]["all_of"][index]["expected"])
             overlay[parent]["all_of"][index].pop("expected")
+        # The locked-cart Or is overridden as a whole for PC geometry; its toast words must stay identical to base.
+        locked = "Arbitrage_Sell_PackShopSwich_Locked"
+        base_toast = [b for b in BASE[locked]["any_of"] if b.get("sub_name") == "LockedToast"]
+        pc_toast = [b for b in overlay[locked]["any_of"] if b.get("sub_name") == "LockedToast"]
+        self.assertEqual(len(pc_toast), 1)
+        self.assertEqual(pc_toast[0]["expected"], base_toast[0]["expected"])
+        pc_toast[0].pop("expected")
         walk(overlay)
         for resource in self.resources:
             config = resource.get_node_data(cart.RESCUE_NODE)["attach"]
@@ -266,12 +273,13 @@ class LanguageTests(unittest.TestCase):
         for label in ("剧情游戏卡", "劇情遊戲卡", "故事遊戲卡帶"):
             for number in range(1, 20):
                 self.assertEqual(cart.cartridge_identity(label + str(number)), ("story", str(number)))
-        for kind, labels in {"character": ["角色游戏卡", "角色遊戲卡帶"],
-                             "event": ["活动游戏卡", "活動遊戲卡帶", "活动遊戏卡帶"]}.items():
+        # 12-03 改版后原活动卡是角色 13～17；活动类保留 1～7 给改版前的缓存。
+        for kind, labels, last in (("character", ["角色游戏卡", "角色遊戲卡帶"], 17),
+                                   ("event", ["活动游戏卡", "活動遊戲卡帶", "活动遊戏卡帶"], 7)):
             for label in labels:
-                for number in range(1, 8):
+                for number in range(1, last + 1):
                     self.assertEqual(cart.cartridge_identity(label + str(number)), (kind, str(number)))
-        for text in ("14", "剧情14", "故事游戏卡", "故事游戏卡0", "故事游戏卡20", "角色游戏卡8",
+        for text in ("14", "剧情14", "故事游戏卡", "故事游戏卡0", "故事游戏卡20", "角色游戏卡18", "活动游戏卡8",
                      "活动游戏卡01", "故事角色游戏卡14", "未知游戏卡14", "店长游戏卡1"):
             self.assertIsNone(cart.cartridge_identity(text), text)
             with self.assertRaises(ValueError):

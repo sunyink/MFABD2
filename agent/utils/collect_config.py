@@ -6,8 +6,8 @@ from .num_list import parse_number_list
 
 
 DEBUG_LIST_NODE = "Collect_DebugList_User"
-_LIST_KEY_BY_SECTION = {"Story": "StoryPack", "Character": "CharacterPack", "Event": "EventPack"}
-_CARD_NAME_RE = re.compile(r"^(Story|Character|Event)_(\d+)")
+_LIST_KEY_BY_SECTION = {"Story": "StoryPack", "Character": "CharacterPack"}
+_CARD_NAME_RE = re.compile(r"^(Story|Character)_(\d+)")
 
 
 def debug_list_numbers(context, node_name=DEBUG_LIST_NODE):

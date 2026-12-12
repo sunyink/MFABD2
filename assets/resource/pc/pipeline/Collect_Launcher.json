@@ -706,7 +706,7 @@
             0.85
         ]
     },
-    "Collect_Pack_Event_1": {
+    "Collect_Pack_Character_13": {
         "template": [
             "Cartridges/Q_vp1_PC.png"
         ],
@@ -714,7 +714,7 @@
             0.85
         ]
     },
-    "Collect_Pack_Event_2": {
+    "Collect_Pack_Character_14": {
         "template": [
             "Cartridges/Q_vp2_PC.png"
         ],
@@ -722,7 +722,7 @@
             0.85
         ]
     },
-    "Collect_Pack_Event_3": {
+    "Collect_Pack_Character_15": {
         "template": [
             "Cartridges/Q_vp3_PC.png"
         ],
@@ -730,7 +730,7 @@
             0.85
         ]
     },
-    "Collect_Pack_Event_4": {
+    "Collect_Pack_Character_16": {
         "template": [
             "Cartridges/Q_vp4_PC.png"
         ],
@@ -738,7 +738,7 @@
             0.85
         ]
     },
-    "Collect_Pack_Event_5": {
+    "Collect_Pack_Character_17": {
         "template": [
             "Cartridges/Q_vp5_PC.png"
         ],
