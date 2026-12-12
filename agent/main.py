@@ -54,7 +54,6 @@ from utils.account_sync import configure_account_session
 from utils.host_watchdog import HostWatchdog, cleanup_socket_file  # 宿主(UI)存活守护
 from utils.log_event_sink import LogEventSink
 from utils.task_journal import TaskJournalSink
-import fishing_agent # 钓鱼~
 
 def main():
     # 设置 stdout 为 utf-8 (防止中文乱码)

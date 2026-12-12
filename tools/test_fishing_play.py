@@ -1,0 +1,477 @@
+"""钓鱼操作器接到 Maa 的那一层（agent/fishing/ 下的 fishing_io、fishing_play_act、fishing_cast 与 FishingCast 动作）的离线测试。
+
+Run: python -B -m unittest tools.test_fishing_play -v
+不用 Maa、设备和网络：maa 的几个模块用桩顶替，控制器接在 tools/fishing_sim.py 的模拟器上，时钟也是模拟器的。
+只验这一层自己的事——取帧与点击怎么转给控制器、节点里的参数怎么盖到默认值上、留痕与样本落没落盘、操作器在任务里留不留得住。
+"""
+
+import importlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+import types
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "agent"))
+sys.path.insert(0, str(ROOT / "tools"))
+from fishing import fishing_operator  # noqa: E402
+import fishing_sim as sim  # noqa: E402
+
+PC = dict(grab=(0.174, 0.02), stale=0.02, tap=(0.06, 0.01))
+Image.init()          # 先把图片格式登记好：下面换模块表的时候 PIL 不能是半初始化的
+
+
+class Job:
+    def __init__(self, value, ok=True):
+        self.value, self.succeeded = value, ok
+
+    def wait(self):
+        return self
+
+    def get(self):
+        return self.value
+
+
+class Controller:
+    """把控制器的截图与点击接到模拟器上。"""
+
+    def __init__(self, io):
+        self.io, self.clicks, self.downs, self.ups = io, [], [], 0
+
+    def post_screencap(self):
+        image = self.io.grab()[0]
+        return Job(image, image is not None)
+
+    def post_click(self, x, y):
+        self.clicks.append((x, y))
+        self.io.tap()
+        return Job(None)
+
+    def post_touch_down(self, x, y):
+        self.downs.append((x, y))
+        self.io.touch_down()
+        return Job(None)
+
+    def post_touch_up(self):
+        self.ups += 1
+        self.io.touch_up()
+        return Job(None)
+
+
+class AgentTasker:
+    """照 Agent 子进程里的样子交控制器：每取一次 controller 给一个新代理，上一个随即作废（MaaFramework 的
+    RemoteTasker::controller() 每次重建代理、释放旧的，v5.14.3）。存着旧代理再用就报错。
+    2026-12-12 实机：一竿开头存下的控制器，抛竿时又取了一次，抛完截图用的还是开头那个，请求里控制器编号是空的，py 卡死。
+    同进程跑框架时每次给的都是同一个控制器，真框架空跑也测不出来。"""
+
+    def __init__(self, controller):
+        self.real, self.stopping, self.proxy = controller, False, None
+
+    @property
+    def controller(self):
+        if self.proxy is not None:
+            self.proxy.dead = True
+        self.proxy = ControllerProxy(self.real)
+        return self.proxy
+
+
+class ControllerProxy:
+    def __init__(self, real):
+        self.real, self.dead = real, False
+
+    def __getattr__(self, name):
+        if self.dead:
+            raise RuntimeError(f"拿作废的控制器代理调 {name}：之后又取过一次 tasker.controller")
+        return getattr(self.real, name)
+
+
+class Clock:
+    """顶替动作模块里的 time：走模拟器的虚拟时钟。"""
+
+    def __init__(self):
+        self.io = None
+
+    def perf_counter(self):
+        return self.io.now()
+
+    def sleep(self, seconds):
+        self.io.sleep_until(self.io.now() + seconds)
+
+    def time(self):
+        return 1765000000.0 + self.io.now()
+
+    def strftime(self, fmt):
+        return f"t{int(self.io.now() * 1000):07d}"
+
+    def monotonic(self):
+        return self.io.now()
+
+
+def load_fishing(log):
+    """在 maa 与 utils 的桩底下把 agent/fishing/ 里接框架的几个模块重新导入一遍，返回 {模块短名: 模块}。
+    每次都是新的模块对象：任务的账、操作器这些模块级的状态不会从上一个测试带过来。"""
+    names = ("maa", "maa.agent", "maa.agent.agent_server", "maa.context", "maa.custom_action", "utils")
+    modules = {name: types.ModuleType(name) for name in names}
+    modules["maa.agent.agent_server"].AgentServer = types.SimpleNamespace(custom_action=lambda name: lambda cls: cls)
+    modules["maa.context"].Context = object
+    modules["maa.custom_action"].CustomAction = type("CustomAction", (), {"RunArg": object})
+    modules["utils"].mfaalog = log
+    loaded = {}
+    with patch.dict(sys.modules, modules):
+        for short in ("io", "cast", "session", "see", "play_act", "round_act"):
+            loaded[short] = importlib.import_module(f"fishing.fishing_{short}")
+    return loaded
+
+
+class FishingPlayTests(unittest.TestCase):
+    def setUp(self):
+        self.log = types.SimpleNamespace(info=lambda m: None, warning=lambda m: None, error=self.fail, debug=lambda m: None)
+        self.mods = load_fishing(self.log)
+        self.io, self.play, self.casting, self.rounds = (self.mods[n] for n in ("io", "play_act", "cast", "round_act"))
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.io.DEBUG_DIR = Path(self.dir.name)
+        self.io.KEEP_DIR = Path(self.dir.name) / "fishing_operator"
+        self.clock = Clock()
+        for module in self.mods.values():
+            if hasattr(module, "time"):
+                module.time = self.clock
+        self.rng = np.random.default_rng(3)
+        self.attach = {}
+
+    def fish(self, hp=2, **game_args):
+        """摆好一条鱼，返回 (context, 控制器, 游戏)。"""
+        game = sim.Game(self.rng, t_bar=1.0, hp=hp, rounds=None, **game_args)
+        io = sim.SimIO(game, self.rng, **PC)
+        self.clock.io = io
+        controller = Controller(io)
+        tasker = AgentTasker(controller)
+        self.asked, self.echoes = [], []
+
+        def node(name):
+            self.asked.append(name)
+            return types.SimpleNamespace(attach=self.attach)
+
+        def recognize(name, image, pipeline_override=None):
+            self.echoes.append((name, image.shape, pipeline_override[name]))
+
+        context = types.SimpleNamespace(tasker=tasker, get_node_object=node, run_recognition=recognize)
+        return context, controller, game
+
+    def argv(self, task_id=7, **params):
+        return types.SimpleNamespace(custom_action_param=json.dumps(params), task_detail=types.SimpleNamespace(task_id=task_id))
+
+    def trail(self):
+        path = self.io.DEBUG_DIR / self.io.TRAIL_NAME
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def cast_frame(self, share):
+        """抛竿键一带的画面：蓄力弧从起点填到 share。"""
+        cfg = self.casting.CAST_DEFAULTS
+        cx, cy, r, a0, a1 = cfg["arc"]
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        image[:] = (160, 150, 60)
+        for i, a in enumerate(np.arange(a0, a1 + 0.5, 0.25)):
+            lit = i < share * ((a1 - a0) / 0.25 + 1)
+            for rr in np.arange(r - 8, r + 8.5, 0.5):
+                x, y = int(round(cx + rr * np.cos(np.radians(a)))), int(round(cy + rr * np.sin(np.radians(a))))
+                image[y, x] = (30, 230, 120) if lit else (90, 80, 40)     # 填上的绿（BGR）、没填的暗青
+        return image
+
+    def cast(self, shares, **params):
+        """按住期间每取一帧，蓄力条走到 shares 里的下一格。返回 (动作的返回值, 按下抬起的记录, 取了几帧)。"""
+        frames, events = iter(shares), []
+        game = sim.Game(self.rng, t_bar=1.0, rounds=None)
+        self.clock.io = sim.SimIO(game, self.rng, **PC)
+        taken = []
+
+        def screencap():
+            self.clock.io.sleep_until(self.clock.io.now() + 0.02)
+            share = next(frames, shares[-1])
+            taken.append(share)
+            return Job(self.cast_frame(share))
+
+        controller = types.SimpleNamespace(post_touch_down=lambda x, y: (events.append(("down", x, y)), Job(None))[1],
+                                           post_touch_up=lambda: (events.append(("up",)), Job(None))[1], post_screencap=screencap)
+        context = types.SimpleNamespace(tasker=AgentTasker(controller),
+                                        get_node_object=lambda name: types.SimpleNamespace(attach=self.attach))
+        return self.rounds.FishingCastAction().run(context, self.argv(**params)), events, taken
+
+    def test_cast_level_reads_how_full_the_arc_is(self):
+        for share in (0.0, 0.3, 0.62, 1.0):
+            self.assertAlmostEqual(self.casting.cast_level(self.cast_frame(share), self.casting.CAST_DEFAULTS), share, delta=0.02)
+
+    def last_cast(self):
+        return [line for line in self.trail() if line["k"] == "cast"][-1]
+
+    def test_cast_taps_by_default(self):
+        ok, events, taken = self.cast([0.1, 0.2])
+        self.assertTrue(ok)
+        self.assertEqual(events, [("down", 1130, 570), ("up",)])
+        self.assertEqual(taken, [])                                               # 轻点：不看蓄力条
+
+    def test_cast_lets_go_just_before_the_arc_is_full(self):
+        """蓄力条 0.4 秒就涨满、到顶立刻回落：等看到涨满再松，生效时已经落下去了。所以正在涨、再过 lead 秒就到时就松。"""
+        ok, events, taken = self.cast([0.0, 0.0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0, 0.9, 0.7], level=1.0)
+        self.assertEqual((events[0][0], events[-1][0], len(events)), ("down", "up", 2))
+        cast = self.last_cast()
+        self.assertEqual(cast["want"], 1.0)
+        self.assertGreaterEqual(cast["got"], 0.7)                                 # 松手那一帧还没到顶
+        self.assertLess(cast["got"], 0.96)
+        self.assertGreaterEqual(cast["got"] + cast["rate"] * cast["lead"], 0.96)  # 但按涨速算，生效时到了
+        self.assertTrue(cast["after"])                                            # 松手后接着看了一阵
+
+    def test_cast_does_not_let_go_on_the_way_down(self):
+        missed = [0.0, 0.3, 0.6, 0.55, 0.4, 0.1, 0.0, 0.0, 0.2, 0.5, 0.8, 1.0]     # 头一趟没等到快满就开始回落（漏了几帧）
+        ok, events, taken = self.cast(missed, level=1.0)
+        levels = [v for _, v in self.last_cast()["curve"]]
+        self.assertGreaterEqual(len(levels), 11)                                   # 回落时不松，等第二趟快涨满
+        self.assertGreaterEqual(levels[-1], 0.8)
+
+    def test_cast_setting_registered_for_the_task_is_used_by_later_casts(self):
+        ok, events, taken = self.cast([0.5], set={"level": 1.0})
+        self.assertEqual((ok, events), (True, []))                                # 只登记，不抛
+        ok, events, taken = self.cast([0.2, 0.5, 0.8, 0.9, 0.9])                   # 没写 level：用登记的 1.0
+        self.assertTrue(self.last_cast()["curve"])
+        ok, events, taken = self.cast([0.2, 0.5], task_id=8)                       # 别的任务不受影响
+        self.assertEqual(taken, [])
+
+    def test_cast_lets_go_when_the_arc_never_rises(self):
+        """背包满了（或正赶上转场）按不上：弧一直不涨。以前按满 6 秒才松，「背包已满」那行字早没了；现在 1 秒没动就松。"""
+        ok, events, taken = self.cast([0.0] * 400, level=1.0)
+        cast = self.last_cast()
+        self.assertTrue(ok)
+        self.assertEqual(events[-1], ("up",))
+        self.assertTrue(cast.get("dead"))
+        self.assertLess(cast["held"], 1.6)
+        self.assertLess(len(taken), 120)
+        ok, events, taken = self.cast([0.0, 0.0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0, 0.9, 0.7], level=1.0)
+        self.assertNotIn("dead", self.last_cast())                                # 正常涨起来的不受影响
+
+    def test_cast_lets_go_when_the_arc_vanishes(self):
+        ok, events, taken = self.cast([0.3, 0.6] + [0.0] * 80, level=1.0)          # 弧不见了：游戏自己抛出去了，0.6 秒后松手
+        self.assertLess(len(self.last_cast()["curve"]), 45)
+        self.assertEqual(events[-1], ("up",))
+
+    def test_cast_keeps_the_frames_when_asked(self):
+        self.cast([0.2, 0.5, 0.8, 1.0], level=1.0, keep=True)
+        self.assertGreaterEqual(len(list(self.io.KEEP_DIR.glob("cast_*.png"))), 3)
+
+    def test_plays_one_fish_and_writes_the_trail(self):
+        context, controller, game = self.fish()
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        lines = self.trail()
+        self.assertEqual((lines[0]["k"], lines[0]["task"], lines[0]["watch"]), ("fish", 7, False))
+        self.assertNotIn("ctrl", lines[0])                                      # 桩控制器不报信息：不记，也不出错
+        self.assertEqual((lines[-1]["k"], lines[-1]["result"]), ("end", "ended"))
+        self.assertEqual(len(controller.clicks), lines[-1]["taps"])
+        self.assertGreater(lines[-1]["taps"], 0)
+        self.assertEqual(set(controller.clicks), {self.io.TAP_POINT})
+        self.assertIsNotNone(game.gone)
+        self.assertEqual(set(self.asked), {"Agt_FishOperator_Cfg"})
+        self.assertEqual(self.echoes, [])                                       # 没要调试图就不多跑识别
+
+    def test_press_hold_goes_down_then_up_instead_of_clicking(self):
+        """节点里写了 press_hold：每一击是 touch_down、按住、touch_up，不走框架的点击。"""
+        self.attach = {"press_hold": 0.05}
+        context, controller, game = self.fish()
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        lines = self.trail()
+        end = lines[-1]
+        self.assertEqual((end["k"], end["result"]), ("end", "ended"))
+        self.assertGreater(end["taps"], 0)
+        self.assertEqual(controller.clicks, [])
+        self.assertEqual((len(controller.downs), controller.ups), (end["taps"], end["taps"]))
+        self.assertEqual(set(controller.downs), {self.io.TAP_POINT})
+        taps = [line for line in lines if line["k"] == "tap"]
+        self.assertTrue(all(line["submit"] - line["held"] >= 0.05 - 2e-4 for line in taps))     # 留痕里看得出按住了多久
+        self.assertIsNotNone(game.gone)
+
+    def test_press_lets_go_even_when_the_wait_blows_up(self):
+        """按下之后框架不会自己松开（PC 抢鼠标的方式按住期间还锁着真实键鼠）：等的那一下出了错也要松开。"""
+        context, controller, _ = self.fish()
+        io = self.io.MaaIO(context, self.io.operator_config(context), "t")
+
+        def boom(t):
+            raise RuntimeError("停")
+
+        io.sleep_until = boom
+        with self.assertRaises(RuntimeError):
+            io.press(io.now() + 1.0, 0.05)
+        self.assertEqual((len(controller.downs), controller.ups), (1, 1))
+
+    def test_each_fish_is_not_reported_to_the_user_but_the_task_is_summed_up(self):
+        """每条鱼的那行诊断只进日志文件；给用户的是整个任务合起来的一句，取帧偏慢时另提一句。"""
+        said = []
+        self.log.info = said.append
+        for _ in range(2):
+            context, _, _ = self.fish()
+            self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        self.assertFalse([text for text in said if "回合，出手" in text])
+        ends = [line for line in self.trail() if line["k"] == "end"]
+        note, hint = self.play.health_note(7)
+        self.assertIn(f"小游戏 2 条：出手 {sum(line['taps'] for line in ends)} 击", note)
+        self.assertIn(f"瞄黄区 {sum(line['yel'] for line in ends)} 击", note)
+        self.assertIn("截一帧", note)
+        self.assertIn("换回窗口模式", hint)                  # 这个测试档位取一帧要 174 毫秒
+        self.assertEqual(self.play.health_note(8), ("", ""))     # 别的任务没打过鱼
+
+    def test_no_hint_when_frames_come_fast(self):
+        context, _, _ = self.fish()
+        self.clock.io.grab_cost = (0.03, 0.004)
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        note, hint = self.play.health_note(7)
+        self.assertTrue(note)
+        self.assertEqual(hint, "")
+
+    def test_node_attach_overrides_defaults(self):
+        self.attach = {"tap_point": [100, 200], "margin": 1.5, "colors": {"ink": [[0, 0, 0], [180, 255, 30]]}}
+        context, controller, _ = self.fish()
+        self.play.FishingOperatorAction().run(context, self.argv())
+        self.assertEqual(set(controller.clicks), {(100, 200)})
+        cfg = self.play._OPERATORS[7].cfg
+        self.assertEqual(cfg["margin"], 1.5)
+        self.assertEqual(cfg["colors"]["ink"], [[0, 0, 0], [180, 255, 30]])
+        self.assertEqual(cfg["colors"]["blue"], fishing_operator.DEFAULTS["colors"]["blue"])     # 没写的颜色还在
+
+    def test_operator_lives_for_the_task(self):
+        action = self.play.FishingOperatorAction()
+        for _ in range(3):
+            action.run(self.fish(hp=3)[0], self.argv(task_id=7))
+        first = self.play._OPERATORS[7]
+        self.assertGreaterEqual(len(first.delay.samples), 3)                    # delay 的实测跨鱼攒着
+        action.run(self.fish()[0], self.argv(task_id=8))
+        self.assertEqual(list(self.play._OPERATORS), [8])                     # 换了任务：从头量
+        self.assertLess(len(self.play._OPERATORS[8].delay.samples), len(first.delay.samples))
+
+    def test_plan_rotates_a_parameter_fish_by_fish(self):
+        action = self.play.FishingOperatorAction()
+        context, controller, _ = self.fish()
+        self.assertTrue(action.run(context, self.argv(plan={"teeth_k": [0.0, None]})))
+        self.assertEqual(controller.clicks, [])                                 # 登记计划那一下不打鱼
+        seen = []
+        for resumed in (False, False, True, False):
+            context, _, _ = self.fish()
+            action.run(context, self.argv(resumed=resumed))
+            seen.append(self.play._OPERATORS[7].cfg["teeth_k"])
+        self.assertEqual(seen, [0.0, None, None, 0.0])                           # 回来接着打的那次不算新的一条鱼
+        heads = [line for line in self.trail() if line["k"] == "fish"]
+        self.assertEqual([h["arm"] for h in heads], [{"teeth_k": 0.0}, {"teeth_k": None}, {"teeth_k": None}, {"teeth_k": 0.0}])
+        context, _, _ = self.fish()
+        action.run(context, self.argv(task_id=8))                                # 换了任务：没有计划，照节点里写的
+        self.assertEqual(self.play._OPERATORS[8].cfg["teeth_k"], 0.0)
+        self.assertNotIn("arm", [line for line in self.trail() if line["k"] == "fish"][-1])
+
+    def test_watch_only(self):
+        context, controller, _ = self.fish(hp=50)
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv(watch=True)))
+        self.assertEqual(controller.clicks, [])
+        self.assertTrue(self.trail()[0]["watch"])
+        shots = sorted(self.io.KEEP_DIR.glob("*_watch.png"))
+        self.assertGreater(len(shots), 10)                                      # 隔一阵留一张整帧
+
+    def test_coming_back_too_often_gives_up(self):
+        action = self.play.FishingOperatorAction()
+        action.run(self.fish()[0], self.argv())
+        for _ in range(2):
+            action.run(self.fish()[0], self.argv(resumed=True))
+        context, controller, _ = self.fish()
+        self.assertTrue(action.run(context, self.argv(resumed=True)))
+        self.assertEqual(controller.clicks, [])
+        self.assertEqual(self.trail()[-1]["result"], "gave_up")
+        self.assertTrue(list(self.io.KEEP_DIR.glob("*_gave_up.png")))
+
+    def test_draw_replays_key_frames_through_builtin_recognition(self):
+        context, controller, _ = self.fish(hp=3)
+        self.play.FishingOperatorAction().run(context, self.argv(debug="draw"))
+        taps = len(controller.clicks)
+        names = [name for name, _, _ in self.echoes]
+        self.assertTrue(all(name.startswith("FishDbg_") for name in names))
+        self.assertEqual(sum(name.endswith("_Aim") for name in names), min(taps, sum("_tap_" in n and n.endswith("_Cursor") for n in names)))
+        self.assertGreaterEqual(sum("_res_" in name and name.endswith("_Text") for name in names), 1)
+        self.assertFalse(any("_tap_" in name and name.endswith("_Text") for name in names))      # 出手帧不画判定字
+        self.assertFalse(any(name.endswith("_Ring") for name in names))                         # 出手帧、结果帧不画圆圈
+        frames = {name.rsplit("_", 1)[0] for name in names}
+        self.assertLessEqual(len(frames), self.io.DRAW_LIMIT)
+        for name, shape, node in self.echoes:
+            self.assertEqual(shape, (720, 1280, 3))                             # 给的是整帧，坐标才对得上
+            self.assertEqual((node["recognition"], node["method"]), ("ColorMatch", 40))
+            self.assertEqual(len(node["lower"]), len(node["upper"]))
+            self.assertEqual(len(node["roi"]), 4)
+        strips = list(self.io.KEEP_DIR.glob("*_tap.png"))
+        self.assertEqual(len(strips), taps)
+
+    def test_by_default_only_the_taps_that_went_wrong_are_kept(self):
+        context, controller, _ = self.fish(hp=3)
+        self.play.FishingOperatorAction().run(context, self.argv())
+        self.assertGreater(len(controller.clicks), 0)
+        self.assertEqual(self.echoes, [])                                        # 不出回显
+        res = [line for line in self.trail() if line["k"] == "res"]
+        wrong = sum(1 for line in res if line["verdict"] != "ok")
+        self.assertEqual(len(list(self.io.KEEP_DIR.glob("*_tap.png"))), wrong)   # 打对的那些出手帧、结果帧都不留
+        self.assertEqual(self.play._OPERATORS[7].cfg["keep_taps"], "bad")
+        context, _, _ = self.fish(hp=3)
+        self.play.FishingOperatorAction().run(context, self.argv(debug="taps"))
+        self.assertEqual(self.play._OPERATORS[7].cfg["keep_taps"], "all")
+
+    def test_debug_off_keeps_no_pictures_and_one_line_per_fish(self):
+        context, controller, _ = self.fish(hp=3)
+        self.play.FishingOperatorAction().run(context, self.argv(debug="off"))
+        self.assertGreater(len(controller.clicks), 0)
+        self.assertEqual(self.echoes, [])
+        self.assertFalse(self.io.KEEP_DIR.exists() and list(self.io.KEEP_DIR.glob("*.png")))    # 一张样本都不留
+        self.assertEqual([line["k"] for line in self.trail()], ["fish", "end"])                 # 留痕只剩这条鱼的头和尾
+        self.assertFalse(self.play._OPERATORS[7].cfg["keep_taps"])
+
+    def test_unknown_debug_mode_falls_back_and_says_so(self):
+        said = []
+        self.log.warning = said.append
+        context, _, _ = self.fish(hp=3)
+        self.play.FishingOperatorAction().run(context, self.argv(debug="everything"))
+        self.assertEqual(self.play._OPERATORS[7].cfg["keep_taps"], "bad")                       # 按 lite 走
+        self.assertTrue(any("everything" in text for text in said))
+
+    def test_draw_in_watch_mode_picks_a_few_frames(self):
+        context, _, _ = self.fish(hp=50)
+        self.play.FishingOperatorAction().run(context, self.argv(watch=True, debug="draw"))
+        frames = {name.rsplit("_", 1)[0] for name, _, _ in self.echoes}
+        self.assertTrue(6 <= len(frames) <= self.io.DRAW_LIMIT, len(frames))     # 从隔一阵留的帧里匀着挑，不超过上限
+        ring = next(node for name, _, node in self.echoes if name.endswith("_Ring"))
+        self.assertEqual(len(ring["lower"]), 3)                                 # 圆圈是三段颜色范围；只看不点的帧照画
+        self.assertFalse(any(name.endswith("_Aim") for name, _, _ in self.echoes))
+
+    def test_look(self):
+        said = []
+        self.log.info = said.append
+        context, controller, _ = self.fish(hp=50)
+        self.assertTrue(self.play.FishingLookAction().run(context, self.argv()))
+        self.assertEqual(controller.clicks, [])
+        self.assertEqual([name.rsplit("_", 1)[1] for name, _, _ in self.echoes], ["Ring", "Cursor", "Blue", "Yellow", "Text"])
+        self.assertIn("圆圈在", said[-1])
+        self.assertTrue(list(self.io.KEEP_DIR.glob("*_look.png")))
+
+    def test_stop_returns_false(self):
+        context, _, _ = self.fish(hp=50)
+        context.tasker.stopping = True
+        self.assertFalse(self.play.FishingOperatorAction().run(context, self.argv()))
+
+    def test_record(self):
+        context, controller, _ = self.fish(hp=50)
+        self.assertTrue(self.play.FishingRecordAction().run(context, self.argv(seconds=3, crop=[400, 500, 500, 200])))
+        self.assertEqual(controller.clicks, [])
+        saved = np.load(next(self.io.KEEP_DIR.glob("record_*.npz")))
+        self.assertEqual(saved["frames"].shape[1:], (200, 500, 3))
+        self.assertEqual(len(saved["frames"]), len(saved["t_got"]))
+        self.assertGreater(len(saved["frames"]), 10)
+        self.assertTrue(np.all(saved["t_got"] > saved["t_req"]))
+        self.assertTrue(list(self.io.KEEP_DIR.glob("record_*_full_000.png")))
+
+
+if __name__ == "__main__":
+    unittest.main()

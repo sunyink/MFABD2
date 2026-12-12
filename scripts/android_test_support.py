@@ -225,8 +225,8 @@ def install_maa_stub():
 def expected_registrations():
     """Read declared decorators independently of the runtime registration code."""
     expected = {"custom_action": {}, "custom_recognition": {}, "context_sink": {}, "tasker_sink": {}}
-    paths = [ROOT / "agent/fishing_agent.py"]
-    for directory in ("action", "recognition", "startup"):
+    paths = []
+    for directory in ("action", "recognition", "startup", "fishing"):
         paths.extend((ROOT / "agent" / directory).glob("*.py"))
     for path in paths:
         if path.name.startswith("test_"):
@@ -278,7 +278,7 @@ def verify_business_sources(server):
         actual[kind][identity] = identity
     if actual != expected:
         raise AssertionError(f"Registration mismatch: expected={expected}, actual={actual}")
-    names = {"action", "recognition", "fishing_agent", "startup.sink", "utils.log_event_sink"}
+    names = {"action", "recognition", "fishing", "startup.sink", "utils.log_event_sink"}
     for entries in expected.values():
         names.update(identity.rsplit(".", 1)[0] for identity in entries.values())
     for name in names:

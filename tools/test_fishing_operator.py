@@ -1,0 +1,1448 @@
+"""截图操作器的离线测试：认画面、运动模型、出手的选择表、整局闭环、结束与回来次数上限。
+
+Run: python -B -m unittest tools.test_fishing_operator -v
+不用 Maa、设备和网络。整局那几组要录像里量到的真实回合，数据不在仓库里：环境变量 MFABD2_FISHING_ROUNDS 指到那份 JSON，没给就跳过。
+整局跑在 tools/fishing_sim.py 的虚拟时钟上，那里的游戏规则照 2026-12-07 的 PC 录像与攻略写；
+通过这里只说明「在这套规则和给定延迟下」行得通，不代替实机。
+"""
+
+import json
+from pathlib import Path
+import sys
+import unittest
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "agent"))
+sys.path.insert(0, str(ROOT / "tools"))
+from fishing.fishing_operator import (DEFAULTS, UNITS, Carry, Delay, Limits, Operator, Round, View,  # noqa: E402
+                                    read_frame)
+import fishing_sim as sim  # noqa: E402
+
+# 取帧耗时(均值, 抖动)、画面固定滞后、点击生效延迟(均值, 抖动)，单位秒。
+# shot_at 是「画面是取帧过程中哪一刻的」：没实测过，默认按靠近请求那头（0.1–0.3）；jitter 档按最坏的整段乱抽。
+PROFILES = {
+    "fast": dict(grab=(0.03, 0.005), stale=0.01, tap=(0.04, 0.005)),
+    "pc_aug": dict(grab=(0.174, 0.02), stale=0.02, tap=(0.06, 0.01)),     # 8 月 PC 实测的截图往返
+    "slow": dict(grab=(0.22, 0.05), stale=0.04, tap=(0.09, 0.03)),
+    "pc_jitter": dict(grab=(0.174, 0.02), stale=0.02, tap=(0.06, 0.01), shot_at=(0.2, 0.8)),
+    # 贴着安卓 12-10 低负载那轮配的：取帧 22 ms，delay 约 0.116 秒、抖动约 0.013 秒（fast 档比实机干净，预测偏差只有一两个像素）
+    "adb": dict(grab=(0.022, 0.005), stale=0.03, tap=(0.075, 0.012), shot_at=(0.0, 1.0)),
+    # 贴着 PC 2026-12-12 两轮实跑配的（PrintWindow 截图、SendMessageWithCursorPos 点击）：取帧 31 ms；点一下要 108 ms，
+    # 松开在提交后 90 ms 上下、游戏那时才判定，delay 约 0.13 秒、抖动约 0.012 秒。down／up 是拆成按下、松开两步时各自的耗时与生效延迟
+    "pc_1212": dict(grab=(0.031, 0.006), stale=0.02, tap=(0.105, 0.012), tap_block=0.108, shot_at=(0.3, 0.7),
+                    down=(0.032, 0.006), up=(0.008, 0.003)),
+}
+KEYS = ("taps", "hit", "crit", "miss", "fail", "no_text", "ok", "near", "bad", "rounds")
+
+
+def play_many(profile, count, seed, cfg=None, io_args=None, **game_args):
+    """连着钓 count 条。返回各项合计、每条的结果、最后的操作器、全部留痕。"""
+    rng = np.random.default_rng(seed)
+    op = Operator(cfg)
+    total = {k: 0 for k in KEYS}
+    total.update(caught=0, lost=0, early=0, seconds=0.0, results=[], true_delay=[], lines=[], logs=[], samples=[])
+    for _ in range(count):
+        game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), speed=float(rng.choice([186, 209, 221, 231])),
+                        hp=int(rng.integers(2, 7)), **game_args)
+        io = sim.SimIO(game, rng, **PROFILES[profile], **(io_args or {}))
+        out = op.play(io)
+        if out["result"] == "ended" and (game.gone is None or io.now() < game.gone):
+            total["early"] += 1                     # 判定条还在就报了结束
+        game.advance(io.now() + 1.0)
+        for k in KEYS:
+            total[k] += out[k]
+        total[game.result or "lost"] += 1
+        total["seconds"] += out["seconds"]
+        total["results"].append(out["result"])
+        total["true_delay"] += io.true_delays
+        total["lines"] += io.lines
+        total["logs"].append(game.log)
+        total["samples"] += io.samples
+    total["op"] = op
+    return total
+
+
+def scene(cursor=600.0, blue=(650, 760), yellow=(760, 785), **more):
+    """画一帧。more 里可以给 ink / teeth / odd（区间）、gray、text、ring、left。"""
+    what = {"ring": True, "left": 12.0, "odd": None, "text": None, "teeth": None, "ink": None, "gray": False,
+            "cursor": cursor, "blue": blue, "yellow": yellow, **more}
+    return sim.paint(np.zeros((720, 1280, 3), dtype=np.uint8), what)
+
+
+def read(image):
+    return read_frame(image, DEFAULTS, [u() for u in UNITS])
+
+
+class ReadFrame(unittest.TestCase):
+    def near(self, got, want, tol=2):
+        self.assertIsNotNone(got)
+        for g, w in zip(got, want):
+            self.assertAlmostEqual(g, w, delta=tol)
+
+    def test_plain(self):
+        view = read(scene())
+        self.assertTrue(view.ring)
+        self.assertAlmostEqual(view.cursor, 600, delta=1.5)
+        self.near(view.blue, (650, 760))
+        self.near(view.yellow, (760, 785))
+        self.assertEqual(view.unknown, [])
+        self.assertEqual(view.units, {})
+
+    def test_cursor_inside_blue_does_not_split_it(self):
+        view = read(scene(cursor=700))
+        self.near(view.blue, (650, 760))
+        self.assertAlmostEqual(view.cursor, 700, delta=1.5)
+
+    def test_edge_next_to_yellow_is_unclear(self):
+        view = read(scene())                                    # 黄区贴着蓝区右边
+        self.assertEqual(view.blue_clear, (True, False))
+        self.assertEqual(read(scene(yellow=(790, 815))).blue_clear, (True, True))
+
+    def test_yellow_inside_blue(self):
+        view = read(scene(blue=(620, 780), yellow=(690, 715)))
+        self.near(view.blue, (620, 780))
+        self.near(view.yellow, (690, 715))
+
+    def test_blue_hidden_under_yellow_reads_as_no_blue(self):
+        view = read(scene(blue=(695, 710), yellow=(690, 715)))
+        self.assertIsNone(view.blue)
+        self.near(view.yellow, (690, 715))
+
+    def test_wide_yellow_is_still_yellow(self):
+        self.near(read(scene(yellow=(770, 820))).yellow, (770, 820))
+
+    def test_fuzzy_yellow_is_not_a_zone(self):
+        image = scene(yellow=(0, 0))
+        x0, y0, _, h = sim.BAND
+        for i in range(40):                                     # 一片黄，两头是慢慢淡出去的
+            rows = int(h * min(1.0, (i + 1) / 12.0, (40 - i) / 12.0))
+            image[y0:y0 + rows, 560 - x0 + x0 + i] = sim.YELLOW
+        self.assertIsNone(read(image).yellow)
+
+    def test_decor_is_neither_cursor_nor_unknown(self):
+        view = read(scene(cursor=560, blue=(580, 640), yellow=(640, 660)))
+        self.assertAlmostEqual(view.cursor, 560, delta=1.5)
+        self.assertEqual(view.unknown, [])
+
+    def test_ring(self):
+        self.assertFalse(read(sim.paint(np.zeros((720, 1280, 3), dtype=np.uint8), None)).ring)
+        self.assertTrue(read(scene(left=14.5)).ring)
+        self.assertTrue(read(scene(left=0.4)).ring)             # 快到时间：亮的那段环几乎没了，还变红
+        self.assertFalse(read(scene(ring=False)).ring)
+
+    def test_text(self):
+        for kind in ("hit", "crit", "miss", "fail"):
+            self.assertEqual(read(scene(text=kind)).text, kind)
+        self.assertIsNone(read(scene()).text)
+
+    def paint_text(self, white, red=0, orange=0, dy=0):
+        """在字区里画几块纯色：白字本体、红光晕、橙光晕各多少像素；dy 把它们整体往下挪。"""
+        image = scene()
+        x, y, w, h = DEFAULTS["text"]
+        y += dy
+        left = x + w // 2 - white // 20                                                  # 白字居中，和游戏里一样
+        image[y + 6:y + 16, left:left + white // 10] = (255, 255, 255)
+        image[y + 18:y + 22, x + 20:x + 20 + red // 4] = sim.GLOW["fail"]
+        image[y + 22:y + 26, x + 20:x + 20 + orange // 4] = sim.GLOW["crit"]
+        return read(image)
+
+    def test_critical_with_reddish_glow_is_not_fail(self):
+        self.assertEqual(self.paint_text(white=1000, red=48, orange=16).text, "crit")    # 安卓上 CRITICAL 的光晕偏红；它八个字母，伸到两翼
+        self.assertEqual(self.paint_text(white=1000, red=20, orange=80).text, "crit")
+        self.assertEqual(self.paint_text(white=1000, orange=16).text, "crit")            # 12-10：结果帧来得晚，光晕只剩一点——字够宽就认
+        self.assertEqual(self.paint_text(white=1000).text, "miss")                       # 一点光晕都不剩的不认（水花的白光也这么宽）：靠游标停没停
+        self.assertEqual(self.paint_text(white=500, red=4, orange=12).text, "miss")      # 窄窄的白字、旁边只有一点橙红（警示牌沾的）：不是 CRITICAL
+        self.assertEqual(self.paint_text(white=500, red=20, orange=80).text, "crit")     # 不够宽（被警示牌遮了一半）但橙红光晕足：还是 CRITICAL
+        self.assertEqual(self.paint_text(white=200, red=300).text, "fail")               # FAIL：字少、红光晕重
+
+    def test_fail_glow_under_the_text_counts(self):
+        """FAIL 的红光晕一半在字的下方：光晕色连字区下面几行一起数。"""
+        image = scene()
+        x, y, w, h = DEFAULTS["text"]
+        image[y + 8:y + 18, x + 65:x + 95] = (255, 255, 255)                             # 白 300 px，四个字母的量，在正中
+        self.assertEqual(read(image).text, "miss")                                       # 没有光晕：只有白
+        image[y + h:y + h + 3, x + 65:x + 95] = sim.GLOW["fail"]                         # 红光晕只在字区下面三行里，90 px
+        view = read(image)
+        self.assertEqual(view.text, "fail")
+        self.assertAlmostEqual(view.text_share["red"] * w * h, 90, delta=1)
+
+    def test_fail_and_critical_split_by_how_much_white(self):
+        """同样的红光晕：字少、只在正中（四个字母）是 FAIL，字宽到两翼（八个字母）是 CRITICAL。安卓实测 FAIL 白 0.06 以下、CRITICAL 0.12 以上。"""
+        x, y, w, h = DEFAULTS["text"]
+        for share, want in ((0.045, "fail"), (0.06, "fail"), (0.12, "crit"), (0.18, "crit")):
+            image = scene()
+            rows = 10 if want == "fail" else 6                                           # CRITICAL 的字更宽：同样多的白摊得更开
+            n = int(round(share * w * h / rows))
+            image[y + 6:y + 6 + rows, x + w // 2 - n // 2:x + w // 2 - n // 2 + n] = (255, 255, 255)
+            image[y + 18:y + 24, x + 65:x + 95] = sim.GLOW["fail"]
+            self.assertEqual(read(image).text, want, share)
+
+    def test_critical_half_hidden_by_the_badge_is_still_critical(self):
+        """12-09 晚：警示牌压在 CRITICAL 的右半边，剔掉之后白色只剩四个字母那么多——可它左边伸到了两翼，FAIL 伸不到。"""
+        x, y, w, h = DEFAULTS["text"]
+        image = scene()
+        image[y + 6:y + 14, x + 30:x + 130] = (255, 255, 255)                            # 八个字母：两边都伸出正中那一段
+        image[y + 18:y + 24, x + 30:x + 130] = sim.GLOW["fail"]
+        self.assertEqual(read(image).text, "crit")
+        view = read(self.paint_badge(image, x + 80))                                     # 警示牌盖住右半边
+        self.assertIsNotNone(view.badge)
+        self.assertLess(view.text_share["white"], DEFAULTS["text_short"])
+        self.assertGreaterEqual(view.text_share["wing"], DEFAULTS["text_wing"])
+        self.assertEqual(view.text, "crit")
+
+    def test_a_speck_of_red_and_white_is_not_a_text(self):
+        x, y, w, h = DEFAULTS["text"]
+        image = scene()
+        image[y + 8:y + 14, x + 20:x + 35] = (255, 255, 255)                             # 白 90 px：不够一个字
+        image[y + 16:y + 22, x + 20:x + 50] = sim.GLOW["fail"]
+        self.assertIsNone(read(image).text)
+
+    BADGE = (20, 45, 235)                                                                # 警示牌的深红（BGR）：色相 4、饱和度 233
+
+    def paint_badge(self, image, left):
+        """在字区下半截画一块警示牌：深红的底、白色的「!!!」、一圈浅色的边。"""
+        x, y, w, h = DEFAULTS["text"]
+        image[y + 18:y + 58, left - 4:left + 44] = (200, 235, 250)                        # 浅色的边
+        image[y + 20:y + 56, left:left + 40] = self.BADGE
+        image[y + 26:y + 46, left + 10:left + 30:6] = (255, 255, 255)                     # 三根白色的竖条
+        return image
+
+    def test_skill_badge_alone_is_not_a_text(self):
+        x = DEFAULTS["text"][0]
+        view = read(self.paint_badge(scene(), x + 90))
+        self.assertIsNone(view.text)
+        self.assertIsNotNone(view.badge)
+        self.assertLessEqual(view.badge[0], x + 86)
+        self.assertGreaterEqual(view.badge[1], x + 134)
+        self.assertEqual(view.text_share["red"], 0.0)
+
+    def test_skill_badge_next_to_a_text_does_not_change_it(self):
+        x, y, w, h = DEFAULTS["text"]
+        for kind in ("hit", "crit", "miss", "fail"):
+            plain = read(scene(text=kind))
+            self.assertEqual(plain.text, kind)
+            self.assertIsNone(plain.badge)
+            for left in (x + 2, x + w - 30, x + w - 8):                                   # 贴着字区左边、右边，以及只露出一小截
+                self.assertEqual(read(self.paint_badge(scene(text=kind), left)).text, kind, (kind, left))
+
+    def test_fail_glow_is_not_a_badge(self):
+        self.assertIsNone(read(scene(text="fail")).badge)                                # FAIL 的红光晕不是深红
+
+    def test_fading_badge_stays_masked_for_a_while(self):
+        """警示牌消失时淡出几帧：红还在、不够深，单看这一帧像 FAIL。前几帧认到过它，就照旧把那几列剔掉。"""
+        x, y, w, h = DEFAULTS["text"]
+        image = scene()
+        image[y + 20:y + 56, x + 60:x + 100] = (90, 90, 230)                             # 淡出中的红：饱和度 155
+        image[y + 10:y + 16, x + 65:x + 95] = (255, 255, 255)
+        self.assertEqual(read(image).text, "fail")
+        self.assertIsNone(read(image).badge)
+        held = read_frame(image, DEFAULTS, [u() for u in UNITS], hold=(x + 50, x + 110))
+        self.assertIsNone(held.text)
+        self.assertEqual(read_frame(scene(text="fail"), DEFAULTS, [u() for u in UNITS], hold=(x + 2, x + 30)).text, "fail")
+
+    def test_badge_that_moved_away_is_not_masked_any_more(self):
+        """12-10 第三章：警示牌 0.4 秒前待过的那几列还在照剔，可它已经跟着鱼标挪走了，剔掉的是「HIT」的光晕，HIT 被认成了 MISS。"""
+        x, y, w, h = DEFAULTS["text"]
+        image = scene(text="hit")
+        self.assertEqual(read(image).text, "hit")
+        held = (x + 40, x + 120)                                                         # 前几帧警示牌在这儿，正是现在 HIT 所在的列
+        view = read_frame(image, DEFAULTS, [u() for u in UNITS], held)
+        self.assertEqual(view.text, "hit")                                               # 那几列里一点红都没有：不剔
+
+    def test_white_label_under_the_text_is_not_a_text(self):
+        self.assertIsNone(self.paint_text(white=400, dy=DEFAULTS["text"][3]).text)       # 字区下面那行「xxxCM」
+
+    def test_ink_hides_what_is_under_it(self):
+        view = read(scene(cursor=640, blue=(700, 790), yellow=(790, 810), ink=(600, 680)))
+        self.assertIn("ink", view.units)
+        self.assertIsNone(view.cursor)
+        self.near(view.blue, (700, 790))
+        view = read(scene(cursor=530, blue=(600, 720), yellow=(760, 780), ink=(690, 750)))
+        self.near(view.blue, (600, 690))                        # 只看得到墨团左边那截
+        self.assertEqual(view.blue_clear, (True, False))
+        self.assertEqual(view.unknown, [])
+
+    def test_yellow_half_under_ink_keeps_its_clear_edge(self):
+        """黄区右半截被墨盖着：读到的只是露出来的那截，但左边那一头是看得清的。"""
+        view = read(scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(776, 840)))
+        self.assertIn("ink", view.units)
+        self.assertEqual(view.yellow[0], 760)
+        self.assertLess(view.yellow[1], 786)
+        self.assertEqual((view.yellow_edges, view.yellow_clear), ((True, False), False))
+        view = read(scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(700, 774)))   # 换成左半截被盖
+        self.assertEqual(view.yellow[1], 790)
+        self.assertEqual(view.yellow_edges, (False, True))
+
+    def test_yellow_nibbled_by_the_ink_fringe_is_still_read(self):
+        """墨团的毛边啃掉黄区一部分：那几列黄的行不够整列（剩下的是墨的暗色），以前整个黄区读不到（12-10 样本 34 帧里 12 帧）。"""
+        frame = scene(cursor=530, blue=(600, 700), yellow=(760, 768), ink=(772, 840))
+        x0, y0, _, h = DEFAULTS["band"]
+        frame[y0 + 12:y0 + h, 763:772] = (60, 60, 60)            # 毛边：黄区右边几列的下半截是暗的
+        view = read(frame)
+        self.assertEqual(view.yellow[0], 760)
+        self.assertGreaterEqual(view.yellow[1], 767)
+        self.assertEqual(view.yellow_edges, (True, False))
+        plain = scene(cursor=530, blue=(600, 700), yellow=(760, 768))
+        plain[y0 + 12:y0 + h, 763:772] = (60, 60, 60)            # 没有墨的时候，这样的残片不认
+        self.assertIsNone(read(plain).yellow)
+
+    def test_units_are_not_asked_before_the_bar_shows_up(self):
+        """判定条还没出来（圆圈不在）：水面的浪花会被认成贝壳、墨。主循环这时不让单元认。"""
+        frame = scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(640, 700), ring=False)
+        self.assertIn("ink", read(frame).units)                  # 单独调用时照旧认
+        view = read_frame(frame, DEFAULTS, [u() for u in UNITS], need_ring=True)
+        self.assertEqual(view.units, {})
+        shown = scene(cursor=530, blue=(600, 700), yellow=(760, 790), ink=(640, 700))
+        self.assertIn("ink", read_frame(shown, DEFAULTS, [u() for u in UNITS], need_ring=True).units)
+
+    def test_lock(self):
+        view = read(scene(gray=True))
+        self.assertIn("lock", view.units)
+        self.assertIsNone(view.blue)
+        self.near(view.yellow, (760, 785))
+        self.assertEqual(view.unknown, [])
+
+    def test_lock_holds_until_the_blue_comes_back(self):
+        """12-09 22:58：灰块被游标盖住一截、有一帧没认到，那一帧就拿记忆里的蓝区去点了灰块。认到过就一直算到蓝区读回来。"""
+        units = [u() for u in UNITS]
+        locked = scene(cursor=540.0, blue=(600, 700), yellow=(740, 765), gray=True)
+        self.assertIn("lock", read_frame(locked, DEFAULTS, units).units)
+        x0, y0, w, h = DEFAULTS["band"]
+        dim = locked.copy()
+        dim[y0:y0 + h, 600:700] = (60, 55, 50)                                           # 这一帧灰块暗得认不出来，蓝区也没有
+        view = read_frame(dim, DEFAULTS, units)
+        self.assertEqual(view.units.get("lock"), [])
+        limits = Limits()
+        units[1].rule(view.units["lock"], limits)
+        self.assertFalse(limits.blue)
+        back = read_frame(scene(cursor=540.0, blue=(600, 700), yellow=(740, 765)), DEFAULTS, units)   # 蓝区回来了：锁定结束
+        self.assertNotIn("lock", back.units)
+        self.assertNotIn("lock", read_frame(dim, DEFAULTS, units).units)
+
+    def test_cursor_glow_on_the_gray_block_is_not_teeth(self):
+        """游标的光晕压在锁定的灰块上是一片淡紫，正好落在「牙口压在蓝区上」那段颜色里。带锁定时牙口只认真红。"""
+        violet = (200, 120, 150)                                                         # BGR：色相 131、饱和度 102、亮度 200
+        x0, y0, w, h = DEFAULTS["band"]
+        image = scene(cursor=540.0, blue=(600, 760), yellow=(770, 795), gray=True)
+        image[y0:y0 + h, 640:668] = violet
+        view = read(image)
+        self.assertIn("lock", view.units)
+        self.assertNotIn("teeth", view.units)
+        image = scene(cursor=540.0, blue=(600, 760), yellow=(770, 795))                   # 没锁也一样：窄窄一片紫、没有一点粉红
+        image[y0:y0 + h, 640:668] = violet
+        view = read(image)
+        self.assertNotIn("teeth", view.units)                                            # 不是牙口（12-10：回合开头游标的光晕被认成过）
+        self.assertNotIn("shell", view.units)                                            # 也不是贝壳：贝壳是整块铺满的淡紫，宽 50 多像素
+
+    def test_shells_are_blocked_but_do_not_change_k(self):
+        """12-10 第三章：条上两三个淡紫色的扇贝，以前被当成牙口（只认到一个，还套了 k=0）。"""
+        violet = (235, 160, 140)                                                         # BGR：色相 114、饱和度 103、亮度 235
+        x0, y0, w, h = DEFAULTS["band"]
+        image = scene(cursor=520.0, blue=(650, 760), yellow=(700, 716))
+        for a in (560, 680, 758):
+            image[y0:y0 + h, a:a + 54] = violet
+        view = read(image)
+        self.assertNotIn("teeth", view.units)
+        self.assertEqual(len(view.units["shell"]), 3)
+        self.assertEqual(view.unknown, [])
+        limits = Limits()
+        for unit in (u() for u in UNITS):
+            if unit.name in view.units:
+                unit.rule(view.units[unit.name], limits)
+        self.assertEqual(len(limits.blocked), 3)
+        self.assertIsNone(limits.k)                                                      # 不像牙口那样改 k
+        self.near(view.blue, (650, 760))                                                 # 被贝壳隔开的蓝区接成一段
+        self.assertEqual(view.blue_clear, (True, False))                                 # 右边挨着贝壳，不算看得清
+
+    def test_ink_edges_are_fuzzy(self):
+        """墨团的边是毛的：紧挨着它的蓝区残片，那条边读到的是墨的边。以前当成看得清的边，模型以为蓝区只剩十几像素。"""
+        view = read(scene(cursor=520.0, blue=(616, 760), yellow=(790, 810), ink=(635, 705)))
+        self.assertIn("ink", view.units)
+        self.near(view.blue, (616, 760))
+        view = read(scene(cursor=520.0, blue=(616, 700), yellow=(790, 810), ink=(635, 705)))   # 只剩墨团左边一小截
+        self.assertEqual(view.blue_clear, (True, False))
+
+    def test_teeth(self):
+        view = read(scene(teeth=(700, 734)))
+        self.near(view.units["teeth"][0], (700, 734))
+        self.assertEqual(view.unknown, [])
+
+    def paint_teeth(self, image, a, b, over_blue=False):
+        """照安卓样本画一张牙口：半透明的嘴（压在条槽上暗红，压在蓝区上透成紫），两边白牙，中间一个黄色的数字。"""
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0 + 3:y0 + h - 3, a:b] = (150, 90, 160) if over_blue else (60, 40, 150)
+        image[y0 + 3:y0 + 12, a + 4:a + 14] = (255, 255, 255)
+        image[y0 + 3:y0 + 12, b - 14:b - 4] = (255, 255, 255)
+        mid = (a + b) // 2
+        image[y0 + 8:y0 + 20, mid - 4:mid + 4] = (120, 230, 255)
+        return image
+
+    def test_real_teeth_on_the_bar(self):
+        view = read(self.paint_teeth(scene(cursor=560.0, blue=(600, 700), yellow=(700, 725)), 760, 814))
+        self.near(view.units["teeth"][0], (760, 814))                                    # 白牙和数字那几列不够红，照样接成一块
+        self.assertEqual(view.unknown, [])
+        self.near(view.blue, (600, 700))
+
+    def test_teeth_over_blue_keeps_the_blue_whole(self):
+        """牙口压在蓝区中间：透出蓝来是紫的。蓝区两半接成一段，牙口里的白不当游标。"""
+        image = self.paint_teeth(scene(cursor=560.0, blue=(600, 780), yellow=(800, 825)), 660, 714, over_blue=True)
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0:y0 + h, 686:688] = (255, 255, 255)                                      # 牙口里一根通高的白（像游标）
+        view = read(image)
+        self.near(view.units["teeth"][0], (660, 714))
+        self.near(view.blue, (600, 780))
+        self.assertAlmostEqual(view.cursor, 560.0, delta=1.5)
+        self.assertEqual(view.unknown, [])
+
+    def test_narrow_red_is_not_teeth(self):
+        image = scene(cursor=560.0, blue=(600, 700), yellow=(700, 725))
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0:y0 + h, 800:806] = (60, 40, 150)                                        # 龙卷时变红的条槽边框只有几列
+        self.assertNotIn("teeth", read(image).units)
+
+    def test_lock_loosens_the_margin(self):
+        from fishing.fishing_operator import Look, Lock
+        unit, limits = Lock(), Limits()
+        state = unit.sense(Look(scene(gray=True), dict(DEFAULTS)))
+        unit.rule(state, limits)
+        self.assertEqual((limits.blue, limits.margin), (False, DEFAULTS["lock_margin"]))
+        self.assertEqual(limits.squeeze, DEFAULTS["lock_squeeze"])
+        unit, limits = Lock(), Limits()
+        unit.rule(unit.sense(Look(scene(gray=True), dict(DEFAULTS, lock_margin=None))), limits)
+        self.assertIsNone(limits.margin)
+
+    def test_teeth_k_can_be_left_alone(self):
+        from fishing.fishing_operator import Look, Teeth
+        cfg = dict(DEFAULTS, teeth_k=None)
+        unit, limits = Teeth(), Limits()
+        state = unit.sense(Look(scene(teeth=(700, 734)), cfg))
+        unit.rule(state, limits)
+        self.assertIsNone(limits.k)
+        self.assertEqual(len(limits.blocked), 1)
+
+    RED_CURSOR = (106, 97, 235)                                                         # 偏粉的红（BGR）：色相 178、饱和度 150、亮度 235
+
+    def recolor_cursor(self, image, x):
+        """把 x 处那根白游标改成红的（条槽边框变红时的样子）。"""
+        x0, y0, w, h = DEFAULTS["band"]
+        patch = image[y0:y0 + h, x - 3:x + 4]
+        patch[(patch > 200).all(axis=2)] = self.RED_CURSOR
+        return image
+
+    def test_red_cursor_is_read_when_there_is_no_white_one(self):
+        image = self.recolor_cursor(scene(cursor=560.0, blue=(600, 700), yellow=(740, 765)), 560)
+        view = read(image)
+        self.assertAlmostEqual(view.cursor, 560.0, delta=1.5)
+        self.near(view.blue, (600, 700))
+
+    def test_white_cursor_wins_over_a_red_line(self):
+        image = scene(cursor=560.0, blue=(600, 700), yellow=(740, 765))
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0:y0 + h, 780:782] = self.RED_CURSOR
+        self.assertAlmostEqual(read(image).cursor, 560.0, delta=1.5)
+
+    def test_red_bar_border_is_not_a_cursor(self):
+        image = self.recolor_cursor(scene(cursor=560.0, blue=(600, 700), yellow=(740, 765)), 560)
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0:y0 + h, 556:565] = image[y0 + 2, 540]                                   # 把游标抹掉
+        image[y0:y0 + h, DEFAULTS["turn"][1] + 14:DEFAULTS["turn"][1] + 17] = self.RED_CURSOR   # 条槽右头变红的竖边，在折返范围外面
+        self.assertIsNone(read(image).cursor)
+
+    def test_zone_edge_next_to_something_unknown_is_not_clear(self):
+        """龙卷图标之类不认得的东西压在黄区边上：读到的这条边不一定是真的，不拿它判色区换没换位置。"""
+        plain = read(scene(cursor=540.0, blue=(600, 700), yellow=(740, 765)))
+        self.assertTrue(plain.yellow_clear)
+        view = read(scene(cursor=540.0, blue=(600, 700), yellow=(740, 765), odd=(765, 790)))
+        self.assertTrue(view.unknown)
+        self.assertFalse(view.yellow_clear)
+        self.assertEqual(view.blue_clear, (True, True))
+
+    def test_blue_edge_stuck_at_yellow_is_not_clear(self):
+        """12-09 夜：蓝区的边收到黄区底下，读数停在黄区边上（差两三列）。以前只查紧挨着的一两列，漏了，当成了看得清的边。"""
+        view = read(scene(cursor=540.0, blue=(600, 737), yellow=(740, 765)))            # 蓝区右边离黄区 3 px
+        self.assertEqual(view.blue_clear, (True, False))
+        view = read(scene(cursor=540.0, blue=(600, 728), yellow=(740, 765)))            # 离开 12 px：看得清
+        self.assertEqual(view.blue_clear, (True, True))
+
+    def test_tornado(self):
+        view = read(scene(cursor=560.0, blue=(600, 700), yellow=(740, 765), tornado=True))
+        self.assertIn("tornado", view.units)
+        self.near(view.units["tornado"][0], (560 - sim.SWIRL_HALF, 560 + sim.SWIRL_HALF + 1), tol=3)
+        self.assertAlmostEqual(view.cursor, 560.0, delta=2.0)                           # 红线读不到：拿旋涡正中当游标
+        self.assertTrue(view.coarse)
+        self.near(view.blue, (600, 700))
+        self.assertEqual(view.blue_clear, (True, True))                                 # 旋涡离蓝区还远
+        self.assertEqual(view.unknown, [])
+
+    def test_tornado_over_the_zones(self):
+        view = read(scene(cursor=590.0, blue=(600, 700), yellow=(740, 765), tornado=True))   # 旋涡盖住蓝区左边那一截
+        self.assertEqual(view.blue_clear, (False, True))
+        view = read(scene(cursor=650.0, blue=(600, 700), yellow=(740, 765), tornado=True))   # 旋涡在蓝区中间：两截接成一段
+        self.near(view.blue, (600, 700))
+        self.assertEqual(view.blue_clear, (True, True))
+        view = read(scene(cursor=750.0, blue=(600, 700), yellow=(740, 765), tornado=True))   # 旋涡盖住整个黄区
+        self.assertAlmostEqual(view.cursor, 750.0, delta=2.0)
+        self.near(view.blue, (600, 700))
+
+    def test_swirl_half_under_the_teeth_does_not_place_the_cursor(self):
+        """旋涡有一头钻到牙口底下：露出来的那截的正中不是游标。这一帧当游标没读到，由模型往前推。"""
+        view = read(scene(cursor=640.0, blue=(500, 560), yellow=(760, 785), teeth=(650, 700), tornado=True))
+        self.assertIn("tornado", view.units)
+        self.assertIn("teeth", view.units)
+        self.assertIsNone(view.cursor)
+        view = read(scene(cursor=560.0, blue=(500, 520), yellow=(760, 785), teeth=(650, 700), tornado=True))   # 离牙口还远：照旧
+        self.assertAlmostEqual(view.cursor, 560.0, delta=2.0)
+
+    def test_red_line_at_the_rim_of_the_swirl_is_not_the_cursor(self):
+        image = scene(cursor=560.0, blue=(600, 700), yellow=(740, 765), tornado=True)
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0:y0 + h, 584:586] = self.RED_CURSOR                                       # 旋涡右沿上一根通高的红线
+        view = read(image)
+        self.assertAlmostEqual(view.cursor, 560.0, delta=3.0)
+        self.assertTrue(view.coarse)
+
+    def test_white_blob_without_the_red_border_is_not_a_tornado(self):
+        image = scene(cursor=560.0, blue=(600, 700), yellow=(740, 765), tornado=True)
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0 - 8:y0 - 1, x0:x0 + w] = 0                                              # 边框不红：白牙、特效也会有一片白
+        self.assertNotIn("tornado", read(image).units)
+
+    def test_red_border_before_the_swirl_shows_up(self):
+        image = scene(cursor=560.0, blue=(600, 700), yellow=(740, 765))
+        x0, y0, w, h = DEFAULTS["band"]
+        image[y0 - 5:y0 - 3, x0 + 8:x0 + w - 8] = sim.BORDER_RED                          # 边框红了，旋涡还没出来
+        view = read(image)
+        self.assertEqual(view.units.get("tornado"), [])
+        self.assertAlmostEqual(view.cursor, 560.0, delta=1.5)
+        self.assertFalse(view.coarse)
+
+    def test_unknown_columns(self):
+        view = read(scene(blue=(650, 700), yellow=(700, 720), odd=(740, 790)))
+        self.assertEqual(len(view.unknown), 1)
+        self.near(view.unknown[0], (740, 790))
+
+    def test_no_bar(self):
+        view = read(np.zeros((720, 1280, 3), dtype=np.uint8))
+        self.assertFalse(view.bar or view.ring)
+        self.assertFalse(read(np.zeros((10, 10, 3), dtype=np.uint8)).bar)
+
+
+def model(x0=520.0, speed=200.0, blue=(640.0, 760.0), rates=(0.0, 40.0), yellow=(770.0, 802.0), frames=4, dt=0.1,
+          clear=(True, True), carry=None):
+    """喂几帧，造一个回合的模型：游标从 x0 向右走，蓝区两条边各按 rates 往里收。最后一帧在 (frames-1)*dt。"""
+    cfg = dict(DEFAULTS)
+    delay = Delay(cfg)
+    rnd = Round(cfg, carry or Carry(cfg), delay)
+    for i in range(frames):
+        t = i * dt
+        view = View(ring=True, cursor=x0 + speed * t, yellow=yellow, yellow_clear=True)
+        if blue:
+            view.blue, view.blue_clear = (blue[0] + rates[0] * t, blue[1] - rates[1] * t), clear
+        rnd.add(view, t)
+    return rnd, (frames - 1) * dt
+
+
+def pick(rnd, now, limits=None, spread=0.01, cycle=1.0, k=1.0):
+    return rnd.choose(now, 0.1, spread, limits or Limits(), cycle, k)
+
+
+class Choose(unittest.TestCase):
+    """出手的选择表。游标 200 px/s，最后一帧在 x=580；蓝区 640–760，黄区默认在它右边 770–802。"""
+
+    def test_wait_for_yellow_when_it_is_soon_enough(self):
+        out = pick(*model())
+        self.assertEqual((out.zone, out.why), ("yellow", "worth"))
+        self.assertLess(out.t_blue, out.t_yellow)
+        self.assertLess(out.t_yellow - out.t_blue, 1.0)
+        self.assertAlmostEqual(out.x, 770 + out.margin_yellow, delta=2)
+
+    def test_take_blue_when_yellow_is_too_late(self):
+        out = pick(*model(), cycle=0.5)                         # 黄区晚 0.6 秒多，只值半个 0.5 秒的周期
+        self.assertEqual((out.zone, out.why), ("blue", "not_worth"))
+        self.assertAlmostEqual(out.t, out.t_blue)
+
+    def test_k_scales_the_wait(self):
+        self.assertEqual(pick(*model(), cycle=0.5, k=2.0).zone, "yellow")
+        self.assertEqual(pick(*model(), k=0.5).zone, "blue")
+
+    def test_yellow_first(self):
+        out = pick(*model(yellow=(600.0, 625.0)))
+        self.assertEqual((out.zone, out.why), ("yellow", "yellow_first"))
+
+    def test_only_blue(self):
+        out = pick(*model(yellow=None))
+        self.assertEqual((out.zone, out.why, out.miss_yellow), ("blue", "only_blue", "off"))
+
+    def test_locked_blue_leaves_only_yellow(self):
+        out = pick(*model(), limits=Limits(blue=False))
+        self.assertEqual((out.zone, out.why, out.miss_blue), ("yellow", "only_yellow", "off"))
+        self.assertIsNone(out.left)                             # 锁住时蓝区不收，回合没有期限
+
+    def test_locked_narrow_yellow_is_aimed_at_its_middle(self):
+        """12-10 第三章：墨迹＋锁定的鱼黄区只有 7–8 px，锁定时倍数放宽到 1 也留不出，整段锁定一下不点、全跑了。
+        只剩黄区可打时改瞄它的正中：半宽够得上「预计偏差 × squeeze」才点。"""
+        rnd, t = model(blue=None, yellow=(770.0, 778.0), frames=6)
+        loose = rnd.choose(t, 0.1, 0.01, Limits(blue=False, margin=1.0), 1.0, 1.0)
+        self.assertEqual((loose.zone, loose.miss_yellow), (None, "no_margin"))        # 光放宽到 1 倍：留不出
+        tight = rnd.choose(t, 0.1, 0.01, Limits(blue=False, margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertEqual((tight.zone, tight.why, tight.squeezed), ("yellow", "only_yellow", True))
+        self.assertAlmostEqual(tight.x, 773.5, delta=1.0)
+        self.assertTrue(0.5 <= tight.margin_y < 1.0)                                  # 留痕里记的是半宽折成的倍数
+        self.assertAlmostEqual(tight.margin_yellow, 4.0)
+        shaky = rnd.choose(t, 0.1, 0.06, Limits(blue=False, margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertEqual((shaky.zone, shaky.miss_yellow, shaky.squeezed), (None, "no_margin", False))   # 抖动大：照旧不点
+        unlocked = rnd.choose(t, 0.1, 0.01, Limits(margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertFalse(unlocked.squeezed)                                           # 蓝区没锁着就不硬点
+        wide, t = model(blue=None, yellow=(770.0, 800.0), frames=6)
+        plenty = wide.choose(t, 0.1, 0.01, Limits(blue=False, margin=1.0, squeeze=0.5), 1.0, 1.0)
+        self.assertEqual((plenty.zone, plenty.squeezed, plenty.margin_y), ("yellow", False, 1.0))   # 留得出余量的照旧
+
+    def test_lone_narrow_yellow_is_aimed_at_its_middle_only_when_it_comes_first(self):
+        """12-10 夜地图 3：黄区多是 7–8 px，孤立在蓝区外的两头都留不出余量、一律不打，只靠蓝区打不完（16 条跑了 9 条）。
+        yellow_squeeze：这种黄区改瞄正中。有两三成会点空，所以只在它比蓝区先到时打，不为它放过眼前的蓝区。"""
+        early, t = model(yellow=(610.0, 618.0))                  # 黄区在蓝区左边，游标先到它
+        plain = pick(early, t)
+        self.assertEqual((plain.zone, plain.why, plain.miss_yellow), ("blue", "only_blue", "no_margin"))
+        bold = pick(early, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((bold.zone, bold.why, bold.squeezed, bold.tier), ("yellow", "yellow_first", True, "narrow"))
+        self.assertAlmostEqual(bold.x, 613.5, delta=1.0)
+        self.assertLess(bold.t, bold.t_blue)
+        shaky = pick(early, t, limits=Limits(squeeze_yellow=0.5), spread=0.06)   # 抖动大，半宽够不上：照旧只打蓝区
+        self.assertEqual((shaky.zone, shaky.squeezed), ("blue", False))
+        late, t = model(yellow=(790.0, 798.0))                   # 黄区在蓝区右边，蓝区先到
+        out = pick(late, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((out.zone, out.why, out.squeezed), ("blue", "not_worth", True))
+        self.assertIsNotNone(out.t_yellow)                       # 留痕里看得出：黄区够得着，是没为它等
+        wide, t = model(yellow=(600.0, 632.0))                   # 留得出余量的黄区照旧，不算硬点
+        out = pick(wide, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((out.squeezed, out.tier), (False, "wide"))
+
+    def test_narrow_yellow_that_comes_later_can_be_waited_for(self):
+        """squeeze_wait：落点够准的端，瞄正中的黄区比蓝区晚到时也按 k 个回合周期算值不值得等，和宽档一样。"""
+        late, t = model(yellow=(790.0, 798.0))                   # 黄区在蓝区右边，蓝区先到
+        self.assertEqual(pick(late, t, limits=Limits(squeeze_yellow=0.5)).zone, "blue")      # 默认不等
+        late.cfg = {**late.cfg, "squeeze_wait": True}
+        out = pick(late, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((out.zone, out.why, out.squeezed, out.tier), ("yellow", "worth", True, "narrow"))
+        self.assertAlmostEqual(out.x, 793.5, delta=1.0)
+        far = pick(late, t, limits=Limits(squeeze_yellow=0.5), cycle=0.1)    # 晚得超过 k 个回合周期：照旧打蓝区
+        self.assertEqual((far.zone, far.why), ("blue", "not_worth"))
+
+    def test_yellow_falls_into_one_of_three_tiers(self):
+        """用户 12-10 夜：按黄区宽窄定三档、各用各的参数，冒险的打法封在窄的两档里。宽窄是拿半宽和预计偏差比。"""
+        rnd, t = model(yellow=(610.0, 618.0))                    # 8 px，孤立在蓝区左边；预计偏差约 4.9 px，半宽是它的 0.8 倍
+        tiers = {name: pick(rnd, t, limits=limits).tier for name, limits in (
+            ("都不开", Limits()),
+            ("窄档够得上", Limits(squeeze_yellow=0.6, squeeze_thin=0.3)),
+            ("窄档够不上、细档够得上", Limits(squeeze_yellow=0.9, squeeze_thin=0.5)),
+            ("两档都够不上", Limits(squeeze_yellow=0.95, squeeze_thin=0.9)),
+            ("只开细档", Limits(squeeze_thin=0.5)))}
+        self.assertEqual(tiers, {"都不开": None, "窄档够得上": "narrow", "窄档够不上、细档够得上": "thin", "两档都够不上": None, "只开细档": "thin"})
+        inside, t = model(yellow=(690.0, 698.0))                 # 在蓝区里面的黄区：两头偏出去都是 HIT，不分档
+        out = pick(inside, t, limits=Limits(squeeze_yellow=0.6, squeeze_thin=0.3))
+        self.assertEqual((out.zone, out.backed, out.squeezed, out.tier), ("yellow", True, False, None))
+
+    def test_ink_over_a_zone_does_not_forbid_the_tap(self):
+        """墨只挡视线、不挡点击（用户 12-10）：墨不进禁点区；黄区看清过之后被墨盖住，照样瞄它。"""
+        from fishing.fishing_operator import Ink
+        limits = Limits()
+        Ink().rule([(760, 810)], limits)
+        self.assertEqual(limits.blocked, [])
+        rnd, t = model()                                         # 黄区 770–802 看清过
+        for i in range(1, 4):                                    # 之后墨团盖住黄区那一带：黄区、游标都读不到
+            hidden = View(ring=True, units={"ink": [(750, 830)]})
+            hidden.blue, hidden.blue_clear = (640.0, 760.0 - 40.0 * (t + 0.02 * i)), (True, False)
+            rnd.add(hidden, t + 0.02 * i)
+        out = pick(rnd, t + 0.06, limits=limits)
+        self.assertIsNotNone(out.t_yellow)
+        self.assertAlmostEqual(rnd.yellow[0], 770.0)
+
+    def test_nothing_reachable_means_no_tap(self):
+        out = pick(*model(blue=(640.0, 650.0), rates=(0.0, 0.0), yellow=(700.0, 708.0)))
+        self.assertIsNone(out.zone)
+        self.assertEqual((out.miss_blue, out.miss_yellow), ("no_margin", "no_margin"))
+
+    def test_cursor_cannot_get_there_in_time(self):
+        out = pick(*model(blue=(640.0, 700.0), rates=(40.0, 40.0), yellow=(300.0, 320.0), frames=7))
+        self.assertEqual(out.miss_yellow, "no_reach")
+
+    def test_blocked_span_is_never_aimed_at(self):
+        out = pick(*model(), limits=Limits(blocked=[(630, 800)]))
+        self.assertIsNone(out.zone)
+        self.assertEqual((out.miss_blue, out.miss_yellow), ("blocked", "blocked"))
+        out = pick(*model(), limits=Limits(blocked=[(630, 700)]))
+        self.assertGreaterEqual(out.x, 700 + min(out.margin_blue or 99, out.margin_yellow or 99) - 1)
+
+    def test_unit_can_force_k(self):
+        out = pick(*model(), limits=Limits(k=0.0))              # 牙口在场：哪个先到打哪个
+        self.assertEqual((out.zone, out.k), ("blue", 0.0))
+
+    def test_touching_yellow_counts_as_part_of_blue(self):
+        out = pick(*model(rates=(0.0, 0.0), yellow=(760.0, 790.0)))
+        self.assertAlmostEqual(out.width_blue, 150, delta=3)
+        apart = pick(*model(rates=(0.0, 0.0), yellow=(775.0, 800.0)))
+        self.assertAlmostEqual(apart.width_blue, 120, delta=3)
+
+    def test_narrow_yellow_inside_blue_is_aimed_at_its_middle(self):
+        """12-09 夜用户：「蓝区黄区离游标都很近，但点了蓝区」。黄区窄得留不出余量，但它两头外面都是蓝区，偏出去也只是 HIT、不会点空。"""
+        rnd, now = model(blue=(600.0, 760.0), rates=(40.0, 40.0), yellow=(660.0, 674.0))
+        out = pick(rnd, now)
+        self.assertEqual((out.zone, out.backed), ("yellow", True))
+        self.assertAlmostEqual(out.x, 667.0, delta=2.0)
+        self.assertIn(out.why, ("worth", "yellow_first"))
+
+    def test_edge_under_the_yellow_is_placed_by_this_fish_start_width(self):
+        """同一条鱼每回合蓝区起始一样宽（安卓实测 188／204／220 三档）。右边从回合开头就钻在黄区底下、一直没看清：
+        拿起始宽度和左边倒推中点，就知道它真实在哪、会不会从黄区另一头钻出来。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        carry.widths, carry.speed, carry.speeds = [180.0], 200.0, [200.0, 200.0]
+        rnd, t = model(x0=DEFAULTS["turn"][0] + 2.0, blue=(600.0, 700.0), rates=(40.0, 0.0), yellow=(702.0, 790.0),
+                       clear=(True, False), carry=carry)
+        self.assertIsNone(rnd.mid)                              # 两条边没同时看清过
+        self.assertAlmostEqual(rnd.middle(), 690.0, delta=2.0)  # 600 + 180 / 2
+        left, right = rnd.edges_at(np.array([t]))
+        self.assertAlmostEqual(float(left[0]), 600 + 40 * t, delta=2.0)
+        self.assertAlmostEqual(float(right[0]), 780 - 40 * t, delta=3.0)
+        carry.widths = []                                       # 这条鱼还没量到过起始宽度：只好按读到的样子推
+        self.assertIsNone(rnd.middle())
+
+    def test_narrow_yellow_on_its_own_still_needs_both_margins(self):
+        rnd, now = model(blue=(600.0, 680.0), rates=(40.0, 40.0), yellow=(720.0, 734.0))     # 和蓝区隔着 40 px
+        out = pick(rnd, now)
+        self.assertEqual((out.zone, out.miss_yellow, out.backed), ("blue", "no_margin", False))
+
+    def test_yellow_can_have_its_own_smaller_margin(self):
+        """用户 12-09、12-10 三次提「能打黄区没打」：黄区窄，按蓝区的倍数常留不出。黄区的倍数可以单独写小一点。"""
+        rnd, now = model(blue=(600.0, 680.0), rates=(40.0, 40.0), yellow=(720.0, 736.0))     # 16 px 的黄区，单独在蓝区外面
+        plain = pick(rnd, now)
+        self.assertEqual((plain.zone, plain.miss_yellow), ("blue", "no_margin"))
+        bold = pick(rnd, now, limits=Limits(margin_yellow=1.0))
+        self.assertEqual((bold.zone, bold.margin_y, bold.margin_x), ("yellow", 1.0, DEFAULTS["margin"]))
+        self.assertAlmostEqual(bold.x, 728.0, delta=4.0)
+        self.assertLessEqual(bold.margin_yellow, 8.0)
+        locked = pick(rnd, now, limits=Limits(blue=False, margin=1.0, margin_yellow=0.5))   # 单元临时改了倍数的，跟单元的
+        self.assertEqual(locked.margin_y, 1.0)
+
+    def test_margin_follows_jitter(self):
+        calm, shaky = pick(*model()), pick(*model(), spread=0.08)
+        self.assertGreater(shaky.margin_blue, 2 * calm.margin_blue)
+        self.assertEqual((shaky.zone, shaky.miss_yellow), ("blue", "no_margin"))
+
+    def test_round_lasts_until_the_true_width_is_gone(self):
+        rnd, now = model(blue=(600.0, 760.0), rates=(40.0, 40.0), yellow=(660.0, 700.0))
+        self.assertAlmostEqual(pick(rnd, now).left, (160 - 80 * now) / 80 + 0.1, delta=0.03)
+
+    def test_no_model_no_tap(self):
+        out = pick(*model(frames=1))                            # 只有一帧、又没有可沿用的速度
+        self.assertEqual((out.zone, out.why), (None, "no_model"))
+
+
+class Model(unittest.TestCase):
+    def test_speed_is_measured_in_this_round(self):
+        rnd, _ = model(speed=231.0)
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 231.0, delta=1.0)
+
+    def test_single_frame_borrows_the_last_speed(self):
+        carry = Carry(dict(DEFAULTS))
+        first, _ = model(speed=186.0, carry=carry)
+        carry.keep(first)
+        rnd, now = model(frames=1, carry=carry)
+        self.assertFalse(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 186.0, delta=1.0)
+        self.assertGreater(rnd.speed()[1], first.speed()[1])    # 沿用的没有现量的准
+        self.assertAlmostEqual(float(rnd.where(now + 0.5)), 520 + 93, delta=2)
+
+    def test_only_recent_frames_count(self):
+        rnd, now = model(frames=12)
+        self.assertGreaterEqual(rnd.cur[0][0], now - DEFAULTS["fit_window"] - 1e-9)
+        self.assertLessEqual(len(rnd.cur), DEFAULTS["fit_frames"])
+
+    def test_speed_change_is_picked_up_in_two_frames(self):
+        rnd, t = model(speed=200.0)
+        x = 580.0
+        for _ in range(3):                                      # 突然加速到 320
+            t, x = t + 0.1, x + 32.0
+            rnd.add(View(ring=True, cursor=x), t)
+        self.assertFalse(rnd.lost)
+        self.assertAlmostEqual(rnd.speed()[0], 320.0, delta=5.0)
+        self.assertAlmostEqual(float(rnd.where(t + 0.2)), x + 64, delta=4)
+
+    def test_turns_around_at_the_ends(self):
+        rnd, t = model(x0=700.0, speed=200.0, blue=None, yellow=None, frames=5)   # 最后在 780，再走 41 到头
+        self.assertAlmostEqual(float(rnd.where(t + 0.4)), 821 - (80 - 41), delta=2)
+
+    def test_still_cursor(self):
+        rnd, t = model()
+        self.assertIsNone(rnd.add(View(ring=True, cursor=600.0), t + 0.1))
+        self.assertEqual(rnd.add(View(ring=True, cursor=600.0), t + 0.2), "still")
+
+    def test_repeated_frame_is_not_a_stop(self):
+        rnd, t = model()                                        # 取帧比游戏出画面快：同一帧画面被取到两次
+        self.assertIsNone(rnd.add(View(ring=True, cursor=586.0), t + 0.03))
+        frames = len(rnd.cur)
+        self.assertIsNone(rnd.add(View(ring=True, cursor=586.0), t + 0.06))
+        self.assertEqual(len(rnd.cur), frames)                  # 重复的那帧不拿来量
+        self.assertIsNone(rnd.add(View(ring=True, cursor=598.0), t + 0.09))
+
+    def test_edge_that_slid_under_yellow_keeps_moving(self):
+        rnd, t = model(blue=(600.0, 760.0), rates=(40.0, 40.0), yellow=(700.0, 730.0), frames=5)
+        for _ in range(3):                                      # 右边钻到黄区底下：读数停在黄区边上，标成看不清
+            t += 0.1
+            rnd.add(View(ring=True, cursor=560 + 200 * t, blue=(600 + 40 * t, 700.0), blue_clear=(True, False),
+                         yellow=(700.0, 730.0), yellow_clear=True), t)
+        left, right = rnd.edges_at(np.array([t]))
+        self.assertAlmostEqual(float(right[0]), 760 - 40 * t, delta=3)
+        self.assertAlmostEqual(float(left[0]), 600 + 40 * t, delta=3)
+
+    def test_blue_shrinks_about_a_fixed_middle(self):
+        """蓝区绕着不动的中点两边同速收（12-09 夜三轮留痕核的）。一条边被旋涡盖住、读数跟着游标跑也不要紧。"""
+        rnd, t = model(blue=(600.0, 760.0), rates=(40.0, 40.0), frames=3)           # 头几帧两条边都看得清：中点 680
+        self.assertAlmostEqual(rnd.mid, 680.0, delta=0.5)
+        for _ in range(8):
+            t += 0.1
+            rnd.add(View(ring=True, cursor=560 + 200 * t, blue=(600 + 150 * t, 760 - 40 * t), blue_clear=(False, True),
+                         yellow=(770.0, 802.0), yellow_clear=True), t)
+        left, right = rnd.edges_at(np.array([t]))
+        self.assertAlmostEqual(float(right[0]), 760 - 40 * t, delta=2)
+        self.assertAlmostEqual(float(left[0]), 600 + 40 * t, delta=2)
+        self.assertAlmostEqual(rnd.rate(), 40.0, delta=2)
+        self.assertAlmostEqual(rnd.mid, 680.0, delta=0.5)
+
+    def test_edge_not_seen_since_the_lock_is_the_mirror_of_the_other(self):
+        """中点是锁定之前定的。锁完蓝区回来，右边钻在黄区底下看不清：拿左边加中点定出右边（用户 12-09 夜提的办法）。"""
+        cfg = dict(DEFAULTS)
+        rnd = Round(cfg, Carry(cfg), Delay(cfg))
+        for i in range(4):
+            t = 0.1 * i
+            rnd.add(View(ring=True, cursor=520 + 200 * t, blue=(600 + 40 * t, 760 - 40 * t), blue_clear=(True, True)), t)
+        for i in range(4, 14):                                  # 锁住一秒：蓝区读不到，也不收
+            rnd.add(View(ring=True), 0.1 * i)
+        for i in range(14, 18):
+            t = 0.1 * i
+            rnd.add(View(ring=True, blue=(612 + 40 * (t - 1.4), 700.0), blue_clear=(True, False)), t)
+        left, right = rnd.edges_at(np.array([t]))
+        self.assertAlmostEqual(float(left[0]), 612 + 40 * (t - 1.4), delta=2)
+        self.assertAlmostEqual(float(left[0] + right[0]) / 2.0, 680.0, delta=2)
+
+    def test_cursor_resting_in_place(self):
+        rnd, t = model(frames=6)                                # 200 px/s，最后在 620
+        moving = View(ring=True, cursor=640.0)
+        rnd.add(moving, t + 0.1)
+        self.assertEqual(rnd.rested(moving, t + 0.1), 0.0)
+        for i in range(2, 5):
+            stopped = View(ring=True, cursor=640.0)
+            rnd.add(stopped, t + 0.1 * i)
+        self.assertAlmostEqual(rnd.rested(stopped, t + 0.4), 0.3, delta=0.01)
+        self.assertEqual(rnd.rested(View(ring=True, cursor=655.0), t + 0.5), 0.0)       # 挪了窝
+        self.assertEqual(rnd.rested(View(ring=True), t + 0.5), 0.0)                      # 读不到
+        rough = View(ring=True, cursor=642.5, coarse=True)                               # 估出来的位置，差两三个像素也算没动
+        self.assertGreater(rnd.rested(rough, t + 0.5), 0.3)
+
+    def test_unmeasured_edge_is_assumed_to_shrink(self):
+        rnd, t = model(rates=(40.0, 0.0), clear=(True, False))  # 右边一直看不清：按见过的最快速度往里收
+        left, right = rnd.edges_at(np.array([t + 1.0]))
+        self.assertAlmostEqual(float(right[0]), 760 - 40, delta=4)
+
+    def test_new_round_is_noticed_without_text(self):
+        rnd, t = model()
+        moved = View(ring=True, cursor=515.0, blue=(560.0, 700.0), blue_clear=(True, True), yellow=(700.0, 720.0),
+                     yellow_clear=True)
+        self.assertTrue(rnd.changed(moved))
+        same = View(ring=True, cursor=600.0, blue=(640.0, 756.0), blue_clear=(True, True), yellow=(770.0, 802.0),
+                    yellow_clear=True)
+        self.assertFalse(rnd.changed(same))
+
+    def fast_round(self, speed=285.0, x0=700.0, frames=30, dt=0.019, **more):
+        """取帧快的端（一帧 19 毫秒）上的一个回合，上一回合留了速度。返回 (回合, 最后一帧的时刻)。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        carry.speed, carry.speeds = speed, [speed, speed]
+        return model(x0=x0, speed=speed, frames=frames, dt=dt, carry=carry, **more)
+
+    def test_cursor_hidden_for_a_while_then_seen_near_the_start_is_not_a_jump(self):
+        """12-09 晚：游标往左走进牙口、被挡了 0.36 秒，从牙口左边出来时已经在出发点附近——它是走过去的，不是跳回去的。"""
+        rnd, t = self.fast_round(speed=285.0, x0=560.0, frames=10)       # 最后看见它在离左端 98 px 处
+        zones = dict(blue=(640.0, 760.0), blue_clear=(True, True), yellow=(770.0, 802.0), yellow_clear=True)
+        near_start = View(ring=True, cursor=rnd.lo + 20.0, **zones)
+        rnd.seen = 98.0                                                   # 往左走时最后一次看见的位置
+        self.assertTrue(rnd.changed(near_start, t + 0.019))               # 下一帧就到了出发点：真的跳回去了
+        self.assertFalse(rnd.changed(near_start, t + 0.36))               # 隔了 0.36 秒：285 px/s 走得到
+        self.assertTrue(rnd.changed(near_start))                          # 不给时刻就照老样子比
+
+    def test_speed_change_is_picked_up_when_frames_come_fast(self):
+        """中途变速（龙卷）：一帧才 19 毫秒时，丢掉旧帧后头两帧拟合不出速度——不能因此一直抱着旧速度不放。"""
+        rnd, t = self.fast_round(speed=250.0, x0=520.0, frames=20)
+        x = 520.0 + 250.0 * t
+        for i in range(1, 13):
+            x += 500.0 * 0.019
+            rnd.add(View(ring=True, cursor=x), t + 0.019 * i)
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 500.0, delta=40.0)
+
+    def test_round_reopened_while_the_cursor_goes_left(self):
+        """回合是半路被重开的、游标正往左走：头两帧就看得出方向，接着量，过了左端折返也跟得上。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        carry.speed, carry.speeds = 285.0, [537.0, 285.0]                  # 前一个回合是龙卷：沿用的速度不敢信，对不上也不敢说
+        rnd = Round(cfg, carry, Delay(cfg))
+        lo, x, t, heading = rnd.lo, rnd.lo + 28.0, 0.0, -1
+        for i in range(30):
+            rnd.add(View(ring=True, cursor=x), t)
+            t += 0.019
+            x += heading * 285.0 * 0.019
+            if x < lo:
+                x, heading = 2 * lo - x, 1
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 285.0, delta=25.0)
+        self.assertAlmostEqual(float(rnd.where(t)), x, delta=6.0)
+
+    def test_looser_margin_reaches_a_narrow_yellow(self):
+        rnd, t = model(blue=None, yellow=(770.0, 790.0), frames=6)                     # 锁定：只剩 20 px 的黄区
+        normal = rnd.choose(t, 0.1, 0.03, Limits(blue=False), 1.0, 1.0)
+        loose = rnd.choose(t, 0.1, 0.03, Limits(blue=False, margin=1.0), 1.0, 1.0)
+        self.assertEqual((normal.zone, normal.miss_yellow, normal.margin_x), (None, "no_margin", DEFAULTS["margin"]))
+        self.assertEqual((loose.zone, loose.margin_x), ("yellow", 1.0))
+        self.assertLess(loose.margin_yellow, 10.0)
+
+    def test_yellow_half_under_ink_is_filled_to_this_fish_width(self):
+        """盖着不等于点不到：同一条鱼黄区一样宽（实测差不到 1 px），露出一头就能把整个黄区补出来。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        first = Round(cfg, carry, Delay(cfg))
+        first.add(View(ring=True, cursor=520.0, yellow=(600, 630), yellow_clear=True, yellow_edges=(True, True)), 0.0)
+        self.assertEqual(carry.yellow0(), 30.0)                  # 前一个回合完整看到过：30 px
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.add(View(ring=True, cursor=520.0, yellow=(760, 774), yellow_edges=(True, False)), 1.0)   # 右半截在墨下
+        self.assertEqual((rnd.yellow, rnd.yellow_filled, rnd.yellow_sure), ((760, 790.0), True, False))
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.add(View(ring=True, cursor=520.0, yellow=(776, 790), yellow_edges=(False, True)), 1.0)   # 左半截在墨下
+        self.assertEqual((rnd.yellow, rnd.yellow_filled), ((760.0, 790), True))
+        rnd.add(View(ring=True, cursor=530.0, yellow=(761, 790), yellow_clear=True, yellow_edges=(True, True)), 1.05)
+        self.assertEqual((rnd.yellow, rnd.yellow_filled, rnd.yellow_sure), ((761, 790), False, True))   # 看清了就用看清的
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.add(View(ring=True, cursor=520.0, yellow=(760, 774), yellow_edges=(False, False)), 2.0)  # 两头都看不清：不猜
+        self.assertEqual((rnd.yellow, rnd.yellow_filled), ((760, 774), False))
+        fresh = Round(cfg, Carry(cfg), Delay(cfg))
+        fresh.add(View(ring=True, cursor=520.0, yellow=(760, 774), yellow_edges=(True, False)), 0.0)  # 这条鱼的宽度还不知道
+        self.assertEqual((fresh.yellow, fresh.yellow_filled), ((760, 774), False))
+
+    def test_yellow_steps_down_a_tier_after_misses_in_a_row(self):
+        """连着点空就降档（用户 12-10 夜）：先撤最冒险的那一样，细 → 窄 → 黄区单独的倍数；打中一次黄区就重新数。"""
+        def risks(op):
+            limits = Limits()
+            op.yellow_risks(limits)
+            return limits.squeeze_thin, limits.squeeze_yellow, limits.margin_yellow
+
+        op = Operator({"yellow_thin": 0.4, "yellow_squeeze": 0.6, "margin_yellow": 1.2})
+        self.assertEqual(risks(op), (0.4, 0.6, 1.2))
+        op.yellow_result(False)
+        op.yellow_result(True)                                   # 点空一次又打中：不算连着
+        op.yellow_result(False)
+        self.assertEqual((op.yellow_drop, risks(op)), (0, (0.4, 0.6, 1.2)))
+        op.yellow_result(False)                                  # 连着两次
+        self.assertEqual((op.yellow_drop, risks(op)), (1, (None, 0.6, 1.2)))
+        op.yellow_result(False)
+        op.yellow_result(False)
+        self.assertEqual(risks(op), (None, None, 1.2))
+        op.yellow_result(False)
+        op.yellow_result(False)
+        self.assertEqual(risks(op), (None, None, None))
+        plain = Operator({"yellow_squeeze": 0.6, "margin_yellow": 1.2})    # 没开细档：头一次降档撤的就是窄档
+        plain.yellow_result(False)
+        plain.yellow_result(False)
+        self.assertEqual(risks(plain), (None, None, 1.2))
+
+    def test_squeeze_goes_away_with_the_loosening(self):
+        op = Operator()
+        limits = Limits(margin=1.0, squeeze=0.5)
+        self.assertTrue(op.loosened(limits, 0.1))
+        self.assertEqual(limits.squeeze, 0.5)
+        op.loose_misses = DEFAULTS["loose_misses"]
+        self.assertFalse(op.loosened(limits, 0.5))
+        self.assertEqual((limits.margin, limits.squeeze), (None, None))                # 落空够多次：一并收回
+
+    def test_loosening_is_taken_back_after_enough_misses(self):
+        op = Operator()
+        self.assertFalse(op.loosened(Limits(), 0.0))                                   # 没有单元放宽
+        self.assertTrue(op.loosened(Limits(margin=1.0), 0.1))
+        op.loose_misses = DEFAULTS["loose_misses"]                                     # 这一段里已经落空两次
+        limits = Limits(margin=1.0)
+        self.assertFalse(op.loosened(limits, 0.5))
+        self.assertIsNone(limits.margin)                                               # 恢复平时的倍数
+        self.assertTrue(op.loosened(Limits(margin=1.0), 2.0))                          # 隔了 1 秒以上：新的一段，重新数
+        self.assertEqual(op.loose_misses, 0)
+
+    def test_pause_ends_only_when_the_round_really_restarted(self):
+        """12-09 两次：停着的游标被读偏（一次差 11 px，一次把光柱当成游标），停顿被当成结束、按旧回合出了手。"""
+        rnd, t = model(frames=6)
+        zones = dict(blue=(640.0, 748.0), blue_clear=(True, True), yellow=(770.0, 802.0), yellow_clear=True)
+        stop = 707.0
+        self.assertFalse(rnd.restarted(View(ring=True, cursor=696.0, **zones), stop))
+        self.assertFalse(rnd.restarted(View(ring=True, cursor=574.0, **zones), stop))
+        self.assertFalse(rnd.restarted(View(ring=True, cursor=None, **zones), stop))
+        self.assertFalse(rnd.restarted(View(ring=True, cursor=707.0, **zones), stop))
+        self.assertTrue(rnd.restarted(View(ring=True, cursor=rnd.lo + 8.0, **zones), stop))       # 游标回到了出发点
+        self.assertTrue(rnd.restarted(View(ring=True, cursor=707.0, **dict(zones, yellow=(560.0, 592.0))), stop))   # 色区换了位置
+        near_start = rnd.lo + 40.0                                                                 # 停在出发点附近的那种
+        self.assertTrue(rnd.restarted(View(ring=True, cursor=rnd.lo + 6.0, **zones), near_start))
+        self.assertFalse(rnd.restarted(View(ring=True, cursor=near_start - 3.0, **zones), near_start))
+
+    def test_cursor_frozen_on_the_left_is_not_a_new_round(self):
+        rnd, t = model(x0=500.0, frames=4)                      # 游标走到 560 时被点中、停住；模型还在往前推
+        for i in range(1, 8):
+            frozen = View(ring=True, cursor=560.0, blue=(640.0, 748.0), blue_clear=(True, True), yellow=(770.0, 802.0),
+                          yellow_clear=True)
+            self.assertFalse(rnd.changed(frozen), i)
+            self.assertFalse(rnd.changed(frozen, cursor=False), i)
+        back = View(ring=True, cursor=486.0)                    # 真的跳回出发点才算
+        self.assertTrue(rnd.changed(back))
+        self.assertFalse(rnd.changed(back, cursor=False))
+
+    def test_speed_from_frames_too_close_together_is_not_trusted(self):
+        """12-10 龙卷那条鱼：丢了旧帧之后，三帧估出来的位置（隔 25 毫秒）量出 153、12.8 px/s，模型以为游标停在黄区里，出手点在了灰块上。
+        拟合自己估的误差比速度的一半还大，就不算量到，接着用手上的值。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        carry.speed, carry.speeds = 280.0, [280.0]
+        rnd = Round(cfg, carry, Delay(cfg))
+        for i, x in enumerate((580.0, 584.0, 586.0)):            # 三帧挤在 50 毫秒里，位置又不准：斜率只有 60
+            rnd.add(View(ring=True, cursor=x), 0.025 * i)
+        self.assertFalse(rnd.measured)
+        self.assertEqual(rnd.speed()[0], 280.0)                  # 沿用上一回合的
+        for i in range(3, 9):                                    # 帧多了、跨的时间够了，就量出来了
+            rnd.add(View(ring=True, cursor=580.0 + 280.0 * 0.025 * i), 0.025 * i)
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 280.0, delta=40.0)
+        first = Round(cfg, Carry(cfg), Delay(cfg))               # 任务头一个回合没有可沿用的：再粗也只能先用它
+        first.add(View(ring=True, cursor=520.0), 0.0)
+        first.add(View(ring=True, cursor=526.0), 0.04)
+        self.assertTrue(first.measured)
+
+    def test_units_forget_their_state_for_a_new_fish(self):
+        """上一条鱼在锁定里结束：锁定单元记着「锁过」，不清的话下一条鱼开头几帧还报锁定（12-10 140331）。"""
+        from fishing.fishing_operator import Lock
+        op = Operator()
+        lock = next(u for u in op.units if isinstance(u, Lock))
+        lock.on = True
+        game = sim.Game(np.random.default_rng(1), hp=1)
+        op.play(sim.SimIO(game, np.random.default_rng(2), **PROFILES["fast"]))
+        self.assertFalse(lock.on)
+
+    def test_one_stray_frame_is_not_a_speed_change(self):
+        rnd, t = model(frames=6)                                # 200 px/s，最后在 620
+        self.assertIsNone(rnd.add(View(ring=True, cursor=620.0 + 20 + 18), t + 0.1))    # 这一帧偏了 18 px
+        for i in range(2, 5):
+            rnd.add(View(ring=True, cursor=620.0 + 20 * i), t + 0.1 * i)                 # 之后又回到线上
+        self.assertAlmostEqual(rnd.speed()[0], 200.0, delta=6.0)
+        self.assertGreaterEqual(len(rnd.cur), 4)
+
+    def test_delay_start_value(self):
+        self.assertAlmostEqual(Delay(dict(DEFAULTS, delay_start=0.12)).value(), 0.12)
+        guess = Delay(dict(DEFAULTS))
+        self.assertAlmostEqual(guess.value(), 0.5 * guess.grab + DEFAULTS["tap_lag"])
+        guess.add(0.2)
+        self.assertAlmostEqual(guess.value(), 0.2)
+
+
+NEEDS_ROUNDS = unittest.skipUnless(sim.REAL_ROUNDS, "整局测试要录像里的真实回合：用 MFABD2_FISHING_ROUNDS 指到那份 JSON")
+
+
+@NEEDS_ROUNDS
+class WholeFish(unittest.TestCase):
+    """门槛比 tools/fishing_sim_report.py 跑 200 条的实际成绩低一截，留给改动后的波动。"""
+
+    def check(self, profile, caught, bad, unseen=0.05, count=60, **more):
+        total = play_many(profile, count, seed=20261207, **more)
+        self.assertEqual(set(total["results"]), {"ended"})
+        self.assertEqual(total["early"], 0, "判定条还在就报了结束")
+        self.assertGreaterEqual(total["caught"] / count, caught)
+        self.assertLessEqual(total["bad"] / max(1, total["taps"]), bad)
+        self.assertLessEqual(total["no_text"] / max(1, total["taps"]), unseen)
+        return total
+
+    def test_fast(self):
+        total = self.check("fast", 0.97, 0.05, unseen=0.08)
+        self.assertGreater(total["crit"], 0.2 * (total["hit"] + total["crit"]))    # 抖动小，黄区够得着
+
+    def test_pc_aug(self):
+        self.check("pc_aug", 0.93, 0.05)
+
+    def test_frame_age_jitter(self):
+        self.check("pc_jitter", 0.65, 0.06, unseen=0.12)
+
+    def test_slow(self):
+        self.check("slow", 0.15, 0.1, unseen=0.25)              # 抖动大：余量常留不出，少点、不乱点
+
+    def test_keeps_tapping_after_a_bad_spell(self):
+        op = Operator()
+        op.delay.samples = [0.1, 0.5, 0.2, 0.6, 0.3]            # 一串乱掉的 delay 实测：抖动估得极大，余量留不出
+        rng = np.random.default_rng(11)
+        taps = 0
+        for _ in range(6):
+            game = sim.Game(rng, t_bar=1.0, hp=4)
+            io = sim.SimIO(game, rng, **PROFILES["pc_aug"])
+            taps += op.play(io)["taps"]
+        self.assertGreater(taps, 6)                             # 空转几个回合后退回冷启动，重新量，不会一直不点
+        self.assertLess(op.delay.spread(), 0.08)
+
+    def test_made_up_rounds(self):
+        self.check("pc_aug", 0.75, 0.08, rounds=None)           # 自己随机摆的色区，含赶不到的回合
+
+    def test_ink(self):
+        self.check("pc_aug", 0.8, 0.08, ink=True)
+
+    def test_lock(self):
+        total = self.check("pc_aug", 0.5, 0.3, lock=True)        # 锁定在出手后才开始的那几击会落在灰区上
+        self.assertIn("skill", total["samples"])
+        blocked = [line for line in total["lines"] if line["k"] == "res" and line["text"] == "block"]
+        self.assertTrue(blocked)                                 # 那几击游戏出的是 BLOCK：记成 block，不算打错
+        self.assertTrue(all(line["verdict"] is None and line["zone"] == "blue" for line in blocked))
+
+    def test_lock_with_a_narrow_yellow(self):
+        """锁定时只剩 7–8 px 的黄区（安卓第三章的墨迹＋锁定鱼）：改瞄正中能打到；关掉的话锁定里多半一下不点。"""
+        game = dict(lock=True, rounds=None, yellow=(7.0, 8.5))
+        off = play_many("adb", 40, seed=20261210, cfg={"lock_squeeze": None}, **game)
+        on = play_many("adb", 40, seed=20261210, **game)
+        squeezed = [line for line in on["lines"] if line["k"] == "pick" and line.get("squeezed") and line["then"] == "tap"]
+        self.assertFalse([line for line in off["lines"] if line["k"] == "pick" and line.get("squeezed")])
+        self.assertGreaterEqual(len(squeezed), 10)
+        self.assertEqual(set(on["results"]), {"ended"})
+        self.assertGreater(on["crit"], off["crit"])
+        self.assertLess(on["seconds"], off["seconds"])           # 模拟器里点在灰块上按点空扣 1 秒（比实机严），照样更快
+
+    def test_narrow_yellow_fish_get_more_criticals_with_the_squeeze(self):
+        """整条鱼黄区都只有 7–8 px：开了 yellow_squeeze 打到的黄区更多；瞄黄区点空两次就收回，不会一路点空下去。"""
+        game = dict(rounds=None, yellow=(7.0, 8.5))
+        off = play_many("adb", 40, seed=20261210, **game)
+        on = play_many("adb", 40, seed=20261210, cfg={"yellow_squeeze": 0.6}, **game)
+        self.assertFalse([line for line in off["lines"] if line["k"] == "pick" and line.get("squeezed")])
+        taps = [line for line in on["lines"] if line["k"] == "pick" and line.get("squeezed") and line["zone"] == "yellow" and line["then"] == "tap"]
+        self.assertGreaterEqual(len(taps), 10)
+        self.assertEqual(set(on["results"]), {"ended"})
+        self.assertGreater(on["crit"], off["crit"])
+        self.assertGreaterEqual(on["caught"], off["caught"] - 1)
+        ends = [line for line in on["lines"] if line["k"] == "end"]
+        self.assertTrue(any(line["ytier"] == "narrow" and line["squeezed"] for line in ends))   # 每条鱼的结束行里记着黄区用到哪一档
+        self.assertTrue(all(line["squeezed_ok"] <= line["squeezed"] and line["ydrop"] <= 3 for line in ends))
+        self.assertTrue(all(line["tier"] == "narrow" for line in taps))
+
+    def test_teeth(self):
+        total = self.check("pc_aug", 0.85, 0.08, teeth=True)
+        void = sum(what == "void" for log in total["logs"] for _, what in log)
+        self.assertLessEqual(void, 0.03 * total["taps"])        # 点在牙口上的只该是出手后牙口才冒出来的那几击
+        forced = [line for line in total["lines"] if line["k"] == "pick" and line["blocked"]]
+        self.assertTrue(forced)
+        self.assertEqual({line["k_cycles"] for line in forced}, {0.0})
+
+    def test_unknown_span_is_avoided(self):
+        total = self.check("pc_aug", 0.25, 0.1, odd=(640.0, 700.0))
+        for line in total["lines"]:
+            if line["k"] == "tap":
+                self.assertFalse(636 <= line["x"] <= 704, line)
+
+    def test_ring_hidden_for_a_frame_is_not_the_end(self):
+        self.check("pc_aug", 0.75, 0.1, ring_flash=1.0, rounds=None)
+
+    def test_tornado(self):
+        total = self.check("pc_aug", 0.85, 0.08, tornado=(0.8, 6.0))
+        self.assertIn("skill", total["samples"])
+        self.assertTrue(any(line["k"] == "f" and (line.get("units") or {}).get("tornado") for line in total["lines"]))
+
+    def test_tornado_with_fast_frames(self):
+        self.check("fast", 0.9, 0.08, unseen=0.1, tornado=(0.8, 6.0))
+
+    def test_tornado_that_also_speeds_up(self):
+        self.check("fast", 0.8, 0.12, unseen=0.1, tornado=(1.5, 6.0), speed_change=(1.5, 1.5))
+
+    def test_hit_without_text_is_told_by_the_cursor_stopping(self):
+        """字被挡住（警示牌正好压在上面）：打中了游标会停住，按这个算命中、照样登记停顿。"""
+        for profile, need in (("fast", 0.9), ("pc_aug", 0.8)):
+            total = play_many(profile, 30, seed=12, hide_text=1.0)
+            self.assertEqual(set(total["results"]), {"ended"}, profile)
+            self.assertGreaterEqual(total["caught"] / 30, need, profile)
+            landed = sum(what in ("hit", "crit") for log in total["logs"] for _, what in log)
+            by_stop = sum(line["k"] == "res" and line.get("by") == "stop" for line in total["lines"])
+            # 每条钓上的鱼最后一击打完判定条就消失了，来不及认
+            self.assertGreaterEqual(by_stop, 0.85 * (landed - total["caught"]), profile)
+            self.assertEqual(total["hit"] + total["crit"], by_stop, profile)
+
+    def test_wrong_text_while_the_cursor_rests_is_ignored(self):
+        """12-09 夜：HIT 被警示牌盖住，等它挪开字已在淡出，被认成 FAIL、MISS——那时游标停着，这种字不认。"""
+        for kind in ("fail", "miss"):
+            total = play_many("fast", 20, seed=13, late_text=(kind, 0.2))
+            real = sum(what == kind for log in total["logs"] for _, what in log)
+            self.assertLessEqual(total[kind], real, kind)           # 没有多记出 FAIL、MISS：那一击已经按停住算了打中
+            self.assertGreaterEqual(total["caught"] / 20, 0.9, kind)
+
+    def test_miss_text_is_checked_against_the_cursor(self):
+        """12-10 高负载：结果帧来得晚，HIT 的光晕淡了、读成 MISS。字说 MISS 时多看一帧游标：停着就是打中了。"""
+        for profile in ("fast", "pc_aug"):
+            total = play_many(profile, 20, seed=14, late_text=("miss", 0.0))             # 每次打中都只出「MISS」的字
+            real = sum(what == "miss" for log in total["logs"] for _, what in log)
+            self.assertLessEqual(total["miss"], real + 1, profile)
+            self.assertGreaterEqual(total["caught"] / 20, 0.9, profile)
+            self.assertTrue(any(line["k"] == "f" and line.get("text_wait") == "miss" for line in total["lines"]), profile)
+
+    def test_speed_change_mid_fish(self):
+        self.check("pc_aug", 0.7, 0.12, speed_change=(1.5, 1.5))
+
+    def test_delay_is_learned_from_hits(self):
+        total = play_many("pc_aug", 30, seed=3)
+        self.assertAlmostEqual(total["op"].delay.value(), float(np.median(total["true_delay"])), delta=0.04)
+        self.assertLess(total["op"].delay.spread(), 0.08)
+
+    def test_lost_taps_do_not_hang(self):
+        total = play_many("pc_aug", 5, seed=5, io_args={"lose_tap": 1.0})
+        self.assertEqual(set(total["results"]), {"ended"})
+        self.assertGreaterEqual(total["no_text"], total["taps"] - 5)       # 每条鱼最后一击可能来不及等到期限
+        self.assertIn("no_text", total["samples"])
+
+    def test_unreadable_text_does_not_hang(self):
+        total = play_many("pc_aug", 8, seed=6, text_for=0.0)    # 字一帧都看不到：靠不认字的兜底往下走
+        self.assertEqual(set(total["results"]), {"ended"})
+        self.assertEqual(total["early"], 0)
+        self.assertGreater(total["caught"], 0)
+
+    def test_watch_only_never_taps(self):
+        total = play_many("pc_aug", 3, seed=7, cfg={"watch": True})
+        self.assertEqual((total["taps"], total["caught"]), (0, 0))
+        self.assertEqual(set(total["results"]), {"ended"})
+        self.assertTrue(any(line["k"] == "pick" and line["then"] == "watch" for line in total["lines"]))
+
+    def test_trail_explains_every_choice(self):
+        total = play_many("pc_aug", 6, seed=8)
+        json.dumps(total["lines"])                              # 留痕要能原样写成 JSON
+        picks = [line for line in total["lines"] if line["k"] == "pick"]
+        for key in ("zone", "why", "then", "t_blue", "t_yel", "m_blue", "m_yel", "w_blue", "w_yel", "cycle", "k_cycles",
+                    "miss_blue", "miss_yel", "left", "delay", "spread"):
+            self.assertTrue(all(key in line for line in picks), key)
+        taps = [line for line in total["lines"] if line["k"] == "tap"]
+        results = [line for line in total["lines"] if line["k"] == "res"]
+        self.assertEqual(len(taps), len(results))
+        self.assertTrue(all(line["verdict"] in ("ok", "near", "bad", None) for line in results))
+        frames = [line for line in total["lines"] if line["k"] == "f"]
+        self.assertTrue(all("req" in line and "got" in line and "ring" in line for line in frames))
+
+
+@NEEDS_ROUNDS
+class Endings(unittest.TestCase):
+    def one(self, cfg=None, resumed=False, op=None, hp=50, **io_args):
+        rng = np.random.default_rng(1)
+        game = sim.Game(rng, t_bar=1.0, hp=hp)
+        io = sim.SimIO(game, rng, **PROFILES["pc_aug"], **io_args)
+        return (op or Operator(cfg)).play(io, resumed=resumed), io, game
+
+    def test_bar_gone_after_time_runs_out(self):
+        out, io, game = self.one()
+        self.assertEqual(out["result"], "ended")
+        self.assertEqual(game.result, "lost")
+        self.assertGreaterEqual(io.now(), game.gone)
+
+    def test_stopped(self):
+        out, io, _ = self.one(stop_at=3.0)
+        self.assertEqual(out["result"], "stopped")
+        self.assertLess(io.now(), 3.6)
+
+    def test_blind(self):
+        self.assertEqual(self.one(blind_from=2.0)[0]["result"], "blind")
+
+    def test_lost_frames_are_survivable(self):
+        self.assertEqual(self.one(lose_frame=0.2, hp=3)[0]["result"], "ended")
+
+    def test_no_bar(self):
+        rng = np.random.default_rng(1)
+        game = sim.Game(rng, t_bar=60.0)
+        io = sim.SimIO(game, rng, **PROFILES["pc_aug"])
+        io.t = 0.0                                              # 判定条要到一分钟后才出现
+        out = Operator().play(io)
+        self.assertEqual(out["result"], "no_bar")
+
+    def test_timeout(self):
+        self.assertEqual(self.one(cfg={"max_seconds": 5.0})[0]["result"], "timeout")
+
+    def test_coming_back_is_limited_per_fish(self):
+        op = Operator()
+        self.assertEqual(self.one(op=op, hp=3)[0]["result"], "ended")
+        for _ in range(DEFAULTS["return_limit"]):               # 收场链认到判定条还在，回来两次：照常打
+            self.assertEqual(self.one(op=op, hp=3, resumed=True)[0]["result"], "ended")
+        out, io, _ = self.one(op=op, hp=3, resumed=True)        # 第三次：不进主循环，存样本
+        self.assertEqual((out["result"], out["taps"]), ("gave_up", 0))
+        self.assertEqual(io.samples, ["gave_up"])
+        self.assertEqual(self.one(op=op, hp=3)[0]["result"], "ended")   # 新的一条鱼：次数清零
+
+
+class SpeedBlend(unittest.TestCase):
+    """速度与这条鱼前几个回合的合并（speed_blend）：各按把握加权；差得多（变速）就只信本回合；换了鱼从头攒。"""
+
+    def feed(self, carry, points):
+        cfg = carry.cfg
+        rnd = Round(cfg, carry, Delay(cfg))
+        for t, x in points:
+            rnd.add(View(ring=True, cursor=x), t)
+        return rnd
+
+    def carry(self, blend=True, speeds=(200.0, 200.6, 199.5), **cfg):
+        carry = Carry({**DEFAULTS, "speed_blend": blend, **cfg})
+        carry.speed, carry.noise = speeds[-1], 1.5               # 读数的抖动已经学到了平时的水平
+        carry.fish = [(v, 4.0) for v in speeds]
+        return carry
+
+    # 头三四帧：读数带着两三个像素的出入，单看这几帧量出来是 223 px/s（真的是 200）
+    ROUGH = [(0.00, 520.0), (0.03, 527.5), (0.06, 531.5), (0.09, 540.5)]
+
+    def test_off_by_default_only_this_round_counts(self):
+        self.assertFalse(DEFAULTS["speed_blend"])
+        rnd = self.feed(self.carry(blend=False), self.ROUGH)
+        self.assertGreater(rnd.speed()[0], 215.0)
+
+    def test_rough_measurement_leans_on_earlier_rounds(self):
+        rnd = self.feed(self.carry(), self.ROUGH)
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 200.0, delta=3.0)
+        self.assertGreater(rnd.raw[0], 215.0)                    # 本回合自己量到的照原样留着，留给后面的回合
+        self.assertLess(rnd.speed()[1], rnd.raw[1])              # 合并之后把握比单靠本回合大
+
+    def test_a_long_look_counts_for_more(self):
+        """本回合看得越久，自己量的说话越算数（这条鱼其实是 204，前几回合量的是 200）。"""
+        points = [(0.03 * i, 520.0 + 204.0 * 0.03 * i) for i in range(21)]
+        short = self.feed(self.carry(), points[:4])
+        half = self.feed(self.carry(), points[:12])
+        full = self.feed(self.carry(fit_frames=24), points)
+        self.assertLess(short.speed()[0], 200.5)
+        self.assertGreater(half.speed()[0], short.speed()[0])
+        self.assertGreater(full.speed()[0], 202.0)               # 看满 0.6 秒：本回合量的已经占了大头
+        self.assertTrue(short.blend and half.blend and full.blend)
+
+    def test_a_changed_speed_is_not_pulled_back(self):
+        """技能让游标变速：本回合量的和前几回合差得远，只信本回合；回合结束时前面攒的作废。"""
+        carry = self.carry()
+        points = [(0.03 * i, 520.0 + 300.0 * 0.03 * i) for i in range(12)]
+        self.assertAlmostEqual(self.feed(self.carry(), points[:3]).speed()[0], 300.0, delta=2.0)   # 第三帧就认出来，和不合并时一样快
+        rnd = self.feed(carry, points)
+        self.assertAlmostEqual(rnd.speed()[0], 300.0, delta=2.0)
+        self.assertLess(carry.noise, 2.0)                        # 没把「模型不对」学成读数的抖动
+        carry.keep(rnd)
+        self.assertEqual(len(carry.fish), 1)
+        self.assertAlmostEqual(carry.prior()[0], 300.0, delta=2.0)
+
+    def test_rounds_that_agree_pile_up(self):
+        carry = self.carry()
+        rnd = self.feed(carry, [(0.03 * i, 520.0 + 201.0 * 0.03 * i) for i in range(12)])
+        carry.keep(rnd)
+        self.assertEqual(len(carry.fish), 4)
+        self.assertLess(carry.prior()[1], 4.0)                   # 攒得越多把握越大，但不好于 speed_drift
+        self.assertGreaterEqual(carry.prior()[1], DEFAULTS["speed_drift"])
+
+    def test_speed_change_noticed_inside_a_round_stops_the_blending(self):
+        carry = self.carry()
+        points = [(0.03 * i, 520.0 + 200.0 * 0.03 * i) for i in range(8)]
+        x0, t0 = points[-1][1], points[-1][0]
+        points += [(t0 + 0.03 * i, x0 + 320.0 * 0.03 * i) for i in range(1, 12)]     # 第 8 帧起加速
+        rnd = self.feed(carry, points)
+        self.assertFalse(rnd.blend)
+        self.assertAlmostEqual(rnd.speed()[0], 320.0, delta=6.0)
+
+    def test_a_new_fish_starts_from_scratch(self):
+        rng = np.random.default_rng(5)
+        op = Operator({"speed_blend": True})
+        for i in range(2):
+            op.carry.fish = [(999.0, 1.0)]                       # 上一条鱼留下的
+            game = sim.Game(rng, t_bar=1.0, hp=3)
+            io = sim.SimIO(game, rng, **PROFILES["pc_1212"])
+            self.assertEqual(op.play(io)["result"], "ended")
+            self.assertTrue(op.carry.fish)
+            self.assertTrue(all(v < 400.0 for v, _ in op.carry.fish))
+            lines = [line for line in io.lines if line["k"] == "f" and "vr" in line]
+            self.assertTrue(lines)                               # 留痕里带着本回合自己量到的速度
+
+    def test_whole_fish_land_closer(self):
+        """整局：取帧时刻带着出入的档位上，合并之后各击量到的 delay 贴得更近（落点更准），打法不变差。"""
+        off = play_many("pc_1212", 40, seed=20261213, cfg={"frame_at": 0.5})
+        on = play_many("pc_1212", 40, seed=20261213, cfg={"frame_at": 0.5, "speed_blend": True})
+        self.assertEqual(set(on["results"]), {"ended"})
+        self.assertLessEqual(on["bad"], off["bad"] + 2)
+        self.assertGreaterEqual(on["crit"], 0.9 * off["crit"])
+        self.assertLess(on["op"].delay.spread(), off["op"].delay.spread() + 0.001)
+
+
+class Press(unittest.TestCase):
+    """出手拆成「先按下、到点松开」（press_hold）。模拟器里游戏在松开时判定：点一下的生效延迟含着按下与按住那几段，
+    拆开之后 delay 只剩松开那一小段。"""
+
+    HOLD = 0.05
+
+    def play(self, count, press=lambda i: True, seed=20261212, **cfg):
+        """连着钓 count 条；press(第几条) 说这一条用不用按下松开。返回 (操作器, 各条的 io, 各条的结果)。"""
+        rng = np.random.default_rng(seed)
+        op = Operator(cfg)
+        ios, outs = [], []
+        for i in range(count):
+            op.cfg = {**op.cfg, "press_hold": self.HOLD if press(i) else None}     # 和动作里一样：每条鱼换一份参数
+            game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), speed=float(rng.choice([186, 209, 221, 231])),
+                            hp=int(rng.integers(2, 7)))
+            io = sim.SimIO(game, rng, **PROFILES["pc_1212"])
+            outs.append(op.play(io))
+            ios.append(io)
+        return op, ios, outs
+
+    def test_tapping_once_stays_the_default(self):
+        op, ios, outs = self.play(4, press=lambda i: False)
+        self.assertEqual((DEFAULTS["press_hold"], op.mode, op.lead()), (None, "tap", 0.0))
+        lines = [line for io in ios for line in io.lines]
+        self.assertTrue(sum(out["taps"] for out in outs))
+        self.assertFalse([line for line in lines if "lead" in line or "down" in line])
+        self.assertFalse([io for io in ios if io.holds])
+
+    def test_delay_is_only_the_release(self):
+        op, ios, outs = self.play(25)
+        self.assertEqual({out["result"] for out in outs}, {"ended"})
+        self.assertEqual(op.mode, "press")
+        self.assertGreater(len(op.delay.samples), 5)
+        self.assertLess(op.delay.value(), 0.07)                  # 松开到判定，加上画面滞后；点一下的是 0.14 上下
+        self.assertEqual(op.delays["tap"].samples, [])           # 点一下的那一份没被这种出手的实测弄脏
+        taps = sum(out["taps"] for out in outs)
+        self.assertLessEqual(sum(out["bad"] for out in outs), 0.05 * taps)
+
+    def test_holds_long_enough_and_lets_go_on_time(self):
+        op, ios, _ = self.play(25)
+        holds = [hold for io in ios for hold in io.holds]
+        self.assertGreater(len(holds), 20)
+        self.assertGreaterEqual(min(holds), self.HOLD - 1e-6)    # 按下到松开之间不比要求的短
+        taps = [line for io in ios for line in io.lines if line["k"] == "tap"]
+        late = np.array([line["submit"] - line["want"] for line in taps])
+        self.assertGreaterEqual(late.min(), -2e-4)               # 不早松
+        self.assertLess(np.percentile(late, 90), 0.006)          # 也不因为按下那一步拖长了而晚松：提前量取的是近几次里最长的
+        # 决定出手时，落点不会排在「现在按下、按住、松开」来得及之前
+        picks = [line for io in ios for line in io.lines if line["k"] == "pick" and line["then"] == "tap"]
+        self.assertTrue(all(line["t"] - line["at"] >= line["delay"] + line["lead"] - 2e-4 for line in picks))
+        self.assertGreater(op.lead(), self.HOLD + 0.02)          # 按下那一步的耗时是量出来的（模拟器里 32 ms 上下）
+
+    def test_frame_time_can_be_taken_between_request_and_return(self):
+        """画面定格在取帧途中：时刻记在请求与返回的中点，量到的 delay 就短出小半个取帧耗时；照样打得中。
+        （落点准了多少不在这里验：这个档位的落点偏差是点击那一下的抖动定的，要看真实留痕的重放。）"""
+        late, _, _ = self.play(25, press=lambda i: False)
+        mid, ios, outs = self.play(25, press=lambda i: False, frame_at=0.5)
+        self.assertEqual({out["result"] for out in outs}, {"ended"})
+        self.assertGreater(late.delay.value() - mid.delay.value(), 0.004)
+        frames = [line for io in ios for line in io.lines if line["k"] == "f"]
+        self.assertTrue(all(line["got"] > line["req"] for line in frames))       # 留痕里记的仍是真的请求、返回时刻
+        taps = sum(out["taps"] for out in outs)
+        self.assertLessEqual(sum(out["bad"] for out in outs), 0.05 * taps)
+
+    def test_each_way_of_tapping_keeps_its_own_delay(self):
+        """对比试验一条鱼换一次出手方式：两种的 delay 差着七八十毫秒，混着记的话每换一次头几击都落偏。"""
+        op, _, outs = self.play(40, press=lambda i: i % 2 == 1)
+        tap, press = op.delays["tap"], op.delays["press"]
+        self.assertGreater(len(tap.samples), 5)
+        self.assertGreater(len(press.samples), 5)
+        self.assertGreater(tap.value() - press.value(), 0.06)
+        taps = sum(out["taps"] for out in outs)
+        self.assertLessEqual(sum(out["bad"] for out in outs), 0.05 * taps)
+
+
+if __name__ == "__main__":
+    unittest.main()

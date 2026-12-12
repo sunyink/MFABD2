@@ -25,5 +25,173 @@
         "post_delay": 0,
         "rate_limit": 0,
         "focus": "测试货币读数：顶栏三项与钻石免费 / 付费"
+    },
+    "test_fishing_look": {
+        "desc": "钓鱼截图操作器测试入口·看一眼：判定条在屏幕上时启动（最多等 6 秒）。取一帧，在日志里报出操作器认到的圆圈、游标、蓝黄区、判定字，并出这一帧的调试图（节点名 FishDbg_ 开头：绿框是操作器看的那一块，红框是按同一组颜色认到的）。不点击，校各端的位置与颜色用。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingLook",
+        "custom_action_param": {
+            "wait": 6
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "focus": "测试钓鱼操作器：看一眼判定条"
+    },
+    "test_fishing_watch": {
+        "desc": "钓鱼测试入口·只看不点：在钓点的待机画面（看得到抛竿键）启动。走正式的一竿（FishingRound）：抛竿、等咬钩、提竿，然后操作器只看不点（这条鱼会跑），回到待机结束。出调试图（节点名 FishDbg_ 开头）与留痕 debug/custom.log.fishing_operator.jsonl.log。校各端的位置与颜色用。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingRound",
+        "custom_action_param": {
+            "watch": true,
+            "debug": "draw"
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "focus": "测试钓鱼：只看不点一竿"
+    },
+    "test_fishing_play": {
+        "desc": "钓鱼测试入口·真出手一竿：在钓点的待机画面（看得到抛竿键）启动。走正式的一竿（FishingRound）：抛竿、等咬钩、提竿、操作器按规则出手、收场回到待机，然后结束。出调试图（节点名 FishDbg_ 开头）与留痕 debug/custom.log.fishing_operator.jsonl.log。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingRound",
+        "custom_action_param": {
+            "debug": "draw"
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "focus": "测试钓鱼：真出手一竿"
+    },
+    "test_fishing_loop": {
+        "desc": "钓鱼测试入口·连着钓：在钓点的待机画面启动，跳过进卡带与开局清包，直接进正式的钓鱼循环（Fishing_Loop），截止条件、背包满了卖鱼、收尾都照正式的走，中途可手动停止。先登记这次任务每一击都留样本小图（debug=taps；一张约 76 KB，30 条鱼约 180 张），不出框架回显图。整段是一个任务，只有头一条鱼是冷启动。需启动Agent；PC端加载base+pc资源（PC 的卖鱼图标与卖鱼页位置不同，卖鱼链只在安卓上核过）。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingRound",
+        "custom_action_param": {
+            "set": {
+                "debug": "taps"
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Fishing_Loop"
+        ],
+        "focus": "测试钓鱼：连着钓"
+    },
+    "test_fishing_loop_charge": {
+        "desc": "钓鱼测试入口·连着钓（蓄满抛竿）：同 test_fishing_loop，另外登记每一竿蓄满再松手（level=1；正式任务里是 interface「抛竿力度」打开 Fishing_Loop_Charge）。每一竿在日志里报一行、在留痕里记一行 k=cast。需启动Agent；蓄力弧的位置只在安卓上量过。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingRound",
+        "custom_action_param": {
+            "set": {
+                "debug": "taps",
+                "level": 1.0
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Fishing_Loop"
+        ],
+        "focus": "测试钓鱼：连着钓（蓄满抛竿）"
+    },
+    "test_fishing_loop_ab": {
+        "desc": "钓鱼测试入口·连着钓并轮换对比：先登记对比计划，再进 test_fishing_loop 照常连着钓。这里登记的是牙口在场时的 k——0（哪个区先到打哪个）与 null（不改 k、照常打）一条鱼换一次；要比别的参数就改 plan。每条鱼用的是哪一种记在留痕那条鱼的 arm 里，日志里每条鱼的那行末尾也带着。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "teeth_k": [
+                    0.0,
+                    null
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼：连着钓（牙口 k 轮换对比）"
+    },
+    "test_fishing_loop_ab_margin": {
+        "desc": "钓鱼测试入口·连着钓并轮换对比余量倍数：2 与 1.5 一条鱼换一次，再进 test_fishing_loop 照常连着钓。看的是瞄黄区的那些击：出 HIT（偏）和 MISS（错）有没有变多、黄区窄的鱼上能不能多打出几击。每条鱼用的哪个值记在留痕那条鱼的 arm 里。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "margin": [
+                    2.0,
+                    1.5
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼：连着钓（余量倍数 2 对 1.5）"
+    },
+    "test_fishing_loop_ab_press": {
+        "desc": "钓鱼测试入口·连着钓并轮换对比出手的动作：先按下、到点松开（press_hold 0.05）与框架的点击（null）一条鱼换一次，再进 test_fishing_loop 照常连着钓。看的是两种各自量到的 delay 与抖动（留痕每条鱼结束行的 delay、delay_spread）、落点偏差（res 行的 x 减 aim_x）和点空次数；两种的 delay 各记各的。每条鱼用的哪个值记在留痕那条鱼的 arm 里。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "press_hold": [
+                    0.05,
+                    null
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼：连着钓（按下松开 对 点击）"
+    },
+    "test_fishing_loop_ab_speed": {
+        "desc": "钓鱼测试入口·连着钓并轮换对比游标速度的估法：和这条鱼前几个回合量到的合并（speed_blend true）与只用本回合量的（false）一条鱼换一次，再进 test_fishing_loop 照常连着钓。看的是落点偏差（留痕 res 行的 x 减 aim_x）、每条鱼结束行的 delay_spread，以及瞄黄区出 HIT（偏）、MISS（错）的次数；带技能的鱼上尤其要看有没有变差。每条鱼用的哪个值记在留痕那条鱼的 arm 里。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "speed_blend": [
+                    true,
+                    false
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼：连着钓（速度合并 对 只用本回合）"
+    },
+    "test_fishing_cast": {
+        "desc": "钓鱼测试入口·只抛一竿（蓄满）：在钓点的待机画面启动，按住抛竿键、蓄力条快涨满时松手，然后结束——不等咬钩、不提竿。日志报一行（松手那一帧读到几成、松手后蓄力条停在哪）；留痕里记一行 k=cast（按住时与松手后的曲线）；每一帧抛竿键一带存成小图 debug/fishing_operator/cast_*.png。需启动Agent。",
+        "recognition": "And",
+        "all_of": [
+            "Fishing_Already_Setsail"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingCast",
+        "custom_action_param": {
+            "level": 1.0,
+            "keep": true
+        },
+        "post_delay": 0,
+        "focus": "测试钓鱼：蓄力抛一竿"
     }
 }
