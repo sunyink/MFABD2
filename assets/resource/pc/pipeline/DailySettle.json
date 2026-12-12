@@ -161,5 +161,14 @@
             22,
             18
         ]
+    },
+    "DailySettle_Challenge_TabSwitch": {
+        "desc": "[PC覆盖] 左侧双剑图标约 (117,165)。",
+        "target": [
+            108,
+            157,
+            18,
+            18
+        ]
     }
 }

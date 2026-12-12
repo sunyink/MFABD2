@@ -64,6 +64,7 @@
     },
     "DailySettle_HomeEntry_Tpl": {
         "desc": "主页面左侧,一键日常入口",
+        "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": [
             93,
@@ -1999,7 +2000,7 @@
         "post_delay": 0,
         "next": [
             "[JumpBack]DailySettle_Busin_Enter",
-            "DailySettle_End"
+            "DailySettle_Challenge_Open"
         ],
         "focus": "DS.一键进行-已执行过"
     },
@@ -2029,7 +2030,7 @@
         "post_delay": 0,
         "next": [
             "[JumpBack]DailySettle_Busin_Enter",
-            "DailySettle_End"
+            "DailySettle_Challenge_Open"
         ],
         "focus": "DS.一键进行未执行-因已执行过"
     },
@@ -2220,6 +2221,52 @@
         "pre_delay": 0,
         "action": "Click",
         "post_delay": 2000
+    },
+    "DailySettle_Challenge_Open": {
+        "desc": "每日结算收尾：切到「挑战玩法」页签看一眼，镜中之战的免费鸡尾酒、恶魔城的钥匙是 0/N 就各记一条（按游戏日），当天竞技场、肉鸽塔就不进卡带；看完回主页 | 两条记录由所属模块的节点写（PVP_Challenge_ApZero_Mark、Redemption_Challenge_KeyZero_Mark），用 [JumpBack] 调，各记一次就让位，认不到就不记、两个任务照常进卡带。这页只在这里读，竞技场、肉鸽塔都不再开（用户 12-12）。停在每日结算页签点左侧双剑切过去；进餐馆升级回来时在剧情箱庭，先回主页再从左侧入口进。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "[JumpBack]PVP_Challenge_ApZero_Mark",
+            "[JumpBack]Redemption_Challenge_KeyZero_Mark",
+            "DailySettle_Challenge_Read",
+            "[JumpBack]DailySettle_Tutorial",
+            "[JumpBack]DailySettle_Challenge_TabSwitch",
+            "[JumpBack]DailySettle_HomeEntry_OCR",
+            "[JumpBack]DailySettle_HomeEntry_Tpl",
+            "[JumpBack]Global_ToHomePage"
+        ],
+        "focus": "DS.看挑战玩法页的竞技场与恶魔城次数"
+    },
+    "DailySettle_Challenge_TabSwitch": {
+        "desc": "停在每日结算页签：点左侧双剑图标切到挑战玩法。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Title_Ocr"
+        ],
+        "action": "Click",
+        "target": [
+            130,
+            190,
+            18,
+            18
+        ],
+        "post_delay": 1500
+    },
+    "DailySettle_Challenge_Read": {
+        "desc": "停在挑战玩法页签、镜中之战这一行已画出来：两条记录在同一帧里判过了（是 0 的已记下），走每日结算正常出口回主页 | 要求认到镜中之战标题，免得页签刚切过来、各行还没画出来就收尾。回主页不能省：这页最下面有「魔兽追踪者」，停在这里赛季活动会当成活动页一直点（#635）。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_ChallengeTitle_Ocr",
+            "Rec_PVP_Challenge_TitleAny_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_End"
+        ]
     },
     "DailySettle_End": {
         "desc": "每日结算正常出口：回主页。",
