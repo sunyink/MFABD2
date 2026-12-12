@@ -630,6 +630,7 @@ class StopTests(FlowCase):
         self.round(context)
         self.rounds.FishingReportAction().run(context, self.argv())
         self.assertTrue(any("钓上 1 条" in text and "钓鱼结束" in text for text in self.said))
+        self.assertFalse(any("回合，出手" in text for text in self.said))       # 每条鱼的诊断行不上界面
 
 
 class SeeTests(unittest.TestCase):

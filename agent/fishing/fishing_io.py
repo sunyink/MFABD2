@@ -200,6 +200,24 @@ class MaaIO:
         ok = self.controller.post_click(int(x), int(y)).wait().succeeded
         return t_submit, time.perf_counter(), ok
 
+    def press(self, t_up, hold, pos=None):
+        """先按下，至少按住 hold 秒，等到 t_up 再松开。返回 (按下提交, 按下完成, 松开提交, 松开完成, 成没成)。
+        出手时刻算松开那一刻：游戏在松开时才判定（提竿是这样，用户 12-12；小游戏里是按时间对账推的，见 fishing_operator.py 的 press_hold）。
+        框架的 post_click 在 Win32 上是 touch_down（里面固定等 21 毫秒才发按下）→ 睡 50 毫秒 → touch_up（一进去就发松开）：
+        拆开调，按下那一步提前做完，松开只剩一次进程间来回（MaaFramework v5.14.3 的 ControllerAgent::handle_click、MessageInput）。
+        按下之后框架不会自己松开；PC「抢鼠标」的两种方式按住期间还锁着真实键鼠，所以松开放在 finally 里。"""
+        x, y = pos or self.tap_point
+        t_down = time.perf_counter()
+        ok = self.controller.post_touch_down(int(x), int(y)).wait().succeeded
+        t_held = time.perf_counter()
+        t_submit = t_held
+        try:
+            self.sleep_until(max(t_up, t_held + hold))
+        finally:
+            t_submit = time.perf_counter()
+            ok = self.controller.post_touch_up().wait().succeeded and ok
+        return t_down, t_held, t_submit, time.perf_counter(), ok
+
     def stopping(self):
         return bool(self.tasker.stopping)
 

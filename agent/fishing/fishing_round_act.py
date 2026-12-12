@@ -42,7 +42,7 @@ from maa.custom_action import CustomAction
 from utils import mfaalog
 from .fishing_cast import CAST_DEFAULTS, CAST_NODE, cast_note, cast_once
 from .fishing_io import debug_mode, node_attach, operator_config, params_of, save_png, stamp, task_id_of, write_trail
-from .fishing_play_act import play_fish
+from .fishing_play_act import health_note, play_fish
 from .fishing_see import Seer
 from .fishing_session import DONE, limit_of, parse_number, session, stop_reason
 
@@ -504,7 +504,13 @@ class FishingCastAction(CustomAction):
 class FishingReportAction(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         try:
-            mfaalog.info(f"[Fishing] 钓鱼结束：{session(task_id_of(argv)).summary()}")
+            task_id = task_id_of(argv)
+            mfaalog.info(f"[Fishing] 钓鱼结束：{session(task_id).summary()}")
+            note, hint = health_note(task_id)        # 小游戏打得怎样：整个任务合起来报一句，不逐条鱼报
+            if note:
+                mfaalog.info(f"[Fishing] {note}")
+            if hint:
+                mfaalog.warning(f"[Fishing] {hint}")
         except Exception as e:
             mfaalog.error(f"[Fishing] 报数出错: {e!r}")
         return True

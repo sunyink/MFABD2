@@ -42,7 +42,7 @@ class Controller:
     """把控制器的截图与点击接到模拟器上。"""
 
     def __init__(self, io):
-        self.io, self.clicks = io, []
+        self.io, self.clicks, self.downs, self.ups = io, [], [], 0
 
     def post_screencap(self):
         image = self.io.grab()[0]
@@ -51,6 +51,16 @@ class Controller:
     def post_click(self, x, y):
         self.clicks.append((x, y))
         self.io.tap()
+        return Job(None)
+
+    def post_touch_down(self, x, y):
+        self.downs.append((x, y))
+        self.io.touch_down()
+        return Job(None)
+
+    def post_touch_up(self):
+        self.ups += 1
+        self.io.touch_up()
         return Job(None)
 
 
@@ -266,6 +276,59 @@ class FishingPlayTests(unittest.TestCase):
         self.assertIsNotNone(game.gone)
         self.assertEqual(set(self.asked), {"Agt_FishOperator_Cfg"})
         self.assertEqual(self.echoes, [])                                       # 没要调试图就不多跑识别
+
+    def test_press_hold_goes_down_then_up_instead_of_clicking(self):
+        """节点里写了 press_hold：每一击是 touch_down、按住、touch_up，不走框架的点击。"""
+        self.attach = {"press_hold": 0.05}
+        context, controller, game = self.fish()
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        lines = self.trail()
+        end = lines[-1]
+        self.assertEqual((end["k"], end["result"]), ("end", "ended"))
+        self.assertGreater(end["taps"], 0)
+        self.assertEqual(controller.clicks, [])
+        self.assertEqual((len(controller.downs), controller.ups), (end["taps"], end["taps"]))
+        self.assertEqual(set(controller.downs), {self.io.TAP_POINT})
+        taps = [line for line in lines if line["k"] == "tap"]
+        self.assertTrue(all(line["submit"] - line["held"] >= 0.05 - 2e-4 for line in taps))     # 留痕里看得出按住了多久
+        self.assertIsNotNone(game.gone)
+
+    def test_press_lets_go_even_when_the_wait_blows_up(self):
+        """按下之后框架不会自己松开（PC 抢鼠标的方式按住期间还锁着真实键鼠）：等的那一下出了错也要松开。"""
+        context, controller, _ = self.fish()
+        io = self.io.MaaIO(context, self.io.operator_config(context), "t")
+
+        def boom(t):
+            raise RuntimeError("停")
+
+        io.sleep_until = boom
+        with self.assertRaises(RuntimeError):
+            io.press(io.now() + 1.0, 0.05)
+        self.assertEqual((len(controller.downs), controller.ups), (1, 1))
+
+    def test_each_fish_is_not_reported_to_the_user_but_the_task_is_summed_up(self):
+        """每条鱼的那行诊断只进日志文件；给用户的是整个任务合起来的一句，取帧偏慢时另提一句。"""
+        said = []
+        self.log.info = said.append
+        for _ in range(2):
+            context, _, _ = self.fish()
+            self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        self.assertFalse([text for text in said if "回合，出手" in text])
+        ends = [line for line in self.trail() if line["k"] == "end"]
+        note, hint = self.play.health_note(7)
+        self.assertIn(f"小游戏 2 条：出手 {sum(line['taps'] for line in ends)} 击", note)
+        self.assertIn(f"瞄黄区 {sum(line['yel'] for line in ends)} 击", note)
+        self.assertIn("截一帧", note)
+        self.assertIn("换回窗口模式", hint)                  # 这个测试档位取一帧要 174 毫秒
+        self.assertEqual(self.play.health_note(8), ("", ""))     # 别的任务没打过鱼
+
+    def test_no_hint_when_frames_come_fast(self):
+        context, _, _ = self.fish()
+        self.clock.io.grab_cost = (0.03, 0.004)
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        note, hint = self.play.health_note(7)
+        self.assertTrue(note)
+        self.assertEqual(hint, "")
 
     def test_node_attach_overrides_defaults(self):
         self.attach = {"tap_point": [100, 200], "margin": 1.5, "colors": {"ink": [[0, 0, 0], [180, 255, 30]]}}

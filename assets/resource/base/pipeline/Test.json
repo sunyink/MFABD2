@@ -138,6 +138,46 @@
         ],
         "focus": "测试钓鱼：连着钓（余量倍数 2 对 1.5）"
     },
+    "test_fishing_loop_ab_press": {
+        "desc": "钓鱼测试入口·连着钓并轮换对比出手的动作：先按下、到点松开（press_hold 0.05）与框架的点击（null）一条鱼换一次，再进 test_fishing_loop 照常连着钓。看的是两种各自量到的 delay 与抖动（留痕每条鱼结束行的 delay、delay_spread）、落点偏差（res 行的 x 减 aim_x）和点空次数；两种的 delay 各记各的。每条鱼用的哪个值记在留痕那条鱼的 arm 里。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "press_hold": [
+                    0.05,
+                    null
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼：连着钓（按下松开 对 点击）"
+    },
+    "test_fishing_loop_ab_speed": {
+        "desc": "钓鱼测试入口·连着钓并轮换对比游标速度的估法：和这条鱼前几个回合量到的合并（speed_blend true）与只用本回合量的（false）一条鱼换一次，再进 test_fishing_loop 照常连着钓。看的是落点偏差（留痕 res 行的 x 减 aim_x）、每条鱼结束行的 delay_spread，以及瞄黄区出 HIT（偏）、MISS（错）的次数；带技能的鱼上尤其要看有没有变差。每条鱼用的哪个值记在留痕那条鱼的 arm 里。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "speed_blend": [
+                    true,
+                    false
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "test_fishing_loop"
+        ],
+        "focus": "测试钓鱼：连着钓（速度合并 对 只用本回合）"
+    },
     "test_fishing_cast": {
         "desc": "钓鱼测试入口·只抛一竿（蓄满）：在钓点的待机画面启动，按住抛竿键、蓄力条快涨满时松手，然后结束——不等咬钩、不提竿。日志报一行（松手那一帧读到几成、松手后蓄力条停在哪）；留痕里记一行 k=cast（按住时与松手后的曲线）；每一帧抛竿键一带存成小图 debug/fishing_operator/cast_*.png。需启动Agent。",
         "recognition": "And",

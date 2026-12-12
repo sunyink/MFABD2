@@ -344,11 +344,17 @@ class SimIO:
     """虚拟时钟上的取帧与点击。取帧与点击的耗时、画面滞后、点击生效延迟都带抖动。"""
 
     def __init__(self, game, rng, grab=(0.17, 0.02), stale=0.02, tap=(0.06, 0.01), tap_block=0.055,
-                 sleep_err=0.002, lose_frame=0.0, lose_tap=0.0, stop_at=None, blind_from=None, shot_at=(0.1, 0.3)):
+                 sleep_err=0.002, lose_frame=0.0, lose_tap=0.0, stop_at=None, blind_from=None, shot_at=(0.1, 0.3),
+                 down=(0.025, 0.004), up=(0.006, 0.003), up_block=0.011):
         """shot_at：画面是取帧这段时间里哪一刻的（占取帧耗时的比例，0 是刚请求时，1 是返回时），每帧在这区间里抽。
-        lose_tap：点击没进游戏的概率。"""
+        lose_tap：点击没进游戏的概率。
+        down、up、up_block 是「先按下、到点松开」（press）用的：按下这一步要多久、松开提交后多久生效（都是均值与抖动），松开这一步占多久。
+        游戏在松开时判定，所以 tap 的生效延迟里含着按下与按住的那几段，press 的只有松开那一小段。"""
         self.game, self.rng, self.shot_at = game, rng, shot_at
         self.grab_cost, self.stale, self.tap_lag, self.tap_block = grab, stale, tap, tap_block
+        self.down_cost, self.up_lag, self.up_block = down, up, up_block
+        self.holds = []                                    # press 每次实际按住了多久（按下完成到松开提交）
+        self._held = 0.0
         self.sleep_err, self.lose_frame, self.lose_tap = sleep_err, lose_frame, lose_tap
         self.stop_at, self.blind_from = stop_at, blind_from
         self.t = game.t_bar - rng.uniform(0.2, 0.6)        # 提竿到判定条出现之间
@@ -385,6 +391,29 @@ class SimIO:
         self.true_delays.append(lag + self._age)
         self.t += self.tap_block
         return t_submit, self.t, True
+
+    def touch_down(self):
+        """按下这一步：只花时间，游戏这时还不判定。"""
+        self.t += max(0.001, self.rng.normal(*self.down_cost))
+        self._held = self.t
+
+    def touch_up(self):
+        """松开：游戏这时才判定，过 up_lag 生效。"""
+        self.holds.append(self.t - self._held)
+        lag = max(0.0, self.rng.normal(*self.up_lag))
+        if self.rng.random() >= self.lose_tap:
+            self.game.click(self.t + lag)
+        self.true_delays.append(lag + self._age)
+        self.t += self.up_block
+
+    def press(self, t_up, hold, pos=None):
+        t_down = self.t
+        self.touch_down()
+        t_held = self.t
+        self.sleep_until(max(t_up, t_held + hold))
+        t_submit = self.t
+        self.touch_up()
+        return t_down, t_held, t_submit, self.t, True
 
     def trail(self, line):
         self.lines.append(line)

@@ -29,6 +29,10 @@ PROFILES = {
     "pc_jitter": dict(grab=(0.174, 0.02), stale=0.02, tap=(0.06, 0.01), shot_at=(0.2, 0.8)),
     # 贴着安卓 12-10 低负载那轮配的：取帧 22 ms，delay 约 0.116 秒、抖动约 0.013 秒（fast 档比实机干净，预测偏差只有一两个像素）
     "adb": dict(grab=(0.022, 0.005), stale=0.03, tap=(0.075, 0.012), shot_at=(0.0, 1.0)),
+    # 贴着 PC 2026-12-12 两轮实跑配的（PrintWindow 截图、SendMessageWithCursorPos 点击）：取帧 31 ms；点一下要 108 ms，
+    # 松开在提交后 90 ms 上下、游戏那时才判定，delay 约 0.13 秒、抖动约 0.012 秒。down／up 是拆成按下、松开两步时各自的耗时与生效延迟
+    "pc_1212": dict(grab=(0.031, 0.006), stale=0.02, tap=(0.105, 0.012), tap_block=0.108, shot_at=(0.3, 0.7),
+                    down=(0.032, 0.006), up=(0.008, 0.003)),
 }
 KEYS = ("taps", "hit", "crit", "miss", "fail", "no_text", "ok", "near", "bad", "rounds")
 
@@ -614,6 +618,17 @@ class Choose(unittest.TestCase):
         wide, t = model(yellow=(600.0, 632.0))                   # 留得出余量的黄区照旧，不算硬点
         out = pick(wide, t, limits=Limits(squeeze_yellow=0.5))
         self.assertEqual((out.squeezed, out.tier), (False, "wide"))
+
+    def test_narrow_yellow_that_comes_later_can_be_waited_for(self):
+        """squeeze_wait：落点够准的端，瞄正中的黄区比蓝区晚到时也按 k 个回合周期算值不值得等，和宽档一样。"""
+        late, t = model(yellow=(790.0, 798.0))                   # 黄区在蓝区右边，蓝区先到
+        self.assertEqual(pick(late, t, limits=Limits(squeeze_yellow=0.5)).zone, "blue")      # 默认不等
+        late.cfg = {**late.cfg, "squeeze_wait": True}
+        out = pick(late, t, limits=Limits(squeeze_yellow=0.5))
+        self.assertEqual((out.zone, out.why, out.squeezed, out.tier), ("yellow", "worth", True, "narrow"))
+        self.assertAlmostEqual(out.x, 793.5, delta=1.0)
+        far = pick(late, t, limits=Limits(squeeze_yellow=0.5), cycle=0.1)    # 晚得超过 k 个回合周期：照旧打蓝区
+        self.assertEqual((far.zone, far.why), ("blue", "not_worth"))
 
     def test_yellow_falls_into_one_of_three_tiers(self):
         """用户 12-10 夜：按黄区宽窄定三档、各用各的参数，冒险的打法封在窄的两档里。宽窄是拿半宽和预计偏差比。"""
@@ -1258,6 +1273,175 @@ class Endings(unittest.TestCase):
         self.assertEqual((out["result"], out["taps"]), ("gave_up", 0))
         self.assertEqual(io.samples, ["gave_up"])
         self.assertEqual(self.one(op=op, hp=3)[0]["result"], "ended")   # 新的一条鱼：次数清零
+
+
+class SpeedBlend(unittest.TestCase):
+    """速度与这条鱼前几个回合的合并（speed_blend）：各按把握加权；差得多（变速）就只信本回合；换了鱼从头攒。"""
+
+    def feed(self, carry, points):
+        cfg = carry.cfg
+        rnd = Round(cfg, carry, Delay(cfg))
+        for t, x in points:
+            rnd.add(View(ring=True, cursor=x), t)
+        return rnd
+
+    def carry(self, blend=True, speeds=(200.0, 200.6, 199.5), **cfg):
+        carry = Carry({**DEFAULTS, "speed_blend": blend, **cfg})
+        carry.speed, carry.noise = speeds[-1], 1.5               # 读数的抖动已经学到了平时的水平
+        carry.fish = [(v, 4.0) for v in speeds]
+        return carry
+
+    # 头三四帧：读数带着两三个像素的出入，单看这几帧量出来是 223 px/s（真的是 200）
+    ROUGH = [(0.00, 520.0), (0.03, 527.5), (0.06, 531.5), (0.09, 540.5)]
+
+    def test_off_by_default_only_this_round_counts(self):
+        self.assertFalse(DEFAULTS["speed_blend"])
+        rnd = self.feed(self.carry(blend=False), self.ROUGH)
+        self.assertGreater(rnd.speed()[0], 215.0)
+
+    def test_rough_measurement_leans_on_earlier_rounds(self):
+        rnd = self.feed(self.carry(), self.ROUGH)
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(rnd.speed()[0], 200.0, delta=3.0)
+        self.assertGreater(rnd.raw[0], 215.0)                    # 本回合自己量到的照原样留着，留给后面的回合
+        self.assertLess(rnd.speed()[1], rnd.raw[1])              # 合并之后把握比单靠本回合大
+
+    def test_a_long_look_counts_for_more(self):
+        """本回合看得越久，自己量的说话越算数（这条鱼其实是 204，前几回合量的是 200）。"""
+        points = [(0.03 * i, 520.0 + 204.0 * 0.03 * i) for i in range(21)]
+        short = self.feed(self.carry(), points[:4])
+        half = self.feed(self.carry(), points[:12])
+        full = self.feed(self.carry(fit_frames=24), points)
+        self.assertLess(short.speed()[0], 200.5)
+        self.assertGreater(half.speed()[0], short.speed()[0])
+        self.assertGreater(full.speed()[0], 202.0)               # 看满 0.6 秒：本回合量的已经占了大头
+        self.assertTrue(short.blend and half.blend and full.blend)
+
+    def test_a_changed_speed_is_not_pulled_back(self):
+        """技能让游标变速：本回合量的和前几回合差得远，只信本回合；回合结束时前面攒的作废。"""
+        carry = self.carry()
+        points = [(0.03 * i, 520.0 + 300.0 * 0.03 * i) for i in range(12)]
+        self.assertAlmostEqual(self.feed(self.carry(), points[:3]).speed()[0], 300.0, delta=2.0)   # 第三帧就认出来，和不合并时一样快
+        rnd = self.feed(carry, points)
+        self.assertAlmostEqual(rnd.speed()[0], 300.0, delta=2.0)
+        self.assertLess(carry.noise, 2.0)                        # 没把「模型不对」学成读数的抖动
+        carry.keep(rnd)
+        self.assertEqual(len(carry.fish), 1)
+        self.assertAlmostEqual(carry.prior()[0], 300.0, delta=2.0)
+
+    def test_rounds_that_agree_pile_up(self):
+        carry = self.carry()
+        rnd = self.feed(carry, [(0.03 * i, 520.0 + 201.0 * 0.03 * i) for i in range(12)])
+        carry.keep(rnd)
+        self.assertEqual(len(carry.fish), 4)
+        self.assertLess(carry.prior()[1], 4.0)                   # 攒得越多把握越大，但不好于 speed_drift
+        self.assertGreaterEqual(carry.prior()[1], DEFAULTS["speed_drift"])
+
+    def test_speed_change_noticed_inside_a_round_stops_the_blending(self):
+        carry = self.carry()
+        points = [(0.03 * i, 520.0 + 200.0 * 0.03 * i) for i in range(8)]
+        x0, t0 = points[-1][1], points[-1][0]
+        points += [(t0 + 0.03 * i, x0 + 320.0 * 0.03 * i) for i in range(1, 12)]     # 第 8 帧起加速
+        rnd = self.feed(carry, points)
+        self.assertFalse(rnd.blend)
+        self.assertAlmostEqual(rnd.speed()[0], 320.0, delta=6.0)
+
+    def test_a_new_fish_starts_from_scratch(self):
+        rng = np.random.default_rng(5)
+        op = Operator({"speed_blend": True})
+        for i in range(2):
+            op.carry.fish = [(999.0, 1.0)]                       # 上一条鱼留下的
+            game = sim.Game(rng, t_bar=1.0, hp=3)
+            io = sim.SimIO(game, rng, **PROFILES["pc_1212"])
+            self.assertEqual(op.play(io)["result"], "ended")
+            self.assertTrue(op.carry.fish)
+            self.assertTrue(all(v < 400.0 for v, _ in op.carry.fish))
+            lines = [line for line in io.lines if line["k"] == "f" and "vr" in line]
+            self.assertTrue(lines)                               # 留痕里带着本回合自己量到的速度
+
+    def test_whole_fish_land_closer(self):
+        """整局：取帧时刻带着出入的档位上，合并之后各击量到的 delay 贴得更近（落点更准），打法不变差。"""
+        off = play_many("pc_1212", 40, seed=20261213, cfg={"frame_at": 0.5})
+        on = play_many("pc_1212", 40, seed=20261213, cfg={"frame_at": 0.5, "speed_blend": True})
+        self.assertEqual(set(on["results"]), {"ended"})
+        self.assertLessEqual(on["bad"], off["bad"] + 2)
+        self.assertGreaterEqual(on["crit"], 0.9 * off["crit"])
+        self.assertLess(on["op"].delay.spread(), off["op"].delay.spread() + 0.001)
+
+
+class Press(unittest.TestCase):
+    """出手拆成「先按下、到点松开」（press_hold）。模拟器里游戏在松开时判定：点一下的生效延迟含着按下与按住那几段，
+    拆开之后 delay 只剩松开那一小段。"""
+
+    HOLD = 0.05
+
+    def play(self, count, press=lambda i: True, seed=20261212, **cfg):
+        """连着钓 count 条；press(第几条) 说这一条用不用按下松开。返回 (操作器, 各条的 io, 各条的结果)。"""
+        rng = np.random.default_rng(seed)
+        op = Operator(cfg)
+        ios, outs = [], []
+        for i in range(count):
+            op.cfg = {**op.cfg, "press_hold": self.HOLD if press(i) else None}     # 和动作里一样：每条鱼换一份参数
+            game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), speed=float(rng.choice([186, 209, 221, 231])),
+                            hp=int(rng.integers(2, 7)))
+            io = sim.SimIO(game, rng, **PROFILES["pc_1212"])
+            outs.append(op.play(io))
+            ios.append(io)
+        return op, ios, outs
+
+    def test_tapping_once_stays_the_default(self):
+        op, ios, outs = self.play(4, press=lambda i: False)
+        self.assertEqual((DEFAULTS["press_hold"], op.mode, op.lead()), (None, "tap", 0.0))
+        lines = [line for io in ios for line in io.lines]
+        self.assertTrue(sum(out["taps"] for out in outs))
+        self.assertFalse([line for line in lines if "lead" in line or "down" in line])
+        self.assertFalse([io for io in ios if io.holds])
+
+    def test_delay_is_only_the_release(self):
+        op, ios, outs = self.play(25)
+        self.assertEqual({out["result"] for out in outs}, {"ended"})
+        self.assertEqual(op.mode, "press")
+        self.assertGreater(len(op.delay.samples), 5)
+        self.assertLess(op.delay.value(), 0.07)                  # 松开到判定，加上画面滞后；点一下的是 0.14 上下
+        self.assertEqual(op.delays["tap"].samples, [])           # 点一下的那一份没被这种出手的实测弄脏
+        taps = sum(out["taps"] for out in outs)
+        self.assertLessEqual(sum(out["bad"] for out in outs), 0.05 * taps)
+
+    def test_holds_long_enough_and_lets_go_on_time(self):
+        op, ios, _ = self.play(25)
+        holds = [hold for io in ios for hold in io.holds]
+        self.assertGreater(len(holds), 20)
+        self.assertGreaterEqual(min(holds), self.HOLD - 1e-6)    # 按下到松开之间不比要求的短
+        taps = [line for io in ios for line in io.lines if line["k"] == "tap"]
+        late = np.array([line["submit"] - line["want"] for line in taps])
+        self.assertGreaterEqual(late.min(), -2e-4)               # 不早松
+        self.assertLess(np.percentile(late, 90), 0.006)          # 也不因为按下那一步拖长了而晚松：提前量取的是近几次里最长的
+        # 决定出手时，落点不会排在「现在按下、按住、松开」来得及之前
+        picks = [line for io in ios for line in io.lines if line["k"] == "pick" and line["then"] == "tap"]
+        self.assertTrue(all(line["t"] - line["at"] >= line["delay"] + line["lead"] - 2e-4 for line in picks))
+        self.assertGreater(op.lead(), self.HOLD + 0.02)          # 按下那一步的耗时是量出来的（模拟器里 32 ms 上下）
+
+    def test_frame_time_can_be_taken_between_request_and_return(self):
+        """画面定格在取帧途中：时刻记在请求与返回的中点，量到的 delay 就短出小半个取帧耗时；照样打得中。
+        （落点准了多少不在这里验：这个档位的落点偏差是点击那一下的抖动定的，要看真实留痕的重放。）"""
+        late, _, _ = self.play(25, press=lambda i: False)
+        mid, ios, outs = self.play(25, press=lambda i: False, frame_at=0.5)
+        self.assertEqual({out["result"] for out in outs}, {"ended"})
+        self.assertGreater(late.delay.value() - mid.delay.value(), 0.004)
+        frames = [line for io in ios for line in io.lines if line["k"] == "f"]
+        self.assertTrue(all(line["got"] > line["req"] for line in frames))       # 留痕里记的仍是真的请求、返回时刻
+        taps = sum(out["taps"] for out in outs)
+        self.assertLessEqual(sum(out["bad"] for out in outs), 0.05 * taps)
+
+    def test_each_way_of_tapping_keeps_its_own_delay(self):
+        """对比试验一条鱼换一次出手方式：两种的 delay 差着七八十毫秒，混着记的话每换一次头几击都落偏。"""
+        op, _, outs = self.play(40, press=lambda i: i % 2 == 1)
+        tap, press = op.delays["tap"], op.delays["press"]
+        self.assertGreater(len(tap.samples), 5)
+        self.assertGreater(len(press.samples), 5)
+        self.assertGreater(tap.value() - press.value(), 0.06)
+        taps = sum(out["taps"] for out in outs)
+        self.assertLessEqual(sum(out["bad"] for out in outs), 0.05 * taps)
 
 
 if __name__ == "__main__":

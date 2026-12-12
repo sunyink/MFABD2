@@ -10,7 +10,8 @@
 当常量用的只有游标的两个折返端点。
 
 io 要提供：now() 秒、sleep_until(t)、grab() -> (图或 None, 请求时刻, 返回时刻)、
-tap(pos=None) -> (提交时刻, 完成时刻, 成没成)、stopping() -> bool、trail(dict)、sample(图, 原因, 附注=None)。
+tap(pos=None) -> (提交时刻, 完成时刻, 成没成)、stopping() -> bool、trail(dict)、sample(图, 原因, 附注=None)；
+开了 press_hold 的端另要 press(松开时刻, 至少按住多久) -> (按下提交, 按下完成, 松开提交, 松开完成, 成没成)。
 """
 
 from __future__ import annotations
@@ -115,6 +116,13 @@ DEFAULTS = {
     # 拟合出来的速度，它自己估的误差超过速度的这么多倍：这几帧隔得太近（或读数是估的），不算量到，接着用手上的值。
     # 安卓两帧才隔 24 毫秒，两三帧量出过 153±133、12.8±95 这样的数（12-10 龙卷那条鱼，照着它出手点在了灰块上）
     "fit_trust": 0.5,
+    # 本回合量的速度，要不要和这条鱼前几个回合量到的合并：各按自己的把握加权（量得准的听得多）。同一条鱼各回合的速度实测只差 1–2 px/s，
+    # 而本回合头三四百毫秒量出来的速度自己就有四五 px/s 的出入，往后推 170 毫秒落点能差两三个像素——出手的抖动几乎全是这么来的
+    # （2026-12-12 PC 五轮、安卓一轮留痕的留出检验：合并后预测误差减半）。本回合量的和前几回合差得超出 speed_gate 倍把握（技能让游标变速）就只信本回合。
+    # False 是不合并：速度只用本回合最近几帧量，量不出来才沿用上一个（§0.2 第 1 条的原样）
+    "speed_blend": False,
+    "speed_drift": 2.0,              # 同一条鱼回合之间速度本来会差这么多 px/s：前几回合合起来的把握不好于它
+    "speed_gate": 3.0,
     "cursor_noise": 4.0,             # 单帧游标位置的不确定量 px 的起步值；之后按实际残差更新
     "pixel_err": 2.0,
     "carry_err": 0.15,               # 沿用上一个速度、又没有近几回合的变动量可参考时，按速度的这个比例算误差
@@ -129,6 +137,9 @@ DEFAULTS = {
     "zone_lost": 0.3,                # 蓝区这么久没读到（锁住时它不收），之前量的边不再往后推
     "fail_lag": 0.1,                 # 蓝区收没后这么久出 FAIL
     # 时序
+    # 一帧画面的时刻取请求与返回之间的哪一点：1 是返回那一刻，0 是请求那一刻。取帧要二三十毫秒、长短在变，画面定格在这中间的某一刻：
+    # 时刻记得离它越近，同一回合各帧越贴在一条直线上。PC 的 PrintWindow 实测大约在正中（记 0.5 比记 1 预测误差小一两成）
+    "frame_at": 1.0,
     "delay_start": None,             # delay 的起步值（秒），各端在节点里写个大概的；None 就按「取帧耗时的一半 + tap_lag」估
     "tap_lag": 0.06,                 # 没写 delay_start 时，起步值里的点击耗时
     "delay_range": [0.0, 0.8],
@@ -141,6 +152,13 @@ DEFAULTS = {
     "hit_pause": 0.5,                # 命中后停顿的起步值；之后取量到的最小值
     "text_wait": 3.0,                # 等判定字等到「预计落点 + 这么多倍 delay 抖动 + 字的停留 + 一帧」
     "text_for": 0.17,                # 判定字停留多久（PC 录像里 HIT、CRITICAL 都是 0.15–0.17 秒）
+    # 出手的动作。None：点一下（io.tap，框架的点击）。写一个秒数：先按下、至少按住这么久、到点再松开（io.press）。
+    # 游戏在松开那一刻才判定（PC 2026-12-12 实机五轮：拆开后 delay 从 128 毫秒降到 33–38 毫秒）。
+    # 框架的一次点击在 PC 上是「按下前固定等 21 毫秒 → 按下 → 睡 50 毫秒 → 松开」（MaaFramework v5.14.3），从提交到松开隔着七八十毫秒；
+    # 拆开之后按下那一步提前做完，delay 只剩「松开 → 判定」这一小段。
+    # 它自己不让落点更准：各击 delay 的出入（十来毫秒）是预测带出来的，不是点击（见 speed_blend、frame_at），而从动手到落点要往后推的时长没变
+    "press_hold": None,
+    "press_cost": 0.04,              # 「按下」这一步要多久的起步值（秒）；之后取最近几次实测里最长的
     # 出手
     "margin": 2.0,                   # 误差余量 = 预计落点可能偏的像素 × 这个倍数
     "margin_yellow": None,           # 黄区单独用的倍数（不写就和上面一样）。黄区窄，按蓝区的倍数常留不出；写小一点就是更敢打黄区
@@ -153,6 +171,10 @@ DEFAULTS = {
     # 起因：安卓地图 3 的鱼黄区多是 7–8 px（鱼竿等级低），孤立在蓝区外的一律不打，只靠蓝区打不完（12-10 夜 16 条跑了 9 条）
     "yellow_squeeze": None,
     "yellow_thin": None,
+    # 窄、细两档（瞄正中的黄区）比蓝区晚到时等不等它。False：不等，它先到才打——安卓上这两档有两三成点空时定的。
+    # True：和宽档一样按 k 个回合周期算值不值得等。落点够准的端才开：PC 2026-12-13 一轮 7 px 以下的黄区瞄了 83 击全出 CRITICAL，
+    # 而同一批鱼有 63 击是黄区够得着、只因为比蓝区晚到（中位晚 0.57 秒）就打了蓝区
+    "squeeze_wait": False,
     "k": 1.0,                        # 黄区比蓝区晚到不超过 k 个回合周期就等黄区
     "cycle_guess": 1.0,              # 回合周期没量到之前的值（秒）
     "cycle_keep": 5,
@@ -735,6 +757,7 @@ class Carry:
         self.cfg = cfg
         self.speed = None
         self.speeds = []                 # 近几回合各自量到的速度
+        self.fish = []                   # 这条鱼各回合自己量到的 (速度, 它的误差)，没和别的回合合并过的；换了鱼清空
         self.shrink = None               # 上一个量到的每边收缩速度
         self.widths = []                 # 这条鱼各回合量到的「回合开始时蓝区多宽」（同一条鱼每回合一样）
         self.yellows = []                # 这条鱼两头都看得清时读到的黄区宽度（同一条鱼各回合差不到 1 px，位置每回合换）
@@ -746,9 +769,25 @@ class Carry:
         if rnd.measured:
             self.speed = rnd.v
             self.speeds = (self.speeds + [rnd.v])[-5:]
+        if rnd.raw:
+            # 这一回合量到的和前几回合对不上（变速了）：前面的作废，从这一回合重新攒
+            self.fish = (self.fish + [rnd.raw])[-12:] if self.agrees(*rnd.raw) else [rnd.raw]
         rate = rnd.rate()
         if rate is not None and rate > 1.0:
             self.shrink = rate
+
+    def prior(self):
+        """这条鱼前几个回合量到的速度合起来是多少、有多大把握（px/s）；还没有就是 None。"""
+        if not self.fish:
+            return None
+        v = np.array([one[0] for one in self.fish])
+        w = np.array([1.0 / one[1] ** 2 for one in self.fish])
+        return float((v * w).sum() / w.sum()), float(np.hypot(1.0 / np.sqrt(w.sum()), self.cfg["speed_drift"]))
+
+    def agrees(self, v, v_err):
+        """本回合量到的速度和前几回合的对不对得上（差在 speed_gate 倍把握以内）；前面还没有就算对得上。"""
+        prior = self.prior()
+        return prior is None or abs(v - prior[0]) <= self.cfg["speed_gate"] * np.hypot(v_err, prior[1])
 
     def width0(self):
         return float(np.median(self.widths)) if self.widths else None
@@ -813,6 +852,8 @@ class Round:
         self.lost = None          # 对不上模型的那一帧，等下一帧重新定方向
         self.v = self.v_err = None
         self.measured = False     # 速度是本回合量的，还是沿用的
+        self.raw = None           # 本回合自己量到的 (速度, 误差)，没和前几回合合并过的
+        self.blend = True         # 本回合还和不和前几回合的速度合并（回合中途认出变速、丢过旧帧，就不合并了）
         self.frames = 0
         self.t_first = None       # 本回合头一帧的时刻与游标位置
         self.x_first = None
@@ -945,8 +986,11 @@ class Round:
                 self.drift = None
                 # 这一帧离预测差多少，里面既有这一帧自己的误差，也有拟合外推的误差；折回单帧的误差再记
                 if not view.coarse:
-                    _, tm, _, spread = _line(self.cur)
-                    self.carry.learn((s - guess) / np.sqrt(1.0 + 1.0 / len(self.cur) + (t - tm) ** 2 / spread))
+                    own, tm, sm, spread = _line(self.cur)
+                    # 开了合并时拿本回合这几帧自己的直线来比：合并出来的速度要是不对（游标变速了），每一帧都会偏，
+                    # 把这种偏差学成「读数的抖动」会越学越大，变速就再也认不出来了
+                    seen = s - (sm + own * (t - tm)) if self.cfg["speed_blend"] else s - guess
+                    self.carry.learn(seen / np.sqrt(1.0 + 1.0 / len(self.cur) + (t - tm) ** 2 / spread))
         self.cur.append((t, s))
         self._refit()
         return None
@@ -976,6 +1020,7 @@ class Round:
     def _forget(self):
         """丢掉旧帧重新量的时候，旧的速度也一并作废，先用上一回合留下的顶着。
         不然两帧隔得太近、一时拟合不出新的（安卓两帧才 19 毫秒），错的旧速度会一直留着，后面每一帧都对不上、又被丢掉。"""
+        self.raw, self.blend = None, False   # 变速之前量的不留给后面的回合；这一回合剩下的帧也不再和前几回合合并
         if self.carry.speed is None:     # 连上一回合的都没有（任务头一个回合）：旧的再不准也先留着
             return
         self.v = self.v_err = None
@@ -992,10 +1037,26 @@ class Round:
         v_err = float(np.hypot(self.carry.noise, cfg["pixel_err"]) / np.sqrt(spread))
         if v_err > cfg["fit_trust"] * slope and (self.v is not None or self.carry.speed is not None):
             return                       # 量得太粗，不算量到：手上有值（本回合早先量的，或上一回合留下的）就接着用它
+        self.raw = (slope, v_err)
+        prior = self.carry.prior() if cfg["speed_blend"] and self.blend else None
+        # 对不对得上，按本回合这几帧离自己那条直线的散布来判（不用平时的读数抖动：那是跨回合学来的，变速的头几帧它偏大）。
+        # 对不上（游标变速了）这一帧就只信本回合量的；每帧重新判，帧少时偶然对不上的，看多几帧会回来
+        if prior and self.carry.agrees(slope, self._scatter(slope) / np.sqrt(spread)):
+            w, w0 = 1.0 / v_err ** 2, 1.0 / prior[1] ** 2    # 各按自己的把握加权
+            slope, v_err = (slope * w + prior[0] * w0) / (w + w0), float(1.0 / np.sqrt(w + w0))
         self.v, self.measured = slope, True
         self.v_err = v_err
         _, tm, sm, _ = _line(self.cur)
         self.past.append((self.cur[-1][0], tm, sm, slope))
+
+    def _scatter(self, slope):
+        """本回合这几帧离它们自己那条直线有多散（px）。帧少的时候算出来的不可靠，不低于 1 px。"""
+        if len(self.cur) < 3:
+            return self.carry.noise
+        t = np.array([c[0] for c in self.cur])
+        x = np.array([c[1] for c in self.cur])
+        rest = x - (x.mean() + slope * (t - t.mean()))
+        return max(1.0, float(np.sqrt((rest ** 2).sum() / (len(self.cur) - 2))))
 
     def unsure(self, ts, spread, reach):
         """预计落点可能偏多少像素：落点时刻不准、速度不准、读数不准三样合起来。
@@ -1267,7 +1328,7 @@ class Round:
             pick, out.zone, out.why = iy, "yellow", "only_yellow"
         elif out.t_yellow <= out.t_blue:
             pick, out.zone, out.why = iy, "yellow", "yellow_first"
-        elif out.squeezed:
+        elif out.squeezed and not cfg["squeeze_wait"]:
             pick, out.zone, out.why = ib, "blue", "not_worth"    # 瞄正中硬点的黄区有两三成会点空：它先到才打，不为它等
         elif out.t_yellow - out.t_blue < k * cycle:
             pick, out.zone, out.why = iy, "yellow", "worth"
@@ -1292,6 +1353,9 @@ class Operator:
         self.cfg = {**DEFAULTS, **(cfg or {})}
         self.units = [u() for u in (UNITS if units is None else units)]
         self.delay = Delay(self.cfg)
+        self.mode = "tap"         # 现在用哪种出手动作：tap 点一下 / press 先按下到点松开
+        self.delays = {"tap": self.delay}     # 两种动作的 delay 差着七八十毫秒，各记各的（对比试验一条鱼换一次）
+        self.press_costs = []     # 近几次「按下」这一步实际用了多久
         self.carry = Carry(self.cfg)
         self.pauses = []          # 近几次量到的「命中后停顿」
         self.firsts = []          # 近几回合「开局到第一次稳能点中」
@@ -1310,6 +1374,14 @@ class Operator:
 
     def pause(self):
         return min([self.cfg["hit_pause"]] + self.pauses)
+
+    def lead(self):
+        """从动手到真正出手（松开）要多久。点一下的是 0；先按下再松开的，是按下那一步的耗时加上要按住的时长。
+        按下的耗时取近几次里最长的：估短了松开就会晚，估长了只是早几毫秒动手。"""
+        hold = self.cfg["press_hold"]
+        if hold is None:
+            return 0.0
+        return (max(self.press_costs) if self.press_costs else self.cfg["press_cost"]) + hold
 
     def loosened(self, limits, t):
         """这一帧有没有技能单元把余量倍数放宽（锁定时只剩黄区可打）。同一段里落空够多次就收回，恢复平时的倍数；
@@ -1348,16 +1420,23 @@ class Operator:
         """resumed：这次是收场链认到「判定条还在」又回来的，不是新的一条鱼。"""
         cfg = self.cfg
         begin = io.now()
+        mode = "tap" if cfg["press_hold"] is None else "press"
+        if mode != self.mode:
+            grab = self.delay.grab
+            self.mode, self.delay = mode, self.delays.setdefault(mode, Delay(cfg))
+            self.delay.grab = grab               # 取一帧要多久和怎么出手无关，接着用
         self.returns = self.returns + 1 if resumed else 0
         if not resumed:
             self.carry.widths = []       # 蓝区起始多宽是这条鱼自己的，换了鱼重新量
             self.carry.yellows = []      # 黄区多宽也是
+            self.carry.fish = []         # 各回合量到的速度也是
             for unit in self.units:
                 unit.reset()
             self.yellow_misses = self.yellow_drop = 0
         self.badge_seen = None
         stats = {"frames": 0, "rounds": 0, "taps": 0, "hit": 0, "crit": 0, "miss": 0, "fail": 0, "no_text": 0,
-                 "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0, "squeezed": 0, "squeezed_ok": 0}
+                 "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0, "squeezed": 0, "squeezed_ok": 0,
+                 "yel": 0, "yel_crit": 0}           # 瞄黄区出了几击、其中出 CRITICAL 的几击
         tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
         rnd = click = pause = shown = last_text = ring_lost_at = None
         ring_seen, ring_gone = False, 0
@@ -1428,7 +1507,9 @@ class Operator:
                     return leave("blind")
                 continue
             last_image = t
-            self.delay.grab += 0.3 * ((t - t_req) - self.delay.grab)
+            got = t
+            self.delay.grab += 0.3 * ((got - t_req) - self.delay.grab)
+            t = t_req + cfg["frame_at"] * (got - t_req)      # 这一帧画面的时刻；下面的模型都建在它上面
             grab_cost = self.delay.grab
             hold = self.badge_seen[0] if self.badge_seen and t - self.badge_seen[1] <= cfg["badge_hold"] else None
             view = read_frame(img, cfg, self.units, hold, need_ring=not ring_seen)
@@ -1437,7 +1518,7 @@ class Operator:
             stats["frames"] += 1
             if cfg["watch"]:
                 sample(img, "watch", t)              # 只看不点：隔一阵留一张整帧，定位置与颜色用
-            line = {"k": "f", "req": _r(t_req - begin, 4), "got": _r(t - begin, 4), "ring": _r(view.ring_share, 2),
+            line = {"k": "f", "req": _r(t_req - begin, 4), "got": _r(got - begin, 4), "ring": _r(view.ring_share, 2),
                     "cur": _r(view.cursor, 1), "blue": view.blue, "bc": view.blue_clear, "yel": view.yellow,
                     "yc": view.yellow_clear, "text": view.text, "ts": view.text_share}
             if view.yellow and not view.yellow_clear:
@@ -1526,6 +1607,7 @@ class Operator:
                         stats[verdict] += 1
                         if click["zone"] == "yellow":
                             self.yellow_result(True)
+                            stats["yel_crit"] += event == "crit"
                             stats["squeezed_ok"] += bool(click["squeezed"] and event == "crit")
                         if cfg["keep_taps"] and (cfg["keep_taps"] != "bad" or verdict != "ok"):
                             keep_shot(click)
@@ -1535,7 +1617,7 @@ class Operator:
                                       "delay": _r(measured, 4), "used": trusted, **({"by": "stop"} if by_stop else {})})
                         click, pause = None, {"t": stop_t, "x": x}
                         line["wait"] = "pause"
-                        io.sleep_until(stop_t + self.pause() - grab_cost)   # 下一帧正好落在新回合开头
+                        io.sleep_until(stop_t + self.pause() - cfg["frame_at"] * grab_cost)   # 下一帧的画面正好落在新回合开头
                         continue
                     # 字说 MISS：先别信。负载高时结果帧来得晚，HIT 的光晕已经淡了，读出来就是 MISS（12-10 一轮 24 次里 22 次是这样）。
                     # 打中了游标会停、没打中它接着走：记下这一帧游标在哪，等它挪了窝才算真点空；停住了由上面「按停住算」接手
@@ -1584,7 +1666,8 @@ class Operator:
                         continue
 
                 # —— 修模型 ——
-                self.carry.reach = self.delay.value() + grab_cost + cfg["commit_slack"] + cfg["act_lead"]
+                lead = self.lead()
+                self.carry.reach = self.delay.value() + lead + grab_cost + cfg["commit_slack"] + cfg["act_lead"]
                 if not fed and rnd.add(view, t) == "still":
                     line["wait"] = "still"
                     continue
@@ -1595,6 +1678,7 @@ class Operator:
                              "meas": rnd.measured, "shrink": [_r(r, 1) for r in rnd.rates()], "mid": _r(rnd.middle(), 1),
                              "w0": _r(self.carry.width0(), 1),
                              "lost": bool(rnd.lost),
+                             **({"vr": _r(rnd.raw[0], 1)} if cfg["speed_blend"] and rnd.raw else {}),
                              "miss": _r(self.carry.miss, 1)})
                 if rnd.yellow_filled:
                     line["yfill"] = [_r(rnd.yellow[0], 1), _r(rnd.yellow[1], 1)]   # 黄区只看到一头，按这条鱼的宽度补全的
@@ -1621,16 +1705,18 @@ class Operator:
                 delay, spread = self.delay.value(), self.delay.spread()
                 now = io.now()
                 cold = len(self.delay.samples) < cfg["delay_warm"] or 0 < cfg["cold_after"] <= self.idle
-                pick = rnd.choose(now, delay, spread, limits, self.cycle(), cfg["k"],
-                                  reach=delay + grab_cost + cfg["commit_slack"] + cfg["act_lead"], cold=cold)
+                # 现在动手最早能落下的时刻要再晚 lead（先按下、按住），所以往后找的起点、往后推的时长都带上它；delay 本身只管「出手 → 判定」
+                pick = rnd.choose(now, delay + lead, spread, limits, self.cycle(), cfg["k"],
+                                  reach=delay + lead + grab_cost + cfg["commit_slack"] + cfg["act_lead"], cold=cold)
                 rnd.starved = rnd.starved or "no_margin" in (pick.miss_blue, pick.miss_yellow)
                 soonest = [c for c in (pick.t_blue, pick.t_yellow) if c is not None]
                 # 冷启动时瞄的是蓝区正中、不是最早能点中的那一刻，算进来会把回合周期估大
                 if soonest and not cold and not rnd.first_done and rnd.start_time() is not None:
                     rnd.first_done = True
                     self.firsts = (self.firsts + [max(0.0, min(soonest) - rnd.start_time())])[-cfg["cycle_keep"]:]
-                submit = None if pick.t is None else pick.t - delay
-                wait = submit is not None and submit - now > grab_cost + cfg["commit_slack"]
+                submit = None if pick.t is None else pick.t - delay          # 出手（点一下，或松开）的时刻
+                commit = None if submit is None else submit - lead           # 动手的时刻：先按下的话要提前这么多
+                wait = commit is not None and commit - now > grab_cost + cfg["commit_slack"]
                 then = "none" if pick.zone is None else "watch" if cfg["watch"] else "look" if wait else "tap"
                 queue.append({"k": "pick", "at": _r(now - begin, 4), "zone": pick.zone, "why": pick.why, "then": then,
                               "t": _r(None if pick.t is None else pick.t - begin, 4), "x": _r(pick.x, 1),
@@ -1641,6 +1727,7 @@ class Operator:
                               "w_blue": _r(pick.width_blue, 1), "w_yel": _r(pick.width_yellow, 1),
                               "cycle": _r(pick.cycle), "k_cycles": pick.k, "left": _r(pick.left), "cold": pick.cold,
                               "delay": _r(delay, 4), "spread": _r(spread, 4), "blocked": limits.blocked or None,
+                              **({"lead": _r(lead, 4)} if lead else {}),
                               **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
                               **({"squeezed": True} if pick.squeezed else {}),
                               **({"tier": pick.tier} if pick.tier else {}),
@@ -1648,7 +1735,7 @@ class Operator:
                               **({"margin_x": pick.margin_x} if loose else {})})
                 if then != "tap":
                     continue
-                io.sleep_until(submit)
+                io.sleep_until(commit)
                 if io.stopping():
                     return done("stopped")
                 shot = None
@@ -1658,15 +1745,23 @@ class Operator:
                     if cfg["keep_taps"] != "bad":
                         io.sample(img, "tap", shot[1])
                         shot = None                      # 已经留了；"bad" 时先攥着，等结果出来不对再留
-                t_submit, t_done, ok = io.tap()
+                pressed = {}
+                if cfg["press_hold"] is None:
+                    t_submit, t_done, ok = io.tap()
+                else:
+                    # 先按下、到点松开：出手时刻（t_submit）是松开那一刻。按下那一步实际用了多久记下来，下一击按它提前
+                    t_down, t_held, t_submit, t_done, ok = io.press(submit, cfg["press_hold"])
+                    self.press_costs = (self.press_costs + [t_held - t_down])[-cfg["delay_keep"]:]
+                    pressed = {"down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4), "want": _r(submit - begin, 4)}
                 stats["taps"] += 1
                 rnd.tapped = True
                 if pick.zone == "yellow":
                     tiers.add(pick.tier or "backed")
+                    stats["yel"] += 1
                     stats["squeezed"] += bool(pick.squeezed)
                 aim = t_submit + delay
                 queue.append({"k": "tap", "submit": _r(t_submit - begin, 4), "done": _r(t_done - begin, 4),
-                              "ok": bool(ok), "zone": pick.zone, "aim": _r(aim - begin, 4), "x": _r(pick.x, 1)})
+                              "ok": bool(ok), "zone": pick.zone, "aim": _r(aim - begin, 4), "x": _r(pick.x, 1), **pressed})
                 if ok:
                     click = {"submit": t_submit, "aim": aim, "zone": pick.zone, "x": pick.x, "loose": loose, "shot": shot,
                              "squeezed": pick.squeezed and pick.zone == "yellow",
@@ -1674,7 +1769,7 @@ class Operator:
                     # 判定字只停留一小会儿：让下一帧正好在它停留的正中间返回，别让两帧一前一后把它夹过去。
                     # 冷启动时 delay 不准、算不出「正中间」：一帧接一帧地取，并且隔一击错开半个字长，免得每次都夹过去
                     if not cold:
-                        io.sleep_until(aim + 0.5 * cfg["text_for"] - grab_cost)
+                        io.sleep_until(aim + 0.5 * cfg["text_for"] - cfg["frame_at"] * grab_cost)
                     elif stats["taps"] % 2 == 0:
                         io.sleep_until(io.now() + 0.5 * cfg["text_for"])
             finally:

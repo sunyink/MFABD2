@@ -33,6 +33,8 @@ from .fishing_operator import DEFAULTS, UNITS, Operator, read_frame
 _OPERATORS = {}                  # 任务号 → 这次任务的操作器：delay、沿用值、回合周期在任务里跨鱼沿用
 _PLANS = {}                      # 任务号 → 对比计划 {参数名: [轮流用的值]}
 _FISH = {}                       # 任务号 → 这次任务已经开打了几条鱼
+_HEALTH = {}                     # 任务号 → 这次任务小游戏合起来的数：出手与结果、取一帧要多久。任务收尾时报一句，不逐条鱼报
+SLOW_GRAB = 0.05                 # 取一帧（各条鱼的中位）超过这么久算偏慢。PC 窗口模式实测 25–32 毫秒，开着全屏 68 毫秒（2026-12-12）
 
 
 def plan_fish(task_id, plan):
@@ -41,6 +43,38 @@ def plan_fish(task_id, plan):
     _FISH.clear()
     _PLANS[task_id] = {k: list(v) for k, v in plan.items() if isinstance(v, list) and v}
     mfaalog.info(f"[Fishing] 对比计划（一条鱼换一次）：{_PLANS[task_id]}")
+
+
+def _tally(task_id, operator, out, resumed):
+    """把这条鱼的数记进这次任务的账。"""
+    if task_id not in _HEALTH:
+        _HEALTH.clear()
+        _HEALTH[task_id] = {"fish": 0, "taps": 0, "yel": 0, "yel_crit": 0, "miss": 0, "fail": 0, "grabs": [], "delay": None, "spread": None}
+    tally = _HEALTH[task_id]
+    tally["fish"] += not resumed
+    for key in ("taps", "yel", "yel_crit", "miss", "fail"):
+        tally[key] += out.get(key, 0)
+    if out.get("frames"):
+        tally["grabs"].append(operator.delay.grab)
+    if out.get("taps"):
+        tally["delay"], tally["spread"] = out.get("delay"), out.get("delay_spread")
+
+
+def health_note(task_id):
+    """这次任务小游戏打得怎样的一句话，和取帧偏慢时的一句提示。没出过手两样都是空。"""
+    tally = _HEALTH.get(task_id)
+    if not tally or not tally["taps"]:
+        return "", ""
+    grab = float(np.median(tally["grabs"])) if tally["grabs"] else None
+    text = (f"小游戏 {tally['fish']} 条：出手 {tally['taps']} 击（瞄黄区 {tally['yel']} 击，出 CRITICAL {tally['yel_crit']} 击），"
+            f"点空 {tally['miss']}、FAIL {tally['fail']}"
+            + (f"；截一帧 {grab * 1000:.0f} 毫秒" if grab is not None else "")
+            + (f"，出手延迟 {tally['delay'] * 1000:.0f}±{tally['spread'] * 1000:.0f} 毫秒" if tally["delay"] is not None else ""))
+    hint = ""
+    if grab is not None and grab >= SLOW_GRAB:
+        hint = (f"截一帧要 {grab * 1000:.0f} 毫秒，偏慢，小游戏的落点会跟着偏。PC 客户端开着全屏时会这样（窗口模式一般 25–32 毫秒），"
+                "请换回窗口模式；模拟器上多半是机器正忙")
+    return text, hint
 
 
 def _yellow_note(out):
@@ -73,6 +107,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
         tag = stamp()
         io = MaaIO(context, cfg, tag, mode)
         out = operator.play(io, resumed=resumed)
+        _tally(task_id, operator, out, resumed)
         if mode["echo"]:
             io.draw(context)
         head = {"k": "fish", "tag": tag, "task": task_id, "watch": cfg["watch"], "at": time.time()}
@@ -88,7 +123,8 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
         mfaalog.error(f"[Fishing] 小游戏出错: {e!r}")
         return {"result": "error", "err": f"小游戏出错: {e!r}"}
     mfaalog.debug(f"[Fishing] {out}")
-    mfaalog.info(f"[Fishing] {out['result']}：{out['rounds']} 回合，出手 {out['taps']}（对 {out['ok']}／偏 {out['near']}／错 {out['bad']}"
+    # 每条鱼的这一行是诊断用的，只进日志文件（任务开了调试显示才上界面）；给用户看的是任务收尾时 health_note 的那一句
+    mfaalog.debug(f"[Fishing] {out['result']}：{out['rounds']} 回合，出手 {out['taps']}（对 {out['ok']}／偏 {out['near']}／错 {out['bad']}"
                  f"，没见到字 {out['no_text']}，按游标停住算打中 {out.get('by_stop', 0)}），FAIL {out['fail']}，delay {out['delay']}±{out['delay_spread']}"
                  + _yellow_note(out)
                  + (f"｜这条用的 {arm}" if arm else ""))
