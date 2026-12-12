@@ -29,7 +29,7 @@
         ]
     },
     "Redemption_KeyZero_Skip": {
-        "desc": "今天恶魔城钥匙已经是 0/N：不进卡带，本任务结束 | 记录 Redemption_KeyZero 由两处写：竞技场任务停在挑战玩法页时顺手读到 0/N（Redemption_Challenge_KeyZero_Mark），或之前进塔认到「钥匙不足」（Redemption_KeyZero_End）。按游戏日刷新（北京时间 08:00）；强制重跑选项会把本节点关掉。",
+        "desc": "今天恶魔城钥匙已经是 0/N：不进卡带，本任务结束 | 记录 Redemption_KeyZero 由两处写：每日结算收尾时在挑战玩法页读到 0/N（Redemption_Challenge_KeyZero_Mark），或之前进塔认到「钥匙不足」（Redemption_KeyZero_End）。按游戏日刷新（北京时间 08:00）；强制重跑选项会把本节点关掉。",
         "enabled": true,
         "recognition": "Custom",
         "custom_recognition": "CheckCoolDown",
@@ -406,7 +406,7 @@
         ]
     },
     "Redemption_Challenge_KeyZero_Mark": {
-        "desc": "挑战玩法页恶魔城一行的钥匙是 0/N：记下今天钥匙已空（Redemption_KeyZero），肉鸽塔任务入口据此直接结束 | 挂在竞技场 PVP_Challenge_Open 的 next 首位，竞技场停在这页时顺手读，肉鸽塔不必再开一次。认不到（钥匙不为 0，或这一行不在页面上）什么都不记，肉鸽塔照常进卡带。记一次就够（max_hit 1）；写存档失败按默认退栈，竞技场照常往下走。",
+        "desc": "挑战玩法页恶魔城一行的钥匙是 0/N：记下今天钥匙已空（Redemption_KeyZero），肉鸽塔任务入口据此直接结束 | 挂在每日结算收尾 DailySettle_Challenge_Open 的 next 里，用 [JumpBack] 调、不写 next（12-11～12-12 挂在竞技场的挑战页入口上，竞技场改回快速卡带后移过去）。认不到（钥匙不为 0，或这一行不在页面上）什么都不记，肉鸽塔照常进卡带。记一次就够（max_hit 1）；写存档失败按默认退栈，每日结算照常往下走。",
         "max_hit": 1,
         "recognition": "And",
         "all_of": [
