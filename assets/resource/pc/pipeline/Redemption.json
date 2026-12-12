@@ -46,33 +46,61 @@
             200
         ]
     },
-    "Redemption_Guide_Wait": {
-        "desc": "[PC覆盖] × 约 (892,168)；12-11 离线有指南（转圈中与书已画出）都是 56 像素、没有指南 0。",
-        "roi": [
-            877,
-            153,
-            30,
-            30
-        ],
-        "count": 35
-    },
     "Redemption_CardMenu_Plus": {
-        "desc": "[PC覆盖] 名字「惡魔城」[344,453,44,19]、「+」(420,351)（12-11 PC）。",
-        "roi": [
-            0,
-            75,
-            1279,
-            645
-        ],
-        "target_offset": [
-            66,
-            -112,
-            -24,
-            1
+        "desc": "[PC覆盖] all_of 整段替换：名字 OCR 框照 PC 画面（宽 1279），圆钮模板换 PC 版 PackPlus_PC.png（18×18，同 PC 的 Sub_CardMenu_PackPlus_Tpl）。12-12 PC：名字 [342,453,48,19] → 窗口 [358,333,89,61]，圆钮 [411,341,18,18] 0.985；点圆钮打开指南、关指南点 (1,1) 都实点过。",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    0,
+                    75,
+                    1279,
+                    645
+                ],
+                "expected": [
+                    "^[恶惡]魔城$"
+                ]
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": "OCR",
+                "roi_offset": [
+                    16,
+                    -120,
+                    41,
+                    42
+                ],
+                "template": [
+                    "CardMenu/PackPlus_PC.png"
+                ]
+            }
         ]
     },
     "Redemption_CardMenu_Touch": {
-        "desc": "[PC覆盖] 点名字框往上约 80 的卡面 (370,372)，避开左下 SEASON 角标（12-11 PC）。",
+        "desc": "[PC覆盖] all_of 整段替换：名字 OCR 框照 PC 画面，其余同 base。点名字框往上约 80 的卡面 (370,372)，避开左下 SEASON 角标（12-11 PC）。12-12 PC 带 Agent 从主页走到这里点进恶魔城箱庭。",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "OCR",
+                "roi": [
+                    0,
+                    75,
+                    1279,
+                    645
+                ],
+                "expected": [
+                    "^[恶惡]魔城$"
+                ]
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_Redemption_Guide_Title_Ocr"
+                }
+            }
+        ],
         "target_offset": [
             16,
             -91,
@@ -105,24 +133,6 @@
             370,
             170,
             65
-        ]
-    },
-    "Redemption_Guide_HasFloor": {
-        "desc": "[PC覆盖] 关闭 × 约 (892,168)（12-11 PC）。",
-        "target": [
-            880,
-            156,
-            24,
-            24
-        ]
-    },
-    "Redemption_Guide_NoFloor": {
-        "desc": "[PC覆盖] 关闭 × 约 (892,168)（12-11 PC）。",
-        "target": [
-            880,
-            156,
-            24,
-            24
         ]
     },
     "Redemption_ToPack": {
