@@ -14,6 +14,7 @@
 - area_map_purple_two_white.png：2026-10-26 战斗Ⅰ 亚拉里克遗迹，紫阵 [509,347]、白阵 [559,318] 与 [647,310]；
 - pc_area_map_two_gray.png：2026-10-26 PC，两个灰阵 [565,361]、[645,280]；
 - pc_area_map_white_purple.png：2026-10-26 PC，紫阵 [597,285]、白阵 [632,333]。
+- pc_area_map_pages.png：PC 第 7 章五页实拍，每行保留左箭头和底部页码条。
 
 运行：python -B tools/verify_collect_teleport_loop.py -v
 """
@@ -79,6 +80,9 @@ RUIN_WHITE2 = [647, 310, 29, 28]
 PC_GRAYS = [[565, 361, 19, 20], [645, 280, 19, 20]]
 PC_PURPLE = [597, 285, 19, 20]
 PC_WHITE = [632, 333, 19, 20]
+MAP_ENTRY = "Collect_OperationsMain_ToAreaMap"
+MAP_NAME = "Collect_TargetMap1-2"
+LEFT_ONCE = "Collect_AreaMapLeftOnce_PC"
 
 
 def load(name):
@@ -135,6 +139,26 @@ class AreaMapController(CustomController):
 
     def count(self, box):
         return sum(inside(box, c) for c in self.clicks)
+
+
+class MapPagesController(AreaMapController):
+    def __init__(self, page, moves=True):
+        super().__init__(load("pc_area_map_white_purple.png"), [])
+        self.pages = np.split(load("pc_area_map_pages.png"), 5)
+        self.page = page
+        self.moves = moves
+        self.frame[677:692, 440:840] = 10
+
+    def screencap(self):
+        row = self.pages[self.page]
+        self.frame[319:374, 223:292] = row[:, :69]
+        self.frame[680:688, 570:710] = row[23:31, 69:]
+        return self.frame
+
+    def click(self, x, y):
+        if self.moves and inside([223, 319, 69, 55], (x, y)):
+            self.page = (self.page - 1) % len(self.pages)
+        return super().click(x, y)
 
 
 class TeleportPickTests(unittest.TestCase):
@@ -222,6 +246,34 @@ class TeleportPickTests(unittest.TestCase):
         self.assertEqual(ctrl.count(PC_PURPLE), 1)
         self.assertEqual(names[-1], SKILL_ENTRY)
 
+    def test_pc_stops_on_first_page_with_wraparound_arrow(self):
+        for page in range(5):
+            with self.subTest(start_page=page + 1):
+                ctrl = MapPagesController(page)
+                names, succeeded, timed_out = self.seek_first_page(ctrl)
+                self.assertFalse(timed_out)
+                self.assertTrue(succeeded)
+                self.assertEqual((ctrl.page, len(ctrl.clicks)), (0, page))
+                self.assertEqual(names[-1], MAP_NAME)
+
+    def test_pc_unresponsive_left_arrow_fails_after_15_clicks(self):
+        ctrl = MapPagesController(1, moves=False)
+        names, succeeded, timed_out = self.seek_first_page(ctrl)
+        self.assertFalse(timed_out)
+        self.assertFalse(succeeded)
+        self.assertEqual(len(ctrl.clicks), 15)
+        self.assertNotIn(MAP_NAME, names)
+
+    def seek_first_page(self, controller):
+        # 右箭头代表面板已打开；本组只运行到第一页原有的地图名称识别入口。
+        fixture = {node: {"pre_delay": 0, "post_delay": 0, "rate_limit": 0, "timeout": 300}
+                   for node in (MAP_ENTRY, "Collect_AreaMapSeekFirst_PC", "Collect_AreaMapLeftmostMarker_PC",
+                                "Collect_AreaMapFirstPage_PC", LEFT_ONCE)}
+        fixture[MAP_ENTRY].update(recognition="Or", any_of=["Rec_AreaMap_ButtRight_Tmp"], post_wait_freezes=0)
+        fixture["Collect_TargetMap1_Special_PerRight"] = {"enabled": False}
+        fixture[MAP_NAME] = {"recognition": "DirectHit", "next": [], "post_delay": 0}
+        return self.run_task(PC, controller, MAP_ENTRY, fixture)
+
     def run_entry(self, bundles, frame, working, extra=None):
         no_wait = {"post_delay": 0, "rate_limit": 0}
         # 源码仓库没有 OCR 模型：依赖标题 OCR 的放弃 / 结束节点换成右换页箭头模板，同样代表「仍在区域地图上」
@@ -236,6 +288,11 @@ class TeleportPickTests(unittest.TestCase):
         })
         for name, override in (extra or {}).items():
             fixture[name] = {**fixture.get(name, {}), **override}
+        controller = AreaMapController(frame, working)
+        names, _, timed_out = self.run_task(bundles, controller, ENTRY, fixture)
+        return controller, names, timed_out
+
+    def run_task(self, bundles, controller, entry, fixture):
         # MaaFramework keeps its log handle open until process exit on Windows.
         with tempfile.TemporaryDirectory(prefix="mfabd2-teleport-", ignore_cleanup_errors=True) as directory:
             Tasker.set_log_dir(directory)
@@ -243,7 +300,6 @@ class TeleportPickTests(unittest.TestCase):
             Tasker.set_save_draw(False)
             Tasker.set_save_on_error(False)
             resource = Resource()
-            controller = AreaMapController(frame, working)
             tasker = Tasker()
             # 点不动的图标若被无界重点，看门狗停掉后交给断言报错
             fired = threading.Event()
@@ -257,8 +313,8 @@ class TeleportPickTests(unittest.TestCase):
                 self.assertTrue(controller.post_connection().wait().succeeded)
                 self.assertTrue(tasker.bind(resource, controller))
                 watchdog.start()
-                detail = tasker.post_task(ENTRY).wait().get()
-                return controller, [node.name for node in detail.nodes if node], fired.is_set()
+                detail = tasker.post_task(entry).wait().get()
+                return [node.name for node in detail.nodes if node], detail.status.succeeded, fired.is_set()
             finally:
                 watchdog.cancel()
                 tasker.post_stop().wait()
