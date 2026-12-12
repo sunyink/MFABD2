@@ -40,7 +40,7 @@
         "focus": "DS.打开每日结算"
     },
     "DailySettle_HomeEntry_OCR": {
-        "desc": "主页左侧「每日结算」按钮（2026-12-03 起占了原「经营管理」的位置），点开每日结算页。",
+        "desc": "主页左侧「每日结算」按钮（2026-12-03 起占了原「经营管理」的位置），点开每日结算页。| 点击区从字框收窄、上移：字框下沿已出了按钮，12-11 ADB 两次点在 (109,250)/(110,250)（字框 [97,228,71,23] 的左下角）落进主页背景预览，各绕回主页约 18 秒；点在 y≤243 的都进得去。偏移后 ADB 点击区约 [109,222,47,15]。",
         "max_hit": 3,
         "recognition": "OCR",
         "roi": [
@@ -53,6 +53,12 @@
             "每日[结結]算"
         ],
         "action": "Click",
+        "target_offset": [
+            12,
+            -6,
+            -24,
+            -8
+        ],
         "post_delay": 2500,
         "focus": "进入'每日结算'-OCR"
     },
@@ -592,11 +598,10 @@
         "post_delay": 2000
     },
     "DailySettle_Hunt_Assign": {
-        "desc": "清零做完后先按选项设好狩猎场章节、圣石洞穴属性，再分配米饭与火把：四段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。",
+        "desc": "清零做完后分米饭、按选项设好圣石洞穴属性、分火把：三段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。狩猎场章节在米饭段里、轮到②狩猎场时才设。",
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
-            "[JumpBack]DailySettle_Grounds_Set",
             "[JumpBack]DailySettle_Hunt_Rice",
             "[JumpBack]DailySettle_Cave_Set",
             "[JumpBack]DailySettle_Hunt_Torch",
@@ -605,7 +610,7 @@
         ]
     },
     "DailySettle_Hunt_Rice": {
-        "desc": "米饭这一段：免费米饭已用完就不分；否则按①双倍时先打、②平时打的顺序，第一个命中的行点 MAX 拿走全部米饭。都没命中（选了不打）就结束这一段。",
+        "desc": "米饭这一段：免费米饭已用完就不分；否则按①双倍时先打、②平时打的顺序，第一个命中的行点 MAX 拿走全部米饭。①没命中、②是狩猎场时，先回跳设好狩猎场章节再回来看②；①命中就不碰狩猎场设定。都没命中（选了不打）就结束这一段。",
         "max_hit": 1,
         "pre_delay": 0,
         "post_delay": 0,
@@ -615,6 +620,7 @@
             "DailySettle_Hunt_DoubleExpBefore",
             "DailySettle_Hunt_DoubleGold",
             "DailySettle_Hunt_DoubleExpAfter",
+            "[JumpBack]DailySettle_Grounds_Set",
             "DailySettle_Hunt_NormalGrounds",
             "DailySettle_Hunt_NormalGold",
             "DailySettle_Hunt_NormalExp"
@@ -846,14 +852,13 @@
         ]
     },
     "DailySettle_Grounds_Set": {
-        "desc": "狩猎场设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。只做一次，出问题退回分配接着做下一段。",
+        "desc": "狩猎场设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。由米饭段在①双倍没命中、轮到②狩猎场时回跳进来，米饭给了双倍行就不设；免费米饭已用完由米饭段先拦下。只做一次，做完或出问题都退回米饭段，副标题不是最高难度狩猎场就不打。",
         "enabled": true,
         "max_hit": 1,
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 1,
         "next": [
-            "DailySettle_Hunt_NoRice",
             "DailySettle_Grounds_Ok_C7",
             "DailySettle_Grounds_Ok_C9",
             "DailySettle_Grounds_Ok_C1",
