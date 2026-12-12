@@ -55,7 +55,8 @@ def _yellow_note(out):
 
 
 def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
-    """打一条鱼：判定条出现到消失。返回操作器给的结果（result 见 fishing_operator.py）；出错返回 None，已经记了日志。"""
+    """打一条鱼：判定条出现到消失。返回操作器给的结果（result 见 fishing_operator.py）；
+    出错时只有 result="error" 与 err（异常原文，给调用方记进留痕），日志已经记了。"""
     try:
         cfg = operator_config(context, cfg_node)
         cfg["watch"] = bool(cfg.get("watch", False) if watch is None else watch)
@@ -85,7 +86,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
         io.flush(head)
     except Exception as e:
         mfaalog.error(f"[Fishing] 小游戏出错: {e!r}")
-        return None
+        return {"result": "error", "err": f"小游戏出错: {e!r}"}
     mfaalog.debug(f"[Fishing] {out}")
     mfaalog.info(f"[Fishing] {out['result']}：{out['rounds']} 回合，出手 {out['taps']}（对 {out['ok']}／偏 {out['near']}／错 {out['bad']}"
                  f"，没见到字 {out['no_text']}，按游标停住算打中 {out.get('by_stop', 0)}），FAIL {out['fail']}，delay {out['delay']}±{out['delay_spread']}"
@@ -108,7 +109,7 @@ class FishingOperatorAction(CustomAction):
             return True
         out = play_fish(context, task_id, debug_mode(params.get("debug")), params.get("cfg"),
                         resumed=bool(params.get("resumed", False)), watch=params.get("watch"))
-        return out is None or out["result"] != "stopped"     # 出错也交给外面按画面接着走
+        return out["result"] != "stopped"                    # 出错也交给外面按画面接着走
 
 
 @AgentServer.custom_action("FishingLook")

@@ -57,8 +57,8 @@ def cast_crop(image, cfg):
 
 def cast_once(tasker, cfg, level=None, shots=None):
     """抛一竿。level 不给就用 cfg 里的；shots 给一个列表就把按住期间与松手后抛竿键一带的每一帧放进去（最多 80 张）。
-    返回这一竿的记录（留痕里 k=cast 那一行的内容）；抛竿键按不下去返回 None。"""
-    controller = tasker.controller
+    返回这一竿的记录（留痕里 k=cast 那一行的内容）；抛竿键按不下去返回 None。
+    控制器每次用时现取、不存，为什么见 fishing_io.py 的 MaaIO.controller。"""
     level = max(0.0, min(float(cfg["level"] if level is None else level), 1.0))
     want = min(level, float(cfg["full"]))
     x, y = (int(v) for v in cfg["point"])
@@ -67,7 +67,7 @@ def cast_once(tasker, cfg, level=None, shots=None):
     dead = False
 
     def look(into, t0):
-        job = controller.post_screencap().wait()
+        job = tasker.controller.post_screencap().wait()
         image = job.get() if job.succeeded else None
         if image is None or getattr(image, "ndim", 0) != 3:
             return None
@@ -78,7 +78,7 @@ def cast_once(tasker, cfg, level=None, shots=None):
         return now
 
     t0 = time.perf_counter()
-    if not controller.post_touch_down(x, y).wait().succeeded:
+    if not tasker.controller.post_touch_down(x, y).wait().succeeded:
         return None
     try:
         if level <= 0.0:
@@ -106,7 +106,7 @@ def cast_once(tasker, cfg, level=None, shots=None):
                 dead = True
                 break                            # 弧一直没涨：没按上
     finally:
-        controller.post_touch_up().wait()
+        tasker.controller.post_touch_up().wait()
     held = time.perf_counter() - t0
     while level > 0.0 and time.perf_counter() - t0 - held < cfg["after"] and not tasker.stopping:
         look(after, t0)

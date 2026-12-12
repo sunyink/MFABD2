@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 sys.path.insert(0, str(ROOT / "tools"))
 import fishing_sim as sim  # noqa: E402
-from test_fishing_play import Job, load_fishing  # noqa: E402
+from test_fishing_play import AgentTasker, Job, load_fishing  # noqa: E402
 
 IMAGES = ROOT / "assets/resource/base/image"
 HOOK_AT, BANG_AT = (1090, 520), (630, 190)       # 鱼钩、感叹号贴在哪（各自的识别区里）
@@ -193,7 +193,7 @@ class FlowCase(unittest.TestCase):
             boat.step(6.0)
             return types.SimpleNamespace(nodes=[types.SimpleNamespace(name=n) for n in (entry, "SellFish_Start", "SellFish_End")])
 
-        tasker = types.SimpleNamespace(controller=BoatController(boat), stopping=False)
+        tasker = AgentTasker(BoatController(boat))
         def set_anchor(name, node):
             self.anchors.append((name, node))
             return True
@@ -325,6 +325,47 @@ class RoundTests(FlowCase):
         self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
         steps = [s["s"] for s in self.trail("round")[-1]["steps"]]
         self.assertEqual(steps.count("hook"), 2)
+
+    def test_an_error_mid_round_is_written_to_the_trail_with_its_text(self):
+        context, boat = self.world()
+        self.log.error = self.said.append
+
+        def broken(x, y):
+            raise RuntimeError("点不下去")
+
+        context.tasker.real.post_click = broken                                 # 抛竿是按住，提竿是点：咬钩那一下出错
+        self.assertTrue(self.round(context))                                     # 出错不让动作失败：管路接着钓下一竿
+        line = self.trail("round")[-1]
+        self.assertEqual((line["outcome"], self.account().last), ("error", "error"))
+        self.assertEqual(len(line["err"]), 1)
+        self.assertIn("点不下去", line["err"][0])                               # 控制台那句原文，留痕里也有
+        self.assertEqual([s["s"] for s in line["steps"]], ["cast"])
+
+    def test_an_error_before_the_round_is_set_up_still_leaves_a_trail_line(self):
+        self.attach = {"Agt_FishCast_Cfg": {"point": ["x", 570]}}
+        context, boat = self.world()
+        self.log.error = self.said.append
+        self.assertTrue(self.round(context))
+        line = self.trail("round")[-1]
+        self.assertEqual((line["outcome"], line["task"]), ("error", 7))
+        self.assertIn("ValueError", line["err"][0])
+        self.assertEqual(boat.clicks, [])
+
+    def test_an_error_in_the_minigame_is_written_to_the_trail(self):
+        context, boat = self.world()
+        self.log.error = self.said.append
+        play = self.mods["play_act"]                                            # 每个测试都是新导入的模块，换掉不用还原
+
+        class Broken(play.MaaIO):
+            def grab(self):
+                raise RuntimeError("取不到帧")
+
+        play.MaaIO = Broken
+        self.round(context)
+        line = self.trail("round")[-1]
+        self.assertEqual(line["steps"][2]["result"], "error")
+        self.assertEqual(len(line["err"]), 1)                                    # 判定条还在会回去接着打，同样的错只记一次
+        self.assertIn("取不到帧", line["err"][0])
 
     def test_a_popup_left_on_screen_is_tapped_away_before_casting(self):
         context, boat = self.world(start="popup")

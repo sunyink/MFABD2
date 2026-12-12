@@ -163,12 +163,20 @@ class MaaIO:
 
     def __init__(self, context, cfg, tag, mode=None):
         self.tasker = context.tasker
-        self.controller = context.tasker.controller
         self.cfg, self.tag = cfg, tag
         self.mode = mode or debug_mode()
         self.tap_point = tuple(cfg.get("tap_point") or TAP_POINT)
         self.lines = []
         self.kept = []               # (原因, 整帧, 附注)
+
+    @property
+    def controller(self):
+        """控制器每次用时现取，不存。Agent 子进程里每取一次 tasker.controller，框架都换一个新的代理、把上一个释放掉
+        （MaaFramework 的 RemoteTasker::controller()，v5.14.3），存着的那个在别处又取过一次之后就作废了。
+        2026-12-12 安卓实机：一竿开头存下控制器，抛竿时又取了一次，抛完拿开头那个去截图，请求里控制器编号是空的，
+        客户端不回话，py 卡死，鱼咬钩了也没提竿。同进程跑框架时每次给的是同一个控制器，所以空跑测不出来。
+        现取一次是一个进程间来回，日志里不到 1 毫秒。"""
+        return self.tasker.controller
 
     def now(self):
         return time.perf_counter()

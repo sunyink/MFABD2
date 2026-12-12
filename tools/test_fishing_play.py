@@ -54,6 +54,33 @@ class Controller:
         return Job(None)
 
 
+class AgentTasker:
+    """照 Agent 子进程里的样子交控制器：每取一次 controller 给一个新代理，上一个随即作废（MaaFramework 的
+    RemoteTasker::controller() 每次重建代理、释放旧的，v5.14.3）。存着旧代理再用就报错。
+    2026-12-12 实机：一竿开头存下的控制器，抛竿时又取了一次，抛完截图用的还是开头那个，请求里控制器编号是空的，py 卡死。
+    同进程跑框架时每次给的都是同一个控制器，真框架空跑也测不出来。"""
+
+    def __init__(self, controller):
+        self.real, self.stopping, self.proxy = controller, False, None
+
+    @property
+    def controller(self):
+        if self.proxy is not None:
+            self.proxy.dead = True
+        self.proxy = ControllerProxy(self.real)
+        return self.proxy
+
+
+class ControllerProxy:
+    def __init__(self, real):
+        self.real, self.dead = real, False
+
+    def __getattr__(self, name):
+        if self.dead:
+            raise RuntimeError(f"拿作废的控制器代理调 {name}：之后又取过一次 tasker.controller")
+        return getattr(self.real, name)
+
+
 class Clock:
     """顶替动作模块里的 time：走模拟器的虚拟时钟。"""
 
@@ -114,7 +141,7 @@ class FishingPlayTests(unittest.TestCase):
         io = sim.SimIO(game, self.rng, **PC)
         self.clock.io = io
         controller = Controller(io)
-        tasker = types.SimpleNamespace(controller=controller, stopping=False)
+        tasker = AgentTasker(controller)
         self.asked, self.echoes = [], []
 
         def node(name):
@@ -162,7 +189,7 @@ class FishingPlayTests(unittest.TestCase):
 
         controller = types.SimpleNamespace(post_touch_down=lambda x, y: (events.append(("down", x, y)), Job(None))[1],
                                            post_touch_up=lambda: (events.append(("up",)), Job(None))[1], post_screencap=screencap)
-        context = types.SimpleNamespace(tasker=types.SimpleNamespace(controller=controller, stopping=False),
+        context = types.SimpleNamespace(tasker=AgentTasker(controller),
                                         get_node_object=lambda name: types.SimpleNamespace(attach=self.attach))
         return self.rounds.FishingCastAction().run(context, self.argv(**params)), events, taken
 

@@ -30,6 +30,7 @@ FishingCast：只抛一竿，不等咬钩（量蓄力条用）。level 抛竿力
 FishingReport：在日志里报这次任务钓了多少。
 
 一竿的结局见 fishing_session.py。每一竿在留痕里记一行 k=round，抛竿另记一行 k=cast。
+mfaalog 只进控制台、不落盘，所以出了错（含小游戏出错）那一行带 err（异常原文），有警告带 warn。
 """
 
 import time
@@ -80,7 +81,6 @@ class Round:
     def __init__(self, context, task_id, params):
         self.context, self.task_id, self.params = context, task_id, params
         self.tasker = context.tasker
-        self.controller = context.tasker.controller
         self.sess = session(task_id)
         self.cfg = {**ROUND_DEFAULTS, **node_attach(context, ROUND_NODE)}
         self.op_cfg = operator_config(context, params.get("cfg"))
@@ -89,6 +89,7 @@ class Round:
         self.watch = bool(params.get("watch", False))
         self.point = [int(v) for v in self.cast_cfg["point"]]
         self.warned = []
+        self.errors = []                     # 这一竿出的错（带异常原文）：mfaalog 只进控制台，这里记进留痕那一行的 err
         self.see = Seer(context, self.cfg, self.op_cfg, warn=self.warn)
         self.tag = stamp()
         self.line = {"k": "round", "tag": self.tag, "task": task_id, "at": time.time(), "debug": self.mode["name"], "steps": []}
@@ -97,10 +98,20 @@ class Round:
 
     # ---- 手脚 ----
 
+    @property
+    def controller(self):
+        """控制器每次用时现取，不存（为什么见 fishing_io.py 的 MaaIO.controller）。"""
+        return self.tasker.controller
+
     def warn(self, text):
         if text not in self.warned:
             self.warned.append(text)
             mfaalog.warning(f"[Fishing] {text}")
+
+    def oops(self, what, e):
+        text = f"{what}: {e!r}"
+        self.errors.append(text)
+        mfaalog.error(f"[Fishing] {text}")
 
     def stopping(self):
         return bool(self.tasker.stopping)
@@ -149,7 +160,7 @@ class Round:
         try:
             return bool(self.context.set_anchor(DETOUR_ANCHOR, str(node)))
         except Exception as e:
-            mfaalog.error(f"[Fishing] 锚点 {DETOUR_ANCHOR} 没设上（要去 {node}）: {e!r}")
+            self.oops(f"锚点 {DETOUR_ANCHOR} 没设上（要去 {node}）", e)
             return False
 
     # ---- 各段 ----
@@ -238,7 +249,7 @@ class Round:
         try:
             detail = self.context.run_task(node, {node: {"recognition": "DirectHit"}})
         except Exception as e:
-            mfaalog.error(f"[Fishing] 卖鱼链出错: {e!r}")
+            self.oops("卖鱼链出错", e)
             detail = None
         names = [n.name for n in (getattr(detail, "nodes", None) or []) if getattr(n, "name", "")]
         self.step("sell", nodes=names)
@@ -255,7 +266,9 @@ class Round:
 
     def play(self, resumed):
         out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch)
-        result = out["result"] if out else "error"
+        result = out["result"]
+        if out.get("err") and out["err"] not in self.errors:
+            self.errors.append(out["err"])   # 判定条还在会回去接着打，同样的错只记一次
         self.step("play", result=result, **({"resumed": True} if resumed else {}))
         return result
 
@@ -356,17 +369,18 @@ class FishingRoundAction(CustomAction):
             sess.settings.update(params["set"])
             mfaalog.info(f"[Fishing] 这次任务的设定：{sess.settings}")
             return True
-        one, stuck_after = None, ROUND_DEFAULTS["stuck_after"]
+        one, stuck_after, errors = None, ROUND_DEFAULTS["stuck_after"], []
         try:
             one = Round(context, task_id, params)
-            stuck_after = one.cfg["stuck_after"]
+            stuck_after, errors = one.cfg["stuck_after"], one.errors
             reason = one.stop_reason()               # 开钓前先问一遍：已经到了就不抛这一竿
             if reason:
                 mfaalog.info(f"[Fishing] 截止：{reason}")
                 return one.detour("stop")            # 拐不出去就让动作失败：宁可停在这里，也不要空转
             outcome = one.run()
         except Exception as e:
-            mfaalog.error(f"[Fishing] 这一竿出错: {e!r}")
+            errors.append(f"这一竿出错: {e!r}")
+            mfaalog.error(f"[Fishing] {errors[-1]}")
             outcome = "error"
         if outcome == "stopped":
             return False
@@ -381,19 +395,22 @@ class FishingRoundAction(CustomAction):
             try:
                 reason = one.stop_reason() if outcome in DONE else ""    # 钓完（或卖完）再问一遍
             except Exception as e:
-                mfaalog.error(f"[Fishing] 问截止条件出错: {e!r}")
+                one.oops("问截止条件出错", e)
                 reason = ""
             if reason and not route:
                 mfaalog.info(f"[Fishing] 截止：{reason}")
                 route = "stop"
             turned = one.detour(route) if route else True
             write_trail([{**one.line, "outcome": outcome, "told": told, "route": route,
-                          "caught": sess.caught, "escaped": sess.escaped, "sold": sess.sold}])
+                          "caught": sess.caught, "escaped": sess.escaped, "sold": sess.sold,
+                          **({"err": errors} if errors else {}), **({"warn": one.warned} if one.warned else {})}])
             if route in ("stop", "stuck") and not turned:
                 mfaalog.error(f"[Fishing] 该停了（{route}）却拐不出钓鱼循环，就地结束")
                 return False
-        elif told == "stuck":
-            return False
+        else:                                # 一竿还没摆起来就出错了：留痕里也记一行，带上原文
+            write_trail([{"k": "round", "task": task_id, "at": time.time(), "outcome": outcome, "told": told, "err": errors}])
+            if told == "stuck":
+                return False
         return True
 
 
