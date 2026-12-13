@@ -467,6 +467,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((rice["deltas"], rice["spans"][0]["cols"], rice["spans"][0]["delta"], rice["spans"][0]["reason"]),
                          ({}, ["collect", "shop"], 6, "unknown"))
         self.assertTrue(any("没读准" in notice["text"] for notice in model["notices"]))
+        unread = next(notice for notice in model["notices"] if "没读准" in notice["text"])
+        self.assertEqual(unread["names"], ["米"])
+        self.assertIn('<div class="names">米</div>', render_day_html(model))
+
+    def test_unread_names_are_listed_in_full(self):
+        """提醒里的名单列全（12-13 用户：以前 46 项只露前 6 个名字）；短的直接列，长的折叠，点开看全份。"""
+        from utils.inventory_report_render import NOTICE_INLINE_NAMES, _notice
+        few = [f"物品{index}" for index in range(NOTICE_INLINE_NAMES)]
+        page = _notice({"level": "warn", "text": "S1 的盘点有 6 项没读准。", "names": few})
+        self.assertIn(f'<div class="names">{"、".join(few)}</div>', page)
+        self.assertNotIn("<details", page)
+        many = [f"物品{index}" for index in range(46)]
+        page = _notice({"level": "warn", "text": "S1 的盘点有 46 项没读准。", "names": many})
+        self.assertIn("<summary>46 项名单</summary>", page)
+        self.assertIn("、".join(many), page)
+        self.assertEqual(_notice({"level": "info", "text": "无名单"}), '<div class="alert info">无名单</div>')
 
     def test_zero_between_two_equal_readings_is_a_missed_read(self):
         """11-14 实机：吸取开头那次盘点把 9 万多个鸡蛋判成了 0，前后两次读数相同。"""
