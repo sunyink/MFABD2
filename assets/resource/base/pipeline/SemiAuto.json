@@ -4,14 +4,9 @@
             "Env_AgentLost_Stop",
             "SemiAuto_TotalStart",
             "SemiAuto_LastNight_Start",
-            "SemiAuto_SequentialRefined_Str"
+            "SemiAuto_SequentialRefined_Str",
+            "QuickStory_Start"
         ]
-    },
-    "QuickStory_Start": {
-        "action": "Custom",
-        "custom_action": "QuickStoryRun",
-        "on_error": [],
-        "focus": "快速剧情挑战仅支持 PC 客户端"
     },
     "SemiAuto_TotalStart": {
         "desc": "半自动爬塔",

@@ -1,286 +1,165 @@
 {
-    "QuickStory_Start": {
-        "desc": "从当前卡带的快速剧情挑战页面开始。",
-        "recognition": "And",
-        "all_of": [
-            "QuickStory_ChapterPage"
-        ],
-        "action": "Custom",
-        "custom_action": "ClearNodeHitCount",
-        "custom_action_param": {
-            "node_name": "QuickStory_Auto"
-        },
-        "next": [
-            "QuickStory_Dispatch"
-        ],
-        "focus": "快速剧情挑战开始"
-    },
-    "QuickStory_ChapterPage": {
-        "recognition": "And",
-        "all_of": [
-            {
-                "recognition": "OCR",
-                "roi": [
-                    780,
-                    10,
-                    325,
-                    65
-                ],
-                "expected": [
-                    "当前战斗力",
-                    "當前戰鬥力"
-                ]
-            },
-            {
-                "recognition": "OCR",
-                "roi": [
-                    85,
-                    650,
-                    170,
-                    60
-                ],
-                "expected": [
-                    "前往当前探索",
-                    "前往當前探索"
-                ]
-            }
-        ]
-    },
-    "QuickStory_ChapterAuto": {
-        "recognition": "And",
-        "all_of": [
-            "QuickStory_ChapterPage",
-            {
-                "recognition": "OCR",
-                "roi": [
-                    990,
-                    650,
-                    205,
-                    55
-                ],
-                "expected": [
-                    "自动进行",
-                    "自動進行"
-                ]
-            }
-        ],
-        "action": "Click",
-        "target": [
-            1096,
-            672,
-            2,
-            2
-        ],
-        "post_delay": 3000,
-        "next": [
-            "QuickStory_Dispatch"
-        ]
-    },
-    "QuickStory_ChapterBattle": {
-        "recognition": "And",
-        "all_of": [
-            "QuickStory_ChapterPage",
-            {
-                "recognition": "OCR",
-                "roi": [
-                    990,
-                    650,
-                    205,
-                    55
-                ],
-                "expected": [
-                    "^战斗$",
-                    "^戰鬥$"
-                ]
-            }
-        ],
-        "action": "Click",
-        "target": [
-            1096,
-            672,
-            2,
-            2
-        ],
-        "post_delay": 3000,
-        "next": [
-            "QuickStory_Dispatch"
-        ]
-    },
-    "QuickStory_Reward": {
-        "recognition": "OCR",
+    "QuickStory_Story_Row": {
+        "desc": "[PC覆盖] PC 下标在标题下约 150 像素，标题 y 不超过约 540 时下标还在屏内。",
         "roi": [
-            535,
-            635,
-            210,
-            55
-        ],
-        "expected": [
-            "点击画面.*返回",
-            "點擊畫面.*返回"
-        ],
-        "action": "Click",
-        "post_delay": 2000,
-        "next": [
-            "QuickStory_Dispatch"
+            80,
+            70,
+            300,
+            470
         ]
     },
-    "QuickStory_SkipConfirm": {
-        "recognition": "And",
-        "all_of": [
-            {
-                "recognition": "OCR",
-                "roi": [
-                    510,
-                    280,
-                    270,
-                    115
-                ],
-                "expected": [
-                    "跳过对话",
-                    "跳過對話"
-                ]
-            },
-            {
-                "recognition": "OCR",
-                "roi": [
-                    640,
-                    400,
-                    120,
-                    75
-                ],
-                "expected": [
-                    "确认",
-                    "確認"
-                ]
-            }
-        ],
-        "action": "Click",
-        "target": [
-            697,
-            420,
-            2,
-            2
-        ],
-        "post_delay": 2000,
-        "next": [
-            "QuickStory_Dispatch"
-        ]
-    },
-    "QuickStory_SkipTalk": {
-        "recognition": "OCR",
+    "QuickStory_Character_Row": {
         "roi": [
-            1055,
-            50,
-            90,
-            40
-        ],
-        "expected": [
-            "^F2$"
-        ],
-        "action": "Click",
-        "target": [
-            1093,
+            80,
+            70,
+            300,
+            470
+        ]
+    },
+    "QuickStory_Shop_Row": {
+        "roi": [
+            80,
+            70,
+            300,
+            470
+        ]
+    },
+    "Anc_QuickStory_RowFirstPlus": {
+        "desc": "[PC覆盖] PC 圆钮模板 18×18，在行标题下约 45。",
+        "roi_offset": [
+            1180,
             40,
-            2,
-            2
+            -1600,
+            17
         ],
-        "post_delay": 1500,
-        "next": [
-            "QuickStory_Dispatch"
+        "template": [
+            "CardMenu/PackPlus_PC.png"
         ]
     },
-    "QuickStory_Auto": {
-        "max_hit": 60,
-        "recognition": "Or",
-        "any_of": [
-            "Rec_<AutoBattle_Is_Auto>_Ocr_01",
-            "Rec_<AutoBattle_Is_Auto>_Ocr_02"
+    "Anc_QuickStory_RowLastPlus": {
+        "roi_offset": [
+            1180,
+            40,
+            -1600,
+            17
         ],
-        "post_delay": 5000,
-        "next": [
-            "QuickStory_Dispatch"
+        "template": [
+            "CardMenu/PackPlus_PC.png"
         ]
     },
-    "QuickStory_AutoTimeout": {
-        "recognition": "Or",
-        "any_of": [
-            "Rec_<AutoBattle_Is_Auto>_Ocr_01",
-            "Rec_<AutoBattle_Is_Auto>_Ocr_02"
+    "Agt_QuickStory_SwipeRight": {
+        "desc": "[PC覆盖] PC 卡面在圆钮左下约 (-55, +42)。",
+        "begin_offset": [
+            -55,
+            42,
+            0,
+            0
         ],
-        "action": "Custom",
-        "custom_action": "QuickStoryBattleFailed",
-        "on_error": [],
-        "focus": "战斗等待超过上限，停止任务"
-    },
-    "QuickStory_Victory": {
-        "recognition": "And",
-        "all_of": [
-            "AutoBattle_Settlement_Victory"
-        ],
-        "action": "Custom",
-        "custom_action": "ClearNodeHitCount",
-        "custom_action_param": {
-            "node_name": "QuickStory_Auto"
-        },
-        "next": [
-            "QuickStory_Leave"
+        "end_offset": [
+            845,
+            42,
+            0,
+            0
         ]
     },
-    "QuickStory_Leave": {
-        "recognition": "OCR",
-        "roi": [
-            1050,
-            645,
-            185,
-            65
+    "Agt_QuickStory_SwipeLeft": {
+        "begin_offset": [
+            -55,
+            42,
+            0,
+            0
         ],
-        "expected": [
-            "离开",
-            "離開"
-        ],
-        "action": "Click",
-        "post_delay": 3000,
-        "next": [
-            "QuickStory_Dispatch"
+        "end_offset": [
+            -955,
+            42,
+            0,
+            0
         ]
     },
-    "QuickStory_Defeat": {
-        "recognition": "And",
-        "all_of": [
-            "AutoBattle_Settlement_Defeat"
+    "Sub_QuickStory_Plus": {
+        "desc": "[PC覆盖] PC 圆钮模板 18×18，在下标框左边界右侧约 85～125、上方约 100。",
+        "roi_offset": [
+            60,
+            -115,
+            0,
+            22
         ],
-        "action": "Custom",
-        "custom_action": "QuickStoryBattleFailed",
-        "on_error": [],
-        "focus": "快速剧情挑战战斗失败，停止"
+        "template": [
+            "CardMenu/PackPlus_PC.png"
+        ]
     },
-    "QuickStory_Dispatch": {
-        "next": [
-            "QuickStory_Complete",
-            "QuickStory_Defeat",
-            "QuickStory_Victory",
-            "QuickStory_Reward",
-            "QuickStory_SkipConfirm",
-            "QuickStory_ChapterAuto",
-            "QuickStory_ChapterBattle",
-            "QuickStory_SkipTalk",
-            "QuickStory_Auto",
-            "QuickStory_AutoTimeout",
-            "[JumpBack]AutoBattle_TabTo_Auto"
-        ],
-        "on_error": []
+    "Sub_QuickStory_StoryNum": {
+        "desc": "[PC覆盖] PC 编号圆圈在圆钮左边约 116。",
+        "roi_offset": [
+            -89,
+            -8,
+            -54,
+            8
+        ]
     },
-    "QuickStory_Complete": {
-        "recognition": "OCR",
-        "roi": [
-            675,
-            205,
-            475,
-            125
-        ],
-        "expected": [
-            "完成主[线線]任[务務].*(困难|困難|极难|極難)"
-        ],
-        "focus": "当前难度主线已完成"
+    "Sub_QuickStory_CharacterNum": {
+        "roi_offset": [
+            -89,
+            -8,
+            -54,
+            8
+        ]
+    },
+    "Sub_QuickStory_ShopNum": {
+        "roi_offset": [
+            -89,
+            -8,
+            -54,
+            8
+        ]
+    },
+    "QuickStory_Story_Hard": {
+        "desc": "[PC覆盖] PC 下标在编号框右下 (60, 107)。",
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Story_VeryHard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Character_Hard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Character_VeryHard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Shop_Hard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Shop_VeryHard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
     }
 }

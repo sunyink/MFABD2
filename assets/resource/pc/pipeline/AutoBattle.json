@@ -41,10 +41,10 @@
     },
     "AutoBattle_Settlement_Victory": {
         "roi": [
-            903,
-            15,
-            135,
-            64
+            860,
+            0,
+            280,
+            120
         ]
     },
     "AutoBattle_Settlement_Defeat": {

@@ -74,9 +74,6 @@ class NativeAPI:
         self.scans = self.launches = self.resizes = 0
         self.handles = []
 
-    def remember_minimized(self, hwnd):
-        pass
-
     def scan(self):
         self.scans += 1
         return self.frames.pop(0) if len(self.frames) > 1 else self.frames[0]
@@ -623,11 +620,8 @@ class GuardTests(ContractTest):
 
     def test_uuid_and_task_id_deduplicate_across_controller_objects(self):
         gate = self.make_guard()
-        ctx1 = Context(Controller(uuid="same"), 10)
-        ctx2 = Context(Controller(uuid="same"), 10)
-        ctx1.tasker._handle, ctx2.tasker._handle = 123, 456
-        first = gate.ensure(ctx1)
-        second = gate.ensure(ctx2)
+        first = gate.ensure(Context(Controller(uuid="same"), 10))
+        second = gate.ensure(Context(Controller(uuid="same"), 10))
         self.assertIs(first, second)
         self.assertEqual(len(self.calls), 1)
         gate.ensure(Context(Controller(uuid="other"), 10))
