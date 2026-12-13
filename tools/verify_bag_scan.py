@@ -580,12 +580,43 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(result["absent"], [])
         self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified", "金矿石": "cell_unverified"})
 
-    def test_name_close_to_a_catalog_name_is_not_taken_as_foreign(self):
-        # 读出来像目录物品的名字被截了一截：宁可当没读清，不能当成目录外物品放过。
+    def test_name_close_to_a_catalog_name_blocks_only_that_item(self):
+        # 读得清、复读一致，但像某个目录物品（可能是它被读错或截了一截）：不能当目录外放过，只把像的那一样记存疑；
+        # 别的待查物品照常判 0。以前这里整趟不许判 0（12-10 起每次全盘列表底 46 项记未知，用户 12-13 定按谁拦下的定存疑）。
         bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
-        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "鱼子酱罐"})
-        result = run(device, ["铁矿石"], sections=[])
-        self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified"})
+        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "铁矿石块"})
+        result = run(device, ["铁矿石", "金矿石"], sections=[])
+        self.assertEqual((result["absent"], result["unknown"]), (["金矿石"], {"铁矿石": "name_near"}))
+        self.assertEqual(result["cells"]["near"], 1)
+        # 像的那一样在列表里另有自己的格子、读到了数：谁都不挡。
+        bag = Bag(layout("神秘宝箱", "铁矿石", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {"铁矿石": 7}, sees={"神秘宝箱": None}, says={"神秘宝箱": "铁矿石块"})
+        result = run(device, ["铁矿石", "金矿石"], sections=[])
+        self.assertEqual((result["quantities"], result["absent"], result["unknown"]), ({"铁矿石": 7}, ["金矿石"], {}))
+        # 不当成目录外的图记下来：下一趟还要点开，重新看它挡不挡谁（像的那一样那时可能还没读到）。
+        bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "铁矿石块"})
+        engine = engine_for(device, ["铁矿石", "金矿石"])
+        engine.run()
+        self.assertEqual(engine.pictures()[1], [])
+
+    def test_near_name_needs_a_clear_and_steady_read(self):
+        # 只有读得清、再读一次还是它，才能说「它就是这个名字，只是像谁」；否则这一格是谁不知道，照旧整趟不判 0。
+        device = Device(Bag(layout(*others(10), end=False), blank_rows=2), {})
+        engine = engine_for(device, ["铁矿石"])
+        device.read_names = lambda: [("铁矿石块", .99)]
+        self.assertEqual(engine._resolve_name([("铁矿石块", .99)]), ("near", "铁矿石块"))
+        self.assertEqual(engine._resolve_name([("铁矿石砖", .99)]), ("unreadable", None))   # 前后两次不一样
+        self.assertEqual(engine._resolve_name([("铁矿石块", .6)]), ("unreadable", None))    # 读不清
+
+    def test_look_alike_ticket_with_near_name_blocks_only_its_lookalike(self):
+        # 券的图标信不过，以前读名一失败就挡住所有还没读到的券；读得清只是像谁时，只挡像的那一张。
+        kinds = {"新券": "票券"}
+        bag = Bag(layout("新券", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {"新券": 2}, sees={"新券": "金矿石"}, says={"新券": "铁矿石块"}, kinds=kinds)
+        loose = dict(sections=[], loose_kinds={"票券"}, loose_names={"铁矿石", "金矿石", "铜矿石"})
+        result = run(device, ["铁矿石", "金矿石", "铜矿石"], **loose)
+        self.assertEqual((result["absent"], result["unknown"]), (["金矿石", "铜矿石"], {"铁矿石": "name_near"}))
 
     def test_name_close_only_to_an_outside_item_is_foreign(self):
         # 只和目录外物品相近（12-05 试跑：「自选箱」对表里的「#随机箱」差两个字）：读混了也还是目录外，照常判 0。
@@ -594,11 +625,11 @@ class EngineTests(unittest.TestCase):
         aliases = {**ALIASES, "UR传说装备随机箱": "#UR传说装备随机箱"}
         result = run(device, ["铁矿石"], sections=[], aliases=aliases)
         self.assertEqual((result["absent"], result["unknown"]), (["铁矿石"], {}))
-        # 同一个写法换成目录物品，照旧当没读清。
+        # 同一个写法换成目录物品，就挡住那个目录物品（只挡它）。
         device = Device(Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2), {}, sees={"神秘宝箱": None},
                         says={"神秘宝箱": "UR传说装备自选箱"})
-        result = run(device, ["铁矿石"], sections=[], aliases={**ALIASES, "UR传说装备随机箱": "铁矿石"})
-        self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified"})
+        result = run(device, ["铁矿石", "金矿石"], sections=[], aliases={**ALIASES, "UR传说装备随机箱": "铁矿石"})
+        self.assertEqual((result["absent"], result["unknown"]), (["金矿石"], {"铁矿石": "name_near"}))
 
     def test_box_names_are_outside_whatever_they_resemble(self):
         # 目录外名字规则（节点 outside_patterns，现为「箱」）：物品表里还没有的新箱子，像谁都按目录外跳过，目标照常判 0。

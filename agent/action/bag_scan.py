@@ -395,7 +395,8 @@ def _log(level, text):
 
 _UNKNOWN_TEXT = {
     "template_missing": "不在物品表里", "detail_unreadable": "详情未核实", "continuity_broken": "翻页接不上",
-    "cell_unverified": "有格子没核实", "persist_failed": "存档写入失败", "page_limit": "翻页上限",
+    "cell_unverified": "有格子没核实", "name_near": "有一格名字和它相近、分不清", "persist_failed": "存档写入失败",
+    "page_limit": "翻页上限",
     "timeout": "超时", "stopped": "任务停止", "state_lost": "列表状态丢失", "error": "扫描出错",
     "not_scanned": "没进背包核对", "corner_unconfirmed": "角标读过但没走完那一段",
 }
@@ -540,6 +541,7 @@ class BagScanRun(CustomAction):
                         f"又见到别的格改点开 {cells.get('corner_reopened', 0)}），"
                         if cells.get("corner") or cells.get("corner_missed") else "")
                      + f"没核实 {cells.get('unverified', 0)}"
+                     + (f"（其中名字与目录物品相近 {cells['near']}）" if cells.get("near") else "")
                      + (f"，对齐没把握 {cells['unaligned_pages']} 页" if cells.get("unaligned_pages") else "")
                      + (f"，重新分格 {cells['resplit']} 次" if cells.get("resplit") else "") + "）")
         if record["unknown"]:
