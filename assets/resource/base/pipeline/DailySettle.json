@@ -54,10 +54,10 @@
         ],
         "action": "Click",
         "target_offset": [
-            12,
-            -6,
-            -24,
-            -8
+            16,
+            -10,
+            -28,
+            -12
         ],
         "post_delay": 2500,
         "focus": "进入'每日结算'-OCR"
