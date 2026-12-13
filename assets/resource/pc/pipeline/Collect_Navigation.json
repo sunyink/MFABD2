@@ -333,6 +333,16 @@
             73
         ]
     },
+    "Rec_AreaMap_PageMarker_Tmp": {
+        "desc": "PC 页码短条在 y 682–685、间距 25.3，比安卓低且窄，换 roi 与模板 | ROI 以 x=640 为中心左右各 400，约装 31 页；S18 十页占 x 516–764。",
+        "roi": [
+            240,
+            674,
+            800,
+            22
+        ],
+        "template": "TpMapPageMarker_PC.png"
+    },
     "Cpt_Collect_TargetMapEnd_Ocr": {
         "roi": [
             452,
