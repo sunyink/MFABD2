@@ -125,6 +125,24 @@ class WiringTest(unittest.TestCase):
         self.assertIn("QuickStory_Start", BASE["SemiAuto_HomePage"]["next"])
 
 
+class UnlockNoticeTest(unittest.TestCase):
+    """打完某难度主线后第一次回主页弹「主线任务解锁／狩猎场解锁」，公共返回都要能关掉。"""
+
+    def test_wired_into_common_returns(self):
+        jump = "[JumpBack]Global_UnlockNotice_Close"
+        pc_global = json.loads((ROOT / "assets/resource/pc/pipeline/Global.json").read_text(encoding="utf-8"))
+        for name in ("Global_ToHomePage_Round", "Global_BackToPve_Anc", "Global_BackToPve_1#", "Global_BackToPve_2#"):
+            self.assertIn(jump, BASE[name]["next"], name)
+        for name in ("Global_ToHomePage_Round", "Global_BackToPve_Anc"):
+            self.assertIn(jump, pc_global[name]["next"], f"pc {name}")
+        self.assertIn(jump, QS["QuickStory_Shelf"]["next"])
+        round_next = BASE["Global_ToHomePage_Round"]["next"]
+        self.assertLess(round_next.index(jump), round_next.index("Global_ToHomePage_HomeButton"))
+        node = BASE["Global_UnlockNotice_Close"]
+        self.assertEqual(node["all_of"][0], "Rec_HomePage_GA_Ocr")
+        self.assertGreater(node["pre_delay"], 0)
+
+
 class AutoBattleTest(unittest.TestCase):
     def test_victory_leave_and_defeat_anchor(self):
         victory = BASE["AutoBattle_Settlement_Victory"]

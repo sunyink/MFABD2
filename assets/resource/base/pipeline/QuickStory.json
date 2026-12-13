@@ -167,6 +167,7 @@
         "next": [
             "QuickStory_Sort",
             "QuickStory_Shelf_Home",
+            "[JumpBack]Global_UnlockNotice_Close",
             "[JumpBack]QuickStory_Back",
             "Global_BackToPve_Anc"
         ]
@@ -1143,11 +1144,10 @@
         "focus": "快速剧情：这一难度主线完成"
     },
     "QuickStory_After": {
-        "desc": "主线结算点掉之后：冒险指南右下「前往游戏卡珍藏集」直接回书架；中途的解锁提示先关掉；结算还在就再点。30 秒都认不到走通用回书架。",
+        "desc": "主线结算点掉之后：冒险指南右下「前往游戏卡珍藏集」直接回书架；结算还在就再点。30 秒都认不到走通用回书架（之后回主页时的解锁播报由公共返回里的 Global_UnlockNotice_Close 关掉）。",
         "timeout": 30000,
         "next": [
             "QuickStory_After_ToShelf",
-            "QuickStory_After_Unlock",
             "QuickStory_Run_Done",
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk"
         ],
@@ -1172,31 +1172,6 @@
         "post_delay": 3000,
         "next": [
             "QuickStory_Shelf"
-        ]
-    },
-    "QuickStory_After_Unlock": {
-        "desc": "主线打完可能弹「狩猎场解锁」「主线任务解锁」提示：点右上关闭。位置照原 PR #620 的 PC 实测。",
-        "recognition": "OCR",
-        "roi": [
-            100,
-            230,
-            1080,
-            160
-        ],
-        "expected": [
-            "(狩猎场|主线任务)解锁",
-            "(狩獵場|主線任務)解鎖"
-        ],
-        "action": "Click",
-        "target": [
-            1180,
-            34,
-            1,
-            1
-        ],
-        "post_delay": 1500,
-        "next": [
-            "QuickStory_After"
         ]
     },
     "QuickStory_Defeat": {
