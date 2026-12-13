@@ -1012,6 +1012,19 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(catalog["牛奶"]["category"], "ingredient")   # 亲密饮品里有同名的，不能盖掉食材
         self.assertTrue(any(row["category"] == "ticket" for row in catalog.values()))
 
+    def test_new_anniversary_tickets_follow_their_siblings(self):
+        """物品表里还没有的周年族新成员（以后的 4 周年券之类）：凭证里出现了就按兄弟补科目，不落进「其他」（用户 12-13）。
+        3.5 周年那张 12-06 快照起已在物品表里，与 3 周年那张同科目。"""
+        names = {"3.5周年5★服装抽抽乐券", "4周年服装选择券", "4周年特别投票券", "兽肉"}
+        catalog = output.load_catalog(ROOT / "agent", names)
+        self.assertEqual(catalog["3.5周年5★服装抽抽乐券"], catalog["3周年5★服装抽抽乐券"])
+        self.assertEqual(catalog["4周年服装选择券"], {"category": "ticket", "scope": "B", "kind": "服装券"})
+        self.assertNotIn("4周年特别投票券", catalog)      # 目录外的周年物品不成族，照旧不收
+        self.assertIsNone(catalog["3.5周年特别投票券"]["scope"])   # 物品表里有，但是目录外：不归任何扫描类型
+        self.assertEqual(output._voucher_names([{"kind": "inventory_scan", "quantities": {"米": 1}, "absent": ["盐"],
+                                                 "unknown": {"糖": "cell_unverified"}}, {"kind": "sale", "item": "兽肉"}]),
+                         {"米", "盐", "糖"})
+
     def test_vouchers_come_from_hot_and_cold_and_reports_are_written(self):
         story = next_morning(preset_run(Story()))
         for number, event in enumerate(story.events):

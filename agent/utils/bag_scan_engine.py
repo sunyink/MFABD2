@@ -42,6 +42,7 @@ _CONTINUITY_MARGIN = 4.0
 _STATIC_ROW = 3.0  # 两帧同一行的平均差低于它算没动；实机静止区约 1.6～2.0
 _NAME_SCORE = 0.3      # 名称识别里低于它的碎片（稀有度菱形被读成字，实测约 0.2）不要；偏低的整段交给重读
 _FOREIGN_SCORE = 0.8   # 目录外的名字要读得这么清楚才算数
+_NAMED_SCORE = 0.6     # 按名单认名字（全名、周年族）的置信度下限，与名录纠错（resolve_ocr_name）同一个
 _STRAY_SCORE = 0.5     # 空格之后的格子还能认到这个分数，说明前面那个「空格」可疑
 _RESPLITS_PER_PAGE = 2  # 一页最多重新分格几次；用完了按老办法（原坐标补点、信读名）往下走，免得来回打转
 _STILL_TRIES = 5        # 重新分格前等列表停稳：最多截这么多张，相邻两张不动就用
@@ -229,7 +230,7 @@ class BagScanEngine:
                  sections=(), loose_kinds=(), loose_names=(), ambiguous=(), aliases=None, outside_patterns=(),
                  max_pages=40, timeout_seconds=900, confirm_frames=4, box_tolerance=3,
                  continuity_threshold=12.0, on_page=None, log=None, clock=time.monotonic, known_pictures=(),
-                 corner=None, baseline=None, full_stacks=(99, 9_999, 99_999)):
+                 corner=None, baseline=None, full_stacks=(99, 9_999, 99_999), family=None, adopt=None, outside=None):
         """reader：截图 → bag_cells.Page（每格：空 / 认定的图标 / 认不出）。
 
         known_names：名录里有的目录物品；请求里不在其中的记 template_missing（读到了也对不上号）。
@@ -248,6 +249,10 @@ class BagScanEngine:
         baseline：{物品: 今天前一次读到的数}，只有它里面的物品才读角标。
         full_stacks：一格放满时的数（物品不同上限不同，11-11 截图见过 99、9,999、99,999）。读到它说明可能还有别的格，
             照旧点开；前一次的数比最大的还大，一定不止一格，不读角标。
+        family：读到的名字 → 周年族成员的规范名或 None（utils/item_family）。排在目录外名字规则之前：族的新成员
+            （物品表里还没有的新周年券）按目录物品认，不当目录外跳过、也不记它的图。
+        adopt：规范名 → 这一趟要不要也读它的数。物品表里没有的族成员第一次读到时问一次，要的就加进待查、照常读数与判 0。
+        outside：读到的名字 → 是不是目录外（与 outside_patterns 并列，由代码判的那种，如名单外的周年物品）。
         """
         self.device = device
         self.reader = reader
@@ -265,6 +270,10 @@ class BagScanEngine:
             self.ambiguous_by, self.ambiguous = {}, frozenset(ambiguous)
         self.language = None        # 客户端语言：读到第一个数量时定下
         self.aliases = aliases
+        self.family = family
+        self.adopt = adopt
+        self.outside_rule = outside
+        self.known_names = frozenset(known_names)
         self.outside_patterns = tuple(re.compile(str(pattern)) for pattern in outside_patterns)
         self.max_pages = int(max_pages)
         self.confirm_frames = max(2, int(confirm_frames))
@@ -839,6 +848,8 @@ class BagScanEngine:
             # 「可读」那一帧名称可能还在出现动画里（数量先读全了）：弹窗还开着，再看一眼再下结论。
             self._check()
             status, name = self._resolve_name(self.device.read_names())
+        if status == "named" and name not in self.pending:
+            self._adopt(name)
         if status != "named" or name not in self.pending:
             return status, name, None       # 不是待查物品：知道它是谁就够了，不必读数
         texts = {clean(text) for text, _ in first.names}
@@ -872,6 +883,11 @@ class BagScanEngine:
         return status, name, None
 
     def _resolve_name(self, names):
+        """点开读到的名字 → (结局, 名字)。先后：名单里的全名 → 周年族 → 目录外名字规则 → 去尾字、一字纠错 → 相近 / 目录外。
+
+        全名排第一（用户 12-13：读到「巧克力棒」、名单里有「巧克力」也有「巧克力棒」，当然是后者）：读到的整段与名单里
+        某个名字（目录物品与目录外物品，简繁都在）一字不差，就是它，后面那些「像谁」的比法都不用。
+        """
         def reread():
             values = []
             for _ in range(2):
@@ -882,6 +898,12 @@ class BagScanEngine:
         raw = [(text, score) for text, score in names if clean(text) and score >= _NAME_SCORE]
         if not raw:
             return "unreadable", None
+        exact = self._exact(raw)
+        if exact is not None:
+            return "named", exact
+        member = self._member(raw)
+        if member is not None:
+            return "named", member
         if self._outside(raw):
             # 必须排在去尾字、纠错之前：「牛奶箱」去掉结尾一个字就成了食材牛奶，「箱子」差一个字会被纠成豆子，
             # 读到的数会记到目录物品头上。仍要读得清、复读一致（_foreign），只是不比相近名。
@@ -928,13 +950,42 @@ class BagScanEngine:
             return item_aliases()
         return self.aliases
 
+    def _exact(self, raw):
+        """读到的整段在名单里一字不差时的规范名；切成几段的只认拼起来的整段（不让「巧克力」+「棒」先认成巧克力）。"""
+        if min(score for _, score in raw) < _NAMED_SCORE:
+            return None
+        return self._alias_table().get(clean("".join(text for text, _ in raw)))
+
+    def _member(self, raw):
+        """读到的名字是周年族成员时给规范名（逐段试，再试拼起来的整段）；没给 family 或对不上返回 None。"""
+        if self.family is None:
+            return None
+        texts = [text for text, score in raw if score >= _NAMED_SCORE]
+        if len(raw) > 1 and min(score for _, score in raw) >= _NAMED_SCORE:
+            texts.append("".join(text for text, _ in raw))
+        for text in texts:
+            name = self.family(text)
+            if name:
+                return name
+        return None
+
+    def _adopt(self, name):
+        """物品表里没有的周年族成员第一次读到：调用方说要，就加进待查，这一格照常读数，之后照常判 0。"""
+        if (self.adopt is None or name in self.known_names or name in self.quantities or name in self.unknown
+                or name in self.absent or not self.adopt(name)):
+            return
+        self.order.append(name)
+        self.pending.add(name)
+        self.log("info", f"读到物品表里还没有的「{name}」（周年族的新成员），这一趟起记数")
+
     def _outside(self, texts) -> bool:
         """读到的名字（几段拼起来）命中目录外名字规则。正好是目录物品的名字时不算——规则不该命中目录物品，
         万一命中，宁可走正常读名也不能把目录物品当目录外放过（会被判 0）。"""
-        if not self.outside_patterns:
+        if not self.outside_patterns and self.outside_rule is None:
             return False
         value = clean("".join(text for text, _ in texts))
-        if not any(pattern.search(value) for pattern in self.outside_patterns):
+        if not (any(pattern.search(value) for pattern in self.outside_patterns)
+                or (self.outside_rule is not None and self.outside_rule(value))):
             return False
         canonical = self._alias_table().get(value)
         return canonical is None or str(canonical).startswith("#")
