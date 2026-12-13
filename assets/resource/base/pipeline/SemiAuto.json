@@ -4,7 +4,8 @@
             "Env_AgentLost_Stop",
             "SemiAuto_TotalStart",
             "SemiAuto_LastNight_Start",
-            "SemiAuto_SequentialRefined_Str"
+            "SemiAuto_SequentialRefined_Str",
+            "QuickStory_Start"
         ]
     },
     "SemiAuto_TotalStart": {
