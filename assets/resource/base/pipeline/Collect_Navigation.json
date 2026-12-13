@@ -229,7 +229,7 @@
         "post_delay": 4000
     },
     "Collect_OperationsMain_ToAreaMap": {
-        "desc": "普通卡带确认移动魔法阵面板后，从最左页进入通用采集。异教塔由具名卡入口的 Pack_Bypass 整卡接管；美丽无望的禁闭室在第3页由 Collect_C3_Jail 接走。",
+        "desc": "普通卡带确认移动魔法阵面板后，从最左页进入通用采集。异教塔由具名卡入口的 Pack_Bypass 整卡接管；美丽无望的禁闭室在第3页由 Collect_C3_Jail 接走。 | 先清零本面板的左翻轮数，再按页码认第一页；不是第一页就由 _Lift 连点左翻、退栈回来重认；认不到页码时沿用 TargetMap1-1 的左箭头消失判据。#636：有客户端第一页仍显示左箭头、往左循环到末页，只看箭头会无限左翻。",
         "recognition": "OCR",
         "roi": [
             128,
@@ -241,6 +241,13 @@
             "移动魔法阵",
             "移動魔法陣"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_OperationsMain_ToAreaMap_Lift"
+            ]
+        },
         "post_wait_freezes": {
             "time": 50,
             "timeout": 10000,
@@ -253,12 +260,62 @@
             "rate_limit": 500
         },
         "next": [
-            "[JumpBack]Collect_MapLift",
+            "Collect_TargetMap1_PageMarker",
+            "[JumpBack]Collect_OperationsMain_ToAreaMap_Lift",
             "Collect_TargetMap1-1"
         ]
     },
+    "Collect_OperationsMain_ToAreaMap_Lift": {
+        "desc": "进卡选图左翻一轮：借 Collect_MapLift 连点 7 下，退栈回 ToAreaMap 重认页码 | 每开一次面板最多 5 轮，由 ToAreaMap 清零；用完不再命中，第一页仍认不到时按超时退栈、本卡不打完成。正常客户端翻到头就停，15 页以内 2 轮够；第一页仍有左箭头、往左循环的客户端（#636）每轮落点会变，余下轮数给它绕圈。写法同 ToMap1_LiftOnlyOnce。",
+        "max_hit": 5,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_MapLift"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "Collect_MapLift"
+        ]
+    },
+    "Collect_TargetMap1_PageMarker": {
+        "desc": "区域地图已在第一页：底部页码最左一格是亮的 | 单分支 Or 把页码候选收成最左一个框，色核只验这一格；直接在 And 里借框会验到所有格，哪一页都过。认不到页码时不命中，交 Collect_TargetMap1-1。色核 V≥150、S≤40：12-13 两端实测亮条 V 约 206、S≤1，暗条 V≤78；亮点数 PC 60、安卓 72。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Leftmost",
+                "recognition": "Or",
+                "any_of": [
+                    "Rec_AreaMap_PageMarker_Tmp"
+                ]
+            },
+            {
+                "recognition": "ColorMatch",
+                "roi": "Leftmost",
+                "method": 40,
+                "lower": [
+                    0,
+                    0,
+                    150
+                ],
+                "upper": [
+                    180,
+                    40,
+                    255
+                ],
+                "count": 30
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Collect_TargetMap1_Special_PerRight",
+            "Collect_TargetMap1-2"
+        ]
+    },
     "Collect_TargetMap1-1": {
-        "desc": "色核判断区域地图最左页；暗色足量表示左侧白色箭头消失。",
+        "desc": "色核判断区域地图最左页；暗色足量表示左侧白色箭头消失。认不到页码时的旧判据，ToAreaMap 先看 Collect_TargetMap1_PageMarker。",
         "recognition": "ColorMatch",
         "roi": [
             269,
@@ -1791,6 +1848,20 @@
         ],
         "template": "TpMapRight.png",
         "green_mask": true
+    },
+    "Rec_AreaMap_PageMarker_Tmp": {
+        "desc": "[识别]区域地图底部页码短条，亮暗都认，按横向排序取最左一格 | 整排以 x=640 居中、间距固定（安卓 30.4，PC 25.3），S18 十页占 x 491–789。ROI 左右放到约 29 页，上下各留 3 行以上；宽带内实测除短条外无 0.6 以上的匹配。PC 在覆盖包换 roi 与模板。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            200,
+            666,
+            880,
+            22
+        ],
+        "template": "TpMapPageMarker.png",
+        "threshold": 0.9,
+        "order_by": "Horizontal",
+        "index": 0
     },
     "Cpt_Collect_TargetMapEnd_Ocr": {
         "desc": "[判定]识别区域地图名称,卡带应该结束。★2026-10-10 本地追加 `^战斗Ⅲ被遗忘的神殿`(卡带19=被遗忘的战争的第4张图):用户口径该卡带按通用序列只采 3 张(地图1=安全 / 战斗1 / 战斗2),采完第3张『战斗Ⅱ通往神殿之路』后翻页看到的就是这张图,应判卡带结束、不再往后采。★为什么用带前缀的锚定正则而不是裸的『被遗忘的神殿』:END 白名单对所有卡带生效,裸串会误伤任何名字含该词的图(全库里『神殿』系图名很多:洞穴神殿/剑之神殿左右回廊/隐藏神殿/科库托斯暗黑神殿…);带 `^战斗Ⅲ` 前缀只匹配 19 这一张(实测 OCR 输出正是『战斗Ⅲ被遗忘的神殿』)。★降级行为:若 OCR 没认出前缀导致本项不命中,会回退到原来的行为(Collect_TargetMap4 白名单仍含『被遗忘的神殿』⇒ 多采一张),属『宁可多采不可漏采』,可接受。★2026-10-15『禁闭室』去掉 ^：美丽无望第3页名条实测为『战斗Ⅱ禁闭室』，先命中 Collect_TargetMap3；本轮禁闭室已采时要靠本项在 TargetMap3.next 里收尾。★2026-10-16 加『第四记忆空间』：S18 进卡当场采过暗黑神殿时 Collect_TargetMap_Special_S18 不命中，同样靠本项收尾，不传送进第四记忆空间。",
