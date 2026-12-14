@@ -151,7 +151,7 @@
         ]
     },
     "QuickStory_Shelf": {
-        "desc": "回珍藏集：已在珍藏集直接排序；在主页走传统卡带复位链（出口经锚点 BackToPack 接排序，顺手关掉战场奖励）；在卡里的子页面（快速进行页等）先点左上返回到箱庭，再由复位链点主页回珍藏集。每次到这里清掉翻页、排序、返回的次数。主页左上也有返回箭头，所以「在主页」排在「点返回」前面。",
+        "desc": "回珍藏集：已在珍藏集直接排序；在主页走传统卡带复位链（出口经锚点 BackToPack 接排序，顺手关掉战场奖励）；停在冒险指南就点「前往游戏卡珍藏集」；在卡里的子页面（快速进行页等）先点左上返回到箱庭，再由复位链点主页回珍藏集。每次到这里清掉翻页、排序、返回的次数。主页左上也有返回箭头，所以「在主页」排在「点返回」前面。",
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
@@ -167,6 +167,7 @@
         "next": [
             "QuickStory_Sort",
             "QuickStory_Shelf_Home",
+            "QuickStory_After_ToShelf",
             "[JumpBack]Global_UnlockNotice_Close",
             "[JumpBack]QuickStory_Back",
             "Global_BackToPve_Anc"
@@ -1156,13 +1157,13 @@
         ]
     },
     "QuickStory_After_ToShelf": {
-        "desc": "冒险指南右下「前往游戏卡珍藏集」（繁体「前往遊戲卡帶收藏集」，OCR 常把「帶」读成「带」）：点了直接回珍藏集。",
+        "desc": "冒险指南右下「前往游戏卡珍藏集」（繁体「前往遊戲卡帶收藏集」，OCR 常把「帶」读成「带」）：点了直接回珍藏集。下面还有「继续进行」时按钮会上移到 y≈520，框要盖住两种排法。",
         "recognition": "OCR",
         "roi": [
-            940,
-            610,
-            340,
-            110
+            900,
+            480,
+            380,
+            240
         ],
         "expected": [
             "前往游戏卡珍藏集",
