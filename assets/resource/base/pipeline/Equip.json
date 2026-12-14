@@ -114,7 +114,8 @@
         "focus": "EM.装备制作.决定选垃圾"
     },
     "Equip_EquipMake": {
-        "desc": "制作装备界面，点击制作",
+        "desc": "制作装备界面，点击制作。max_hit=1：每次任务只敲一次（#637），关闭X漏识别时自循环会一直敲到背包满",
+        "max_hit": 1,
         "recognition": "OCR",
         "roi": [
             943,
