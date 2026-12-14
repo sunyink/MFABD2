@@ -43,14 +43,16 @@
         "focus": "快速剧情推进完成"
     },
     "QuickStory_Hard_Story": {
-        "desc": "困难轮·剧情行：锚点指向剧情行与它的困难挑卡节点，清掉挑卡次数，去书架。",
+        "desc": "困难轮·剧情行：锚点指向剧情行与它的困难挑卡节点，清掉挑卡、拖回行首、行尾补扫的次数，去书架。",
         "enabled": true,
         "max_hit": 1,
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": [
-                "QuickStory_Story_Hard"
+                "QuickStory_Story_Hard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
             ]
         },
         "anchor": {
@@ -69,7 +71,9 @@
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": [
-                "QuickStory_Character_Hard"
+                "QuickStory_Character_Hard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
             ]
         },
         "anchor": {
@@ -88,7 +92,9 @@
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": [
-                "QuickStory_Shop_Hard"
+                "QuickStory_Shop_Hard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
             ]
         },
         "anchor": {
@@ -107,7 +113,9 @@
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": [
-                "QuickStory_Story_VeryHard"
+                "QuickStory_Story_VeryHard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
             ]
         },
         "anchor": {
@@ -126,7 +134,9 @@
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": [
-                "QuickStory_Character_VeryHard"
+                "QuickStory_Character_VeryHard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
             ]
         },
         "anchor": {
@@ -145,7 +155,9 @@
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
             "node_name": [
-                "QuickStory_Shop_VeryHard"
+                "QuickStory_Shop_VeryHard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
             ]
         },
         "anchor": {
@@ -315,7 +327,8 @@
             "^故事[遊游][戲戏]卡"
         ],
         "next": [
-            "QuickStory_Lift"
+            "QuickStory_Lift",
+            "QuickStory_Scan"
         ]
     },
     "QuickStory_Character_Row": {
@@ -332,7 +345,8 @@
             "^角色[遊游][戲戏]卡"
         ],
         "next": [
-            "QuickStory_Lift"
+            "QuickStory_Lift",
+            "QuickStory_Scan"
         ]
     },
     "QuickStory_Shop_Row": {
@@ -349,11 +363,13 @@
             "^店[長长][遊游][戲戏]卡"
         ],
         "next": [
-            "QuickStory_Lift"
+            "QuickStory_Lift",
+            "QuickStory_Scan"
         ]
     },
     "QuickStory_Lift": {
-        "desc": "这一行往右拖回行首：一直拖到画面不变（到头了）再开始挑卡。代理 Agt_QuickStory_SwipeRight 从最左一张卡带身上起手。拖不了（这一行没卡）就结束这一项。",
+        "desc": "这一行往右拖回行首：一直拖到画面不变（到头了）再开始挑卡。代理 Agt_QuickStory_SwipeRight 从最左一张卡带身上起手。拖不了（这一行没卡）就结束这一项。 | 每项只在第一次到书架时拖（队列项清次数）：打完一张回珍藏集，书架会停在刚打完的卡带上，从那里接着往后挑；行尾补扫 QuickStory_Rewind 会再放开一次。",
+        "max_hit": 1,
         "action": "Custom",
         "custom_action": "SmartAction",
         "custom_action_param": {
@@ -388,7 +404,7 @@
         ]
     },
     "QuickStory_Next": {
-        "desc": "往左翻一屏再挑；画面没变就是翻到头了，这一项结束。代理 Agt_QuickStory_SwipeLeft 从最右一张卡带身上起手。",
+        "desc": "往左翻一屏再挑；画面没变就是翻到头了：先回行首补扫一遍（每项一次），再结束这一项。代理 Agt_QuickStory_SwipeLeft 从最右一张卡带身上起手。",
         "action": "Custom",
         "custom_action": "SmartAction",
         "custom_action_param": {
@@ -410,7 +426,22 @@
             "QuickStory_Scan"
         ],
         "on_error": [
+            "QuickStory_Rewind",
             "QuickStory_RowDone"
+        ]
+    },
+    "QuickStory_Rewind": {
+        "desc": "翻到行尾后回行首补扫一遍：放开 QuickStory_Lift 的次数再拖回行首挑一轮，补上前面某屏没认到的卡（滑动没停稳之类）。每项一次，用完翻到行尾就结束这一项。",
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Lift"
+            ]
+        },
+        "next": [
+            "QuickStory_Lift"
         ]
     },
     "QuickStory_RowDone": {

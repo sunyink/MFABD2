@@ -99,6 +99,10 @@ class WiringTest(unittest.TestCase):
             self.assertEqual(node["max_hit"], 1)
             self.assertEqual(node["anchor"]["StoryPick_Row"], f"QuickStory_{cat}_Row")
             self.assertEqual(node["anchor"]["StoryPick_Card"], f"QuickStory_{cat}_{diff}")
+            self.assertEqual(
+                node["custom_action_param"]["node_name"],
+                [f"QuickStory_{cat}_{diff}", "QuickStory_Lift", "QuickStory_Rewind"],
+            )
             pick = QS[f"QuickStory_{cat}_{diff}"]
             self.assertEqual(pick["all_of"][0], f"QuickStory_{cat}_Row")
             self.assertEqual(pick["all_of"][-1], f"Sub_QuickStory_{cat}Num")
@@ -109,6 +113,17 @@ class WiringTest(unittest.TestCase):
             else:
                 self.assertIn("可进行极难难度", label)
                 self.assertIn("可進行超困難難度", label)
+
+    def test_lift_once_per_item_then_rewind_at_row_end(self):
+        """回珍藏集会停在刚打完的卡带上：每项只第一次拖回行首；翻到行尾回行首补扫一次再结束。"""
+        self.assertEqual(QS["QuickStory_Lift"]["max_hit"], 1)
+        for cat in ("Story", "Character", "Shop"):
+            self.assertEqual(QS[f"QuickStory_{cat}_Row"]["next"], ["QuickStory_Lift", "QuickStory_Scan"])
+        self.assertEqual(QS["QuickStory_Next"]["on_error"], ["QuickStory_Rewind", "QuickStory_RowDone"])
+        rewind = QS["QuickStory_Rewind"]
+        self.assertEqual(rewind["max_hit"], 1)
+        self.assertEqual(rewind["custom_action_param"]["node_name"], ["QuickStory_Lift"])
+        self.assertEqual(rewind["next"], ["QuickStory_Lift"])
 
     def test_interface_injects_attach_keys(self):
         interface = json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"), strict=False)
