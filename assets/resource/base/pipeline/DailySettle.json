@@ -54,10 +54,10 @@
         ],
         "action": "Click",
         "target_offset": [
-            12,
-            -6,
-            -24,
-            -8
+            16,
+            -10,
+            -28,
+            -12
         ],
         "post_delay": 2500,
         "focus": "进入'每日结算'-OCR"
@@ -867,8 +867,8 @@
         ]
     },
     "DailySettle_Grounds_Open": {
-        "desc": "点狩猎场那行的 ≡ 打开设定弹窗。没有免费米饭时点不开，等不到弹窗就退回。",
-        "max_hit": 2,
+        "desc": "点狩猎场那行的 ≡ 打开设定弹窗。没有免费米饭时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Grounds_Redo 重开一轮。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
             "Rec_DailySettle_Row1_Ocr"
@@ -884,7 +884,8 @@
         "post_delay": 1500,
         "timeout": 3000,
         "next": [
-            "DailySettle_Grounds_Popup"
+            "DailySettle_Grounds_Popup",
+            "DailySettle_Grounds_Open"
         ]
     },
     "DailySettle_Grounds_Popup": {
@@ -1051,7 +1052,8 @@
         }
     },
     "DailySettle_Grounds_Confirm": {
-        "desc": "点确认，回到结算页核对副标题。",
+        "desc": "点确认，回到结算页核对副标题。 | 弹窗还在（确认没点上）就再点，每轮最多两下、两轮共 4 次；弹窗关了副标题却不对（多半是选项那一下没点上），经 DailySettle_Grounds_Redo 重开弹窗再设一轮；还不对才走 Unset 告警。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
             "Rec_DailySettle_PopConfirm_Ocr"
@@ -1063,11 +1065,27 @@
             "DailySettle_Grounds_Ok_C7",
             "DailySettle_Grounds_Ok_C9",
             "DailySettle_Grounds_Ok_C1",
+            "DailySettle_Grounds_Confirm",
+            "DailySettle_Grounds_Redo",
             "DailySettle_Grounds_Unset"
         ]
     },
+    "DailySettle_Grounds_Redo": {
+        "desc": "确认后弹窗已关、副标题却不是所选目标：选项那一下多半被吞了（点完列表看不出来，没法就地重点），重开弹窗再设一轮。只做一次，第二轮还不对就走 Unset。",
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row1_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_Open"
+        ],
+        "focus": "DS.狩猎场设定没生效，重开弹窗再设一次"
+    },
     "DailySettle_Grounds_Unset": {
-        "desc": "确认后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
+        "desc": "重开弹窗再设一轮后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 2000,
@@ -1230,8 +1248,8 @@
         ]
     },
     "DailySettle_Cave_Open": {
-        "desc": "点圣石洞穴那行的 ≡ 打开设定弹窗。没有免费火把时点不开，等不到弹窗就退回。",
-        "max_hit": 2,
+        "desc": "点圣石洞穴那行的 ≡ 打开设定弹窗。没有免费火把时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Cave_Redo 重开一轮。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
             "Rec_DailySettle_Row4_Ocr"
@@ -1247,7 +1265,8 @@
         "post_delay": 1500,
         "timeout": 3000,
         "next": [
-            "DailySettle_Cave_Popup"
+            "DailySettle_Cave_Popup",
+            "DailySettle_Cave_Open"
         ]
     },
     "DailySettle_Cave_Popup": {
@@ -1416,7 +1435,8 @@
         }
     },
     "DailySettle_Cave_Confirm": {
-        "desc": "点确认，回到结算页核对副标题。",
+        "desc": "点确认，回到结算页核对副标题。 | 弹窗还在（确认没点上）就再点，每轮最多两下、两轮共 4 次；弹窗关了副标题却不对（多半是选项那一下没点上），经 DailySettle_Cave_Redo 重开弹窗再设一轮；还不对才走 Unset 告警。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
             "Rec_DailySettle_PopConfirm_Ocr"
@@ -1430,11 +1450,27 @@
             "DailySettle_Cave_Ok_Wind",
             "DailySettle_Cave_Ok_Light",
             "DailySettle_Cave_Ok_Dark",
+            "DailySettle_Cave_Confirm",
+            "DailySettle_Cave_Redo",
             "DailySettle_Cave_Unset"
         ]
     },
+    "DailySettle_Cave_Redo": {
+        "desc": "确认后弹窗已关、副标题却不是所选目标：选项那一下多半被吞了（点完列表看不出来，没法就地重点），重开弹窗再设一轮。只做一次，第二轮还不对就走 Unset。",
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row4_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Open"
+        ],
+        "focus": "DS.圣石洞穴设定没生效，重开弹窗再设一次"
+    },
     "DailySettle_Cave_Unset": {
-        "desc": "确认后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
+        "desc": "重开弹窗再设一轮后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 2000,
@@ -1722,8 +1758,9 @@
         "box_index": 3
     },
     "DailySettle_Hunt_DoubleExpBefore": {
-        "desc": "①双倍时先打（经验排在金币前）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。",
+        "desc": "①双倍时先打（经验排在金币前）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
             "Cpt_DailySettle_DoubleExpMax"
@@ -1734,13 +1771,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Exp_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_DoubleExpBefore"
         ],
         "focus": "DS.双倍：米饭全给史莱姆王国"
     },
     "DailySettle_Hunt_DoubleGold": {
-        "desc": "①双倍时先打（金币）：哥布林遗迹有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①开关。",
+        "desc": "①双倍时先打（金币）：哥布林遗迹有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①开关。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": true,
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
             "Cpt_DailySettle_DoubleGoldMax"
@@ -1751,13 +1790,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Gold_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_DoubleGold"
         ],
         "focus": "DS.双倍：米饭全给哥布林遗迹"
     },
     "DailySettle_Hunt_DoubleExpAfter": {
-        "desc": "①双倍时先打（经验排在金币后或单独）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。",
+        "desc": "①双倍时先打（经验排在金币后或单独）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
             "Cpt_DailySettle_DoubleExpMax"
@@ -1768,13 +1809,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Exp_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_DoubleExpAfter"
         ],
         "focus": "DS.双倍：米饭全给史莱姆王国"
     },
     "DailySettle_Hunt_NormalGrounds": {
-        "desc": "②平时打·狩猎场：副标题是最高难度才点 MAX，剩下的免费米饭全打狩猎场（章节按「狩猎场章节」选项自动设定）。",
+        "desc": "②平时打·狩猎场：副标题是最高难度才点 MAX，剩下的免费米饭全打狩猎场（章节按「狩猎场章节」选项自动设定）。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": true,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1795,13 +1838,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Grounds_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_NormalGrounds"
         ],
         "focus": "DS.平时：米饭给狩猎场"
     },
     "DailySettle_Hunt_NormalGold": {
-        "desc": "②平时打·冒险航线金币：哥布林遗迹行点 MAX，剩下的免费米饭全打它。",
+        "desc": "②平时打·冒险航线金币：哥布林遗迹行点 MAX，剩下的免费米饭全打它。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1821,13 +1866,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Gold_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_NormalGold"
         ],
         "focus": "DS.平时：米饭给哥布林遗迹"
     },
     "DailySettle_Hunt_NormalExp": {
-        "desc": "②平时打·冒险航线经验：史莱姆王国行点 MAX，剩下的免费米饭全打它。",
+        "desc": "②平时打·冒险航线经验：史莱姆王国行点 MAX，剩下的免费米饭全打它。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1847,13 +1894,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Exp_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_NormalExp"
         ],
         "focus": "DS.平时：米饭给史莱姆王国"
     },
     "DailySettle_Hunt_Cave": {
-        "desc": "圣石洞穴行副标题是最高难度才点 MAX，免费火把全打（属性按「圣石洞穴属性」选项自动设定）。",
+        "desc": "圣石洞穴行副标题是最高难度才点 MAX，免费火把全打（属性按「圣石洞穴属性」选项自动设定）。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": true,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1874,7 +1923,8 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Cave_Ck",
-            "DailySettle_Hunt_NoTorch"
+            "DailySettle_Hunt_NoTorch",
+            "DailySettle_Hunt_Cave"
         ]
     },
     "DailySettle_Hunt_Grounds_Ck": {

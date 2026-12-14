@@ -19,7 +19,7 @@ from .arbitrage_sell_quantity import QuantityAdjuster
 from recognition.counter import TAG_STORE
 from utils import ledger_config, mfaalog, task_journal
 from utils.account_sync import current_session, sync_from_context
-from utils.arbitrage_quote import MONEY, clean
+from utils.ocr_read import GROUPED, clean, grouped_int
 from utils.inventory_store import save_token_balance, utc_now
 
 
@@ -53,8 +53,8 @@ def balance_from(result):
     for item in items:
         text = clean(item.get("text", "") if isinstance(item, dict) else getattr(item, "text", ""))
         box = item.get("box") if isinstance(item, dict) else getattr(item, "box", None)
-        if box is not None and re.fullmatch(MONEY, text):
-            found.append((box[0] + box[2], int(text.replace(",", "").replace(".", ""))))
+        if box is not None and re.fullmatch(GROUPED, text):
+            found.append((box[0] + box[2], grouped_int(text)))
     return max(found)[1] if found else None
 
 

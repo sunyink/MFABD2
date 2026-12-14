@@ -43,7 +43,7 @@
         ]
     },
     "Arbitrage_Archive_End": {
-        "desc": "五阶段返回且确认页面已收尾后捕获库存位置B；覆盖同日上次B并记录本轮正常结束，不声称库存完整或全部交易成功。随后到库存记账的商店正常结束位置（Ledger_End_Shop，留正常结束标记并当场盘），它不写 next，盘完任务结束。本节点是任务的栈底出口：这之后不能再接会动库存的节点，否则那部分变化没有标记。",
+        "desc": "五阶段返回且确认页面已收尾后捕获库存位置B；覆盖同日上次B并记录本轮正常结束，不声称库存完整或全部交易成功。随后回跳库存记账的商店正常结束位置（Ledger_End_Shop，留正常结束标记并当场盘），回来再回主页补领任务、活动红点（Arbitrage_ClaimRed_Start）。 | 记账约束：商店那一盘之后不该再动库存，否则那部分变化没有标记、漏进下一段。补领是用户认可的例外（12-14：领到的多是装饰币一类不进表的，量小，不为它盘仓库），别再往后接别的会动库存的节点。末项在箱庭时回主页再来。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
@@ -60,8 +60,63 @@
         },
         "post_delay": 0,
         "next": [
-            "Ledger_End_Shop"
+            "[JumpBack]Ledger_End_Shop",
+            "Arbitrage_ClaimRed_Start",
+            "[JumpBack]Global_ToHomePage"
         ]
+    },
+    "Arbitrage_ClaimRed_Start": {
+        "desc": "卖完东西后在主页补领任务、活动红点，各最多两轮，没有红点就直接结束。领取类任务排在代币商店、套利前面，兑换、买货、料理又把任务推进出新奖励，之后没人再领（12-14 PC 实跑）。 | 确认在主页才开工。next 是两个补领入口加末位收尾：每领完一边回到这里从头再看，领活动奖励又推进出的任务红点也能接住。补领不留记账标记、不盘仓库（用户 12-14 认可的例外，见 Arbitrage_Archive_End）。",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToHomePage_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Arbitrage_ClaimRed_Quest",
+            "[JumpBack]Arbitrage_ClaimRed_Activities",
+            "Arbitrage_ClaimRed_End"
+        ],
+        "focus": "Arb.卖完回主页,看任务、活动红点"
+    },
+    "Arbitrage_ClaimRed_Quest": {
+        "desc": "补领入口·任务：主页任务按钮有红点才进，次数记在本节点（max_hit 2，本任务最多两轮）。交给 RewardsDaily_InIndex 点进任务页领，领完它回主页、退栈回 Arbitrage_ClaimRed_Start。 | 认到红点却没点进去（红点已消失），3 秒后静默退栈。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Global_ToHomePage_Enter",
+            "RewardsDaily_InIndex"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3000,
+        "next": [
+            "RewardsDaily_InIndex"
+        ],
+        "focus": "Arb.补领.任务有红点"
+    },
+    "Arbitrage_ClaimRed_Activities": {
+        "desc": "补领入口·活动：主页活动按钮有红点才进，次数记在本节点（max_hit 2，本任务最多两轮）。交给 Activities_InIndex 点进活动页领，走的是活动页领取同一条链（不先领邮件），领完回主页、退栈回 Arbitrage_ClaimRed_Start。 | 其余同 Arbitrage_ClaimRed_Quest；Activities_InIndex 自己的 max_hit 3 在本任务里用完时，本入口 3 秒后静默退栈。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Global_ToHomePage_Enter",
+            "Activities_InIndex"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3000,
+        "next": [
+            "Activities_InIndex"
+        ],
+        "focus": "Arb.补领.活动有红点"
+    },
+    "Arbitrage_ClaimRed_End": {
+        "desc": "补领收尾：任务、活动都没有红点了，或各两轮已用完。不写 next，退栈后套利任务结束。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "Arb.补领结束"
     },
     "#1总控与进图寻路": {},
     "Arbitrage_HomePageOldCardMenu_Goin": {

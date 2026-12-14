@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 from action import arbitrage_sell_batch as dispatch
 from action import arbitrage_sell_quantity as quantity
 from action import arbitrage_buy_precise as buy
+from utils.arbitrage_quote import parse_quote
 
 
 class QuantityUI(quantity.SaleQuantityAdjuster):
@@ -149,9 +150,20 @@ class StackQuantityTests(unittest.TestCase):
                 self.assertEqual(buy.parse_available([count]), 400)
 
     def test_inventory_labels_from_simplified_and_pc_screens(self):
-        for text in ("拥有153,730个", "持有153,730個", "持有１５３，７３０個"):
+        for text in ("拥有153,730个", "持有153,730個", "持有１５３，７３０個", "持有153.730個"):
             with self.subTest(text=text):
                 self.assertEqual(quantity.parse_quantity([text], inventory=True), 153730)
+
+    def test_comma_read_as_period_is_still_a_thousands_mark(self):
+        """12-14 PC 实跑：屏幕上「持有1,060個」的小逗号被读成句点，豆子整批没卖。整数读数里句点也当千分位。"""
+        self.assertEqual(quantity.parse_quantity(["持有1.060個"], inventory=True), 1060)
+        self.assertEqual(quantity.parse_quantity(["1.060個 16.960"]), 1060)
+        self.assertEqual(buy.parse_available(["可購買1.200個"]), 1200)
+        self.assertEqual(parse_quote(["1.060個16.960+"]), (1060, 16960))
+        for texts in (["持有1.06個"], ["持有1.0600個"], ["持有1,06.0個"]):
+            with self.subTest(texts=texts):
+                with self.assertRaises(ValueError):
+                    quantity.parse_quantity(texts, inventory=True)
 
     def test_inventory_requires_a_complete_unambiguous_label(self):
         for texts in (["持有153.7"], ["持有153,730"], ["可購買400個"],

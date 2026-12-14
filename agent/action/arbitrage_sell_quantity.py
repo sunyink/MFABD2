@@ -3,7 +3,6 @@
 import json
 import re
 import time
-import unicodedata
 
 from maa.agent.agent_server import AgentServer
 from maa.context import Context
@@ -12,16 +11,12 @@ from maa.custom_action import CustomAction
 from utils import mfaalog
 from utils.name_i18n import canon
 from utils.ocr_item_name import resolve_item_ocr
+from utils.ocr_read import GROUPED, clean as _clean, grouped_int
 from utils.arbitrage_quote import parse_quote
 from utils.arbitrage_sale_state import get_batch
 
 
-_COUNT = r"(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)"
 _RESULTS: dict[str, dict] = {}
-
-
-def _clean(text):
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
 
 
 def _integer(value, label, minimum=0):
@@ -48,11 +43,11 @@ def parse_quantity(texts, inventory=False):
     for raw in texts:
         text = _clean(raw)
         if inventory:
-            match = re.fullmatch(r"(?:[拥擁]有|持有)(" + _COUNT + r")[个個]", text)
+            match = re.fullmatch(r"(?:[拥擁]有|持有)(" + GROUPED + r")[个個]", text)
             matches = [match] if match else []
         else:
-            matches = re.finditer(r"(?<![\w,.+−-])(" + _COUNT + r")[个個]", text)
-        values.update(int(match[1].replace(",", "")) for match in matches)
+            matches = re.finditer(r"(?<![\w,.+−-])(" + GROUPED + r")[个個]", text)
+        values.update(grouped_int(match[1]) for match in matches)
     if len(values) != 1:
         raise ValueError(f"{'库存' if inventory else '待售数量'}没有唯一完整读数: {texts!r}")
     return values.pop()
