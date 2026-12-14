@@ -147,6 +147,9 @@ class AutoBattleTest(unittest.TestCase):
     def test_victory_leave_and_defeat_anchor(self):
         victory = BASE["AutoBattle_Settlement_Victory"]
         self.assertIn("AutoBattle_Egress_Leave", victory["next"])
+        leave = [re.compile(p) for p in BASE["AutoBattle_Egress_Leave"]["expected"]]
+        for text in ("离开", "離開", "雕開"):  # PC 上「離」常被读成「雕」（12-14）
+            self.assertTrue(any(p.search(text) for p in leave), text)
         self.assertIn("MISSION COMPLETED", victory["expected"])
         self.assertEqual(BASE["AutoBattle_Settlement_Defeat"]["next"][0], "[Anchor]BattleDefeat")
         self.assertEqual(QS["QuickStory_Start"]["anchor"]["BattleDefeat"], "QuickStory_Defeat")
