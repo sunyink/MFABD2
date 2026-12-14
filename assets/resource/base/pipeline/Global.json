@@ -141,6 +141,7 @@
         "rate_limit": 0,
         "next": [
             "Global_ToHomePage_Arrived",
+            "[JumpBack]Global_UnlockNotice_Close",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]StartGame_PackAD_Check",
@@ -162,6 +163,36 @@
             "Global_Null_Exception",
             "Global_Null_Panic"
         ]
+    },
+    "Global_UnlockNotice_Close": {
+        "desc": "主页上的「主线任务解锁」「狩猎场解锁」播报（打完某难度主线后第一次回主页弹出，整页遮罩压暗：抽抽乐 OCR 还认得到、色核不过，到达判定因此不成立）：只能点右上的 ×。弹出有动画，认到后先等 1.5 秒再点。文字取自文本库 LocalTextTable 420009、420012。ADB × 在 (1159,40)，PC 由覆盖包改坐标。挂在回主页 _Round、回传统卡带 _Anc/_1#/_2# 与快速剧情回书架的候选里。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    80,
+                    200,
+                    460,
+                    320
+                ],
+                "expected": [
+                    "(主线任务|狩猎场)解锁",
+                    "(主線任務|狩獵場)解鎖"
+                ]
+            }
+        ],
+        "pre_delay": 1500,
+        "action": "Click",
+        "target": [
+            1159,
+            40,
+            1,
+            1
+        ],
+        "post_delay": 1500,
+        "focus": "G.关闭主线任务／狩猎场解锁播报"
     },
     "Global_ToHomePage_Restart": {
         "desc": "回主页连续 4 轮失败：清掉轮数，重启游戏 | 每个任务最多 2 次，用完由 Stuck 停任务。重启交给 Global_Null_Panic：启动链走完会退栈，回到最近一个 [JumpBack] 调复位的节点接着跑，本来就要回主页的调用方能接上；接不上的会再超时退栈或再进复位计数，最终由 Stuck 收尾。先清 Round 再重启：启动链回到主页未必经过 Arrived，不清的话重启后第一次复位就直接判失败。Panic 用完或被禁用（PC）时直接落到 Stuck。",
@@ -505,6 +536,7 @@
             "BackToPack_Regress": "Global_BackToPve_TouchPVE1#Pack"
         },
         "next": [
+            "[JumpBack]Global_UnlockNotice_Close",
             "Global_BackToPve_ToCardMenu",
             "[JumpBack]Global_HomeButton_Once",
             "[JumpBack]Global_WaitingForLoading",
@@ -518,6 +550,7 @@
             "BackToPack_Regress": "Global_BackToPve_TouchPVE2#Pack"
         },
         "next": [
+            "[JumpBack]Global_UnlockNotice_Close",
             "Global_BackToPve_ToCardMenu",
             "[JumpBack]Global_HomeButton_Once",
             "[JumpBack]Global_WaitingForLoading",
@@ -528,6 +561,7 @@
     "Global_BackToPve_Anc": {
         "desc": "【传统卡带识别链-标准入口_必须先声明Anc出口'BackToPack' & Anc出口记得复位锚点'BackToPack'】不许Patch。('BackToPack_Regress'为预设复位链专用优先锚,业务方勿声明)",
         "next": [
+            "[JumpBack]Global_UnlockNotice_Close",
             "Global_BackToPve_ToCardMenu",
             "[JumpBack]Global_HomeButton_Once",
             "[JumpBack]Global_WaitingForLoading"

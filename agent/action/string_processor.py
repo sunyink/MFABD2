@@ -287,3 +287,54 @@ class DebugListPatch(CustomAction):
         except Exception as e:
             mfaalog.error(f"[卡带调试] override_pipeline 失败: {e}")
         return CustomAction.RunResult(success=True)
+
+
+# ==============================================================================
+# 快速剧情推进：三类卡带编号 → 挑卡时编号 OCR 的允许范围（QuickStoryRange）
+# ==============================================================================
+# 语法同上面的卡带名单（1,3~5）。那边是开关卡带节点，这边改写编号 OCR 的 expected：
+# 珍藏集里卡带下有「可进行困难／极难难度」下标的才会被认出来，再往上读编号，只放行这里给的范围。
+# 没填的类别关掉它的两个轮次项（困难、极难）；三类都没填返回失败，任务就此结束。
+QUICK_STORY_PACKS = (
+    ("StoryPack", "剧情", "Sub_QuickStory_StoryNum",
+     ("QuickStory_Hard_Story", "QuickStory_VeryHard_Story")),
+    ("CharacterPack", "角色", "Sub_QuickStory_CharacterNum",
+     ("QuickStory_Hard_Character", "QuickStory_VeryHard_Character")),
+    ("ShopPack", "店长", "Sub_QuickStory_ShopNum",
+     ("QuickStory_Hard_Shop", "QuickStory_VeryHard_Shop")),
+)
+
+
+def quick_story_patches(attach):
+    """attach -> (override 补丁, 已填写的类别说明)。纯函数，便于离线测试。"""
+    patches, filled = {}, []
+    for key, label, num_node, items in QUICK_STORY_PACKS:
+        nums = parse_number_list(attach.get(key, ""))
+        if nums:
+            patches[num_node] = {"expected": ["^(?:" + "|".join(map(str, nums)) + ")$"]}
+            filled.append(f"{label} {nums}")
+        else:
+            for item in items:
+                patches[item] = {"enabled": False}
+    return patches, filled
+
+
+@AgentServer.custom_action("QuickStoryRange")
+class QuickStoryRange(CustomAction):
+    def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
+        try:
+            params = _parse_param(argv.custom_action_param)
+        except Exception as e:
+            mfaalog.error(f"[快速剧情] 参数解析失败: {e}")
+            return CustomAction.RunResult(success=False)
+        patches, filled = quick_story_patches(_read_attach(context, params.get("node_name", "QuickStory_Start")))
+        if not filled:
+            mfaalog.warning("[快速剧情] 剧情、角色、店长三类卡带编号都没填，不推进")
+            return CustomAction.RunResult(success=False)
+        try:
+            context.override_pipeline(patches)
+        except Exception as e:
+            mfaalog.error(f"[快速剧情] override_pipeline 失败: {e}")
+            return CustomAction.RunResult(success=False)
+        mfaalog.info(f"[快速剧情] 推进范围：{'；'.join(filled)}")
+        return CustomAction.RunResult(success=True)

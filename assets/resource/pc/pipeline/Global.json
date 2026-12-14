@@ -40,6 +40,7 @@
         "desc": "[PC覆盖] base 原列表在 Reset 前插入「点击画面」结算提示的处理;base 改这里的 next 时要同步（2026-12-04 起回主页的候选从 Global_ToHomePage 挪到了 Round）",
         "next": [
             "Global_ToHomePage_Arrived",
+            "[JumpBack]Global_UnlockNotice_Close",
             "Global_ToHomePage_HomeButton",
             "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]StartGame_PackAD_Check",
@@ -70,6 +71,7 @@
         "desc": "【传统卡带识别链-标准入口】|[PC覆盖·2026-07-21] next前插段位结算弹窗确认(见Global_RankSettleModal_Confirm)。Anc是DirectHit纯路由节点,每轮复位必经→弹窗在则先OCR命中点确认、JumpBack回起点重走复位;弹窗不在则miss,照常走ToCardMenu。只前插一个识别分支,不碰锚点BackToPack逻辑。",
         "next": [
             "[JumpBack]Global_RankSettleModal_Confirm",
+            "[JumpBack]Global_UnlockNotice_Close",
             "Global_BackToPve_ToCardMenu",
             "[JumpBack]Global_HomeButton_Once",
             "[JumpBack]Global_WaitingForLoading"
@@ -619,5 +621,14 @@
     },
     "Rec_「Global_WaitingForLoading」_05": {
         "desc": "[识别]转场等待03,大色块-黑"
+    },
+    "Global_UnlockNotice_Close": {
+        "desc": "[PC覆盖] × 在 (1180,34)。",
+        "target": [
+            1180,
+            34,
+            1,
+            1
+        ]
     }
 }
