@@ -1,7 +1,13 @@
 {
+    "QuickStory_Entry": {
+        "desc": "快速剧情推进 task 入口：先查 Agent 通信，再进 QuickStory_Start 读卡带编号。从任意页面开始，回珍藏集由 QuickStory_Shelf 负责。",
+        "next": [
+            "Env_AgentLost_Stop",
+            "QuickStory_Start"
+        ]
+    },
     "QuickStory_Start": {
-        "desc": "快速剧情推进入口：把三类卡带编号（界面输入框注入 attach，写法同采集「范围内的卡带」）改写成挑卡时编号 OCR 的允许范围，没填的类别关掉它的两个轮次项；三类都没填就报一句结束。 | 设好战败锚点，自动战斗输了走停止出口。",
-        "enabled": false,
+        "desc": "快速剧情推进起点：把三类卡带编号（界面输入框注入 attach，写法同采集「范围内的卡带」）改写成挑卡时编号 OCR 的允许范围，没填的类别关掉它的两个轮次项；三类都没填就报一句结束。 | 设好战败锚点，自动战斗输了走停止出口。",
         "action": "Custom",
         "custom_action": "QuickStoryRange",
         "custom_action_param": {

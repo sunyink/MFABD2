@@ -1,4 +1,4 @@
-"""快速剧情推进（半自动作业「快速剧情推进」）的离线检查。
+"""快速剧情推进（独立 task「[手动]快速剧情推进」）的离线检查。
 
 1. QuickStoryRange 的纯函数 quick_story_patches：三类编号 → 编号 OCR 的 expected；没填的类别关掉两个轮次项。
 2. 静态接线：QuickStory 节点引用到的节点都存在；py 写死的节点名、interface 注入的 attach 键与 JSON 对得上；
@@ -118,11 +118,19 @@ class WiringTest(unittest.TestCase):
         names = {i["name"] for i in option["inputs"]}
         for value in attach.values():
             self.assertIn(value.strip("{}"), names)
-        cases = {c["name"]: c for c in interface["option"]["半自动作业"]["cases"]}
-        case = next(c for n, c in cases.items() if n.startswith("快速剧情推进"))
-        self.assertEqual(case["pipeline_override"], {"QuickStory_Start": {"enabled": True}})
-        self.assertIs(QS["QuickStory_Start"]["enabled"], False)
-        self.assertIn("QuickStory_Start", BASE["SemiAuto_HomePage"]["next"])
+
+    def test_standalone_task(self):
+        """独立 task（不再挂在半自动作业下）：入口先查 Agent 通信再进 QuickStory_Start。"""
+        interface = json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"), strict=False)
+        task = next(t for t in interface["task"] if t["entry"] == "QuickStory_Entry")
+        self.assertEqual(task["option"], ["快速剧情卡带编号"])
+        self.assertEqual(QS["QuickStory_Entry"]["next"], ["Env_AgentLost_Stop", "QuickStory_Start"])
+        self.assertNotEqual(QS["QuickStory_Start"].get("enabled"), False)
+        self.assertNotIn("QuickStory_Start", BASE["SemiAuto_HomePage"]["next"])
+        semi = json.dumps(interface["option"]["半自动作业"], ensure_ascii=False)
+        self.assertNotIn("QuickStory", semi)
+        tools = next(p for p in interface["preset"] if p["name"] == "小工具")
+        self.assertIn(task["name"], [t["name"] for t in tools["task"]])
 
 
 class UnlockNoticeTest(unittest.TestCase):
