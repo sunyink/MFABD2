@@ -48,6 +48,14 @@ DEFAULTS = {
         "teeth_red": [[[165, 50, 80], [180, 255, 255]], [[0, 50, 80], [6, 255, 255]]],
         # 牙口和贝壳都偏紫，靠这个分：牙口有偏粉偏红的像素（哪怕整个压在蓝区上也有 5% 以上），贝壳是淡紫、一点都没有
         "teeth_pink": [[[140, 50, 80], [180, 255, 255]], [[0, 50, 80], [6, 255, 255]]],
+        # 牙口的白牙：又亮又不浓。FAIL、点空之后的红屏与橙色飞线会把条槽左端染成牙口的红，但没有白牙
+        "teeth_white": [[0, 0, 200], [180, 70, 255]],
+        # 冰冻的冰晶。ice_tip：伸到色区带上方的尖顶，又亮又不浓；ice_tint：尖顶带的那点青（牙口上颚的白牙也伸到那儿，但带粉不带青）；
+        # ice：冰晶身上的颜色，亮的青蓝或亮白；ice_digit：冰晶上那个数字的红边
+        "ice_tip": [[0, 0, 230], [180, 130, 255]],
+        "ice_tint": [[85, 30, 0], [125, 255, 255]],
+        "ice": [[[85, 0, 170], [125, 255, 255]], [[0, 0, 170], [180, 60, 255]]],
+        "ice_digit": [[[165, 120, 150], [180, 255, 255]], [[0, 120, 150], [8, 255, 255]]],
         # 贝壳的淡紫（安卓 12-10 实测：色相 90–119、饱和度 84–163、亮度 186–243）。蓝区更亮更浓，游标的光晕铺不满
         "shell": [[95, 70, 175], [125, 175, 250]],
         "ring": [[[70, 150, 150], [80, 255, 255]], [[170, 100, 150], [180, 255, 255]], [[0, 100, 150], [5, 255, 255]]],
@@ -68,6 +76,9 @@ DEFAULTS = {
     "cursor_halo": 6,                # 游标两侧这么宽的光晕里色区认不准：不算断口，这里的边缘也不拿来量（安卓上要 12）
     "zone_gap": 6,                   # 同色两段之间没被挡住的过渡列不超过这么多，就接成一段
     "zone_min": 6,
+    # 黄区单独的最小宽度（None 就和 zone_min 一样）。黄区多宽跟着鱼走：寒霜海峡带贝壳的那几种鱼，够亮的芯子只有 4 px（PC 上 3 px），
+    # 按 6 筛掉之后整条鱼一帧黄区都读不到，它连同两头的光晕还会凑成「不明的列」被当成禁点区（2026-12-14 安卓一轮 44 条贝壳鱼一击 CRITICAL 都没有）
+    "yellow_min": None,
     "ring_share": 0.03,              # 圆圈里这么大比例是它的亮绿（或红）就算在：数字一直在，亮的那段环随时间变短
     "text_white": 0.012,             # 字区里白色至少占这么多才去分是什么字
     "text_glow": 0.003,              # HIT 的紫光晕至少占这么多。结果帧来得晚时（负载高）光晕已经淡了，实测淡到 0.004–0.008，所以不能定高
@@ -95,6 +106,34 @@ DEFAULTS = {
     "teeth_min": 24,                 # 接起来到这么宽才算牙口（实测 52 px 上下；龙卷时变红的条槽边框只有几列）
     "teeth_k": 0.0,                  # 牙口在场时的 k：0 就是哪个区先到打哪个（§0 定的）；写 None 就不改 k
     "teeth_pink": 0.02,              # 一段里偏粉偏红的像素到这么多才是牙口（安卓实测：牙口 184 段最少 0.053；贝壳、游标的光晕都是 0）
+    # 牙口要有白牙：这一段在色区带里的亮白到 teeth_white，或者它正上方 teeth_above 行里（上颚伸到条槽外）的亮白到 teeth_white_above。
+    # 两端 2026-12 的样本：真牙口 362 段里 359 段够（上方的亮白中位 0.6；漏的 3 段是张到最大、淡入淡出的那几帧，照旧按不明的列挡掉），
+    # 红屏与飞线染出来的 95 段全不够（上方最多 0.22）
+    "teeth_white": 0.2,
+    "teeth_above": 12,
+    "teeth_white_above": 0.25,
+    # 冰冻：认冰晶。尖顶——色区带上方 freeze_above 行里，一列有 freeze_rows 的行是 ice_tip 的颜色，连成 freeze_tip 这么宽（最窄, 最宽）；
+    # 尖顶里带青的像素到 freeze_tint；色区带里同一些列，冰色到 freeze_ice、数字的红边到 freeze_digit。
+    # 两端 2026-12 的样本：冰晶 503 段，尖顶宽 17–29 px（PC 17–19）、带青最少 0.33，冰色、红边的 5% 分位是 0.51、0.14；
+    # 带数字的牙口正中那一截最像它（冰色 0.45–0.58、红边 0.09–0.17），但尖顶带青最多 0.21
+    "freeze_above": 12,
+    "freeze_rows": 0.4,
+    "freeze_tip": [10, 40],
+    "freeze_tint": 0.25,
+    "freeze_ice": 0.45,
+    "freeze_digit": 0.08,
+    "freeze_pad": [10, 4],           # 冰晶的身子比尖顶宽：左、右各多挡这么多列（PC 实测 9、2.5；安卓 13、5，写在节点里）
+    # 冰冻：解冻。冰晶上的数字是还要点几下，点够了当场解冻、游标从原地接着走；冻着的时候点不出判定字（两端 13 击没有一次 MISS）。
+    # 认到冰晶就接管：先隔 freeze_gap 秒一下连点 freeze_taps 下；冰晶还在就每隔 freeze_wait 秒补一下，补到一共 freeze_max 下；
+    # 再不解就每隔 freeze_retry 秒点一下（None 是点满就不再点，等它自己解开）。freeze_taps 写 0 是不接管，照旧由主循环按模型走。
+    # 冻着的时候多点扣不扣时间没量过，所以不一口气点到底
+    "freeze_taps": 3,
+    "freeze_gap": 0.1,
+    "freeze_wait": 0.35,
+    "freeze_max": 6,
+    "freeze_retry": 1.5,
+    "freeze_after": [],              # 这些单元（名字，如 "shell"）还在场就先不解冻，等它们没了再点。攻略楼里有人这么打；等的时候蓝区照收、照样 FAIL
+    "freeze_forget": 1.0,            # 冰晶这么久没认到再认到，算新的一次冰冻，下数重新数
     "shell_rows": 0.6,               # 一列里这么大比例的行是贝壳的淡紫才算（实测真贝壳九成以上的列够，误认的光晕不到一成）
     "shell_min": 36,                 # 连成这么宽才算贝壳（一个约 54 px）
     "ink_pad": 8,                    # 墨团的边是毛的：两头各多挡这么多列，紧挨着它的色区边不算看得清
@@ -251,6 +290,7 @@ class Look:
         self.rows = h
         self._hsv = _hsv(self.band) if self.ok else None
         self._mask = {}
+        self._over = {}
         self.badge = None                                # 字区里技能警示牌占的列区间（read_text 认到时填）
         self.locked = False                              # 这一帧锁定在不在场（锁定单元填，别的单元看）
         self.shells = []                                 # 这一帧认到的贝壳（牙口单元顺手认的，贝壳单元取）
@@ -266,6 +306,22 @@ class Look:
 
     def spans(self, cols, min_width):
         return [(self.x0 + a, self.x0 + b) for a, b in _runs(cols) if b - a >= min_width]
+
+    def over(self, rows):
+        """色区带正上方 rows 行（紧贴上沿的 2 行是条槽的边线，不算）的 HSV，和色区带一样宽；伸出画面就是 None。
+        牙口的上颚、冰晶的尖顶比条槽高，会伸到这儿；平时这一带是条槽的深色边。"""
+        if rows not in self._over:
+            y0 = self.cfg["band"][1]
+            box = self.frame[max(0, y0 - rows):y0 - 2, self.x0:self.x0 + self.w, :3]
+            self._over[rows] = _hsv(box) if self.ok and box.shape[0] == rows - 2 and rows > 2 else None
+        return self._over[rows]
+
+    def above(self, a, b, name, rows):
+        """色区带的 a–b 这几列，正上方 rows 行里有多大比例是这种颜色。"""
+        top = self.over(rows)
+        if top is None or b <= a:
+            return 0.0
+        return float(_inside(tuple(c[:, a:b] for c in top), self.cfg["colors"][name]).mean())
 
     def share(self, roi, names):
         """整屏上某一块里各种颜色各占多少。"""
@@ -416,7 +472,8 @@ class Unit:
         """改条件：往 limits 里加禁点区间、关掉某种区、临时改 k。"""
 
     def act(self, state, io):
-        """接管动作：自己做完一串动作就返回 True，这一帧主循环不出手。"""
+        """接管动作：这一帧归自己（点不点由自己定），主循环不出手、也不等停顿和判定字。接管就返回真值——
+        可以是一个 dict，照样记进留痕；里面有 at（点下去的时刻）就算这个单元出了一下手。不接管返回 False。"""
         return False
 
     def reset(self):
@@ -496,11 +553,17 @@ class Teeth(Unit):
         cfg = look.cfg
         cols = look.cols("teeth_red" if look.locked else "teeth", cfg["teeth_rows"]) & ~look.claimed
         look.cols("teeth_pink", 1.0)
-        pink = look._mask["teeth_pink"]
+        look.cols("teeth_white", 1.0)
+        pink, white = look._mask["teeth_pink"], look._mask["teeth_white"]
         teeth = []
         for a, b in _merged(cols, np.zeros(look.w, dtype=bool), cfg["teeth_gap"]):
             # 这一带的紫色别的东西也有（贝壳先认领走了；游标的光晕压在发蓝的背景上也是）：牙口有偏粉偏红的像素，它们没有
-            if b - a < cfg["teeth_min"] or float(pink[a:b].sum()) / float(look.rows * (b - a)) < cfg["teeth_pink"]:
+            area = float(look.rows * (b - a))
+            if b - a < cfg["teeth_min"] or float(pink[a:b].sum()) / area < cfg["teeth_pink"]:
+                continue
+            # 红屏、飞线（FAIL 和点空之后的特效）染出来的一片也是这种红，但没有白牙：牙口的白牙在这一段里，上颚那一排还伸到条槽上方
+            if (float(white[a:b].sum()) / area < cfg["teeth_white"]
+                    and look.above(a, b, "teeth_white", cfg["teeth_above"]) < cfg["teeth_white_above"]):
                 continue
             look.hidden[a:b] = True
             look.claimed[a:b] = True
@@ -586,7 +649,81 @@ class Tornado(Unit):
                 view.coarse = True
 
 
-UNITS = (Ink, Lock, Shell, Teeth, Tornado)
+class Freeze(Unit):
+    """冰冻：一块冰晶罩住游标、把它钉在原地，冰晶上的数字是还要点几下（3→2→1）。点够了当场解冻，游标从原地朝原来的方向接着走；
+    冻着的时候点不出判定字，蓝区照收、照样 FAIL，换了回合冰晶也还在原处。不点它要好几秒才自己解开（PC 实测过 4.9 秒还冻着）。
+
+    认：冰晶比条槽高，尖顶伸到色区带上方——又亮又不浓、带一点青；色区带里同一些列大半是冰的颜色，中间有数字的红边。
+    牙口上颚的白牙也伸到那儿、牙口上也有红边的数字，但它带粉不带青；水花、贝壳没有红边数字。排在牙口前面先认领（冰晶上的红数字会被认成牙口）。
+    做：冰晶那一段登记成挡住的列，游标这几帧不算数；接管动作，连点到冰晶消失（节奏见 freeze_taps 那几项）。
+    头一帧认到只记下、不点，连着第二帧还在才动手：单独一帧的误认不至于对着在走的游标点出去。
+    解冻后游标的位置和模型对不上，运动模型自己会重新对上（和变速一样，两帧）。
+    """
+
+    name = "freeze"
+    cfg = DEFAULTS
+    taps = 0                             # 这一次冰冻已经点了几下
+    last = None                          # 上一下是几时点的
+    seen = None                          # 上一次认到冰晶的时刻
+    wait_for = False                     # 这一帧有没有要等的单元在场（freeze_after）
+
+    def sense(self, look):
+        cfg = self.cfg = look.cfg
+        top = look.over(cfg["freeze_above"])
+        if top is None:
+            return None
+        tip = _inside(top, cfg["colors"]["ice_tip"]).mean(axis=0) >= cfg["freeze_rows"]
+        look.cols("ice", 1.0)
+        look.cols("ice_digit", 1.0)
+        ice, digit = look._mask["ice"], look._mask["ice_digit"]
+        (narrow, wide), (left, right) = cfg["freeze_tip"], cfg["freeze_pad"]
+        found = []
+        for a, b in _runs(tip):
+            area = float(look.rows * (b - a))
+            if not narrow <= b - a <= wide or float(ice[a:b].sum()) / area < cfg["freeze_ice"]:
+                continue
+            if float(digit[a:b].sum()) / area < cfg["freeze_digit"] or look.above(a, b, "ice_tint", cfg["freeze_above"]) < cfg["freeze_tint"]:
+                continue
+            lo, hi = max(0, a - left), min(look.w, b + right)
+            look.hidden[lo:hi] = True
+            look.claimed[lo:hi] = True
+            found.append((look.x0 + lo, look.x0 + hi))
+        return found or None
+
+    def reset(self):
+        self.taps, self.last, self.seen, self.wait_for = 0, None, None, False
+
+    def fix(self, state, view):
+        # 冻住的游标在冰晶里、读不到。这时别处读到的「游标」不是它：真游标不在场，黄区边上那一列发白的高光会被顶上来
+        # （2026-12-14 冰冻的样本里有二十来帧是这样），拿它修模型只会把模型带偏
+        view.cursor, view.coarse = None, False
+        self.wait_for = any(name in view.units for name in self.cfg["freeze_after"])
+
+    def act(self, state, io):
+        cfg = self.cfg
+        if not cfg["freeze_taps"] or cfg["watch"]:
+            return False
+        now = io.now()
+        fresh = self.seen is None or now - self.seen > cfg["freeze_forget"]
+        self.seen = now
+        if fresh:                        # 新的一次冰冻：下数重新数；这一帧先不点
+            self.taps, self.last = 0, None
+            return {"n": 0}
+        note = {"n": self.taps}
+        if self.wait_for:
+            note["hold"] = True
+            return note
+        gap = (cfg["freeze_gap"] if self.taps < cfg["freeze_taps"]
+               else cfg["freeze_wait"] if self.taps < cfg["freeze_max"] else cfg["freeze_retry"])
+        if gap is None or (self.last is not None and now - self.last < gap):
+            return note
+        self.last, _, ok = io.tap()
+        self.taps += 1
+        note.update(n=self.taps, at=self.last, ok=bool(ok))
+        return note
+
+
+UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado)
 
 
 def read_frame(frame, cfg, units=(), hold=None, need_ring=False):
@@ -647,7 +784,7 @@ def _read_band(look, view):
         block = hidden if also is None else hidden | also
         return (a > 0 and not block[max(0, a - 2):a + 2].any(), b < w and not block[max(0, b - 2):b + 2].any())
 
-    yel = _zone(yellow, hidden, cfg["zone_gap"], cfg["zone_min"])
+    yel = _zone(yellow, hidden, cfg["zone_gap"], cfg["yellow_min"] or cfg["zone_min"])
     if yel and not _crisp(look, yel, hidden):        # 特效也会有一片黄，但边缘是糊的
         yel = None
     yel_cols = np.zeros(w, dtype=bool)
@@ -1436,7 +1573,8 @@ class Operator:
         self.badge_seen = None
         stats = {"frames": 0, "rounds": 0, "taps": 0, "hit": 0, "crit": 0, "miss": 0, "fail": 0, "no_text": 0,
                  "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0, "squeezed": 0, "squeezed_ok": 0,
-                 "yel": 0, "yel_crit": 0}           # 瞄黄区出了几击、其中出 CRITICAL 的几击
+                 "yel": 0, "yel_crit": 0,           # 瞄黄区出了几击、其中出 CRITICAL 的几击
+                 "unit_taps": 0}                    # 技能单元接管时自己点的（解冻），不算在 taps 里：它们不出判定字
         tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
         rnd = click = pause = shown = last_text = ring_lost_at = None
         ring_seen, ring_gone = False, 0
@@ -1569,6 +1707,34 @@ class Operator:
                                       "verdict": None, "aim_x": _r(click["x"], 1)})
                         click = None
 
+                # —— 有技能单元接管动作（冰冻：连点解冻）：这一帧归它，主循环不出手，也不等停顿、不等判定字 ——
+                # 上一击的字正好在这一帧出来的话先把结果记完，下一帧再交给它
+                acted = {}
+                if not (click and event in ("hit", "crit")):
+                    for unit in self.units:
+                        note = unit.act(view.units[unit.name], io) if unit.name in view.units else False
+                        if note:
+                            acted[unit.name] = note
+                if acted:
+                    for name, note in acted.items():
+                        if isinstance(note, dict) and "at" in note:
+                            stats["unit_taps"] += 1
+                            acted[name] = {**note, "at": _r(note["at"] - begin, 4)}
+                    line["unit"] = acted
+                    if click:                        # 这一击还没见分晓就被单元接了手（游标冻住了）：不会再有判定字
+                        keep_shot(click)
+                        queue.append({"k": "res", "got": line["got"], "text": None, "zone": click["zone"], "verdict": None,
+                                      "aim_x": _r(click["x"], 1), "by": "unit"})
+                        click = None
+                    pause = None
+                    if rnd is None or event == "fail" or rnd.changed(view, t):
+                        new_round()
+                    rnd.add(view, t)                 # 色区照常跟着；游标这几帧单元已经拿掉了
+                    if view.ring:
+                        sample(img, "skill", t)
+                    line["wait"] = "unit"
+                    continue
+
                 # —— 命中后的停顿：等游标挪窝或色区换位置 ——
                 fed = False
                 if pause:
@@ -1685,11 +1851,9 @@ class Operator:
 
                 # —— 技能单元加条件 ——
                 limits = Limits()
-                taken = False
                 for unit in self.units:
                     if unit.name in view.units:
                         unit.rule(view.units[unit.name], limits)
-                        taken = unit.act(view.units[unit.name], io) or taken
                 limits.blocked.extend(view.unknown)
                 self.yellow_risks(limits)
                 loose = self.loosened(limits, t)
@@ -1697,9 +1861,6 @@ class Operator:
                     limits.squeeze = None            # 瞄正中硬点是放宽的一部分：没在放宽（没开、或落空够多次收回了）就不用
                 if (view.units or view.unknown) and view.ring:
                     sample(img, "skill", t)          # 圆圈已经没了的那几帧不留：钓上后的浪花也会被认成技能
-                if taken:
-                    line["wait"] = "unit"
-                    continue
 
                 # —— 选 ——
                 delay, spread = self.delay.value(), self.delay.spread()

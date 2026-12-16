@@ -370,9 +370,10 @@ class ReadFrame(unittest.TestCase):
         self.assertEqual(view.unknown, [])
 
     def paint_teeth(self, image, a, b, over_blue=False):
-        """照安卓样本画一张牙口：半透明的嘴（压在条槽上暗红，压在蓝区上透成紫），两边白牙，中间一个黄色的数字。"""
+        """照安卓样本画一张牙口：半透明的嘴（压在条槽上暗红，压在蓝区上透成紫），两边白牙，中间一个黄色的数字；上颚那排白牙伸到条槽上方。"""
         x0, y0, w, h = DEFAULTS["band"]
         image[y0 + 3:y0 + h - 3, a:b] = (150, 90, 160) if over_blue else (60, 40, 150)
+        image[y0 - 10:y0 - 2, a + 4:b - 4] = (255, 255, 255)
         image[y0 + 3:y0 + 12, a + 4:a + 14] = (255, 255, 255)
         image[y0 + 3:y0 + 12, b - 14:b - 4] = (255, 255, 255)
         mid = (a + b) // 2
@@ -401,6 +402,58 @@ class ReadFrame(unittest.TestCase):
         x0, y0, w, h = DEFAULTS["band"]
         image[y0:y0 + h, 800:806] = (60, 40, 150)                                        # 龙卷时变红的条槽边框只有几列
         self.assertNotIn("teeth", read(image).units)
+
+    def test_red_wash_without_white_teeth_is_not_teeth(self):
+        """FAIL、点空之后的红屏与橙色飞线把条槽左端染成牙口的红，但没有白牙。以前认成牙口：套上 k=0，还把游标那几列挡掉。"""
+        x0, y0, w, h = DEFAULTS["band"]
+        image = scene(cursor=512.0, blue=(650, 760), yellow=(700, 716))
+        image[y0:y0 + h, 520:556] = (60, 40, 150)
+        view = read(image)
+        self.assertNotIn("teeth", view.units)
+        self.assertAlmostEqual(view.cursor, 512.0, delta=1.5)
+        self.assertTrue(view.unknown)                                                    # 照旧按不明的列挡掉
+        image[y0 - 10:y0 - 2, 524:552] = (255, 255, 255)                                 # 上方有一排白牙：是牙口
+        self.assertIn("teeth", read(image).units)
+
+    def test_narrow_yellow_has_its_own_min_width(self):
+        """寒霜海峡带贝壳的鱼：黄区够亮的芯子只有 4 px，两头各有两三列暗一些的光晕。按 6 px 筛掉之后它成了不明的列、被当成禁点区。"""
+        x0, y0, w, h = DEFAULTS["band"]
+        image = scene(cursor=520.0, blue=(600, 700), yellow=(760, 764))
+        image[y0:y0 + h, 757:760] = image[y0:y0 + h, 764:767] = (60, 140, 170)           # 光晕：同一个色相，亮度 170
+        view = read(image)
+        self.assertIsNone(view.yellow)
+        self.assertEqual(len(view.unknown), 1)
+        view = read_frame(image, dict(DEFAULTS, yellow_min=3), [u() for u in UNITS])
+        self.assertEqual(view.yellow, (760, 764))
+        self.assertTrue(view.yellow_clear)
+        self.assertEqual(view.unknown, [])
+
+    def test_ice_crystal(self):
+        """冰冻：冰晶罩住游标。认成冰冻（不是牙口、贝壳、不明的列），那一段登记成挡住的，游标这一帧不算数。"""
+        view = read(scene(cursor=600.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 3)))
+        self.assertEqual(list(view.units), ["freeze"])
+        a, b = view.units["freeze"][0]
+        self.assertTrue(a <= 584 and b >= 611, (a, b))
+        self.assertIsNone(view.cursor)
+        self.assertEqual(view.unknown, [])
+        self.near(view.blue, (650, 760))
+        view = read(scene(cursor=600.0, blue=(560, 700), yellow=(720, 736), ice=(600.0, 1)))   # 压在蓝区上：蓝区两半接成一段
+        self.assertIn("freeze", view.units)
+        self.near(view.blue, (560, 700))
+
+    def test_teeth_with_its_digit_is_not_a_crystal(self):
+        view = read(self.paint_teeth(scene(cursor=560.0, blue=(600, 700), yellow=(700, 725)), 760, 814))
+        self.assertIn("teeth", view.units)
+        self.assertNotIn("freeze", view.units)
+
+    def test_a_white_line_elsewhere_is_not_the_cursor_while_frozen(self):
+        """冻住的游标在冰晶里、读不到；这时别处读到的一根白线（实机上是黄区边上那列高光）不是游标，不拿来修模型。"""
+        x0, y0, w, h = DEFAULTS["band"]
+        image = scene(cursor=600.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 3))
+        image[y0:y0 + h, 699:700] = (255, 255, 255)
+        view = read(image)
+        self.assertIn("freeze", view.units)
+        self.assertIsNone(view.cursor)
 
     def test_lock_loosens_the_margin(self):
         from fishing.fishing_operator import Look, Lock
@@ -1229,6 +1282,144 @@ class WholeFish(unittest.TestCase):
 
 
 @NEEDS_ROUNDS
+class FakeTaps:
+    """只有时钟和点击的 io：看单元自己怎么安排出手。"""
+
+    def __init__(self):
+        self.t, self.taps = 0.0, []
+
+    def now(self):
+        return self.t
+
+    def tap(self, pos=None):
+        self.taps.append(self.t)
+        return self.t, self.t + 0.01, True
+
+
+class FreezeUnit(unittest.TestCase):
+    def unit(self, **cfg):
+        from fishing.fishing_operator import Freeze
+        unit = Freeze()
+        unit.reset()
+        unit.cfg = dict(DEFAULTS, **cfg)
+        return unit
+
+    def run_for(self, unit, io, seconds, step=0.03):
+        notes = []
+        end = io.t + seconds
+        while io.t < end:
+            notes.append(unit.act([(580, 612)], io))
+            io.t += step
+        return notes
+
+    def test_three_quick_taps_then_one_at_a_time(self):
+        """先连点 3 下；冰晶还在就隔一阵补一下，补到 6 下；再不解就慢慢点，不一口气点到底。"""
+        unit, io = self.unit(), FakeTaps()
+        notes = self.run_for(unit, io, 3.2)
+        self.assertTrue(all(notes))                              # 冻着的每一帧都归它，主循环不出手
+        self.assertEqual(len([t for t in io.taps if t <= 0.35]), 3)
+        self.assertEqual(len([t for t in io.taps if t <= 0.6]), 3)    # 点够 3 下先等等看解没解
+        self.assertEqual(len([t for t in io.taps if t <= 1.5]), 6)
+        self.assertEqual(len(io.taps), 7)
+        gaps = np.diff(io.taps)
+        self.assertTrue((gaps[:2] >= DEFAULTS["freeze_gap"]).all() and (gaps[2:5] >= DEFAULTS["freeze_wait"]).all())
+        self.assertGreaterEqual(gaps[5], DEFAULTS["freeze_retry"])
+        self.assertEqual(notes[0], {"n": 0})                     # 头一帧认到只记下：连着第二帧还在才动手
+        self.assertEqual(notes[1]["n"], 1)
+        self.assertIn("at", notes[1])
+        self.assertNotIn("at", notes[2])                         # 没到间隔的那几帧只占着、不点
+
+    def test_no_more_taps_after_the_cap_when_retry_is_off(self):
+        unit, io = self.unit(freeze_retry=None), FakeTaps()
+        self.run_for(unit, io, 5.0)
+        self.assertEqual(len(io.taps), DEFAULTS["freeze_max"])
+
+    def test_a_later_freeze_counts_from_scratch(self):
+        unit, io = self.unit(), FakeTaps()
+        self.run_for(unit, io, 0.4)
+        self.assertEqual(len(io.taps), 3)
+        io.t += 2.0                                              # 解冻了，过一阵又冻上
+        self.run_for(unit, io, 0.3)
+        self.assertEqual(len(io.taps), 6)
+
+    def test_switched_off_or_watching_leaves_it_to_the_main_loop(self):
+        for cfg in ({"freeze_taps": 0}, {"watch": True}):
+            unit, io = self.unit(**cfg), FakeTaps()
+            self.assertFalse(any(self.run_for(unit, io, 1.0)))
+            self.assertEqual(io.taps, [])
+
+    def test_can_wait_for_the_shells_to_go(self):
+        """freeze_after 里点了名的单元还在场就先不解冻（攻略楼里「等贝壳消失再解」的打法），默认不等。"""
+        x0, y0, w, h = DEFAULTS["band"]
+        image = scene(cursor=600.0, blue=(650, 700), yellow=(720, 736), ice=(600.0, 3))
+        image[y0:y0 + h, 740:794] = (235, 160, 140)             # 一个贝壳
+        cfg = dict(DEFAULTS, freeze_after=["shell"])
+        units = [u() for u in UNITS]
+        view = read_frame(image, cfg, units)
+        self.assertEqual(set(view.units), {"freeze", "shell"})
+        unit, io = next(u for u in units if u.name == "freeze"), FakeTaps()
+        notes = self.run_for(unit, io, 1.0)
+        self.assertTrue(all(note.get("hold") for note in notes[1:]))
+        self.assertEqual(io.taps, [])
+        read_frame(scene(cursor=600.0, blue=(650, 700), yellow=(720, 736), ice=(600.0, 3)), cfg, units)   # 贝壳没了
+        self.run_for(unit, io, 0.4)
+        self.assertEqual(len(io.taps), 3)
+
+    def thaw_times(self, total):
+        """每次冰冻从冻上到解开隔了多久。"""
+        out = []
+        for log in total["logs"]:
+            since = None
+            for t, what in log:
+                if what == "frozen":
+                    since = t
+                elif what == "melted" and since is not None:
+                    out.append(t - since)
+                    since = None
+        return out
+
+    def play(self, profile, cfg=None, **game):
+        return play_many(profile, 40, seed=20261215, cfg=cfg, freeze=(1.2, 3, 5.0), **game)
+
+    def test_frozen_fish_are_thawed_at_once(self):
+        """整条鱼：冻住之后连点 3 下解开，接着照常打。不接管（freeze_taps=0）的话靠按模型盲点，要多冻一两秒、多挨 FAIL。"""
+        for profile, cfg in (("adb", {}), ("pc_1212", {"press_hold": 0.05})):
+            on = self.play(profile, cfg)
+            off = self.play(profile, dict(cfg, freeze_taps=0))
+            self.assertEqual(set(on["results"]), {"ended"})
+            fast, slow = self.thaw_times(on), self.thaw_times(off)
+            self.assertGreaterEqual(len(fast), 30, profile)
+            self.assertLess(np.median(fast), 0.7, profile)
+            self.assertLess(np.percentile(fast, 90), 1.2, profile)
+            self.assertGreater(np.median(slow), np.median(fast) + 0.5, profile)
+            self.assertGreaterEqual(on["caught"], off["caught"], profile)
+            self.assertLess(on["fail"], off["fail"], profile)
+            self.assertLessEqual(on["bad"] / max(1, on["taps"]), 0.08, profile)
+            # 解冻用的那几下记在留痕的帧行里，不算进 taps（它们不出判定字）。冻上之前已经出手的那一击落在冰晶上也算一下，所以略少于 3 倍
+            thaws = [line["unit"]["freeze"] for line in on["lines"] if line["k"] == "f" and "freeze" in (line.get("unit") or {})]
+            iced = sum(what == "ice" for log in on["logs"] for _, what in log)
+            self.assertEqual(iced, 3 * len(fast), profile)
+            self.assertGreaterEqual(sum("at" in note for note in thaws), 0.9 * iced, profile)
+            ends = [line for line in on["lines"] if line["k"] == "end"]
+            self.assertEqual(sum(line["unit_taps"] for line in ends), sum("at" in note for note in thaws), profile)
+
+    def test_no_stray_tap_lands_right_after_the_thaw(self):
+        """点够 3 下就停手等它解开：解冻后头 0.3 秒里不该有多点出去的一下落在色区外面（那是点空，扣 1 秒）。"""
+        on = self.play("adb")
+        stray = 0
+        for log in on["logs"]:
+            melted = [t for t, what in log if what == "melted"]
+            stray += sum(1 for t, what in log if what == "miss" and any(0.0 <= t - m <= 0.3 for m in melted))
+        self.assertLessEqual(stray, 1)
+
+    def test_freeze_that_outlasts_the_round(self):
+        """冻着的时候蓝区照收：FAIL 换了回合，冰晶还在原处，照样接着点、解开后照常打。"""
+        on = self.play("adb", {"freeze_gap": 0.6, "freeze_wait": 0.9})        # 点得很慢，肯定跨回合
+        self.assertEqual(set(on["results"]), {"ended"})
+        self.assertGreaterEqual(len(self.thaw_times(on)), 30)
+        self.assertGreater(on["caught"], 20)
+
+
 class Endings(unittest.TestCase):
     def one(self, cfg=None, resumed=False, op=None, hp=50, **io_args):
         rng = np.random.default_rng(1)

@@ -4,6 +4,8 @@
 判 FAIL 并立刻开下一回合；点在蓝区或黄区里游标停住、出 HIT 或 CRITICAL，0.5 秒后开下一回合；点在外面出 MISS、
 游标照走；判定字只停留 0.17 秒左右；左边的倒计时圆圈在判定条消失前一直在。
 攻略里写、录像没量到的：点空扣 1 秒；锁定（蓝区变灰、不收、只能打黄区）；牙口（那一段点了无效，5 秒内没打中扣 2 秒）。
+冰冻照 2026-12 两端实跑的留痕与样本写：冰晶罩住游标、钉在原地，点够下数当场解冻、游标从原地朝原方向接着走；冻着时点不出字，
+蓝区照收、照样 FAIL，换了回合冰晶还在原处；不点要好几秒才自己解开。
 这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
 SimIO 用虚拟时钟，取帧耗时、画面滞后、点击生效延迟都按给定的均值与抖动抽；画面真的画成 1280×720 的图。
@@ -33,6 +35,9 @@ BG = (104, 96, 57)
 BLUE, BLUE_DARK = (255, 176, 50), (255, 150, 20)
 YELLOW, WHITE, HALO, INK = (100, 215, 255), (255, 255, 255), (150, 180, 190), (20, 20, 20)
 GRAY, GRAY_DARK, TEETH, ODD = (150, 150, 150), (120, 120, 120), (40, 30, 220), (200, 60, 200)
+ICE, ICE_DIGIT = (255, 222, 155), (40, 30, 230)    # 冰晶：亮的青蓝（色相 100）；上面数字的红边
+ICE_BODY, ICE_TIP = (17, 12), (8, 9)               # 冰晶在色区带里左右各多宽；伸到条槽上方的尖顶左右各多宽（照 PC 样本）
+OVER = 12                                          # 牙口的上颚、冰晶的尖顶伸到色区带上方这么多行
 BORDER_RED, CURSOR_RED, SWIRL = (60, 60, 230), (140, 120, 250), (215, 210, 205)     # 龙卷：条槽边框、红色细线游标、旋涡
 SWIRL_HALF = 28
 RING_GREEN, RING_RED, RING_DARK = (158, 255, 61), (92, 76, 182), (30, 25, 20)
@@ -46,7 +51,7 @@ class Game:
     def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
-                 yellow=(13, 33)):
+                 yellow=(13, 33), freeze=None):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -54,6 +59,7 @@ class Game:
         hide_text：HIT、CRITICAL 的字被挡住看不见的概率（警示牌正好压在上面）；
         late_text：(哪种字, 晚几秒)，打中后本来的字看不见，过一会儿冒出一个错的（淡出的字被认错）。
         yellow：自己随机摆色区时黄区多宽（最窄, 最宽）；安卓第三章实测有只有 7–8 px 的。
+        freeze：(判定条出现后几秒冻住, 要点几下, 不点的话几秒后自己解开)。正在命中后的停顿里就等新回合开始再冻。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
@@ -65,6 +71,9 @@ class Game:
         self.change = None if speed_change is None else (t_bar + speed_change[0], speed_change[1])
         self.tornado = None if tornado is None else (t_bar + tornado[0], t_bar + tornado[1])
         self.hide_text, self.late_text = hide_text, late_text
+        self.freeze = freeze
+        self.freeze_at = None if freeze is None else t_bar + freeze[0]
+        self.ice = None            # 冻着时：[游标钉在哪, 它的路程, 还要点几下, 几时自己解开]
         self.clicks = []           # 还没生效的点击时刻
         self.frozen = None         # (停住的 x, 蓝区, 解冻时刻)
         self.result = None         # 'caught' / 'lost'
@@ -140,6 +149,8 @@ class Game:
         return bool(self.locked and self.locked[0] <= t < self.locked[1])
 
     def cursor(self, t):
+        if self.ice:
+            return self.ice[0]
         t_ref, s_ref = self.ref
         m = (s_ref + self.speed * (t - t_ref)) % (2 * (HI - LO))
         return LO + (m if m <= HI - LO else 2 * (HI - LO) - m)
@@ -167,6 +178,10 @@ class Game:
                 events.append((self.bite_at, "bite"))
             if self.bite:
                 events.append((self.bite[3], "bitten"))
+            if self.freeze_at is not None and self.result is None:
+                events.append((self.freeze_at, "freeze"))
+            if self.ice:
+                events.append((self.ice[3], "melt"))
             if self.frozen:
                 events.append((self.frozen[2], "thaw"))
             elif self.result is None:
@@ -178,8 +193,18 @@ class Game:
             if what == "click":
                 self.clicks.pop(0)
                 self._click(when)
+            elif what == "freeze":
+                if self.frozen:                          # 命中后的停顿里：等新回合开始再冻
+                    self.freeze_at = self.frozen[2] + 0.05
+                else:
+                    t_ref, s_ref = self.ref
+                    self.ice = [self.cursor(when), s_ref + self.speed * (when - t_ref), self.freeze[1], when + self.freeze[2]]
+                    self.log.append((when, "frozen"))
+                    self.freeze_at = None
+            elif what == "melt":
+                self._melt(when)
             elif what == "change":                       # 变速：从这一刻的位置接着走
-                if not self.frozen:
+                if not self.frozen and not self.ice:
                     t_ref, s_ref = self.ref
                     self.ref = (when, s_ref + self.speed * (when - t_ref))
                 self.speed *= self.change[1]
@@ -211,8 +236,19 @@ class Game:
         if self.rng.random() < self.ring_flash:
             self.flash = t + 0.12
 
+    def _melt(self, t):
+        """解冻：游标从钉住的地方朝原来的方向接着走。"""
+        self.ref, self.ice = (t, self.ice[1]), None
+        self.log.append((t, "melted"))
+
     def _click(self, t):
         if self.frozen or self.result:
+            return
+        if self.ice:                                     # 冻着：点一下数字减一，什么字都不出；点够了当场解冻
+            self.log.append((t, "ice"))
+            self.ice[2] -= 1
+            if self.ice[2] <= 0:
+                self._melt(t)
             return
         x, blue = self.cursor(t), self.blue(t)
         if self.bite and self.bite[0] <= x <= self.bite[1]:
@@ -247,6 +283,7 @@ class Game:
                  "tornado": bool(self.tornado and self.tornado[0] <= t < self.tornado[1]),
                  "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
+                 "ice": (self.ice[0], self.ice[2]) if self.ice else None,
                  "gray": self.is_locked(t)}
         if self.frozen:
             scene.update(cursor=self.frozen[0], blue=self.frozen[1])
@@ -299,7 +336,7 @@ def paint(frame, scene, decor=True):
     x0, y0, w, h = BAND
     band = frame[y0:y0 + h, x0:x0 + w]
     band[:] = (0, 0, 0)
-    frame[y0 - 8:y0 - 1, x0:x0 + w] = (0, 0, 0)        # 条槽上边框那几行
+    frame[y0 - OVER:y0 - 1, x0:x0 + w] = (0, 0, 0)     # 条槽上边框那几行
     if scene is None:
         return frame
     band[:] = BG
@@ -327,6 +364,7 @@ def paint(frame, scene, decor=True):
     if scene["teeth"]:
         a, b = span(*scene["teeth"])
         band[:, a:b] = TEETH
+        frame[y0 - OVER:y0 - 2, x0 + a:x0 + b] = WHITE   # 上颚那排白牙伸到条槽上方
     c = int(round(scene["cursor"])) - x0
     if tornado:                                        # 红色细线，外面一团半透明的旋涡：盖住八成的行，底下的颜色读不出来
         band[:, max(0, c - 1):c + 1] = CURSOR_RED
@@ -334,6 +372,13 @@ def paint(frame, scene, decor=True):
     else:
         band[:, max(0, c - 4):c + 5] = HALO
         band[:, max(0, c - 1):c + 2] = WHITE
+    if scene.get("ice"):                               # 冰晶罩住游标：身子在色区带里，尖顶伸到上方，正中一个红边白心的数字
+        a, b = span(scene["ice"][0] - ICE_BODY[0], scene["ice"][0] + ICE_BODY[1])
+        band[:, a:b] = ICE
+        a, b = span(scene["ice"][0] - ICE_TIP[0], scene["ice"][0] + ICE_TIP[1])
+        frame[y0 - OVER:y0 - 2, x0 + a:x0 + b] = ICE
+        band[5:h - 5, max(0, c - 4):c + 4] = ICE_DIGIT
+        band[7:h - 7, max(0, c - 2):c + 2] = WHITE
     if scene["ink"]:
         a, b = span(*scene["ink"])
         band[:, a:b] = INK
