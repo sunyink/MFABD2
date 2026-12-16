@@ -51,7 +51,7 @@ class Game:
     def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
-                 yellow=(13, 33), freeze=None):
+                 yellow=(13, 33), freeze=None, halo=0.0):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -60,6 +60,7 @@ class Game:
         late_text：(哪种字, 晚几秒)，打中后本来的字看不见，过一会儿冒出一个错的（淡出的字被认错）。
         yellow：自己随机摆色区时黄区多宽（最窄, 最宽）；安卓第三章实测有只有 7–8 px 的。
         freeze：(判定条出现后几秒冻住, 要点几下, 不点的话几秒后自己解开)。正在命中后的停顿里就等新回合开始再冻。
+        halo：黄区的判定范围比画出来的每头宽出多少像素（实机约 4–5）。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
@@ -71,7 +72,7 @@ class Game:
         self.change = None if speed_change is None else (t_bar + speed_change[0], speed_change[1])
         self.tornado = None if tornado is None else (t_bar + tornado[0], t_bar + tornado[1])
         self.hide_text, self.late_text = hide_text, late_text
-        self.freeze = freeze
+        self.freeze, self.halo = freeze, halo
         self.freeze_at = None if freeze is None else t_bar + freeze[0]
         self.ice = None            # 冻着时：[游标钉在哪, 它的路程, 还要点几下, 几时自己解开]
         self.clicks = []           # 还没生效的点击时刻
@@ -254,7 +255,7 @@ class Game:
         if self.bite and self.bite[0] <= x <= self.bite[1]:
             self.log.append((t, "void"))                 # 点在牙口上：无效，什么字都不出
             return
-        crit = self.yellow[0] <= x <= self.yellow[1]
+        crit = self.yellow[0] - self.halo <= x <= self.yellow[1] + self.halo
         in_blue = bool(blue and blue[0] <= x <= blue[1]) and not self.is_locked(t)
         if not crit and not in_blue:
             self.log.append((t, "miss"))

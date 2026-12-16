@@ -79,6 +79,10 @@ DEFAULTS = {
     # 黄区单独的最小宽度（None 就和 zone_min 一样）。黄区多宽跟着鱼走：寒霜海峡带贝壳的那几种鱼，够亮的芯子只有 4 px（PC 上 3 px），
     # 按 6 筛掉之后整条鱼一帧黄区都读不到，它连同两头的光晕还会凑成「不明的列」被当成禁点区（2026-12-14 安卓一轮 44 条贝壳鱼一击 CRITICAL 都没有）
     "yellow_min": None,
+    # 黄区的判定范围比读到的（够亮的那几列）每头宽出多少像素。0 是不算：只把读到的那几列当黄区。
+    # 两端 2026-12-09 到 12-14 的留痕：游标停在读到的黄区外 1–4 px 的 106 击里 105 击出的是 CRITICAL，外 6 px 的 17 击里 9 击，外 8 px 的 7 击全是 HIT；
+    # 黄区宽 8 px 还是 20 px 以上都是这样。写了它，留余量、瞄正中的门槛、按游标停住算打中，都按宽出来的范围算；挨不挨着蓝区仍按读到的算
+    "yellow_halo": 0,
     "ring_share": 0.03,              # 圆圈里这么大比例是它的亮绿（或红）就算在：数字一直在，亮的那段环随时间变短
     "text_white": 0.012,             # 字区里白色至少占这么多才去分是什么字
     "text_glow": 0.003,              # HIT 的紫光晕至少占这么多。结果帧来得晚时（负载高）光晕已经淡了，实测淡到 0.004–0.008，所以不能定高
@@ -1410,9 +1414,10 @@ class Round:
             blue_fit = alive & (x >= left + margin) & (x <= right - margin)
             width = right - left
         yel_in = yel_fit = None
+        halo = cfg["yellow_halo"]            # 判定范围比读到的每头宽出这么多
         if yellow and not cold:
-            yel_in = (x >= yellow[0]) & (x <= yellow[1])
-            yel_fit = (x >= yellow[0] + margin_y) & (x <= yellow[1] - margin_y)
+            yel_in = (x >= yellow[0] - halo) & (x <= yellow[1] + halo)
+            yel_fit = (x >= yellow[0] - halo + margin_y) & (x <= yellow[1] + halo - margin_y)
 
         ib, out.miss_blue = first(blue_in, blue_fit)
         iy, out.miss_yellow = first(yel_in, yel_fit)
@@ -1420,8 +1425,8 @@ class Round:
             # 黄区里留不出两头的余量。但它外面挨着蓝区的那一头，偏出去也只是 HIT、不会点空：那一头不用留。
             # 两头都挨着蓝区就瞄黄区正中；只有一头挨着，就在「另一头留足余量」的那一段里瞄正中
             # （left、right 是蓝区连上贴着它的黄区之后的两头。黄区的这一头要真在这一整段里面、离段的那一头还有余量，才算挨着蓝区）
-            lo = np.where(alive & (left + margin <= yellow[0]) & (yellow[0] <= right), yellow[0], yellow[0] + margin_y)
-            hi = np.where(alive & (right - margin >= yellow[1]) & (yellow[1] >= left), yellow[1], yellow[1] - margin_y)
+            lo = np.where(alive & (left + margin <= yellow[0]) & (yellow[0] <= right), yellow[0], yellow[0] - halo + margin_y)
+            hi = np.where(alive & (right - margin >= yellow[1]) & (yellow[1] >= left), yellow[1], yellow[1] + halo - margin_y)
             ok = yel_in & (x >= lo) & (x <= hi) & free
             if ok.any():
                 iy = int(np.argmax(ok))
@@ -1440,7 +1445,7 @@ class Round:
                 i0 = int(np.argmax(ok))
                 stop = i0 + int(np.argmin(ok[i0:])) if not ok[i0:].all() else len(ok)
                 j = i0 + int(np.argmin(np.abs(x[i0:stop] - (yellow[0] + yellow[1] - 1) / 2.0)))
-                half = (yellow[1] - yellow[0]) / 2.0
+                half = (yellow[1] - yellow[0]) / 2.0 + halo
                 ratio = float(half / unsure[j])
                 tier = ("narrow" if squeeze is not None and ratio >= squeeze
                         else "thin" if thin is not None and ratio >= thin else None)
@@ -1693,7 +1698,8 @@ class Operator:
                 # 出手之后游标停住了没有。打中才会停：没打中它接着走，FAIL 它回左端。判定字被挡住、认错的时候拿它当辅助
                 stop_kind = None
                 if click and rnd is not None and rnd.rested(view, t) >= cfg["stop_time"]:
-                    stop_kind = "crit" if rnd.yellow and rnd.yellow[0] <= view.cursor <= rnd.yellow[1] else "hit"
+                    halo = cfg["yellow_halo"]
+                    stop_kind = "crit" if rnd.yellow and rnd.yellow[0] - halo <= view.cursor <= rnd.yellow[1] + halo else "hit"
                 if event in ("fail", "miss") and (pause or stop_kind):
                     line["text_off"] = event         # 游标明明停着：这个字不认（淡出的 HIT 丢了光晕像 MISS，旁边沾点红像 FAIL）
                     sample(img, "text_off", t)

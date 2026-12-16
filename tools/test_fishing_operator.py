@@ -672,6 +672,25 @@ class Choose(unittest.TestCase):
         out = pick(wide, t, limits=Limits(squeeze_yellow=0.5))
         self.assertEqual((out.squeezed, out.tier), (False, "wide"))
 
+    def test_yellow_can_count_wider_than_it_reads(self):
+        """yellow_halo：黄区的判定范围比读到的每头宽出几个像素（实机留痕：停在读到的范围外 4 px 以内几乎全出 CRITICAL）。
+        4 px 的黄区按读到的算，连瞄正中的门槛都够不上；算上宽出来的就够得上。默认 0，不算。"""
+        thin, t = model(yellow=(612.0, 616.0))
+        plain = pick(thin, t, limits=Limits(squeeze_yellow=0.6))
+        self.assertEqual((plain.zone, plain.miss_yellow), ("blue", "no_margin"))
+        thin.cfg["yellow_halo"] = 4
+        bold = pick(thin, t, limits=Limits(squeeze_yellow=0.6))
+        self.assertEqual((bold.zone, bold.why, bold.squeezed, bold.tier), ("yellow", "yellow_first", True, "narrow"))
+        self.assertAlmostEqual(bold.x, 613.5, delta=1.0)             # 瞄的还是读到的那几列的正中
+        self.assertAlmostEqual(bold.margin_yellow, 6.0)              # 半宽按宽出来的范围算：2 + 4
+        self.assertEqual(pick(thin, t).zone, "blue")                 # 没开瞄正中的那一档：照旧不打
+        mid, t = model(yellow=(606.0, 620.0))                        # 14 px：按读到的算留不出两头的余量，算上宽出来的留得出
+        self.assertEqual(pick(mid, t).miss_yellow, "no_margin")
+        mid.cfg["yellow_halo"] = 4
+        out = pick(mid, t)
+        self.assertEqual((out.zone, out.tier, out.squeezed), ("yellow", "wide", False))
+        self.assertTrue(606.0 - 4 + out.margin_yellow <= out.x <= 620.0 + 4 - out.margin_yellow)
+
     def test_narrow_yellow_that_comes_later_can_be_waited_for(self):
         """squeeze_wait：落点够准的端，瞄正中的黄区比蓝区晚到时也按 k 个回合周期算值不值得等，和宽档一样。"""
         late, t = model(yellow=(790.0, 798.0))                   # 黄区在蓝区右边，蓝区先到
@@ -1182,6 +1201,23 @@ class WholeFish(unittest.TestCase):
         self.assertTrue(any(line["ytier"] == "narrow" and line["squeezed"] for line in ends))   # 每条鱼的结束行里记着黄区用到哪一档
         self.assertTrue(all(line["squeezed_ok"] <= line["squeezed"] and line["ydrop"] <= 3 for line in ends))
         self.assertTrue(all(line["tier"] == "narrow" for line in taps))
+
+    def test_four_pixel_yellow_fish(self):
+        """寒霜海峡带贝壳的那几种鱼：黄区只有 4 px（模拟里判定范围每头宽出 4 px，照实机留痕）。
+        读不到（最小 6 px）时一下黄区都不瞄；读得到之后，再把宽出来的范围算上，瞄黄区的多了、打得也快。"""
+        game = dict(rounds=None, yellow=(3.6, 4.4), halo=4.0)
+        base = {"margin": 1.5, "margin_yellow": 1.2, "yellow_squeeze": 0.6}      # 安卓节点里的那几样
+        runs = [play_many("adb", 40, seed=20261216, cfg=dict(base, **more), **game)
+                for more in ({}, {"yellow_min": 3}, {"yellow_min": 3, "yellow_halo": 4})]
+        aimed = [sum(line["k"] == "tap" and line["zone"] == "yellow" for line in run["lines"]) for run in runs]
+        self.assertEqual(aimed[0], 0)
+        self.assertGreater(aimed[1], 0)
+        self.assertGreater(aimed[2], 2 * aimed[1])
+        self.assertGreater(runs[2]["crit"], 2 * runs[1]["crit"])
+        self.assertLess(runs[2]["seconds"], 0.9 * runs[0]["seconds"])
+        for run in runs:
+            self.assertEqual(set(run["results"]), {"ended"})
+            self.assertLessEqual(run["miss"] / max(1, run["taps"]), 0.08)
 
     def test_teeth(self):
         total = self.check("pc_aug", 0.85, 0.08, teeth=True)
