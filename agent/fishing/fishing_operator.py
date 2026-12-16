@@ -138,6 +138,7 @@ DEFAULTS = {
     "freeze_retry": 1.5,
     "freeze_after": [],              # 这些单元（名字，如 "shell"）还在场就先不解冻，等它们没了再点。攻略楼里有人这么打；等的时候蓝区照收、照样 FAIL
     "freeze_forget": 1.0,            # 冰晶这么久没认到再认到，算新的一次冰冻，下数重新数
+    "freeze_moved": 3.0,             # 冰晶还认得到、别处却读到一根游标，而且比上一帧挪了这么多像素以上：已经解开了（冰晶上的数字解冻后还留两三帧）
     "shell_rows": 0.6,               # 一列里这么大比例的行是贝壳的淡紫才算（实测真贝壳九成以上的列够，误认的光晕不到一成）
     "shell_min": 36,                 # 连成这么宽才算贝壳（一个约 54 px）
     "ink_pad": 8,                    # 墨团的边是毛的：两头各多挡这么多列，紧挨着它的色区边不算看得清
@@ -223,6 +224,15 @@ DEFAULTS = {
     "cycle_keep": 5,
     "touch_gap": 4,                  # 黄区与蓝区相距这么多像素以内算连着（蓝区的边钻到黄区底下时，读数停在黄区边上外 2–3 px）
     "horizon": 4.0,                  # 蓝区不收、回合没有期限时最多往后找这么久
+    # 隐形指针：游标整根看不见一两秒。两端 2026-12 实跑的 9 条：总是在打中、刷新回合的那一刻开始，一次 1.5–2.9 秒；
+    # 这期间色区照常，游标照常从出发点起步、按原来的速度走（重新露面时的位置和推的对得上）。原先这种回合一眼没见到游标就没有模型，整回合不出手。
+    # blind_after：游标这么久没读到、按推算它又不在被挡住的地方（墨、贝壳、牙口、冰晶、旋涡、不明的列），就改成盲推——
+    # 本回合见过它就从见到的那几帧接着推；一眼没见过就按「这一回合几时开始」起一个模型（上一击停住的时刻加量到的停顿，或 FAIL 字出来的那一刻）。
+    # 盲推时余量按「推了多久」如实放大，不用瞄正中硬点的那几档：黄区两头留得出余量（或偏出去落在蓝区里）才打黄区，否则打蓝区。None 是不盲推。
+    # 留出检验（看得见的回合假装看不见，两端 1300 多个回合）：PC 盲推差九成在 4 px 内；安卓回合开始后 0.3 秒九成 7–8 px、0.9 秒九成 12–16 px
+    "blind_after": 0.12,
+    "blind_start_err": 0.015,        # 「这一回合几时开始」可能差这么多秒（实测停顿离中位的差：中位 7–9 毫秒、九成 16–28 毫秒）
+    "blind_drift": 5.0,              # 盲推时速度按至少差这么多 px/s 算（用的是这条鱼前几回合量到的，不是本回合量的）
     "watch": False,                  # 只看不点
     "keep_taps": False,              # 每一击出手前的那帧与出结果的那帧要不要交给 io.sample 留着："all" 都留；"bad" 只留没打对的；False 不留
     # 结束
@@ -670,6 +680,7 @@ class Freeze(Unit):
     last = None                          # 上一下是几时点的
     seen = None                          # 上一次认到冰晶的时刻
     wait_for = False                     # 这一帧有没有要等的单元在场（freeze_after）
+    other = None                         # 上一帧冰晶之外读到的那根「游标」在哪（没读到是 None）
 
     def sense(self, look):
         cfg = self.cfg = look.cfg
@@ -695,10 +706,14 @@ class Freeze(Unit):
         return found or None
 
     def reset(self):
-        self.taps, self.last, self.seen, self.wait_for = 0, None, None, False
+        self.taps, self.last, self.seen, self.wait_for, self.other = 0, None, None, False, None
 
     def fix(self, state, view):
-        # 冻住的游标在冰晶里、读不到。这时别处读到的「游标」不是它：真游标不在场，黄区边上那一列发白的高光会被顶上来
+        # 冰晶还认得到，别处却有一根在走的游标：已经解开了，这一帧不算冰冻，交还给主循环（点够之后就看这个：游标动了、有速度，还是冰晶还在）
+        before, self.other = self.other, view.cursor
+        if view.cursor is not None and before is not None and abs(view.cursor - before) > self.cfg["freeze_moved"]:
+            return False
+        # 冻住的游标在冰晶里、读不到。别处读到一根不动的「游标」不是它：真游标不在场，黄区边上那一列发白的高光会被顶上来
         # （2026-12-14 冰冻的样本里有二十来帧是这样），拿它修模型只会把模型带偏
         view.cursor, view.coarse = None, False
         self.wait_for = any(name in view.units for name in self.cfg["freeze_after"])
@@ -1011,6 +1026,8 @@ class Round:
         self.past = []            # 过去每帧拟合出的直线 (拟合时刻, 时刻均值, 路程均值, 速度)，留着到时候核对预测
         self.tapped = False       # 本回合出过手没有
         self.starved = False      # 本回合有没有因为余量留不出而够不着
+        self.origin = None        # 这一回合几时开始的估计 (时刻, 可能差多少秒)，主循环在换回合时填；填不出是 None
+        self.blind = None         # 盲推中（见 go_blind）：起点不准折成的像素；本回合见过游标、从那几帧接着推的是 0。看得见游标时是 None
 
     # —— 游标 ——
     def speed(self):
@@ -1049,6 +1066,41 @@ class Round:
             if best is None or abs(t - near) < abs(best - near):
                 best = t
         return best
+
+    def expect(self, t):
+        """这一刻游标该在哪（整屏 x）：有模型按模型，没有就按 origin 从出发点推；都没有是 None。只用来看「它是不是正被什么东西挡着」。"""
+        if self.cur and not self.lost and self.speed()[0] is not None:
+            return float(self.where(t))
+        prior = self.carry.prior()
+        v = prior[0] if prior else self.carry.speed
+        if self.origin is None or not v:
+            return None
+        return float(self.lo + _fold(v * max(0.0, t - self.origin[0]), self.span))
+
+    def go_blind(self):
+        """游标看不见了、又不是被挡着（隐形指针）：改成盲推，起不了返回 False。
+        本回合见过游标：从见到的那几帧接着推。一眼没见过：按 origin 起一个模型，游标在那一刻从出发点起步。
+        速度用这条鱼前几个回合量到的；本回合也量到了、又对得上，就按各自的把握合起来（只见了两三帧量出来的很糙，几乎全听前几回合的）。
+        盲推期间的余量见 unsure；真看见游标了由 add 接回去。"""
+        prior = self.carry.prior()
+        if self.cur:
+            if self.lost or self.speed()[0] is None:
+                return False
+            self.blind = 0.0
+        else:
+            v = prior[0] if prior else self.carry.speed
+            if self.origin is None or not v:
+                return False
+            self.cur = [(self.origin[0], 0.0)]
+            self.t_first, self.x_first = self.origin[0], float(self.lo)
+            self.blind = float(v * self.origin[1])
+        if prior and (not self.measured or self.carry.agrees(self.v, self.v_err)):
+            v, err = prior
+            if self.measured:
+                w, w0 = 1.0 / self.v_err ** 2, 1.0 / err ** 2
+                v, err = (self.v * w + v * w0) / (w + w0), float(1.0 / np.sqrt(w + w0))
+            self.v, self.v_err = v, max(err, self.cfg["blind_drift"])
+        return True
 
     def start_time(self):
         """本回合游标从左端出发的时刻（按头一帧的位置倒推）。"""
@@ -1102,13 +1154,17 @@ class Round:
                 going_right = p > self.lost[1]
                 self.cur = [(self.lost[0], self.lost[1] if going_right else 2 * self.span - self.lost[1]),
                             (t, p if going_right else 2 * self.span - p)]
-                self.lost = None
+                self.lost = self.blind = None
                 self._forget()
                 self._refit()
             else:
                 self.lost = (t, p)
             return None
         self.lost = None
+        if self.blind is not None:       # 盲推的时候真看见游标了，位置也对得上：从这一帧接着量，估出来的那个起点不留
+            self.blind = None
+            self.cur = [(t, s)]
+            return None
         if self.measured and len(self.cur) >= 2:
             rough = self.cfg["coarse_err"] if view.coarse else 0.0     # 估出来的位置本来就差几个像素：不拿它学抖动，判变速也放宽
             if not view.coarse:
@@ -1206,8 +1262,12 @@ class Round:
         所以往后推的时长最多按 reach 算，不按「从现在一路推过去」算。
         """
         v, v_err = self.speed()
-        ahead = np.clip(ts - self.cur[-1][0], 0.0, reach)
-        model = np.maximum(v_err * ahead, self.carry.miss)      # 拟合自己估的误差常常偏乐观，不低于实测的预测偏差
+        if self.blind is not None:
+            # 看不见游标：出手前不会再有新读数，从最后一个读数（或估的起点）推了多久就按多久算，起点不准的那一份另加
+            model = np.hypot(v_err * np.maximum(ts - self.cur[-1][0], 0.0), self.blind)
+        else:
+            model = v_err * np.clip(ts - self.cur[-1][0], 0.0, reach)
+        model = np.maximum(model, self.carry.miss)              # 拟合自己估的误差常常偏乐观，不低于实测的预测偏差
         return np.sqrt((v * spread) ** 2 + model ** 2 + self.cfg["pixel_err"] ** 2)
 
     # —— 色区 ——
@@ -1579,9 +1639,10 @@ class Operator:
         stats = {"frames": 0, "rounds": 0, "taps": 0, "hit": 0, "crit": 0, "miss": 0, "fail": 0, "no_text": 0,
                  "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0, "squeezed": 0, "squeezed_ok": 0,
                  "yel": 0, "yel_crit": 0,           # 瞄黄区出了几击、其中出 CRITICAL 的几击
-                 "unit_taps": 0}                    # 技能单元接管时自己点的（解冻），不算在 taps 里：它们不出判定字
+                 "unit_taps": 0,                    # 技能单元接管时自己点的（解冻），不算在 taps 里：它们不出判定字
+                 "blind": 0}                        # 盲推着出的手（隐形指针），算在 taps 里
         tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
-        rnd = click = pause = shown = last_text = ring_lost_at = None
+        rnd = click = pause = shown = last_text = ring_lost_at = prev_t = None
         ring_seen, ring_gone = False, 0
         last_image = begin
         sampled = {}
@@ -1622,7 +1683,7 @@ class Operator:
                 io.sample(one["shot"][0], "tap", one["shot"][1])
                 one["shot"] = None
 
-        def new_round():
+        def new_round(origin=None):
             nonlocal rnd
             if rnd is not None:
                 self.carry.keep(rnd)
@@ -1631,7 +1692,14 @@ class Operator:
                 elif rnd.starved:
                     self.idle += 1
             rnd = Round(cfg, self.carry, self.delay)
+            rnd.origin = origin
             stats["rounds"] += 1
+
+        def between(t):
+            """新回合是在上一帧和这一帧之间开始的：取正中，可能差半个帧间隔。上一帧隔得太久（中间睡过）就不估。"""
+            if prev_t is None or not 0.0 < t - prev_t <= 0.2:
+                return None
+            return (prev_t + t) / 2.0, max(cfg["blind_start_err"], (t - prev_t) / 2.0)
 
         if self.returns > cfg["return_limit"]:       # 回来太多次：多半是圆圈认错了，不再进主循环
             img = io.grab()[0]
@@ -1749,7 +1817,10 @@ class Operator:
                         line["wait"] = "pause"
                         continue
                     stop_t, pause = pause["t"], None
-                    new_round()
+                    # 新回合几时开始：上一击停住的时刻加这次任务里量到的停顿（没量过用起步值），不晚于这一帧、不早于上一帧。等到超时的不估
+                    began = stop_t + (float(np.median(self.pauses)) if self.pauses else cfg["hit_pause"])
+                    began = min(t, began if prev_t is None else max(prev_t, began))
+                    new_round((began, cfg["blind_start_err"]) if t - stop_t < 3.0 else None)
                     rnd.add(view, t)
                     fed = True
                     begun = rnd.start_time()
@@ -1757,7 +1828,9 @@ class Operator:
                         self.pauses = (self.pauses + [begun - stop_t])[-cfg["cycle_keep"]:]
                         line["pause"] = _r(begun - stop_t)
                 elif rnd is None or event == "fail" or rnd.changed(view, t):
-                    new_round()
+                    # FAIL 的字出来、或色区换了位置的这一帧，新回合刚开始。同一个 FAIL 的字闪了一下又认到一次的，沿用头一次估的
+                    again = event == "fail" and rnd is not None and rnd.origin is not None and t - rnd.origin[0] < 0.4
+                    new_round(rnd.origin if again else None if rnd is None else between(t))
 
                 # —— 上一击的结果：只看判定字 ——
                 if click:
@@ -1855,6 +1928,17 @@ class Operator:
                 if rnd.yellow_filled:
                     line["yfill"] = [_r(rnd.yellow[0], 1), _r(rnd.yellow[1], 1)]   # 黄区只看到一头，按这条鱼的宽度补全的
 
+                # —— 游标看不见、又没被挡着（隐形指针）：改成盲推 ——
+                if cfg["blind_after"] is not None and view.cursor is None and rnd.blind is None and view.bar:
+                    since = rnd.seen_t if rnd.cur else rnd.origin[0] if rnd.origin else None
+                    x = rnd.expect(t)
+                    if since is not None and x is not None and t - since >= cfg["blind_after"]:
+                        cover = [s for name in ("ink", "shell", "teeth", "freeze", "tornado") for s in view.units.get(name, [])]
+                        if not any(a - 8 <= x <= b + 8 for a, b in cover + list(view.unknown)):
+                            rnd.go_blind()
+                if rnd.blind is not None:
+                    line["blind"] = _r(rnd.blind, 1)     # 盲推中：起点不准折成的像素（0 是本回合见过游标、从那几帧接着推的）
+
                 # —— 技能单元加条件 ——
                 limits = Limits()
                 for unit in self.units:
@@ -1865,6 +1949,8 @@ class Operator:
                 loose = self.loosened(limits, t)
                 if not loose:
                     limits.squeeze = None            # 瞄正中硬点是放宽的一部分：没在放宽（没开、或落空够多次收回了）就不用
+                if rnd.blind is not None:            # 盲推：瞄正中硬点的那几档都不用，黄区留得出余量（或偏出去在蓝区里）才打
+                    limits.squeeze = limits.squeeze_yellow = limits.squeeze_thin = None
                 if (view.units or view.unknown) and view.ring:
                     sample(img, "skill", t)          # 圆圈已经没了的那几帧不留：钓上后的浪花也会被认成技能
 
@@ -1893,6 +1979,7 @@ class Operator:
                               "m_blue": _r(pick.margin_blue, 1), "m_yel": _r(pick.margin_yellow, 1),
                               "w_blue": _r(pick.width_blue, 1), "w_yel": _r(pick.width_yellow, 1),
                               "cycle": _r(pick.cycle), "k_cycles": pick.k, "left": _r(pick.left), "cold": pick.cold,
+                              **({"blind": True} if rnd.blind is not None else {}),
                               "delay": _r(delay, 4), "spread": _r(spread, 4), "blocked": limits.blocked or None,
                               **({"lead": _r(lead, 4)} if lead else {}),
                               **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
@@ -1921,6 +2008,7 @@ class Operator:
                     self.press_costs = (self.press_costs + [t_held - t_down])[-cfg["delay_keep"]:]
                     pressed = {"down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4), "want": _r(submit - begin, 4)}
                 stats["taps"] += 1
+                stats["blind"] += rnd.blind is not None
                 rnd.tapped = True
                 if pick.zone == "yellow":
                     tiers.add(pick.tier or "backed")
@@ -1941,3 +2029,4 @@ class Operator:
                         io.sleep_until(io.now() + 0.5 * cfg["text_for"])
             finally:
                 flush(line)
+                prev_t = t

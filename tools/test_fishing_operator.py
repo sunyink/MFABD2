@@ -455,6 +455,29 @@ class ReadFrame(unittest.TestCase):
         self.assertIn("freeze", view.units)
         self.assertIsNone(view.cursor)
 
+    def test_a_cursor_walking_elsewhere_means_the_ice_is_gone(self):
+        """解冻后冰晶上的数字还留两三帧。这时别处读到一根游标、而且比上一帧挪了位置：已经解开了，这一帧不算冰冻，游标照常拿来量。
+        不动的那种（黄区边上的高光）不算。"""
+        x0, y0, w, h = DEFAULTS["band"]
+        units = [u() for u in UNITS]
+
+        def look(line_at):
+            image = scene(cursor=600.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 1))
+            if line_at:
+                image[y0:y0 + h, line_at:line_at + 2] = (255, 255, 255)
+            return read_frame(image, DEFAULTS, units)
+
+        self.assertIn("freeze", look(None).units)
+        first = look(630)                                        # 头一回读到：还不知道它动没动
+        self.assertIn("freeze", first.units)
+        self.assertIsNone(first.cursor)
+        still = look(630)                                        # 没动：不是游标
+        self.assertIn("freeze", still.units)
+        self.assertIsNone(still.cursor)
+        moved = look(636)                                        # 挪了：游标在走，解开了
+        self.assertNotIn("freeze", moved.units)
+        self.assertAlmostEqual(moved.cursor, 636.5, delta=1.5)
+
     def test_lock_loosens_the_margin(self):
         from fishing.fishing_operator import Look, Lock
         unit, limits = Lock(), Limits()
@@ -806,6 +829,80 @@ class Choose(unittest.TestCase):
     def test_round_lasts_until_the_true_width_is_gone(self):
         rnd, now = model(blue=(600.0, 760.0), rates=(40.0, 40.0), yellow=(660.0, 700.0))
         self.assertAlmostEqual(pick(rnd, now).left, (160 - 80 * now) / 80 + 0.1, delta=0.03)
+
+    def blind_round(self, origin=(1.0, 0.015), speeds=(220.0, 221.0, 219.0)):
+        """一个一眼没见过游标的回合：这条鱼前几回合量到过速度，知道这一回合几时开始。"""
+        cfg = dict(DEFAULTS)
+        carry = Carry(cfg)
+        carry.fish = [(v, 1.0) for v in speeds]
+        carry.speed, carry.speeds = speeds[-1], list(speeds)
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.origin = origin
+        return rnd
+
+    def test_unseen_cursor_is_walked_from_the_round_start(self):
+        """隐形指针：这一回合一眼没见到游标。按「回合几时开始」起模型——那一刻从出发点起步，速度用这条鱼前几回合量到的。"""
+        rnd = self.blind_round()
+        view = View(ring=True, blue=(640.0, 760.0), blue_clear=(True, True), yellow=(700.0, 716.0), yellow_clear=True)
+        rnd.add(view, 1.02)
+        self.assertFalse(rnd.ready())                            # 没见过游标：原先到此为止，整回合不出手
+        self.assertAlmostEqual(rnd.expect(1.5), DEFAULTS["turn"][0] + 220.0 * 0.5, delta=1.0)
+        self.assertTrue(rnd.go_blind())
+        self.assertTrue(rnd.ready())
+        self.assertAlmostEqual(float(rnd.where(1.5)), DEFAULTS["turn"][0] + 220.0 * 0.5, delta=1.0)
+        self.assertAlmostEqual(rnd.blind, 220.0 * 0.015, delta=0.1)      # 起点差 15 毫秒，折成三个多像素
+        self.assertFalse(rnd.measured)                           # 这个速度不是本回合量的：不留给后面的回合
+        self.assertAlmostEqual(rnd.start_time(), 1.0)
+
+    def test_blind_margin_grows_with_the_time_walked(self):
+        """看得见的时候，离得远的落点到出手前还会再看几帧，往后推的时长封顶在 reach；盲推没有新读数，推了多久算多久。"""
+        rnd = self.blind_round()
+        rnd.go_blind()
+        near, far = rnd.unsure(np.array([1.2, 2.2]), 0.01, 0.2)
+        self.assertGreater(far, near + 2.0)                      # 速度按至少差 5 px/s 算：多推 1 秒，这一份从 1 px 涨到 6 px
+        seen, t = model()
+        a, b = seen.unsure(np.array([t + 0.2, t + 1.2]), 0.01, 0.2)
+        self.assertAlmostEqual(a, b, delta=0.01)
+
+    def test_blind_round_takes_real_sightings_back(self):
+        """盲推着，游标又露面了：位置对得上就从这一帧接着量，估出来的起点不留；之后照常。"""
+        rnd = self.blind_round()
+        rnd.go_blind()
+        lo = DEFAULTS["turn"][0]
+        for i in range(4):
+            t = 1.9 + 0.03 * i
+            rnd.add(View(ring=True, cursor=lo + 220.0 * (t - 1.0) + 2.0), t)     # 比推的靠右 2 px
+        self.assertIsNone(rnd.blind)
+        self.assertTrue(rnd.measured)
+        self.assertAlmostEqual(float(rnd.where(2.2)), lo + 220.0 * 1.2 + 2.0, delta=2.0)
+
+    def test_blind_round_far_off_is_reacquired(self):
+        """露面的位置和推的差得远（起点估错了）：照「连着两帧对不上」重新量，不硬套。"""
+        rnd = self.blind_round()
+        rnd.go_blind()
+        lo = DEFAULTS["turn"][0]
+        for i in range(5):
+            t = 1.9 + 0.03 * i
+            rnd.add(View(ring=True, cursor=lo + 220.0 * (t - 1.0) - 60.0), t)
+        self.assertIsNone(rnd.blind)
+        self.assertAlmostEqual(float(rnd.where(2.02)), lo + 220.0 * 1.02 - 60.0, delta=3.0)
+
+    def test_cursor_seen_then_gone_is_walked_from_where_it_was(self):
+        """新回合开头游标露了一下就不见了（用户 12-16 担心的情形）：从见到的那几帧接着推，起点不用估。"""
+        rnd = self.blind_round(origin=None)
+        lo = DEFAULTS["turn"][0]
+        for i in range(3):
+            rnd.add(View(ring=True, cursor=lo + 4.0 + 220.0 * 0.025 * i), 1.0 + 0.025 * i)
+        rnd.add(View(ring=True), 1.2)
+        self.assertTrue(rnd.go_blind())
+        self.assertEqual(rnd.blind, 0.0)
+        self.assertAlmostEqual(float(rnd.where(1.5)), lo + 4.0 + 220.0 * 0.5, delta=3.0)
+
+    def test_no_start_no_blind_walk(self):
+        rnd = self.blind_round(origin=None)
+        self.assertIsNone(rnd.expect(1.5))
+        self.assertFalse(rnd.go_blind())
+        self.assertFalse(rnd.ready())
 
     def test_no_model_no_tap(self):
         out = pick(*model(frames=1))                            # 只有一帧、又没有可沿用的速度
@@ -1454,6 +1551,77 @@ class FreezeUnit(unittest.TestCase):
         self.assertEqual(set(on["results"]), {"ended"})
         self.assertGreaterEqual(len(self.thaw_times(on)), 30)
         self.assertGreater(on["caught"], 20)
+
+
+class InvisibleCursor(unittest.TestCase):
+    """隐形指针：到了时候，从刷新回合那一刻起游标整根看不见两秒多，色区照常。"""
+
+    NODES = {"adb": {"margin": 1.5, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_min": 2, "yellow_halo": 3},
+             "pc_1212": {"margin": 2.0, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_min": 2, "yellow_halo": 3, "press_hold": 0.05,
+                         "frame_at": 0.5, "fit_frames": 24, "speed_blend": True, "squeeze_wait": True}}
+
+    def play(self, profile, more=None, ghost=(2.0, 2.2, 5.0), **game):
+        return play_many(profile, 40, seed=20261216, cfg=dict(self.NODES[profile], **(more or {})), ghost=ghost, halo=4.0, **game)
+
+    def blind_taps(self, total):
+        """盲推着出的每一击：(瞄的哪区, 出的什么字, 那次选择)。"""
+        out, armed = [], None
+        for line in total["lines"]:
+            if line["k"] == "pick" and line["then"] == "tap":
+                armed = line
+            elif line["k"] == "res" and armed:
+                if armed.get("blind"):
+                    out.append((armed["zone"], line["text"], armed))
+                armed = None
+        return out
+
+    def test_unseen_rounds_are_played_blind(self):
+        """不盲推：隐身的回合一眼没见到游标，整回合不出手、挨 FAIL。盲推：照常打，蓝区为主，黄区留得出余量才打。"""
+        for profile in ("adb", "pc_1212"):
+            off = self.play(profile, {"blind_after": None})
+            on = self.play(profile)
+            self.assertEqual(set(on["results"]), {"ended"}, profile)
+            self.assertEqual(on["early"], 0, profile)
+            ghosts = sum(what == "ghost" for log in off["logs"] for _, what in log)
+            self.assertGreaterEqual(ghosts, 12, profile)
+            self.assertGreaterEqual(off["fail"], 0.8 * ghosts, profile)          # 每次隐身差不多都挨一次 FAIL
+            self.assertLessEqual(on["fail"], 0.2 * off["fail"], profile)
+            taps = self.blind_taps(on)
+            self.assertGreaterEqual(len(taps), 12, profile)
+            self.assertFalse(self.blind_taps(off), profile)
+            missed = [one for one in taps if one[1] not in ("hit", "crit")]
+            self.assertLessEqual(len(missed), 0.1 * len(taps), (profile, [(z, x) for z, x, _ in missed]))
+            self.assertFalse([one for one in taps if one[2].get("squeezed")], profile)   # 盲推不用瞄正中硬点的那几档
+            self.assertLess(on["seconds"], off["seconds"], profile)
+            ends = [line for line in on["lines"] if line["k"] == "end"]
+            self.assertEqual(sum(line["blind"] for line in ends), sum(1 for line in on["lines"] if line["k"] == "pick" and line["then"] == "tap" and line.get("blind")))
+
+    def test_narrow_yellow_is_left_alone_when_blind(self):
+        """黄区只有 7–8 px 的鱼：看得见时瞄正中打它；盲推时两头的余量留不出就不碰它，打蓝区（偏出去落在蓝区里的那种除外）。"""
+        on = self.play("adb", rounds=None, yellow=(7.0, 8.5))
+        taps = self.blind_taps(on)
+        self.assertGreaterEqual(len(taps), 12)
+        self.assertGreater(sum(zone == "blue" for zone, _, _ in taps), 0.6 * len(taps))
+        lone = [one for one in taps if one[0] == "yellow" and not one[2].get("backed") and one[2].get("tier") != "wide"]
+        self.assertFalse(lone)
+        self.assertLessEqual(sum(text not in ("hit", "crit") for _, text, _ in taps), 0.1 * len(taps))
+
+    def test_cursor_that_peeks_and_vanishes(self):
+        """刷新回合后游标露面 60 毫秒就不见：从见到的那几帧接着推（留痕里盲推那一项是 0），不用估起点。"""
+        on = self.play("adb", ghost=(2.0, 2.2, 5.0, 0.06))
+        taps = self.blind_taps(on)
+        self.assertGreaterEqual(len(taps), 12)
+        self.assertLessEqual(sum(text not in ("hit", "crit") for _, text, _ in taps), 0.1 * len(taps))
+        marks = [line["blind"] for line in on["lines"] if line["k"] == "f" and "blind" in line]
+        self.assertGreater(sum(mark == 0 for mark in marks), 0.5 * len(marks))
+        self.assertEqual(set(on["results"]), {"ended"})
+
+    def test_cursor_behind_something_is_not_called_invisible(self):
+        """游标只是被墨、牙口、不明的东西挡着：不算隐形，不改盲推（那些原来就有各自的办法）。"""
+        for game in (dict(ink=True), dict(teeth=True), dict(odd=(520.0, 600.0))):
+            total = play_many("pc_aug", 20, seed=20261216, **game)
+            blind = [line for line in total["lines"] if line["k"] == "pick" and line.get("blind") and line["then"] == "tap"]
+            self.assertLessEqual(len(blind), 0.03 * max(1, total["taps"]), game)
 
 
 class Endings(unittest.TestCase):

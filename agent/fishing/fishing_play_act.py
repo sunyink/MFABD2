@@ -128,6 +128,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
                  f"，没见到字 {out['no_text']}，按游标停住算打中 {out.get('by_stop', 0)}），FAIL {out['fail']}，delay {out['delay']}±{out['delay_spread']}"
                  + _yellow_note(out)
                  + (f"｜冰冻，解冻点了 {out['unit_taps']} 下" if out.get("unit_taps") else "")
+                 + (f"｜隐形指针，盲打 {out['blind']} 击" if out.get("blind") else "")
                  + (f"｜这条用的 {arm}" if arm else ""))
     return out
 

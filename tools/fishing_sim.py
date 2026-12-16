@@ -6,6 +6,7 @@
 攻略里写、录像没量到的：点空扣 1 秒；锁定（蓝区变灰、不收、只能打黄区）；牙口（那一段点了无效，5 秒内没打中扣 2 秒）。
 冰冻照 2026-12 两端实跑的留痕与样本写：冰晶罩住游标、钉在原地，点够下数当场解冻、游标从原地朝原方向接着走；冻着时点不出字，
 蓝区照收、照样 FAIL，换了回合冰晶还在原处；不点要好几秒才自己解开。
+隐形指针也照实跑的留痕写：到了时候，下一次刷新回合起游标整根看不见一两秒，别的照常（色区照收，游标照常从左端起步、照常能点中）。
 这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
 SimIO 用虚拟时钟，取帧耗时、画面滞后、点击生效延迟都按给定的均值与抖动抽；画面真的画成 1280×720 的图。
@@ -51,7 +52,7 @@ class Game:
     def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
-                 yellow=(13, 33), freeze=None, halo=0.0):
+                 yellow=(13, 33), freeze=None, halo=0.0, ghost=None):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -61,6 +62,8 @@ class Game:
         yellow：自己随机摆色区时黄区多宽（最窄, 最宽）；安卓第三章实测有只有 7–8 px 的。
         freeze：(判定条出现后几秒冻住, 要点几下, 不点的话几秒后自己解开)。正在命中后的停顿里就等新回合开始再冻。
         halo：黄区的判定范围比画出来的每头宽出多少像素（实机约 4–5）。
+        ghost：(判定条出现后几秒起, 一次看不见几秒, 隔几秒再来一次或 None[, 露面几秒])。到了时候，从下一次刷新回合那一刻起游标看不见；
+        给了第四项，就是新回合开头先露面这么一小会儿再消失。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
@@ -73,6 +76,9 @@ class Game:
         self.tornado = None if tornado is None else (t_bar + tornado[0], t_bar + tornado[1])
         self.hide_text, self.late_text = hide_text, late_text
         self.freeze, self.halo = freeze, halo
+        self.ghost = ghost
+        self.ghost_at = None if ghost is None else t_bar + ghost[0]
+        self.ghost_from = self.ghost_until = None      # 游标从几时到几时看不见
         self.freeze_at = None if freeze is None else t_bar + freeze[0]
         self.ice = None            # 冻着时：[游标钉在哪, 它的路程, 还要点几下, 几时自己解开]
         self.clicks = []           # 还没生效的点击时刻
@@ -89,6 +95,11 @@ class Game:
     # —— 回合 ——
     def _round(self, t):
         rng = self.rng
+        if self.ghost_at is not None and t >= self.ghost_at and t > self.t_bar:
+            self.ghost_from = t + (self.ghost[3] if len(self.ghost) > 3 else 0.0)
+            self.ghost_until = self.ghost_from + self.ghost[1]
+            self.ghost_at = None if self.ghost[2] is None else self.ghost_at + self.ghost[2]
+            self.log.append((t, "ghost"))
         self.ref = (t, START - LO)                     # 游标：从这个时刻、这个路程起按当前速度走
         if self.rounds is not None:
             left, right, rate_l, rate_r, yl, yr = self.rounds[int(rng.integers(len(self.rounds)))]
@@ -285,6 +296,7 @@ class Game:
                  "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
                  "ice": (self.ice[0], self.ice[2]) if self.ice else None,
+                 "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until),
                  "gray": self.is_locked(t)}
         if self.frozen:
             scene.update(cursor=self.frozen[0], blue=self.frozen[1])
@@ -367,7 +379,9 @@ def paint(frame, scene, decor=True):
         band[:, a:b] = TEETH
         frame[y0 - OVER:y0 - 2, x0 + a:x0 + b] = WHITE   # 上颚那排白牙伸到条槽上方
     c = int(round(scene["cursor"])) - x0
-    if tornado:                                        # 红色细线，外面一团半透明的旋涡：盖住八成的行，底下的颜色读不出来
+    if scene.get("ghost"):                             # 隐形指针：游标整根不画
+        pass
+    elif tornado:                                      # 红色细线，外面一团半透明的旋涡：盖住八成的行，底下的颜色读不出来
         band[:, max(0, c - 1):c + 1] = CURSOR_RED
         band[np.arange(h) % 5 < 4, max(0, c - SWIRL_HALF):c + SWIRL_HALF + 1] = SWIRL
     else:
