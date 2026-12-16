@@ -661,7 +661,7 @@
         "focus": "[WRN]钓鱼：连着几竿走不完，停止钓鱼"
     },
     "Fishing_Round_NoBite": {
-        "desc": "这一竿一直没咬钩（py 已把线收回来）：FishingRound 经锚点 FishLoop_Detour 指到这里。照旧链的做法往前挪一步再钓，位置与 Move_Forward 是同一组；挪完清掉锚点、回分派口。连着没咬钩到上限走的是 Fishing_Round_Stuck。",
+        "desc": "这一竿未抛出去，或一直没咬钩（py 已把线收回来）：FishingRound 经锚点 FishLoop_Detour 指到这里。照旧链的做法往前挪一步再钓，位置与 Move_Forward 是同一组；挪完清掉锚点、回分派口。连续异常到上限走的是 Fishing_Round_Stuck。",
         "action": "Swipe",
         "begin": [
             230,
@@ -678,7 +678,7 @@
         "next": [
             "Fishing_Loop"
         ],
-        "focus": "钓鱼：没等到咬钩，挪一步再钓"
+        "focus": "钓鱼：抛竿未成功或未等到咬钩，挪一步再钓"
     },
     "Fishing_End": {
         "desc": "钓鱼收尾（截止条件到了，FishingRound 经锚点 FishLoop_Detour 指到这里）：报这次钓了多少，卖一次鱼（Fishing_FinalSell_Switch，每个任务一次），再走出口。进来时刚收完最后一条鱼，顶栏卖鱼图标还在淡入；清包与出口认的都是这个图标，一起等它亮出来（见 Fishing_Exit）。",
