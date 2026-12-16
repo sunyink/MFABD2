@@ -448,7 +448,7 @@ class FishingRoundAction(CustomAction):
         mfaalog.info(f"[Fishing] 第 {sess.rounds} 竿：{OUTCOME_NAMES.get(outcome, outcome)}"
                      + (f"；{OUTCOME_NAMES['stuck']}" if told == "stuck" else "")
                      + f"（累计钓上 {sess.caught}、跑了 {sess.escaped}）")
-        route = "stuck" if told == "stuck" else "nobite" if outcome == "nobite" else ""
+        route = "stuck" if told == "stuck" else "nobite" if outcome in ("nobite", "void") else ""
         if one is not None:
             try:
                 reason = one.stop_reason() if outcome in DONE else ""    # 钓完（或卖完）再问一遍

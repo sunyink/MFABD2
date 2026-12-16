@@ -300,6 +300,16 @@ class RoundTests(FlowCase):
         self.assertTrue(self.round(context))
         self.assertEqual(self.account().last, "void")
         self.assertEqual(boat.clicks.count(CAST), 1 + self.rounds.ROUND_DEFAULTS["probe_max"])
+        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_Round_NoBite")])
+        self.assertEqual(self.account().streak, 1)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.account().streak), ("void", 2))
+        self.assertEqual(self.anchors[-1], ("FishLoop_Detour", "Fishing_Round_NoBite"))
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.account().streak, self.account().caught), ("stuck", 3, 0))
+        self.assertEqual(self.anchors[-1], ("FishLoop_Detour", "Fishing_Round_Stuck"))
+        line = self.trail("round")[-1]
+        self.assertEqual((line["outcome"], line["route"]), ("void", "stuck"))
 
     def test_no_bite_reels_in_and_three_bad_rounds_in_a_row_are_stuck(self):
         self.attach = {"Agt_FishRound_Cfg": {"bite_wait": 4}}
