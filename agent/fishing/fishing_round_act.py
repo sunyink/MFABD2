@@ -55,7 +55,7 @@ ROUND_DEFAULTS = {
     "standby": "Fishing_Already_Setsail",    # 待机：借这个节点的模板、识别区、门槛（抛竿键上的鱼钩）
     "bite": "Detect_Took_Bait",              # 咬钩：借这个节点的（鱼标上方的感叹号）
     "line": "Fishing_Entry_LineOut",         # 线在水里（任务开始前就抛出去了，抛竿键上是水花图标）：借这个节点的。写空就不认，走 recover
-    "bite_ring": [],                         # 咬钩的辅助判据：抛竿键外那圈白环的圆心 x、y、半径（fishing_see.py）。不写就只认感叹号
+    "bite_boxes": [],                        # 咬钩的辅助判据：抛竿键外那圈白环 12 点左右的两个小框 [[x, y, 宽, 高], [x, y, 宽, 高]]（fishing_see.py）。不写就只认感叹号
     "rehook_after": 1.0,                     # 提竿按下去这么久判定条还没出来、咬钩的记号（感叹号或白环）还在：再按一下
     "rehook_max": 1,                         # ……最多再按几下。白环约 2.4 秒才缩完，再按一下还来得及
     "bag_full": "SellFish_BagFull",          # 背包满了：这个节点的识别认「背包已满」那行字，认到就从它开始跑卖鱼链。写空就不管背包

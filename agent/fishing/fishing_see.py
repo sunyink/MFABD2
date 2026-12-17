@@ -10,9 +10,10 @@ OpenCV 的 TM_CCOEFF_NORMED）在本地算同一个分数。节点照常可以�
 
 咬钩另有一个辅助判据（用户 2026-12-12 提议）：咬钩那一刻抛竿键外面出现一圈细白环，从 12 点开始顺时针往回缩，约 2.4 秒缩完
 （感叹号只亮 0.85 秒）。环在时 12 点左侧那一段是白的、右侧那一段不是（刚出现的一两帧是满圈，右侧也白）；咬钩前两侧都不白。
-这样认，背景整片发白（云海之类）时两侧都白、不会误报。位置写在 Agt_FishRound_Cfg 的 bite_ring（圆心 x、y、半径），没写就不用；
-看哪两段、多白算白、几成算数也能在那里覆盖（RING_DEFAULTS 的键）。提竿后也用它：判定条没出来、记号还在，就再按一下。
-12-12 两端实测见 priv doc/agent/fishing_v2/钓鱼任务流_设计.md §12.4。
+这样认，背景整片发白（云海之类）时两侧都白、不会误报。看的是 12 点左右紧挨着的两个小框（用户 12-12 的原设计），
+写在 Agt_FishRound_Cfg 的 bite_boxes（[[左框 x, y, 宽, 高], [右框 x, y, 宽, 高]]），没写就不用；多白算白、几成算数也能在那里覆盖
+（RING_DEFAULTS 的键）。提竿后也用它：判定条没出来、记号还在，就再按一下。
+12-12 两端实测见 priv doc/agent/fishing_v2/钓鱼任务流_设计.md §12.4；12-17 从沿弧取点改回两个小框，见同节。
 
 只依赖 numpy 与 Pillow，不碰 maa：框架那头的东西（读节点、退回框架识别）都从 context 进来。
 """
@@ -30,36 +31,23 @@ _ROOT = Path(__file__).resolve().parents[2]
 _RESOURCE_DIRS = (_ROOT / "assets" / "resource", _ROOT / "resource")     # 源码目录、发布包
 _TEMPLATES = {}                  # (路径, 改动时刻, 掩不掩绿) → Template
 _VAR_FLOOR = 1.0                 # 窗口里的颜色几乎一样（方差和不到这么多）就不算分：分母近 0，算出来的是噪声
-# 咬钩白环的判据参数。位置（bite_ring）各端写在 Agt_FishRound_Cfg 里；下面这几项也能在那里按同名的键覆盖，现场微调不用改 py
+# 咬钩白环的判据参数。两个小框（bite_boxes）各端写在 Agt_FishRound_Cfg 里；下面这几项也能在那里按同名的键覆盖，现场微调不用改 py
 RING_DEFAULTS = {
-    "ring_left": [250, 266],     # 12 点左边看的那一段（屏幕角度，0 向右、90 向下，270 是 12 点）
-    "ring_right": [274, 290],    # 12 点右边看的那一段
-    "ring_width": 1.5,           # 半径两侧各看多宽（取 ±0.5、±1.5 四圈；环宽 3–4 像素）
     # 三个通道都不低于这个才算白。环是纯白：12-12 两端录帧里左段每个角度都有 253–255 的点；咬钩前那圈细灰线、水面都在 200 以下。
     # 原来是 230：抛竿后一道青色反光扫过左上时是 (234–241, 255, 255)，只差红色刚过线，被当成了白环（12-16 PC）。用户 12-16：照纯白认就能绕开
     "ring_white": 245,
-    "ring_lit": 0.8,             # 左段至少这么多成是白……
-    "ring_dark": 0.2,            # ……右段至多这么多成是白，才算环在
+    "ring_lit": 0.8,             # 左框至少这么多成的列是白……
+    "ring_dark": 0.2,            # ……右框至多这么多成的列是白，才算环在
 }
 
 
-def ring_points(ring, arc, width=1.5):
-    """白环上一段弧的取样点：每 1 度一点，半径取 r 两侧 width 以内每隔 1 像素一圈。返回 (xs, ys)，形状 (圈数, 点数)。"""
-    cx, cy, r = (float(v) for v in ring[:3])
-    angles = np.radians(np.arange(arc[0], arc[1] + 0.5, 1.0))
-    radii = r + np.arange(-float(width), float(width) + 0.01, 1.0)
-    xs = np.rint(cx + radii[:, None] * np.cos(angles)[None, :]).astype(int)
-    ys = np.rint(cy + radii[:, None] * np.sin(angles)[None, :]).astype(int)
-    return xs, ys
-
-
-def arc_lit(image, points, white=230):
-    """一段弧有几成是白的（每个角度上几圈里有一点是白就算）。取样点出了图就当没有。"""
-    xs, ys = points
-    h, w = image.shape[:2]
-    if xs.min() < 0 or ys.min() < 0 or xs.max() >= w or ys.max() >= h:
+def box_lit(image, box, white=245):
+    """一个小框 [x, y, 宽, 高] 里有几成的列是白的（一列里有一点三个通道都不低于 white 就算）。
+    框横着跨在环线上、高出环宽一两个像素，环线上下差一个像素也照样落在框里。框出了图就当没有。"""
+    x, y, w, h = (int(v) for v in box[:4])
+    if x < 0 or y < 0 or w <= 0 or h <= 0 or y + h > image.shape[0] or x + w > image.shape[1]:
         return 0.0
-    lit = image[ys, xs, :3].min(axis=2) >= white
+    lit = image[y:y + h, x:x + w, :3].min(axis=2) >= white
     return float(lit.any(axis=0).mean())
 
 
@@ -197,11 +185,10 @@ class Seer:
         self.nodes = {"standby": cfg["standby"], "bite": cfg["bite"], "line": cfg.get("line") or ""}
         self._specs = {}
         self.ring_cfg = {**RING_DEFAULTS, **{k: cfg[k] for k in RING_DEFAULTS if cfg.get(k) is not None}}
-        ring = cfg.get("bite_ring") or []
-        self._ring = None
-        if len(ring) >= 3:
-            width = self.ring_cfg["ring_width"]
-            self._ring = (ring_points(ring, self.ring_cfg["ring_left"], width), ring_points(ring, self.ring_cfg["ring_right"], width))
+        boxes = cfg.get("bite_boxes") or []
+        self._boxes = None
+        if len(boxes) >= 2 and all(len(box or []) >= 4 for box in boxes[:2]):
+            self._boxes = (list(boxes[0])[:4], list(boxes[1])[:4])
 
     def _spec(self, what):
         if what not in self._specs:
@@ -232,12 +219,12 @@ class Seer:
         return self.score(what, image)[2]
 
     def ring(self, image):
-        """咬钩白环在不在：12 点左段白、右段不白。没配位置就是不在。"""
-        if self._ring is None:
+        """咬钩白环在不在：12 点左框白、右框不白。没配位置就是不在。"""
+        if self._boxes is None:
             return False
         white = self.ring_cfg["ring_white"]
-        return (arc_lit(image, self._ring[0], white) >= self.ring_cfg["ring_lit"]
-                and arc_lit(image, self._ring[1], white) <= self.ring_cfg["ring_dark"])
+        return (box_lit(image, self._boxes[0], white) >= self.ring_cfg["ring_lit"]
+                and box_lit(image, self._boxes[1], white) <= self.ring_cfg["ring_dark"])
 
     def bite(self, image):
         """咬钩了没有：认到感叹号返回 "mark"；感叹号没认到、白环在、又不是待机画面，返回 "ring"；都不是返回空。

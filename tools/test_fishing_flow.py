@@ -26,6 +26,7 @@ IMAGES = ROOT / "assets/resource/base/image"
 HOOK_AT, BANG_AT = (1090, 520), (630, 190)       # 鱼钩、感叹号贴在哪（各自的识别区里）
 CAST, CENTER = (1130, 570), (640, 360)
 RING = (1135, 570, 87.5)                         # 咬钩白环（安卓 12-12 量的）
+BOXES = [[1125, 481, 9, 4], [1137, 481, 9, 4]]   # 认白环看的两个小框：12 点左、右各一个，横跨环线（用户 12-12 的原设计，base 节点里也是这两个）
 RING_SECONDS = 2.4                               # 白环从满圈缩完要多久
 NODES = {                                        # get_node_data 给的就是这种嵌套（2026-12-11 拿真框架加载 base 包读过）
     "Fishing_Already_Setsail": {"recognition": {"type": "TemplateMatch", "param": {
@@ -471,13 +472,13 @@ class RingTests(FlowCase):
     def hook_by(self):
         return [s.get("by") for s in self.trail("round")[-1]["steps"] if s["s"] == "hook"]
 
-    def seer(self, ring=RING):
+    def seer(self, boxes=BOXES):
         context = types.SimpleNamespace(get_node_data=lambda name: NODES.get(name), run_recognition=None)
-        cfg = {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "packs": ["base"], "bite_ring": list(ring or [])}
+        cfg = {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "packs": ["base"], "bite_boxes": list(boxes or [])}
         return self.see.Seer(context, cfg, {})
 
     def test_a_bite_seen_only_by_the_ring_is_still_hooked(self):
-        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        self.attach = {"Agt_FishRound_Cfg": {"bite_boxes": BOXES}}
         context, boat = self.world(mark=False, ring=True)                       # 感叹号没认到（云、背景）
         self.assertTrue(self.round(context))
         self.assertEqual((boat.state, boat.fish), ("standby", ["caught"]))
@@ -486,7 +487,7 @@ class RingTests(FlowCase):
     def test_a_one_frame_glint_after_the_cast_is_not_a_bite(self):
         """抛竿后一秒多，一道只亮一帧的反光扫过抛竿键左上，凑出「左段白、右段不白」（2026-12-16 PC：5 竿因此提了空竿、线被收回）。
         白环头一眼不算，下一眼还在才算咬钩；一闪就没的留一张抛竿键那一块的图。"""
-        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        self.attach = {"Agt_FishRound_Cfg": {"bite_boxes": BOXES}}
         context, boat = self.world(glint=(1.4, 1), bite_after=3.0)
         self.assertTrue(self.round(context))
         self.assertEqual((boat.state, boat.fish), ("standby", ["caught"]))
@@ -496,7 +497,7 @@ class RingTests(FlowCase):
         self.assertEqual(len(list(self.io.KEEP_DIR.glob("*_glint.png"))), 1)
 
     def test_a_ring_that_stays_is_hooked_on_the_second_look(self):
-        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        self.attach = {"Agt_FishRound_Cfg": {"bite_boxes": BOXES}}
         context, boat = self.world(mark=False, ring=True, bite_for=RING_SECONDS)
         self.assertTrue(self.round(context))
         self.assertEqual(self.hook_by(), ["ring"])
@@ -506,7 +507,7 @@ class RingTests(FlowCase):
         self.assertEqual(len(list(self.io.KEEP_DIR.glob("*_ring.png"))), 1)     # 凭白环提竿的留一张图
 
     def test_the_mark_is_named_when_both_are_there(self):
-        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        self.attach = {"Agt_FishRound_Cfg": {"bite_boxes": BOXES}}
         context, boat = self.world(ring=True)
         self.round(context)
         self.assertEqual(self.hook_by(), ["mark"])
@@ -527,12 +528,12 @@ class RingTests(FlowCase):
         paint_ring(frame, 0.7)
         self.assertTrue(see.ring(frame))                                         # 缩了三成：左白右不白
         frame = blank.copy()
-        paint_ring(frame, 0.03)
-        self.assertFalse(see.ring(frame))                                        # 快缩完了：左段也不够白
+        paint_ring(frame, 0.01)
+        self.assertFalse(see.ring(frame))                                        # 快缩完了：只剩 12 点左边三四度，左框也不够白
         frame = blank.copy()
         frame[440:520, 1000:1280] = 255                                          # 整片发白（云海）：两侧都白，不算
         self.assertFalse(see.ring(frame))
-        self.assertFalse(self.seer(ring=None).ring(frame))
+        self.assertFalse(self.seer(boxes=None).ring(frame))
 
     def test_a_cyan_glint_is_not_the_white_ring(self):
         """白环是纯白（253–255）。抛竿后扫过抛竿键左上的那道反光发青：(R, G, B) = (234–241, 255, 255)，三个通道过得了 230、过不了 245。"""
@@ -542,19 +543,28 @@ class RingTests(FlowCase):
         frame[frame.min(axis=2) == 255] = (255, 255, 238)                        # BGR：同一段弧，换成反光的颜色
         self.assertFalse(see.ring(frame))
         loose = self.see.Seer(types.SimpleNamespace(get_node_data=lambda name: NODES.get(name), run_recognition=None),
-                              {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "bite_ring": list(RING), "ring_white": 230}, {})
+                              {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "bite_boxes": BOXES, "ring_white": 230}, {})
         self.assertTrue(loose.ring(frame))                                       # 原来的门槛会认
+
+    def test_white_far_left_of_twelve_is_not_the_ring(self):
+        """只看 12 点左右紧挨着的两个小框：12 点左边 10°–20° 那一带亮了（沿弧取点那版的左段就伸到那里，12-16 PC 的反光正扫过那一带），小框里没有，不算。"""
+        see, frame = self.seer(), np.full((720, 1280, 3), 60, np.uint8)
+        cx, cy, r = RING
+        for a in np.arange(250.0, 262.0, 0.25):
+            for rr in (r - 1.5, r - 0.5, r + 0.5, r + 1.5):
+                frame[int(round(cy + rr * np.sin(np.radians(a)))), int(round(cx + rr * np.cos(np.radians(a))))] = 255
+        self.assertFalse(see.ring(frame))
 
     def test_ring_thresholds_can_be_set_on_the_node(self):
         frame = np.full((720, 1280, 3), 60, np.uint8)
         paint_ring(frame, 1.0)
         self.assertFalse(self.seer().ring(frame))
         context = types.SimpleNamespace(get_node_data=lambda name: NODES.get(name), run_recognition=None)
-        cfg = {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "bite_ring": list(RING), "ring_dark": 1.0}
+        cfg = {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "bite_boxes": BOXES, "ring_dark": 1.0}
         self.assertTrue(self.see.Seer(context, cfg, {}).ring(frame))            # 右段放宽到全白也算：满圈那一帧就认
 
     def test_a_hook_that_did_not_take_is_pressed_again_while_the_ring_is_still_there(self):
-        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        self.attach = {"Agt_FishRound_Cfg": {"bite_boxes": BOXES}}
         context, boat = self.world(ring=True, bite_for=RING_SECONDS)
         original, missed = boat.press_cast, []
 
