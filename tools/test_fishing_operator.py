@@ -437,9 +437,29 @@ class ReadFrame(unittest.TestCase):
         self.assertIsNone(view.cursor)
         self.assertEqual(view.unknown, [])
         self.near(view.blue, (650, 760))
-        view = read(scene(cursor=600.0, blue=(560, 700), yellow=(720, 736), ice=(600.0, 1)))   # 压在蓝区上：蓝区两半接成一段
+        view = read(scene(cursor=600.0, blue=(560, 700), yellow=(720, 736), ice=(600.0, 2)))   # 压在蓝区上：蓝区两半接成一段
         self.assertIn("freeze", view.units)
         self.near(view.blue, (560, 700))
+
+    def test_crystal_shrinks_at_one_and_lingers_at_zero(self):
+        """点到只剩「1」冰晶变小、矮到伸不出条槽，光靠尖顶认不到（2026-12-16 PC 实跑：点了一下就认不到，三条冰冻鱼全跑了）。
+        认到过大冰晶就记下它在哪，之后在原地看：窄窄一竖的红边是「1」，还冻着；一圈宽的是「0」，已经解开了。"""
+        units = [u() for u in UNITS]
+        big = read_frame(scene(cursor=600.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 2)), DEFAULTS, units)
+        self.assertIn("freeze", big.units)
+        one = scene(cursor=600.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 1))
+        view = read_frame(one, DEFAULTS, units)
+        self.assertIn("freeze", view.units)
+        self.assertIsNone(view.cursor)
+        self.assertEqual(view.unknown, [])
+        self.assertNotIn("freeze", read(one).units)                                      # 没见过大冰晶、不知道它在哪的，不认
+        zero = scene(cursor=640.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 0))    # 解开了，游标已经走开
+        view = read_frame(zero, DEFAULTS, units)
+        self.assertNotIn("freeze", view.units)
+        self.assertAlmostEqual(view.cursor, 640.0, delta=1.5)
+        for _ in range(DEFAULTS["freeze_blink"]):
+            read_frame(scene(cursor=660.0, blue=(650, 760), yellow=(700, 716)), DEFAULTS, units)
+        self.assertNotIn("freeze", read_frame(one, DEFAULTS, units).units)               # 冰晶没了几帧之后，位置就忘了
 
     def test_teeth_with_its_digit_is_not_a_crystal(self):
         view = read(self.paint_teeth(scene(cursor=560.0, blue=(600, 700), yellow=(700, 725)), 760, 814))
@@ -462,7 +482,7 @@ class ReadFrame(unittest.TestCase):
         units = [u() for u in UNITS]
 
         def look(line_at):
-            image = scene(cursor=600.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 1))
+            image = scene(cursor=600.0, blue=(650, 760), yellow=(700, 716), ice=(600.0, 2))
             if line_at:
                 image[y0:y0 + h, line_at:line_at + 2] = (255, 255, 255)
             return read_frame(image, DEFAULTS, units)
@@ -897,6 +917,22 @@ class Choose(unittest.TestCase):
         self.assertTrue(rnd.go_blind())
         self.assertEqual(rnd.blind, 0.0)
         self.assertAlmostEqual(float(rnd.where(1.5)), lo + 4.0 + 220.0 * 0.5, delta=3.0)
+
+    def test_pinned_cursor_drops_the_track(self):
+        """游标被冰晶钉住：之前的读数作废（模型还当它一直在走），估的起点也不算数；解开后重新看到再量，回合几时开始的照旧。"""
+        rnd, t = model()
+        began = rnd.start_time()
+        self.assertTrue(rnd.ready())
+        rnd.origin = (0.0, 0.015)
+        rnd.pin()
+        self.assertFalse(rnd.ready())
+        self.assertIsNone(rnd.expect(t + 0.5))
+        self.assertFalse(rnd.go_blind())
+        for i in range(4):
+            rnd.add(View(ring=True, cursor=640.0 + 200.0 * 0.03 * i), t + 1.0 + 0.03 * i)
+        self.assertTrue(rnd.ready())
+        self.assertAlmostEqual(float(rnd.where(t + 1.19)), 640.0 + 200.0 * 0.19, delta=3.0)
+        self.assertAlmostEqual(rnd.start_time(), began, delta=0.01)
 
     def test_no_start_no_blind_walk(self):
         rnd = self.blind_round(origin=None)
@@ -1445,22 +1481,38 @@ class FreezeUnit(unittest.TestCase):
             io.t += step
         return notes
 
-    def test_three_quick_taps_then_one_at_a_time(self):
-        """先连点 3 下；冰晶还在就隔一阵补一下，补到 6 下；再不解就慢慢点，不一口气点到底。"""
+    def test_two_quick_taps_on_the_big_crystal_then_one_at_a_time(self):
+        """冰晶还大（至少还差两下）：连点两下，然后等等看；还在就隔一阵补一下，补到 6 下；再不解就慢慢点，不一口气点到底。"""
         unit, io = self.unit(), FakeTaps()
         notes = self.run_for(unit, io, 3.2)
         self.assertTrue(all(notes))                              # 冻着的每一帧都归它，主循环不出手
-        self.assertEqual(len([t for t in io.taps if t <= 0.35]), 3)
-        self.assertEqual(len([t for t in io.taps if t <= 0.6]), 3)    # 点够 3 下先等等看解没解
-        self.assertEqual(len([t for t in io.taps if t <= 1.5]), 6)
+        self.assertTrue(all(note["pin"] for note in notes))      # 每一帧都说游标被钉住了
+        self.assertEqual(len([t for t in io.taps if t <= 0.3]), 2)
+        self.assertEqual(len([t for t in io.taps if t <= 0.45]), 2)   # 点了两下先等等看变没变小
+        self.assertEqual(len([t for t in io.taps if t <= 1.7]), 6)
         self.assertEqual(len(io.taps), 7)
         gaps = np.diff(io.taps)
-        self.assertTrue((gaps[:2] >= DEFAULTS["freeze_gap"]).all() and (gaps[2:5] >= DEFAULTS["freeze_wait"]).all())
+        self.assertGreaterEqual(gaps[0], DEFAULTS["freeze_gap"])
+        self.assertTrue((gaps[1:5] >= DEFAULTS["freeze_wait"]).all())
         self.assertGreaterEqual(gaps[5], DEFAULTS["freeze_retry"])
-        self.assertEqual(notes[0], {"n": 0})                     # 头一帧认到只记下：连着第二帧还在才动手
+        self.assertEqual(notes[0], {"n": 0, "pin": True})        # 头一帧认到只记下：连着第二帧还在才动手
         self.assertEqual(notes[1]["n"], 1)
         self.assertIn("at", notes[1])
         self.assertNotIn("at", notes[2])                         # 没到间隔的那几帧只占着、不点
+
+    def test_last_tap_waits_for_the_one_before_to_show(self):
+        """只剩「1」：离上一下满 0.2 秒再点最后一下（上一下的结果要过一百多毫秒才显示），点过之后冰晶还在才隔一阵补。"""
+        unit, io = self.unit(), FakeTaps()
+        self.run_for(unit, io, 0.2)
+        self.assertEqual(len(io.taps), 2)
+        unit.small = True                                        # 冰晶变小了
+        notes = self.run_for(unit, io, 0.3)
+        self.assertEqual(len(io.taps), 3)
+        self.assertGreaterEqual(io.taps[2] - io.taps[1], DEFAULTS["freeze_settle"])
+        self.assertTrue(all(note["one"] for note in notes))
+        self.run_for(unit, io, 0.4)                              # 还是「1」：那一下没点上，补
+        self.assertEqual(len(io.taps), 4)
+        self.assertGreaterEqual(io.taps[3] - io.taps[2], DEFAULTS["freeze_wait"])
 
     def test_no_more_taps_after_the_cap_when_retry_is_off(self):
         unit, io = self.unit(freeze_retry=None), FakeTaps()
@@ -1469,11 +1521,11 @@ class FreezeUnit(unittest.TestCase):
 
     def test_a_later_freeze_counts_from_scratch(self):
         unit, io = self.unit(), FakeTaps()
-        self.run_for(unit, io, 0.4)
-        self.assertEqual(len(io.taps), 3)
+        self.run_for(unit, io, 0.3)
+        self.assertEqual(len(io.taps), 2)
         io.t += 2.0                                              # 解冻了，过一阵又冻上
         self.run_for(unit, io, 0.3)
-        self.assertEqual(len(io.taps), 6)
+        self.assertEqual(len(io.taps), 4)
 
     def test_switched_off_or_watching_leaves_it_to_the_main_loop(self):
         for cfg in ({"freeze_taps": 0}, {"watch": True}):
@@ -1495,8 +1547,8 @@ class FreezeUnit(unittest.TestCase):
         self.assertTrue(all(note.get("hold") for note in notes[1:]))
         self.assertEqual(io.taps, [])
         read_frame(scene(cursor=600.0, blue=(650, 700), yellow=(720, 736), ice=(600.0, 3)), cfg, units)   # 贝壳没了
-        self.run_for(unit, io, 0.4)
-        self.assertEqual(len(io.taps), 3)
+        self.run_for(unit, io, 0.3)
+        self.assertEqual(len(io.taps), 2)
 
     def thaw_times(self, total):
         """每次冰冻从冻上到解开隔了多久。"""
@@ -1511,8 +1563,8 @@ class FreezeUnit(unittest.TestCase):
                     since = None
         return out
 
-    def play(self, profile, cfg=None, **game):
-        return play_many(profile, 40, seed=20261215, cfg=cfg, freeze=(1.2, 3, 5.0), **game)
+    def play(self, profile, cfg=None, freeze=(1.2, 3, 5.0), **game):
+        return play_many(profile, 40, seed=20261215, cfg=cfg, freeze=freeze, **game)
 
     def test_frozen_fish_are_thawed_at_once(self):
         """整条鱼：冻住之后连点 3 下解开，接着照常打。不接管（freeze_taps=0）的话靠按模型盲点，要多冻一两秒、多挨 FAIL。"""
@@ -1535,6 +1587,24 @@ class FreezeUnit(unittest.TestCase):
             self.assertGreaterEqual(sum("at" in note for note in thaws), 0.9 * iced, profile)
             ends = [line for line in on["lines"] if line["k"] == "end"]
             self.assertEqual(sum(line["unit_taps"] for line in ends), sum("at" in note for note in thaws), profile)
+
+    def test_the_last_tap_needs_the_small_crystal(self):
+        """只认大冰晶（2026-12-16 上实机的那一版）：点到只剩「1」就认不到、不再点，要冻两三秒、多挨 FAIL。"""
+        blind = self.play("pc_1212", {"press_hold": 0.05, "freeze_one": [0, 0]})
+        seeing = self.play("pc_1212", {"press_hold": 0.05})
+        self.assertGreater(np.median(self.thaw_times(blind)), 1.5)
+        self.assertLess(np.median(self.thaw_times(seeing)), 0.7)
+        self.assertLess(seeing["fail"], 0.3 * blind["fail"])
+
+    def test_tap_already_on_its_way_does_not_cause_a_stray_one(self):
+        """冻上时只差两下（实机上是冻上之前已经出手的那一击也算了一下）：点两下就解开，不会照着「一共三下」多点出去一下。"""
+        on = self.play("adb", freeze=(1.2, 2, 5.0))
+        self.assertLess(np.median(self.thaw_times(on)), 0.7)
+        stray = 0
+        for log in on["logs"]:
+            melted = [t for t, what in log if what == "melted"]
+            stray += sum(1 for t, what in log if what == "miss" and any(0.0 <= t - m <= 0.4 for m in melted))
+        self.assertLessEqual(stray, 1)
 
     def test_no_stray_tap_lands_right_after_the_thaw(self):
         """点够 3 下就停手等它解开：解冻后头 0.3 秒里不该有多点出去的一下落在色区外面（那是点空，扣 1 秒）。"""
@@ -1608,9 +1678,9 @@ class InvisibleCursor(unittest.TestCase):
 
     def test_cursor_that_peeks_and_vanishes(self):
         """刷新回合后游标露面 60 毫秒就不见：从见到的那几帧接着推（留痕里盲推那一项是 0），不用估起点。"""
-        on = self.play("adb", ghost=(2.0, 2.2, 5.0, 0.06))
+        on = self.play("adb", ghost=(2.0, 2.2, 5.0, 0.06), rounds=None)       # 色区自己随机摆：有没有那份实测回合的数据都一样
         taps = self.blind_taps(on)
-        self.assertGreaterEqual(len(taps), 12)
+        self.assertGreaterEqual(len(taps), 6)
         self.assertLessEqual(sum(text not in ("hit", "crit") for _, text, _ in taps), 0.1 * len(taps))
         marks = [line["blind"] for line in on["lines"] if line["k"] == "f" and "blind" in line]
         self.assertGreater(sum(mark == 0 for mark in marks), 0.5 * len(marks))

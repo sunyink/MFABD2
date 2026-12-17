@@ -127,12 +127,23 @@ DEFAULTS = {
     "freeze_ice": 0.45,
     "freeze_digit": 0.08,
     "freeze_pad": [10, 4],           # 冰晶的身子比尖顶宽：左、右各多挡这么多列（PC 实测 9、2.5；安卓 13、5，写在节点里）
+    # 点到只剩「1」冰晶会变小（宽十来个像素、矮到伸不出条槽），上面那套认不到；数字到「0」就是解开了，小冰晶连同「0」还留一会儿。
+    # 所以认到大冰晶时记下它在哪，之后在原地左右 freeze_last 列里接着看：色区带下半截里数字的红边占的列宽落在 freeze_one 里（一竖那么窄）、
+    # 冰色又到 freeze_one_ice，就是「1」、还冻着；红边宽的是「0」（或别的数字），不算。连着 freeze_blink 帧在那儿什么都没认到，就把位置忘掉。
+    # 两端 2026-12 的样本：「1」136 张红边宽 4–7 列（PC 4–5）；「0」与大冰晶上的数字 10–13 列
+    "freeze_last": 9,
+    "freeze_one": [2, 8],
+    "freeze_one_ice": 0.2,
+    "freeze_blink": 3,
     # 冰冻：解冻。冰晶上的数字是还要点几下，点够了当场解冻、游标从原地接着走；冻着的时候点不出判定字（两端 13 击没有一次 MISS）。
-    # 认到冰晶就接管：先隔 freeze_gap 秒一下连点 freeze_taps 下；冰晶还在就每隔 freeze_wait 秒补一下，补到一共 freeze_max 下；
-    # 再不解就每隔 freeze_retry 秒点一下（None 是点满就不再点，等它自己解开）。freeze_taps 写 0 是不接管，照旧由主循环按模型走。
+    # 认到冰晶就接管，一共要点 freeze_taps 下（写 0 是不接管，照旧由主循环按模型走）。冰晶还大（数字 3 或 2，至少还差两下）：隔 freeze_gap 秒一下连点，
+    # 点到只差最后一下为止；只剩「1」的小冰晶：离上一下满 freeze_settle 秒再点最后一下——上一下的结果要过一百多毫秒才显示出来，
+    # 不等的话，冻上之前已经出手的那一击也算了一下时，会多点出去一下、落在已经解开的游标上（点空扣 1 秒）。
+    # 点够了冰晶还在，每隔 freeze_wait 秒补一下，补到一共 freeze_max 下；再不解就每隔 freeze_retry 秒点一下（None 是点满就不再点）。
     # 冻着的时候多点扣不扣时间没量过，所以不一口气点到底
     "freeze_taps": 3,
     "freeze_gap": 0.1,
+    "freeze_settle": 0.2,
     "freeze_wait": 0.35,
     "freeze_max": 6,
     "freeze_retry": 1.5,
@@ -487,7 +498,8 @@ class Unit:
 
     def act(self, state, io):
         """接管动作：这一帧归自己（点不点由自己定），主循环不出手、也不等停顿和判定字。接管就返回真值——
-        可以是一个 dict，照样记进留痕；里面有 at（点下去的时刻）就算这个单元出了一下手。不接管返回 False。"""
+        可以是一个 dict，照样记进留痕；里面有 at（点下去的时刻）就算这个单元出了一下手；有 pin 是说游标这会儿被钉在原地，
+        主循环把回合里游标的旧读数作废（不然模型还当它一直在走，解开后头一两帧会照着旧模型出手）。不接管返回 False。"""
         return False
 
     def reset(self):
@@ -664,7 +676,7 @@ class Tornado(Unit):
 
 
 class Freeze(Unit):
-    """冰冻：一块冰晶罩住游标、把它钉在原地，冰晶上的数字是还要点几下（3→2→1）。点够了当场解冻，游标从原地朝原来的方向接着走；
+    """冰冻：一块冰晶罩住游标、把它钉在原地，冰晶上的数字是还要点几下（3→2→1；到 1 时冰晶变小）。点够了当场解冻，游标从原地朝原来的方向接着走；
     冻着的时候点不出判定字，蓝区照收、照样 FAIL，换了回合冰晶也还在原处。不点它要好几秒才自己解开（PC 实测过 4.9 秒还冻着）。
 
     认：冰晶比条槽高，尖顶伸到色区带上方——又亮又不浓、带一点青；色区带里同一些列大半是冰的颜色，中间有数字的红边。
@@ -681,6 +693,10 @@ class Freeze(Unit):
     seen = None                          # 上一次认到冰晶的时刻
     wait_for = False                     # 这一帧有没有要等的单元在场（freeze_after）
     other = None                         # 上一帧冰晶之外读到的那根「游标」在哪（没读到是 None）
+    spot = None                          # 这一次冰冻的冰晶正中在哪（认到大冰晶时记下，整屏 x）：点到只剩「1」冰晶变小，靠它在原地接着认
+    blink = 0                            # 连着几帧在那儿什么都没认到
+    small = False                        # 这一帧认到的是只剩「1」的小冰晶
+    ended = False                        # 这一次冰冻里，小冰晶上已经点过最后一下了
 
     def sense(self, look):
         cfg = self.cfg = look.cfg
@@ -703,10 +719,41 @@ class Freeze(Unit):
             look.hidden[lo:hi] = True
             look.claimed[lo:hi] = True
             found.append((look.x0 + lo, look.x0 + hi))
-        return found or None
+        if found:
+            self.spot, self.blink, self.small = (found[0][0] + found[0][1]) / 2.0, 0, False
+            return found
+        if self.spot is not None:
+            last = self.last_one(look, ice)
+            if last:
+                self.blink, self.small = 0, True
+                return [last]
+            self.blink += 1
+            if self.blink > cfg["freeze_blink"]:
+                self.spot = None
+        return None
+
+    def last_one(self, look, ice):
+        """记着的位置上是不是只剩「1」的小冰晶：是就把那一截登记成挡住的、返回它（整屏 x）；数字宽（「0」，已经解开）或什么都没有，返回 None。"""
+        cfg = look.cfg
+        mid, r = int(round(self.spot)) - look.x0, cfg["freeze_last"]
+        a, b = max(0, mid - r), min(look.w, mid + r + 1)
+        if b <= a:
+            return None
+        low = int(look.rows * 0.45)      # 数字「1」上头带一撇，只看下半截那一竖
+        red = _inside(tuple(c[low:, a:b] for c in look._hsv), cfg["colors"]["ice_digit"]).sum(axis=0) >= 2
+        cols = np.flatnonzero(red)
+        narrow, wide = cfg["freeze_one"]
+        if not len(cols) or not narrow <= int(cols[-1] - cols[0]) + 1 <= wide:
+            return None
+        if float(ice[a:b].sum()) / float(look.rows * (b - a)) < cfg["freeze_one_ice"]:
+            return None
+        look.hidden[a:b] = True
+        look.claimed[a:b] = True
+        return look.x0 + a, look.x0 + b
 
     def reset(self):
         self.taps, self.last, self.seen, self.wait_for, self.other = 0, None, None, False, None
+        self.spot, self.blink, self.small, self.ended = None, 0, False, False
 
     def fix(self, state, view):
         # 冰晶还认得到，别处却有一根在走的游标：已经解开了，这一帧不算冰冻，交还给主循环（点够之后就看这个：游标动了、有速度，还是冰晶还在）
@@ -726,18 +773,23 @@ class Freeze(Unit):
         fresh = self.seen is None or now - self.seen > cfg["freeze_forget"]
         self.seen = now
         if fresh:                        # 新的一次冰冻：下数重新数；这一帧先不点
-            self.taps, self.last = 0, None
-            return {"n": 0}
-        note = {"n": self.taps}
+            self.taps, self.last, self.ended = 0, None, False
+            return {"n": 0, "pin": True}
+        note = {"n": self.taps, "pin": True, **({"one": True} if self.small else {})}
         if self.wait_for:
             note["hold"] = True
             return note
-        gap = (cfg["freeze_gap"] if self.taps < cfg["freeze_taps"]
-               else cfg["freeze_wait"] if self.taps < cfg["freeze_max"] else cfg["freeze_retry"])
+        if self.taps >= cfg["freeze_max"]:
+            gap = cfg["freeze_retry"]
+        elif self.small:                 # 只差最后一下：等上一下见了分晓再点；点过了还在，隔一阵补
+            gap = cfg["freeze_wait"] if self.ended else cfg["freeze_settle"]
+        else:                            # 冰晶还大，至少还差两下：连点到只差最后一下
+            gap = cfg["freeze_gap"] if self.taps < cfg["freeze_taps"] - 1 else cfg["freeze_wait"]
         if gap is None or (self.last is not None and now - self.last < gap):
             return note
         self.last, _, ok = io.tap()
         self.taps += 1
+        self.ended = self.ended or self.small
         note.update(n=self.taps, at=self.last, ok=bool(ok))
         return note
 
@@ -1122,7 +1174,8 @@ class Round:
         if not self.cur:                 # 新回合头一帧：先当它从出发点向右（第二帧再核方向）
             self.cur = [(t, p)]
             self.hold = (t, p)
-            self.t_first, self.x_first = t, view.cursor
+            if self.t_first is None:     # 被钉住（冰冻）过的回合，解开后重新看到游标：回合几时开始的照旧
+                self.t_first, self.x_first = t, view.cursor
             return None
         v, v_err = self.speed()
         if self.hold and abs(p - self.hold[1]) <= same:
@@ -1191,6 +1244,12 @@ class Round:
         self.cur.append((t, s))
         self._refit()
         return None
+
+    def pin(self):
+        """游标被钉在原地了（冰冻）：之前的读数、估的起点都不算数——模型还当它一直在走。解开后重新看到它再量；速度留着。"""
+        self.cur, self.past = [], []
+        self.hold = self.lost = self.drift = self.blind = self.origin = None
+        self.measured = False
 
     def rested(self, view, t):
         """游标到这一帧为止已经在原地待了多久（秒）。这一帧读不到它、它挪了窝、或者正在折返处，都算 0。"""
@@ -1790,10 +1849,15 @@ class Operator:
                         if note:
                             acted[unit.name] = note
                 if acted:
+                    pinned = False
                     for name, note in acted.items():
-                        if isinstance(note, dict) and "at" in note:
-                            stats["unit_taps"] += 1
-                            acted[name] = {**note, "at": _r(note["at"] - begin, 4)}
+                        if isinstance(note, dict):
+                            pinned = pinned or bool(note.get("pin"))
+                            note = {k: v for k, v in note.items() if k != "pin"}
+                            if "at" in note:
+                                stats["unit_taps"] += 1
+                                note["at"] = _r(note["at"] - begin, 4)
+                            acted[name] = note
                     line["unit"] = acted
                     if click:                        # 这一击还没见分晓就被单元接了手（游标冻住了）：不会再有判定字
                         keep_shot(click)
@@ -1803,6 +1867,8 @@ class Operator:
                     pause = None
                     if rnd is None or event == "fail" or rnd.changed(view, t):
                         new_round()
+                    if pinned:
+                        rnd.pin()                    # 游标被钉住了：回合里它的旧读数作废，解开后重新看到再量
                     rnd.add(view, t)                 # 色区照常跟着；游标这几帧单元已经拿掉了
                     if view.ring:
                         sample(img, "skill", t)
