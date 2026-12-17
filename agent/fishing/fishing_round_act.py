@@ -40,7 +40,7 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 from utils import mfaalog
-from .fishing_cast import CAST_DEFAULTS, CAST_NODE, cast_note, cast_once
+from .fishing_cast import CAST_DEFAULTS, CAST_NODE, cast_crop, cast_note, cast_once
 from .fishing_io import debug_mode, node_attach, operator_config, params_of, save_png, stamp, task_id_of, write_trail
 from .fishing_play_act import health_note, play_fish
 from .fishing_see import Seer
@@ -224,21 +224,33 @@ class Round:
 
     def wait_bite(self, pressed, check_full, lit=True):
         """抛竿键按下之后（或认到线在水里之后，lit=False）一直看到出结果：
-          bite／bar  咬钩了／判定条已经在了
+          bite／bar  咬钩了／判定条已经在了。感叹号一眼就算；只凭白环的要连着两眼都在（头一眼先记下）
           void       抛竿键上的鱼钩连着亮了 void_after 秒：竿没抛出去，或者线没了（整点切昼夜的转场会把线收掉）
           full       补按之后认到「背包已满」（check_full 时才看）
           nobite     等了 bite_wait 秒没咬钩
           stopped    用户停止"""
         cfg = self.cfg
         hook_since, looks = (pressed if lit else None), 0   # 按下那一刻鱼钩是亮着的；线本来就在水里时不是
+        ring = None                                         # 白环头一眼：(几时看到的, 抛竿键那一块的图)。下一眼还在才算咬钩
         while not self.stopping():
             image = self.grab()
             now = time.perf_counter()
             if image is not None:
                 if self.see.bar(image):
                     return "bar"
-                self.bite_by = self.see.bite(image)
-                if self.bite_by:
+                by = self.see.bite(image)
+                if by == "ring" and ring is None:
+                    # 白环头一眼先不算：抛竿后一秒多有一道只亮一帧的青色反光扫过抛竿键左上，正好凑出「左段白、右段不白」
+                    # （2026-12-16 PC：5 竿因此提了空竿，蓄满的线被收回，再补按出去的是轻点）。真白环两秒多才缩完，歇一下再看还在。
+                    ring, by = (now, cast_crop(image, self.cast_cfg).copy()), ""
+                elif ring is not None:
+                    if self.mode["samples"]:                 # 留一张头一眼的图：成了的记 ring，一闪就没的记 glint
+                        save_png(ring[1], f"{self.tag}_{'ring' if by else 'glint'}.png")
+                    if not by:
+                        self.step("glint", seen=round(now - ring[0], 2))
+                    ring = None
+                if by:
+                    self.bite_by = by
                     return "bite"
                 if self.see.has("standby", image):
                     hook_since = now if hook_since is None else hook_since

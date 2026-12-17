@@ -253,6 +253,11 @@ class FishingPlayTests(unittest.TestCase):
         self.assertLess(len(taken), 120)
         ok, events, taken = self.cast([0.0, 0.0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0, 0.9, 0.7], level=1.0)
         self.assertNotIn("dead", self.last_cast())                                # 正常涨起来的不受影响
+        # 12-16 PC：没按上，但开头两帧有团蓝光落在弧的起头、读成 0.064。「一点没涨」不成立，又按满了 6 秒
+        ok, events, taken = self.cast([0.0, 0.064, 0.064] + [0.0] * 400, level=1.0)
+        cast = self.last_cast()
+        self.assertTrue(cast.get("dead"))
+        self.assertLess(cast["held"], 1.6)
 
     def test_cast_lets_go_when_the_arc_vanishes(self):
         ok, events, taken = self.cast([0.3, 0.6] + [0.0] * 80, level=1.0)          # 弧不见了：游戏自己抛出去了，0.6 秒后松手

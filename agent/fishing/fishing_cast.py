@@ -2,7 +2,7 @@
 
 位置与颜色（抛竿键、蓄力弧的圆心半径角度、填上的颜色）在节点 Agt_FishCast_Cfg 的 attach 里，各端各写。
 蓄力条按下约 0.2 秒后开始涨、0.4 秒涨满、到顶立刻回落（安卓实测），所以不等看到涨满：正在涨、再过 lead 秒就到时就松手。
-按下 dead 秒（默认 1）弧还一点没涨，就是这一竿没按上（背包满了、正赶上转场）：松手，记录里带 dead。
+按下 dead 秒（默认 1）弧还没涨起来（读数没到过 0.3），就是这一竿没按上（背包满了、正赶上转场、点击没进游戏）：松手，记录里带 dead。
 """
 
 import time
@@ -24,8 +24,9 @@ CAST_DEFAULTS = {
     # 松手到游戏认到大约要这么久：预计这么久之后涨到要的成数，现在就松。12-09 夜 30 竿按 0.08 松，蓄力条定在 0.90–1.0（半数 0.94），所以再晚一点
     "lead": 0.06,
     "gone": 0.6,                                     # 涨起来过之后读数连着这么久是 0：弧不见了（游戏自己把竿抛出去了），松手
-    # 按下这么久弧还一点没涨：这一竿没按上（背包满了、正赶上切昼夜的转场），松手，别按满 max_ms。
-    # 正常 0.2 秒就开始涨。12-10 背包满时每一竿都按满了 6 秒，松手时「背包已满」那行字早没了，认不到
+    # 按下这么久弧还没涨起来（读数没到过 0.3）：这一竿没按上（背包满了、正赶上切昼夜的转场、点击没进游戏），松手，别按满 max_ms。
+    # 正常 0.2 秒就开始涨、不到半秒就松手了。12-10 背包满时每一竿都按满了 6 秒，松手时「背包已满」那行字早没了，认不到。
+    # 不能要求「一点没涨」：12-16 PC 有一竿没按上，开头两帧有团蓝光落在弧的起头、读成 0.064，就又按满了 6 秒
     "dead": 1.0,
     "after": 0.3,                                    # 松手之后再看这么久，记下蓄力条停在哪
     "tap_ms": 100,
@@ -102,9 +103,9 @@ def cast_once(tasker, cfg, level=None, shots=None):
                 break                            # 再过 lead 秒就到了：现在松，生效时正好
             if peak >= 0.3 and zero_since is not None and t - zero_since >= cfg["gone"]:
                 break                            # 弧不见了
-            if peak <= 0.0 and t >= cfg["dead"]:
+            if peak < 0.3 and t >= cfg["dead"]:
                 dead = True
-                break                            # 弧一直没涨：没按上
+                break                            # 弧没涨起来：没按上
     finally:
         tasker.controller.post_touch_up().wait()
     held = time.perf_counter() - t0
@@ -120,7 +121,7 @@ def cast_once(tasker, cfg, level=None, shots=None):
 def cast_note(info):
     """日志里报这一竿的那句话；轻点的不报（返回空）。"""
     if info.get("dead"):
-        return f"抛竿：按了 {info['held']:.2f} 秒蓄力条一点没涨，松手（这一竿没按上：背包满了，或正赶上转场）"
+        return f"抛竿：按了 {info['held']:.2f} 秒蓄力条没涨起来，松手（这一竿没按上：背包满了，或正赶上转场）"
     if info["want"] > 0.0:
         return (f"抛竿（蓄到 {info['want']:g}）：松手那一帧读到 {info['got']:.2f}，蓄力条定在 {info['settled']}；"
                 f"按了 {info['held']:.2f} 秒，看了 {len(info['curve'])} 帧")

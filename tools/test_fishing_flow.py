@@ -64,11 +64,12 @@ class Boat:
     时钟是虚拟的：取一帧、点一下、睡一会儿都往前走。"""
 
     def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby",
-                 mark=True, ring=False, bite_for=0.88):
+                 mark=True, ring=False, bite_for=0.88, glint=None):
         self.rng, self.hp, self.seconds = rng, hp, seconds
         self.bite_after, self.popup_taps, self.swallow, self.full, self.bites = bite_after, popup_taps, swallow, full, bites
         self.mark, self.ring = mark, ring    # 咬钩时画不画感叹号、白环
         self.bite_for = bite_for             # 一次咬钩能提竿的时长（感叹号亮 0.88 秒；白环约 2.4 秒）
+        self.glint = list(glint) if glint else None      # [线出去后几秒, 几帧]：那时起连着几帧，抛竿键左上有一道反光凑出白环的样子
         self.t, self.state = 0.0, start
         self.t_line = self.t_bite = 0.0
         self.popup_left = popup_taps
@@ -100,6 +101,9 @@ class Boat:
             paste(frame, HOOK_AT, "Fishhook.png")
         elif self.state == "line":
             paste(frame, SPLASH_AT, "Fish/LineOut.png")
+            if self.glint and self.glint[1] > 0 and self.t >= self.t_line + self.glint[0]:
+                self.glint[1] -= 1
+                paint_ring(frame, 0.7)
         elif self.state == "bite":
             paste(frame, SPLASH_AT, "Fish/LineOut.png")
             if self.mark:
@@ -479,6 +483,28 @@ class RingTests(FlowCase):
         self.assertEqual((boat.state, boat.fish), ("standby", ["caught"]))
         self.assertEqual(self.hook_by(), ["ring"])
 
+    def test_a_one_frame_glint_after_the_cast_is_not_a_bite(self):
+        """抛竿后一秒多，一道只亮一帧的反光扫过抛竿键左上，凑出「左段白、右段不白」（2026-12-16 PC：5 竿因此提了空竿、线被收回）。
+        白环头一眼不算，下一眼还在才算咬钩；一闪就没的留一张抛竿键那一块的图。"""
+        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        context, boat = self.world(glint=(1.4, 1), bite_after=3.0)
+        self.assertTrue(self.round(context))
+        self.assertEqual((boat.state, boat.fish), ("standby", ["caught"]))
+        steps = self.trail("round")[-1]["steps"]
+        self.assertEqual([s["s"] for s in steps if s["s"] in ("glint", "hook", "probe")], ["glint", "hook"])   # 没提空竿，也没补按
+        self.assertEqual(self.hook_by(), ["mark"])
+        self.assertEqual(len(list(self.io.KEEP_DIR.glob("*_glint.png"))), 1)
+
+    def test_a_ring_that_stays_is_hooked_on_the_second_look(self):
+        self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
+        context, boat = self.world(mark=False, ring=True, bite_for=RING_SECONDS)
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.hook_by(), ["ring"])
+        hook = next(s for s in self.trail("round")[-1]["steps"] if s["s"] == "hook")
+        self.assertNotIn("glint", [s["s"] for s in self.trail("round")[-1]["steps"]])
+        self.assertLess(hook["t"], 2.0 + 0.5)                                    # 咬钩（抛出去 2 秒）之后半秒内就提了：多看一眼不耽误
+        self.assertEqual(len(list(self.io.KEEP_DIR.glob("*_ring.png"))), 1)     # 凭白环提竿的留一张图
+
     def test_the_mark_is_named_when_both_are_there(self):
         self.attach = {"Agt_FishRound_Cfg": {"bite_ring": list(RING)}}
         context, boat = self.world(ring=True)
@@ -507,6 +533,17 @@ class RingTests(FlowCase):
         frame[440:520, 1000:1280] = 255                                          # 整片发白（云海）：两侧都白，不算
         self.assertFalse(see.ring(frame))
         self.assertFalse(self.seer(ring=None).ring(frame))
+
+    def test_a_cyan_glint_is_not_the_white_ring(self):
+        """白环是纯白（253–255）。抛竿后扫过抛竿键左上的那道反光发青：(R, G, B) = (234–241, 255, 255)，三个通道过得了 230、过不了 245。"""
+        see, frame = self.seer(), np.full((720, 1280, 3), 60, np.uint8)
+        paint_ring(frame, 0.7)
+        self.assertTrue(see.ring(frame))
+        frame[frame.min(axis=2) == 255] = (255, 255, 238)                        # BGR：同一段弧，换成反光的颜色
+        self.assertFalse(see.ring(frame))
+        loose = self.see.Seer(types.SimpleNamespace(get_node_data=lambda name: NODES.get(name), run_recognition=None),
+                              {"standby": "Fishing_Already_Setsail", "bite": "Detect_Took_Bait", "bite_ring": list(RING), "ring_white": 230}, {})
+        self.assertTrue(loose.ring(frame))                                       # 原来的门槛会认
 
     def test_ring_thresholds_can_be_set_on_the_node(self):
         frame = np.full((720, 1280, 3), 60, np.uint8)

@@ -919,6 +919,7 @@
         ]
     },
     "SellFish_Shop": {
+        "desc": "进了商店页（标题「商店」）：有鱼就去点「一键出售」，没鱼走 SellFish_Step2_NoFish。顺手把 SellFish_SellModOn 的命中次数清零：它每卖一次最多点 3 下，而卖鱼链在同一个任务里要走好几遍，命中次数跨这几遍累计，不清的话第二次卖鱼起就点不动了。",
         "recognition": "OCR",
         "roi": [
             194,
@@ -929,6 +930,11 @@
         "expected": [
             "商店"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "SellFish_SellModOn"
+        },
         "next": [
             "SellFish_Step2_NoFish",
             "SellFish_SellModOn"
@@ -1001,6 +1007,8 @@
         "focus": "出售鱼获完毕,返回钓鱼"
     },
     "SellFish_SellModOn": {
+        "desc": "点「一键出售」进出售模式。进去之后右下角变成全选开关和 ✓ 键、不再有这几个字，所以 next 末尾带自己重试不会把已经打开的出售模式点回去：全选、出售两项都认不到而按钮还在，就是这一下没点进游戏（12-16 PC 实跑：点击报成功、画面没变，等满 20 秒退栈，鱼留在包里），再点。每卖一次最多点 3 下（max_hit），次数由 SellFish_Shop 每次进店时清零；3 下都没进去就照旧等超时退栈。",
+        "max_hit": 3,
         "recognition": "OCR",
         "roi": [
             981,
@@ -1016,7 +1024,8 @@
         "post_delay": 2000,
         "next": [
             "[JumpBack]SellFish_SwichAll",
-            "SellFish_ActionButt"
+            "SellFish_ActionButt",
+            "SellFish_SellModOn"
         ],
         "focus": "开始出售鱼获"
     },
