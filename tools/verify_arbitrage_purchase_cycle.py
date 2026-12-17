@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import datetime
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -224,6 +225,8 @@ class PurchaseCycleTests(unittest.TestCase):
                                     "pre_delay": 0, "post_delay": 0},
             "Arbitrage_Buy_Open": {"next": ["Arbitrage_Buy_Button"], "pre_delay": 0, "post_delay": 0},
             "Arbitrage_Buy_Button": {"recognition": "DirectHit", "pre_delay": 0, "post_delay": 0},
+            # 空白画面认不到右上折扣标；这里模拟砍过价的店，没折扣的情形单测见 test_no_discount_*。
+            "Arbitrage_Buy_Discounted": {"recognition": "DirectHit", "pre_delay": 0, "post_delay": 0},
             # 空白控制器不模拟商店页面；只验证实际收尾分支能够返回外层。
             "Arbitrage_ShopOut": {"recognition": "DirectHit", "next": [], "pre_delay": 0, "post_delay": 0},
             "Arbitrage_PackList_ResetEnter": {
@@ -403,6 +406,35 @@ class PurchaseCycleTests(unittest.TestCase):
             self.run_native()
         self.assertEqual(self.events, ["scan", "mark", "buy"])
         self.assertEqual(self.continued, 1)
+
+    def test_no_discount_leaves_once_then_skips_without_buying(self):
+        self.fresh_cycle()
+        result = self.run_native(extra={
+            "Arbitrage_Buy_Open": {"next": PIPE["Arbitrage_Buy_Open"]["next"]},
+            "Arbitrage_Buy_Discounted": {"recognition": "DirectHit", "inverse": True},
+        })
+        names = [node.name for node in result.nodes]
+        self.assertEqual(names.count("Arbitrage_Buy_FullPrice_Leave"), 1)
+        self.assertIn("Arbitrage_Buy_FullPrice_Skip", names)
+        self.assertNotIn("Arbitrage_Buy_Purchase", names)
+        self.assertNotIn("buy", self.events)
+        self.assertEqual(self.continued, 1)
+
+    def test_purchase_limit_passes_every_ticked_cell_and_stops_one_potion_stack(self):
+        node = PIPE["Arbitrage_Favorit_Buy_WithinLimit"]
+        (pattern, repl), = node["replace"]
+
+        def passes(text):
+            text = re.sub(pattern, repl, text)
+            return any(re.search(expected, text) for expected in node["expected"])
+
+        # 12-16 实买 1,048,600；全目录除神药 298 格都勾上、技能书不打折的上限 2,537,900；
+        # 无折扣店照常名单原价 2,670,000 由折扣标那道闸拦，不归这里。
+        for text in ("1,048,600", "购买金额 1,048,600", "1.048.600", "2,537,900", "2,999,999", "999,999", "0"):
+            self.assertTrue(passes(text), text)
+        # 一格天赋神药 99,999 瓶：良好脸 45 价、普通 50 价；12-17 实买 12,669,900。
+        for text in ("3,000,000", "4,499,955", "4,999,950", "12,669,900", "购买金额 12,669,900", ""):
+            self.assertFalse(passes(text), text)
 
     def test_disabled_purchase_stage_cannot_enter_fallback(self):
         self.run_native(extra={"Arbitrage_BuyItem": {"enabled": False}})

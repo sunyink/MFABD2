@@ -822,6 +822,8 @@
         "timeout": 4000,
         "next": [
             "Arbitrage_Buy_CurrentFavorites_Ready",
+            "[JumpBack]Arbitrage_Buy_FullPrice_Leave",
+            "Arbitrage_Buy_FullPrice_Skip",
             "[JumpBack]Arbitrage_Buy_Button_Chg",
             "[JumpBack]Arbitrage_Merchant_Entry"
         ],
@@ -831,10 +833,10 @@
         "focus": "② 收藏未完全核实，按设置尝试购买游戏当前收藏"
     },
     "Arbitrage_Buy_CurrentFavorites_Ready": {
-        "desc": "借用购买页识别，确认页面后执行原一键购买；不继承购买页的周期与扫描派发。",
+        "desc": "借砍过价的购买页识别（Arbitrage_Buy_Discounted），确认页面后执行原一键购买；不继承购买页的周期与扫描派发。",
         "recognition": "Or",
         "any_of": [
-            "Arbitrage_Buy_Button"
+            "Arbitrage_Buy_Discounted"
         ],
         "pre_delay": 0,
         "post_delay": 0,
@@ -2240,7 +2242,7 @@
         "focus": "Arb.B.购买模块结束"
     },
     "Arbitrage_Favorit_Buy": {
-        "desc": "点击一键购买,maxhit配置,使得双入口也只会判定一次 内联OCR显式命名OCR，后续颜色识别依赖其box；不能抽成独立引用。",
+        "desc": "点击一键购买,maxhit配置,使得双入口也只会判定一次 内联OCR显式命名OCR，后续颜色识别依赖其box；不能抽成独立引用。第三项借 Arbitrage_Buy_Discounted：没砍价不点，防在无折扣店按原价、连带天赋神药买下全部收藏。",
         "max_hit": 1,
         "recognition": "And",
         "all_of": [
@@ -2258,7 +2260,8 @@
                     "[键鍵][购購][买買]全部收藏"
                 ]
             },
-            "Sub_Ocr_Enable_Clr"
+            "Sub_Ocr_Enable_Clr",
+            "Arbitrage_Buy_Discounted"
         ],
         "action": "Click",
         "post_wait_freezes": {
@@ -2277,15 +2280,75 @@
         ]
     },
     "Arbitrage_Favorit_Buy_GlodSet": {
-        "desc": "确认购买弹窗出现后记录扣款前金币，再进入确认购买；不提前接走一键购买的补点重试。",
+        "desc": "确认购买弹窗出现后记录扣款前金币，购买金额在上限内才进入确认购买；读不到或超过上限，等满 timeout 后点取消。不提前接走一键购买的补点重试。",
         "action": "Custom",
         "custom_action": "GoldSnapshot",
         "custom_action_param": {
             "node": "Agt_BuyQuantity_Gold_Ocr"
         },
+        "timeout": 5000,
+        "next": [
+            "Arbitrage_Favorit_Buy_WithinLimit"
+        ],
+        "on_error": [
+            "Arbitrage_Favorit_Buy_Cancel",
+            "Global_Null"
+        ]
+    },
+    "Arbitrage_Favorit_Buy_WithinLimit": {
+        "desc": "确认框「购买金额」不超过 2,999,999 才去点确认（去掉分隔符后：6 位以内，或 7 位且首位 1、2）。除神药外 298 格全勾上，折扣店里最多约 254 万；一格天赋神药 99,999 瓶至少 450 万，单格就超。依据见 priv runtime/ADB实跑/2026-12-17-favorites-fullprice §六。",
+        "recognition": "OCR",
+        "roi": [
+            614,
+            318,
+            186,
+            32
+        ],
+        "expected": [
+            "^\\D*[12]?\\d{1,6}\\D*$"
+        ],
+        "replace": [
+            [
+                "[,，.．。、·\\s]",
+                ""
+            ]
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
         "next": [
             "Arbitrage_Favorit_Buy_SubMenu_BuyAction"
         ]
+    },
+    "Arbitrage_Favorit_Buy_Cancel": {
+        "desc": "确认框金额读不到或超过上限：点「取消」不买。点了框还在就再点，最多 3 次，之后经 Arbitrage_Favorit_Buy_Cancel_End 收尾。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            500,
+            445,
+            150,
+            60
+        ],
+        "expected": [
+            "^取消$"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "Arbitrage_Favorit_Buy_Cancel",
+            "Arbitrage_Favorit_Buy_Cancel_End"
+        ]
+    },
+    "Arbitrage_Favorit_Buy_Cancel_End": {
+        "desc": "取消一键购买后的出口：清金币基准，免得后面的核对误用；什么都没买，所以不登记成交、不作废库存旧数，直接收尾退店。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "GoldClear",
+        "post_delay": 0,
+        "next": [
+            "Arbitrage_Buy_Cleanup"
+        ],
+        "focus": "② 一键购买金额超过 300 万或读不到，已取消本轮一键购买"
     },
     "Arbitrage_Favorit_Buy_Empty": {
         "desc": "识别一键购买后的中央无商品提示并收尾：今天的收藏已买过，只登记成交日期供补买排除，不作废库存旧数（U63）。",
@@ -8225,12 +8288,65 @@
         "focus": "③ 料理阶段结束"
     },
     "Arbitrage_Buy_Open": {
-        "desc": "打开常规采购的购买页。由Arbitrage_Buy_ListPrepare进入；必要时切换购买页签或重新进店，后续由Arbitrage_Buy_Button选择更新收藏或直接购买。",
+        "desc": "打开常规采购的购买页，只在砍过价的购买页往下走。由Arbitrage_Buy_ListPrepare进入：砍过价 → Arbitrage_Buy_Discounted；停在没折扣的购买页 → 退店重新砍价一次，还不行就跳过本轮；在出售页先切购买页签；不在店里就找商人砍价进店。",
         "next": [
-            "Arbitrage_Buy_Button",
+            "Arbitrage_Buy_Discounted",
+            "[JumpBack]Arbitrage_Buy_FullPrice_Leave",
+            "Arbitrage_Buy_FullPrice_Skip",
             "[JumpBack]Arbitrage_Buy_Button_Chg",
             "[JumpBack]Arbitrage_Merchant_Entry"
         ]
+    },
+    "Arbitrage_Buy_Discounted": {
+        "desc": "砍过价的购买页：右上金币下方有「NN%↓」折扣标，且购买页签亮。② 只在这种页面一键购买，接着走 Arbitrage_Buy_Button 原有的周检、收藏核对与购买派发。Arbitrage_Favorit_Buy、Arbitrage_Buy_CurrentFavorites_Ready 借本节点复核。 | 12-17 ① 出售失败后人留在无折扣店，② 原地按原价买下全部收藏，连带两格天赋神药（无折扣店才卖），见 priv runtime/ADB实跑/2026-12-17-favorites-fullprice。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    1000,
+                    58,
+                    220,
+                    34
+                ],
+                "expected": [
+                    "\\d{1,2}\\s*%"
+                ]
+            },
+            "Arbitrage_Buy_Button"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Arbitrage_Buy_Button"
+        ]
+    },
+    "Arbitrage_Buy_FullPrice_Leave": {
+        "desc": "停在没有折扣标的购买页（多半是 ① 出售失败后留在无折扣店）：退出商店，退栈回 Arbitrage_Buy_Open，由 Arbitrage_Merchant_Entry 重新砍价进店。一个任务只退一次，认不到折扣标时不反复砍价耗神药。",
+        "max_hit": 1,
+        "recognition": "Or",
+        "any_of": [
+            "Arbitrage_Buy_Button"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Arbitrage_ShopOut"
+        ],
+        "focus": "② 当前商店没有砍价折扣，退出后重新砍价进店"
+    },
+    "Arbitrage_Buy_FullPrice_Skip": {
+        "desc": "重新砍价进店后仍认不到折扣标：不按原价买，跳过本轮一键购买、退店收尾，后面的阶段照常。",
+        "recognition": "Or",
+        "any_of": [
+            "Arbitrage_Buy_Button"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Arbitrage_Buy_Cleanup"
+        ],
+        "focus": "② 重新砍价后仍不见折扣，跳过本轮一键购买"
     },
     "Arbitrage_Buy_ListPrepare": {
         "desc": "生成本轮采购清单，按名单变化或成功记录缺失设置卡带入口enabled。只比较商品集合；周周期和每次扫描由Arbitrage_Buy_CheckCycle控制。",
