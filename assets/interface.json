@@ -420,6 +420,7 @@
         },
         {
             "name": "[半自动]自动钓鱼",
+            "label": "[单选]自动钓鱼",
             "entry": "Fishing_Entry",
             "controller": [
                 "Adb",
@@ -449,6 +450,7 @@
         },
         {
             "name": "[手动]生活技能刷级",
+            "label": "[单选]生活技能刷级",
             "description": "手动触发生活技能刷级流程。目前支持<code>砍价</code>技能，更多技能待后续扩展。",
             "entry": "Practise_Start",
             "controller": [
@@ -463,6 +465,7 @@
         },
         {
             "name": "[手动]快速剧情推进",
+            "label": "[单选]快速剧情推进",
             "description": "按填写的卡带编号，把已通关普通的剧情、角色、店长游戏卡推完困难和极难主线（快速进行任务）。<b>从任意页面开始</b>，自己回珍藏集挑卡。<br>先打困难：剧情→角色→店长；再打极难：同样三类同样编号。只推珍藏集里卡带下方写着「可进行困难／极难难度」的卡，打完的卡没有这行字、自动跳过。<br>战斗交给自动战斗，<b>打输就停止任务</b>，请先确认队伍战力够。",
             "entry": "QuickStory_Entry",
             "controller": [
@@ -477,6 +480,7 @@
         },
         {
             "name": "[特殊]半自动操作",
+            "label": "[单选]半自动操作",
             "entry": "SemiAuto_HomePage",
             "controller": [
                 "Adb",
@@ -488,6 +492,21 @@
                 "半自动作业"
             ],
             "description": "半自动辅助，按需使用。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>常闭，单独开启使用：</b>每个子项需从指定页面启动，请先手动进入对应界面再运行。</span>"
+        },
+        {
+            "name": "连续精炼",
+            "label": "[单选]连续精炼",
+            "entry": "SemiAuto_SequentialRefined_Str",
+            "controller": [
+                "Adb",
+                "PlayCover",
+                "PC客户端",
+                "PC客户端(Cursor)"
+            ],
+            "option": [
+                "连续精炼次数"
+            ],
+            "description": "反复执行游戏里的「连续精炼」，做满设定次数后结束。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>常闭，单独开启使用：</b>需从指定页面启动——先手动点开待精炼的装备，看到「连续精炼」按钮后再运行。</span>"
         }
     ],
     "option": {
@@ -2354,18 +2373,6 @@
                     "option": [
                         "末日之书时间上限"
                     ]
-                },
-                {
-                    "name": "连续精炼",
-                    "description": "点击待强化装备,看到'连续精炼'后,开始运行",
-                    "pipeline_override": {
-                        "SemiAuto_SequentialRefined_Str": {
-                            "enabled": true
-                        }
-                    },
-                    "option": [
-                        "连续精炼次数"
-                    ]
                 }
             ]
         },
@@ -3330,7 +3337,7 @@
         },
         {
             "name": "小工具",
-            "description": "非日常",
+            "description": "非日常。标 [单选] 的每次只勾一个跑，别同时勾好几个。",
             "task": [
                 {
                     "name": "多存档",
@@ -3350,6 +3357,10 @@
                 },
                 {
                     "name": "[特殊]半自动操作",
+                    "enabled": false
+                },
+                {
+                    "name": "连续精炼",
                     "enabled": false
                 },
                 {
