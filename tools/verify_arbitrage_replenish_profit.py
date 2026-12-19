@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
+sys.path.append(str(ROOT / "scripts"))
+import release_interface  # 套利选项在 assets/tasks/Arbitrage.json，经 import 合并后才读得到
 
 from action import arbitrage_flow as flow
 from action import arbitrage_replenish as controller
@@ -22,7 +24,7 @@ from utils.arbitrage_replenish_profit import select_purchase
 
 DAY = "2026-09-17"
 PIPE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
-INTERFACE = json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"))
+INTERFACE = release_interface.load_source()
 
 
 def offer(price, quantity, name="店"):
