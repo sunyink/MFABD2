@@ -20,9 +20,6 @@ _LIST = "Arbitrage_Sell_Item_ListTraverse"
 _EXIT = "Arbitrage_Sell_Item_BatchExit"
 _END = "Arbitrage_Sell_Item_BatchEnd"
 _FAILED = "Arbitrage_Sell_Item_BatchExitFailed"
-_SWIPE = "Arbitrage_ItemList_Swip"
-# 起手点上移半行的同款滑动：分类标题上方那条空隙按下去拖不动列表（11-20 实机），第一次不动时换这个点再滑。
-_SWIPE_SHIFTED = "Agt_SellList_Swip_Shifted"
 _LOCKED = "Arbitrage_Sell_PackShopSwich_Locked"
 
 
@@ -106,60 +103,34 @@ class ArbitrageSaleMismatch(CustomAction):
 
 @AgentServer.custom_action("ArbitrageSaleSearch")
 class ArbitrageSaleSearch(CustomAction):
-    """只从已确认回顶的出售列表进入；先查目标，再判类别末端。"""
+    """只查已确认回顶的首屏：列表按溢价率从高到低，拥有 0 的物品不显示，首屏没有即判 0。"""
 
     def run(self, context, argv):
         batch = None
         try:
             batch = _batch(argv)
-            config = context.get_node_object(argv.node_name).attach
-            max_pages = config["max_pages"]
-            if type(max_pages) is not int or not 1 <= max_pages <= 32:
-                raise ValueError("出售查找页数配置无效")
-            unconfirmed_names = False
-            for page in range(max_pages):
-                check_scope(context, batch)
-                image = context.tasker.controller.post_screencap().wait().get()
-                if image is None or not image.size:
-                    raise RuntimeError("出售列表截图失败")
-                ready = context.run_recognition("Agt_SellList_Ready", image)
-                if ready is None or not ready.hit:
-                    raise RuntimeError("未确认当前柜台出售列表")
-                found = context.run_recognition(_LIST, image)
-                if found is None:
-                    raise RuntimeError("出售目标识别未执行")
-                if found.hit:
-                    return True
-                unconfirmed_names |= has_unconfirmed_item_name(found.raw_detail)
-                end_node = (context.get_anchor("Arbitrage_Sell_ListEnd")
-                            or "Arbitrage_Sell_Item_ListTraverse_End")
-                end = context.run_recognition(end_node, image)
-                if end is None:
-                    raise RuntimeError("出售列表末端识别未执行")
-                if end.hit:
-                    if unconfirmed_names:
-                        raise RuntimeError("出售列表仍有商品名称未确认，不能判零")
-                    batch.absent()
-                    mfaalog.info(f"[Arbitrage] [{batch.request['item_name']}] 从顶部查至类别末端，库存为0")
-                    return False
-                if page + 1 < max_pages:
-                    if not _swiped(context, _SWIPE):
-                        mfaalog.info("[Arbitrage] 出售列表没滑动，换起手点再滑一次")
-                        if not _swiped(context, _SWIPE_SHIFTED):
-                            raise RuntimeError("出售列表下滑未完成，不能判零")
-            raise RuntimeError("出售列表查找达到页数上限，不能判零")
+            check_scope(context, batch)
+            image = context.tasker.controller.post_screencap().wait().get()
+            if image is None or not image.size:
+                raise RuntimeError("出售列表截图失败")
+            ready = context.run_recognition("Agt_SellList_Ready", image)
+            if ready is None or not ready.hit:
+                raise RuntimeError("未确认当前柜台出售列表")
+            found = context.run_recognition(_LIST, image)
+            if found is None:
+                raise RuntimeError("出售目标识别未执行")
+            if found.hit:
+                return True
+            if has_unconfirmed_item_name(found.raw_detail):
+                raise RuntimeError("首屏仍有商品名称未确认，不能判零")
+            batch.absent()
+            mfaalog.info(f"[Arbitrage] [{batch.request['item_name']}] 柜台首屏没有，库存为0")
+            return False
         except Exception as exc:
             if batch is not None:
                 batch.fail(exc)
             mfaalog.warning(f"[Arbitrage] 柜台查找失败：{exc}")
             return False
-
-
-def _swiped(context, node):
-    """跑一次滑动节点，返回列表是否真的滑动了。"""
-    moved = context.run_task(node)
-    return moved is not None and moved.status.succeeded and any(
-        step.name == node and step.action is not None and step.action.success for step in moved.nodes)
 
 
 def _overrides(base, request):
@@ -203,8 +174,7 @@ def execute_sale_item(context, item_name, base_override, *, reserve=0, target=No
         detail = None
         try:
             check_scope(local, batch)
-            for name in (_SWIPE, _SWIPE_SHIFTED, "Arbitrage_Sell_Item_Cancel",
-                         "Arbitrage_Sell_Item_Exit_ResetSwip"):
+            for name in ("Arbitrage_Sell_Item_Cancel", "Arbitrage_Sell_Item_Exit_ResetSwip"):
                 if not local.clear_hit_count(name):
                     raise RuntimeError(f"无法重置出售节点计数：{name}")
             gold_verify.clear_verdict()

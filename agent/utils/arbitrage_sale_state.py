@@ -87,7 +87,7 @@ class SaleBatch:
             self.reconcile(0)
         elif self.status == "new":
             self.status, self.inventory_after = "skipped", 0
-            self.reason = "从柜台列表顶部查至末端，确认物品为0"
+            self.reason = "柜台列表首屏没有，确认物品为0"
         else:
             raise ValueError("当前状态不允许用列表缺失判零")
 

@@ -72,8 +72,6 @@ UI_CASES = {
     "Arbitrage_PriceList_Open_Egress": ["价目表", "販售行情表"],
     "Arbitrage_PriceList_Sort_Select": ["溢价率", "溢價率", "加价率", "加價率"],
     "Arbitrage_ItemList_Sorting_Type_Not_Change": ["溢价率", "加價率"],
-    "Arbitrage_Sell_Item_ListTraverse_End": ["圣石", "聖石", "装备材料", "裝備材料", "装備材料"],
-    "Arbitrage_Sell_Item_ListTraverse_End_Recipes": ["圣石", "聖石", "裝備材料", "料理食材"],
     "Rec_<Arbitrage_Sell_Item_SellMenu>_Ocr_01": ["出售", "販售"],
     "Arbitrage_Sell_Item_Selling": ["出售", "販售"],
     "Arbitrage_SellB_Button": ["一键出售", "一鍵販售"],
@@ -88,7 +86,7 @@ UI_CASES = {
     "Agt_BuyQuantity_Available_Ocr": ["可购买400个", "可購買400個", "可购買400個"],
     "Agt_BuyConfirm_Ocr": ["购买", "購買", "购買"],
     "Arbitrage_Sell_Item_ListReset_Sell_Chg": ["出售", "販售"],
-    "Arbitrage_Sell_Item_ListReset_PostOcr": ["食物", "料理"],
+    "Arbitrage_Sell_Item_ListReset_PostOcr": ["料理/食材", "料理/料理食材"],
     "Rec_<Arbitrage_Merchant_Dialog>_Ocr": ["天赋技能", "天賦技能"],
 }
 COMPOSITES = {

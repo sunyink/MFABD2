@@ -2552,8 +2552,7 @@
             ]
         },
         "anchor": {
-            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry",
-            "Arbitrage_Sell_ListEnd": "Arbitrage_Sell_Item_ListTraverse_End_Recipes"
+            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
         },
         "timeout": 4000,
         "next": [
@@ -2571,8 +2570,7 @@
         "enabled": true,
         "max_hit": 1,
         "anchor": {
-            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry",
-            "Arbitrage_Sell_ListEnd": "Arbitrage_Sell_Item_ListTraverse_End_Recipes"
+            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
         },
         "next": [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
@@ -3568,55 +3566,6 @@
         "timeout": 1,
         "focus": "滑动出售物品列表"
     },
-    "Agt_SellList_Swip_Shifted": {
-        "desc": "出售列表下滑的换点重试：起手点比 Arbitrage_ItemList_Swip 上移半行（44 像素），其余照抄。py 独占（ArbitrageSaleSearch 在第一次滑不动时调用），勿挂进管路。 | 分类标题（如「料理食材」）上方那条空隙按下去拖不动列表，再上、再下一点都能拖（11-20 用户实测）；空隙不到半行高，两个起手点不会同时落进去。",
-        "max_hit": 15,
-        "recognition": "Or",
-        "any_of": [
-            "Arbitrage_Merchant_Egress"
-        ],
-        "action": "Custom",
-        "custom_action": "SmartAction",
-        "custom_action_param": {
-            "proxy_node": "Agt_Proxy_Blank",
-            "proxy_override": {
-                "action": "Swipe",
-                "begin": [
-                    894,
-                    536
-                ],
-                "end": [
-                    894,
-                    0
-                ],
-                "duration": 800,
-                "end_hold": 800,
-                "post_wait_freezes": {
-                    "time": 500,
-                    "target": [
-                        407,
-                        157,
-                        50,
-                        142
-                    ]
-                }
-            },
-            "detect_roi": [
-                384,
-                128,
-                85,
-                276
-            ],
-            "settle_delay": 500,
-            "on_changed": "next",
-            "on_unchanged": "loop",
-            "loop_limit": 3,
-            "loop_exhausted": "error",
-            "threshold": 3.0
-        },
-        "timeout": 1,
-        "focus": "滑动出售物品列表（换起手点）"
-    },
     "Arbitrage_Sell_Item_ListTraverse": {
         "desc": "出售物品双入口；先从全名OCR候选中选置信度最高者，未命中才试模板。Python向源OCR传名称、向子模板传路径，无对应模板时仅使用OCR。",
         "recognition": "Or",
@@ -3765,40 +3714,6 @@
                 ""
             ]
         ]
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End": {
-        "desc": "列表关注项类已结束",
-        "recognition": "OCR",
-        "roi": [
-            384,
-            96,
-            186,
-            552
-        ],
-        "expected": [
-            "圣石",
-            "聖石",
-            "[装裝][备備]材料"
-        ]
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End_Recipes": {
-        "desc": "纯料理出售的列表结束判定。料理排在食材前，看到料理食材即可结束；由①④入口设置Arbitrage_Sell_ListEnd锚点，⑤仍使用原材料末端。",
-        "recognition": "OCR",
-        "roi": [
-            384,
-            96,
-            186,
-            552
-        ],
-        "expected": [
-            "圣石",
-            "^料理食材$",
-            "聖石",
-            "[装裝][备備]材料"
-        ],
-        "focus": {
-            "Node.Recognition.Succeeded": "已查至料理类别末端，未找到目标料理。"
-        }
     },
     "Arbitrage_Sell_Gold_Snapshot": {
         "desc": "金币检测点A；串行放行，Python每次派发只记录首次基准。勿加max_hit，其计数跨run_task共享。",
@@ -7268,17 +7183,17 @@
         "post_delay": 2000
     },
     "Arbitrage_Sell_Item_ListReset_PostOcr": {
-        "desc": "确认柜台列表回顶并等待稳定；有返回锚点就退回，否则进入Search。末位滑动仅展示Python搜索内部的调用关系，前方Search恒命中，动作失败走其on_error，不会落到滑动；若改Search识别、enabled或max_hit，须重新检查此连线。供Or借用时仅提供识别。",
+        "desc": "确认柜台列表回顶并等待稳定：认首段段头，简体「料理/食材」、繁体「料理/料理食材」（游戏 v2.41 起食物与材料合为一段、按溢价降序）。有返回锚点就退回，否则进入Search。供Or借用时仅提供识别。",
         "recognition": "OCR",
         "roi": [
             377,
             100,
-            100,
+            140,
             43
         ],
         "expected": [
-            "食物$",
-            "料理$"
+            "料理/食材$",
+            "料理/料理食材$"
         ],
         "post_wait_freezes": {
             "time": 500,
@@ -7292,15 +7207,14 @@
         "timeout": 4000,
         "next": [
             "[Anchor]SellList_Return",
-            "Arbitrage_Sell_Item_Search",
-            "[JumpBack]Arbitrage_ItemList_Swip"
+            "Arbitrage_Sell_Item_Search"
         ],
         "on_error": [
             "Arbitrage_Sell_Item_BatchExit"
         ]
     },
     "Arbitrage_Sell_Item_Search": {
-        "desc": "从已回顶的列表查找；同屏先找目标后判末端，滑动失败或疑似命中详情失败不判零。",
+        "desc": "只查回顶后的首屏：列表按溢价率从高到低（Arbitrage_ItemList_Sorting 每日设定），拥有 0 的物品不显示，首屏没有即判 0；首屏有商品名没认准时不判零。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSaleSearch",
@@ -7312,10 +7226,7 @@
         ],
         "on_error": [
             "Arbitrage_Sell_Item_BatchExit"
-        ],
-        "attach": {
-            "max_pages": 16
-        }
+        ]
     },
     "Arbitrage_Sell_Item_BatchExit": {
         "desc": "只关闭残留子窗口并确认出售列表，保留当前卡带和物品位置交回主控。",
@@ -8142,8 +8053,7 @@
             ]
         },
         "anchor": {
-            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry",
-            "Arbitrage_Sell_ListEnd": "Arbitrage_Sell_Item_ListTraverse_End"
+            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
         },
         "post_delay": 0,
         "timeout": 4000,
