@@ -88,7 +88,7 @@ UI_CASES = {
     "Agt_BuyQuantity_Available_Ocr": ["可购买400个", "可購買400個", "可购買400個"],
     "Agt_BuyConfirm_Ocr": ["购买", "購買", "购買"],
     "Arbitrage_Sell_Item_ListReset_Sell_Chg": ["出售", "販售"],
-    "Arbitrage_Sell_Item_ListReset_PostOcr": ["食物", "料理"],
+    "Arbitrage_Sell_Item_ListReset_PostOcr": ["料理/食材", "料理/料理食材"],
     "Rec_<Arbitrage_Merchant_Dialog>_Ocr": ["天赋技能", "天賦技能"],
 }
 COMPOSITES = {

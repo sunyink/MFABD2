@@ -7268,17 +7268,17 @@
         "post_delay": 2000
     },
     "Arbitrage_Sell_Item_ListReset_PostOcr": {
-        "desc": "确认柜台列表回顶并等待稳定；有返回锚点就退回，否则进入Search。末位滑动仅展示Python搜索内部的调用关系，前方Search恒命中，动作失败走其on_error，不会落到滑动；若改Search识别、enabled或max_hit，须重新检查此连线。供Or借用时仅提供识别。",
+        "desc": "确认柜台列表回顶并等待稳定：认首段段头，简体「料理/食材」、繁体「料理/料理食材」（游戏 v2.41 起食物与材料合为一段、按溢价降序）。有返回锚点就退回，否则进入Search。末位滑动仅展示Python搜索内部的调用关系，前方Search恒命中，动作失败走其on_error，不会落到滑动；若改Search识别、enabled或max_hit，须重新检查此连线。供Or借用时仅提供识别。",
         "recognition": "OCR",
         "roi": [
             377,
             100,
-            100,
+            140,
             43
         ],
         "expected": [
-            "食物$",
-            "料理$"
+            "料理/食材$",
+            "料理/料理食材$"
         ],
         "post_wait_freezes": {
             "time": 500,
