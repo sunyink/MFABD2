@@ -480,7 +480,7 @@
         },
         {
             "name": "[特殊]半自动操作",
-            "label": "[单选]半自动操作",
+            "label": "[单选]半自动爬塔&末日书",
             "entry": "SemiAuto_HomePage",
             "controller": [
                 "Adb",
@@ -491,7 +491,7 @@
             "option": [
                 "半自动作业"
             ],
-            "description": "半自动辅助，按需使用。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>常闭，单独开启使用：</b>每个子项需从指定页面启动，请先手动进入对应界面再运行。</span>"
+            "description": "半自动辅助，按需使用。<br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>常闭，单独开启使用：</b>每个子项需从指定页面启动，请先手动进入对应界面再运行。</span><b>末日之书在亲密度加成得到百暴击后不用反复刷。</b>"
         },
         {
             "name": "连续精炼",
