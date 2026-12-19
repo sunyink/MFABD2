@@ -211,10 +211,18 @@
         ]
     },
     "DailySettle_Day_Ck": {
-        "desc": "确认每日结算列表到顶：第 1 行「狩猎场」标题在原位。先把四行次数清零，再去分配。",
+        "desc": "确认每日结算列表已出来：四行狩猎任一标题在画面里、每日结算页签点亮。先把四行次数清零，再去分配。 | 不要求狩猎场排第 1 行：做完的行会挪到列表后面。四行都不在画面里才去 ScrollTop 往回拖。",
         "recognition": "And",
         "all_of": [
-            "Rec_DailySettle_Row1_Ocr",
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "Rec_DailySettle_Row1_Ocr",
+                    "Rec_DailySettle_Row2_Ocr",
+                    "Rec_DailySettle_Row3_Ocr",
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
             "Rec_DailySettle_TabDaily_On_Clr"
         ],
         "pre_delay": 0,
@@ -260,56 +268,57 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 400,
         "post_delay": 800
     },
     "Rec_DailySettle_Row1_Ocr": {
-        "desc": "[识别]第 1 行「狩猎场」的标题。",
+        "desc": "[识别]「狩猎场」那一行的标题，在列表里整列找，不看排第几行（列表会把做不了、做完的行挪到后面，关设定弹窗也会重排）。 | roi 左缘避开行首图标与副标题首字，副标题里的同名字（如「哥布林遗迹·极难」）认不进来。节点名里的行号是旧名，不表示位置。",
         "recognition": "OCR",
         "roi": [
-            195,
+            235,
             80,
-            200,
-            45
+            165,
+            560
         ],
         "expected": [
             "狩[猎獵][场場]"
         ]
     },
     "Rec_DailySettle_Row2_Ocr": {
-        "desc": "[识别]第 2 行「哥布林遗迹」的标题。",
+        "desc": "[识别]「哥布林遗迹」那一行的标题，在列表里整列找，不看排第几行。roi 的取法同 Rec_DailySettle_Row1_Ocr。",
         "recognition": "OCR",
         "roi": [
-            195,
-            178,
-            200,
-            45
+            235,
+            80,
+            165,
+            560
         ],
         "expected": [
             "哥布林[遗遺][迹跡]"
         ]
     },
     "Rec_DailySettle_Row3_Ocr": {
-        "desc": "[识别]第 3 行「史莱姆王国」的标题。",
+        "desc": "[识别]「史莱姆王国」那一行的标题，在列表里整列找，不看排第几行。roi 的取法同 Rec_DailySettle_Row1_Ocr。",
         "recognition": "OCR",
         "roi": [
-            195,
-            274,
-            200,
-            45
+            235,
+            80,
+            165,
+            560
         ],
         "expected": [
             "史[莱萊]姆王[国國]"
         ]
     },
     "Rec_DailySettle_Row4_Ocr": {
-        "desc": "[识别]第 4 行「圣石洞穴」的标题。",
+        "desc": "[识别]「圣石洞穴」那一行的标题，在列表里整列找，不看排第几行。roi 的取法同 Rec_DailySettle_Row1_Ocr。",
         "recognition": "OCR",
         "roi": [
-            195,
-            370,
-            200,
-            45
+            235,
+            80,
+            165,
+            560
         ],
         "expected": [
             "[圣聖]石洞穴"
@@ -400,6 +409,28 @@
             "极难",
             "超困難"
         ]
+    },
+    "Sub_DailySettle_RowMenu_Clr": {
+        "desc": "[识别]该行副标题右端的 ≡（设定按钮）：借标题框在右下方找亮像素，输出 ≡ 自己的外框，供打开设定弹窗时点。调用方须先产出 sub_name 为 Title 的标题框。 | 标题框宽度随字数变，≡ 位置不变，所以只借标题框定窗口、点色核框。行做完变灰后认不到。",
+        "recognition": "ColorMatch",
+        "roi": "Title",
+        "roi_offset": [
+            270,
+            25,
+            -5,
+            15
+        ],
+        "lower": [
+            120,
+            120,
+            120
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "count": 40
     },
     "Sub_DailySettle_GroundsC7_Ocr": {
         "desc": "[检测]狩猎场副标题是第 7 关（按编号认，简繁通用）。调用方须先产出 sub_name 为 Title 的标题框。",
@@ -867,20 +898,22 @@
         ]
     },
     "DailySettle_Grounds_Open": {
-        "desc": "点狩猎场那行的 ≡ 打开设定弹窗。没有免费米饭时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Grounds_Redo 重开一轮。",
+        "desc": "点狩猎场那行的 ≡ 打开设定弹窗（行在哪就点哪，≡ 由 Sub_DailySettle_RowMenu_Clr 借标题框找）。没有免费米饭时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Grounds_Redo 重开一轮。",
         "max_hit": 4,
         "recognition": "And",
         "all_of": [
-            "Rec_DailySettle_Row1_Ocr"
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row1_Ocr"
+                ]
+            },
+            "Sub_DailySettle_RowMenu_Clr"
         ],
+        "box_index": 1,
         "pre_delay": 0,
         "action": "Click",
-        "target": [
-            540,
-            128,
-            24,
-            22
-        ],
         "post_delay": 1500,
         "timeout": 3000,
         "next": [
@@ -977,6 +1010,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
@@ -997,6 +1031,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
@@ -1248,20 +1283,22 @@
         ]
     },
     "DailySettle_Cave_Open": {
-        "desc": "点圣石洞穴那行的 ≡ 打开设定弹窗。没有免费火把时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Cave_Redo 重开一轮。",
+        "desc": "点圣石洞穴那行的 ≡ 打开设定弹窗（行在哪就点哪，≡ 由 Sub_DailySettle_RowMenu_Clr 借标题框找）。没有免费火把时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Cave_Redo 重开一轮。",
         "max_hit": 4,
         "recognition": "And",
         "all_of": [
-            "Rec_DailySettle_Row4_Ocr"
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
+            "Sub_DailySettle_RowMenu_Clr"
         ],
+        "box_index": 1,
         "pre_delay": 0,
         "action": "Click",
-        "target": [
-            540,
-            416,
-            24,
-            22
-        ],
         "post_delay": 1500,
         "timeout": 3000,
         "next": [
@@ -1358,6 +1395,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
@@ -1378,6 +1416,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
