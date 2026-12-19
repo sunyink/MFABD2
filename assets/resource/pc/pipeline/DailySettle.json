@@ -88,34 +88,34 @@
     },
     "Rec_DailySettle_Row1_Ocr": {
         "roi": [
-            160,
+            195,
             68,
-            200,
-            38
+            165,
+            580
         ]
     },
     "Rec_DailySettle_Row2_Ocr": {
         "roi": [
-            160,
-            148,
-            200,
-            38
+            195,
+            68,
+            165,
+            580
         ]
     },
     "Rec_DailySettle_Row3_Ocr": {
         "roi": [
-            160,
-            228,
-            200,
-            38
+            195,
+            68,
+            165,
+            580
         ]
     },
     "Rec_DailySettle_Row4_Ocr": {
         "roi": [
-            160,
-            308,
-            200,
-            38
+            195,
+            68,
+            165,
+            580
         ]
     },
     "Rec_DailySettle_BusinLvLow_Ocr": {
@@ -146,20 +146,13 @@
             "DailySettle/DoubleMark_PC.png"
         ]
     },
-    "DailySettle_Grounds_Open": {
-        "target": [
-            449,
-            108,
+    "Sub_DailySettle_RowMenu_Clr": {
+        "desc": "[PC覆盖] PC 行高与字号不同，≡ 相对标题框的窗口另算。",
+        "roi_offset": [
+            230,
             22,
-            18
-        ]
-    },
-    "DailySettle_Cave_Open": {
-        "target": [
-            449,
-            347,
-            22,
-            18
+            0,
+            10
         ]
     },
     "DailySettle_Challenge_TabSwitch": {
