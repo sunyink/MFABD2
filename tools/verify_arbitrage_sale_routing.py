@@ -53,7 +53,6 @@ class Shop(CustomController):
         self.reset_works = True
         self.sort_moves = False
         self.fail_search = False
-        self.internal_swipes = 0
         self.swipes = 0
         self.tab_changes = []
         self.searched = []
@@ -126,11 +125,6 @@ class RoutingTests(unittest.TestCase):
                         errors.append("search reached without a ready list and normal return route")
                         return False
                     shop.searched.append(argv.node_name)
-                    for _ in range(shop.internal_swipes):
-                        moved = context.run_task(SWIPE)
-                        if moved is None or not moved.status.succeeded:
-                            errors.append("Python-owned swipe did not finish")
-                            return False
                     return not shop.fail_search
                 elif argv.node_name == SWIPE:
                     shop.swipes += 1
@@ -202,8 +196,7 @@ class RoutingTests(unittest.TestCase):
         self.assertTrue(job.wait().succeeded)
         self.assertEqual(self.callback_errors, [])
         self.assertEqual(len(self.shop.routes), len(entries))
-        self.assertEqual(self.shop.swipes, self.shop.internal_swipes * len(self.shop.searched),
-                         "the visual swipe edge must not issue additional swipes")
+        self.assertEqual(self.shop.swipes, 0, "the sale search reads only the first screen and never swipes")
         return self.shop.routes[-1]
 
     def test_same_card_bottom_recovers_once_before_search(self):
@@ -221,20 +214,13 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.shop.tab_changes, [])
         self.assertIn(SEARCH, names)
 
-    def test_failed_search_does_not_fall_through_to_visual_swipe_edge(self):
+    def test_failed_search_exits_without_swiping(self):
         self.initial_top = True
         self.shop.fail_search = True
         names = self.dispatch([("Arbitrage_Sell_HUB", "sell")])
         self.assertIn("Arbitrage_Sell_Item_BatchExit", names)
         self.assertNotIn(SWIPE, names)
         self.assertEqual(self.shop.swipes, 0)
-
-    def test_only_python_owned_swipes_execute(self):
-        self.initial_top = True
-        self.shop.internal_swipes = 1
-        names = self.dispatch([("Arbitrage_Sell_HUB", "sell")])
-        self.assertNotIn(SWIPE, names)
-        self.assertEqual(self.shop.swipes, 1)
 
     def test_sorting_can_require_normal_reset(self):
         self.initial_top = True

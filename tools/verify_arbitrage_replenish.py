@@ -561,43 +561,37 @@ class ShopAnchorLifetimeTests(unittest.TestCase):
 
 
 class SaleBoundaryTests(unittest.TestCase):
-    def search(self, scope, found=False):
+    """①④⑤ 共用首屏判零：出售列表按溢价率从高到低，拥有 0 的物品不显示（12-19）。"""
+
+    def search(self, found=False):
         from unittest.mock import Mock
-        end_node = PIPE[scope]["anchor"]["Arbitrage_Sell_ListEnd"]
         batch = NS(request={"item_name": "test"}, absent=Mock(), fail=Mock())
         calls = []
 
         def recognize(node, image):
             calls.append(node)
-            hit = (node == "Agt_SellList_Ready" or node == sale._LIST and found
-                   or node == "Arbitrage_Sell_Item_ListTraverse_End_Recipes")
-            return NS(hit=hit)
+            return NS(hit=node == "Agt_SellList_Ready" or node == sale._LIST and found, raw_detail={})
 
-        context = NS(get_anchor=lambda name: end_node, run_recognition=recognize,
-                     get_node_object=lambda name: NS(attach={"max_pages": 1}),
+        context = NS(run_recognition=recognize,
                      tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: NS(size=1))))))
         with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
             result = sale.ArbitrageSaleSearch().run(context, NS(node_name="test"))
         return result, batch, calls
 
-    def test_recipe_stops_at_ingredients_in_both_sale_stages(self):
-        for node in ("Arbitrage_PreSell_Entry", "Arbitrage_SellItem"):
-            result, batch, calls = self.search(node)
-            self.assertFalse(result)
-            batch.absent.assert_called_once()
-            batch.fail.assert_not_called()
-
-    def test_material_stage_does_not_mark_zero_at_ingredients(self):
-        result, batch, calls = self.search("Arbitrage_SellMaterials")
+    def test_all_sale_stages_judge_zero_on_the_first_screen(self):
+        for node in ("Arbitrage_PreSell_Entry", "Arbitrage_SellItem", "Arbitrage_SellMaterials"):
+            self.assertNotIn("Arbitrage_Sell_ListEnd", PIPE[node].get("anchor", {}))
+        result, batch, calls = self.search()
         self.assertFalse(result)
-        batch.absent.assert_not_called()
-        batch.fail.assert_called_once()
+        batch.absent.assert_called_once()
+        batch.fail.assert_not_called()
+        self.assertEqual(calls, ["Agt_SellList_Ready", sale._LIST])
 
-    def test_visible_target_wins_over_same_screen_category_boundary(self):
-        result, batch, calls = self.search("Arbitrage_SellItem", found=True)
+    def test_visible_target_is_not_marked_zero(self):
+        result, batch, calls = self.search(found=True)
         self.assertTrue(result)
         batch.absent.assert_not_called()
-        self.assertNotIn("Arbitrage_Sell_Item_ListTraverse_End_Recipes", calls)
+        batch.fail.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -72,8 +72,6 @@ UI_CASES = {
     "Arbitrage_PriceList_Open_Egress": ["价目表", "販售行情表"],
     "Arbitrage_PriceList_Sort_Select": ["溢价率", "溢價率", "加价率", "加價率"],
     "Arbitrage_ItemList_Sorting_Type_Not_Change": ["溢价率", "加價率"],
-    "Arbitrage_Sell_Item_ListTraverse_End": ["圣石", "聖石", "装备材料", "裝備材料", "装備材料"],
-    "Arbitrage_Sell_Item_ListTraverse_End_Recipes": ["圣石", "聖石", "裝備材料", "料理食材"],
     "Rec_<Arbitrage_Sell_Item_SellMenu>_Ocr_01": ["出售", "販售"],
     "Arbitrage_Sell_Item_Selling": ["出售", "販售"],
     "Arbitrage_SellB_Button": ["一键出售", "一鍵販售"],
