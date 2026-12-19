@@ -2,6 +2,7 @@
     "task": [
         {
             "name": "[半自动]无限抽抽乐",
+            "label": "[单选]无限抽抽乐",
             "entry": "InfGacha_Start",
             "controller": [
                 "Adb",

@@ -23,6 +23,8 @@ from maa.tasker import Tasker
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
+sys.path.append(str(ROOT / "scripts"))
+import release_interface  # 套利选项在 assets/tasks/Arbitrage.json，经 import 合并后才读得到
 
 # 在进程内直接调用真实内核；业务类稍后向 Resource 注册，不启动 AgentServer。
 Library.version()
@@ -41,7 +43,7 @@ from utils.persistent_store import PersistentStore
 
 
 PIPE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
-INTERFACE = json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"), strict=False)
+INTERFACE = release_interface.load_source()
 CATALOG = lists.load_purchase_catalog()
 TABLE, TABLE_ERRORS = lists.resolve_purchase_table(PIPE[lists.DATA_NODE]["attach"], CATALOG, {})
 assert not TABLE_ERRORS, TABLE_ERRORS
