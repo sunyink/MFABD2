@@ -128,22 +128,29 @@ DEFAULTS = {
     "freeze_digit": 0.08,
     "freeze_pad": [10, 4],           # 冰晶的身子比尖顶宽：左、右各多挡这么多列（PC 实测 9、2.5；安卓 13、5，写在节点里）
     # 点到只剩「1」冰晶会变小（宽十来个像素、矮到伸不出条槽），上面那套认不到；数字到「0」就是解开了，小冰晶连同「0」还留一会儿。
-    # 所以认到大冰晶时记下它在哪，之后在原地左右 freeze_last 列里接着看：色区带下半截里数字的红边占的列宽落在 freeze_one 里（一竖那么窄）、
-    # 冰色又到 freeze_one_ice，就是「1」、还冻着；红边宽的是「0」（或别的数字），不算。连着 freeze_blink 帧在那儿什么都没认到，就把位置忘掉。
-    # 两端 2026-12 的样本：「1」136 张红边宽 4–7 列（PC 4–5）；「0」与大冰晶上的数字 10–13 列
+    # 所以认到大冰晶时记下它在哪，之后在原地左右 freeze_last 列里接着看（只数颜色，不认字）：色区带下半截里数字的红边占的列宽落在 freeze_one 里
+    # （一竖那么窄）、冰色又到 freeze_one_ice，就是「1」、还冻着；红边宽的是「0」，连着 freeze_zero 帧都是它才算解开、把位置忘掉
+    # （变小的头一帧长什么样没有图，防它像「0」）；一点红边都没有的是认不出——
+    # 冰晶变小时先碎开闪一下（安卓 12-18 实测连着 4 帧、80 毫秒两样都认不到），这时还当它冻着、只占着不点，最多等 freeze_keep 秒。
+    # 原来按帧数记（3 帧认不到就忘），那 4 帧一过位置就丢了，「1」再也没人认，剩下那一下只能等主循环碰巧点上。
+    # freeze_blink 只在没给时刻时（离线单张认图）才用。两端 2026-12 的样本：「1」152 张红边宽 4–7 列（PC 4–5）；「0」与大冰晶上的数字 10–14 列
     "freeze_last": 9,
     "freeze_one": [2, 8],
     "freeze_one_ice": 0.2,
     "freeze_blink": 3,
+    "freeze_keep": 0.5,
+    "freeze_zero": 2,
     # 冰冻：解冻。冰晶上的数字是还要点几下，点够了当场解冻、游标从原地接着走；冻着的时候点不出判定字（两端 13 击没有一次 MISS）。
-    # 认到冰晶就接管，一共要点 freeze_taps 下（写 0 是不接管，照旧由主循环按模型走）。冰晶还大（数字 3 或 2，至少还差两下）：隔 freeze_gap 秒一下连点，
-    # 点到只差最后一下为止；只剩「1」的小冰晶：离上一下满 freeze_settle 秒再点最后一下——上一下的结果要过一百多毫秒才显示出来，
-    # 不等的话，冻上之前已经出手的那一击也算了一下时，会多点出去一下、落在已经解开的游标上（点空扣 1 秒）。
+    # 认到冰晶就接管，一共要点 freeze_taps 下（写 0 是不接管，照旧由主循环按模型走）。每点一下都回原位看冰晶成了什么样再定下一下：
+    # 冰晶还大（数字 3 或 2，至少还差两下）：隔 freeze_gap 秒一下，点到只差最后一下为止；只剩「1」的小冰晶：离上一下满 freeze_settle 秒再点最后一下。
+    # 两个间隔都不能短：游戏认了一下之后一小段时间里再点不算（安卓 12-18 两次冰冻：隔 0.10、0.12 秒的第二下都没算，隔 0.19 秒的算了），
+    # 所以 freeze_gap 取 0.2（原来 0.1）；上一下的结果还要过 0.12–0.19 秒才显示出来，不等的话会照着过时的「1」多点一下、
+    # 落在已经解开的游标上（点空扣 1 秒），所以 freeze_settle 取 0.25。
     # 点够了冰晶还在，每隔 freeze_wait 秒补一下，补到一共 freeze_max 下；再不解就每隔 freeze_retry 秒点一下（None 是点满就不再点）。
     # 冻着的时候多点扣不扣时间没量过，所以不一口气点到底
     "freeze_taps": 3,
-    "freeze_gap": 0.1,
-    "freeze_settle": 0.2,
+    "freeze_gap": 0.2,
+    "freeze_settle": 0.25,
     "freeze_wait": 0.35,
     "freeze_max": 6,
     "freeze_retry": 1.5,
@@ -316,6 +323,7 @@ class Look:
         self._hsv = _hsv(self.band) if self.ok else None
         self._mask = {}
         self._over = {}
+        self.at = None                                   # 这一帧的时刻（主循环给；离线单张认图时没有）
         self.badge = None                                # 字区里技能警示牌占的列区间（read_text 认到时填）
         self.locked = False                              # 这一帧锁定在不在场（锁定单元填，别的单元看）
         self.shells = []                                 # 这一帧认到的贝壳（牙口单元顺手认的，贝壳单元取）
@@ -694,8 +702,10 @@ class Freeze(Unit):
     wait_for = False                     # 这一帧有没有要等的单元在场（freeze_after）
     other = None                         # 上一帧冰晶之外读到的那根「游标」在哪（没读到是 None）
     spot = None                          # 这一次冰冻的冰晶正中在哪（认到大冰晶时记下，整屏 x）：点到只剩「1」冰晶变小，靠它在原地接着认
+    spot_at = None                       # 最近一次在那儿认到冰晶（大的或小的）是几时
+    zeros = 0                            # 连着几帧在那儿看到的是一圈宽的「0」
     blink = 0                            # 连着几帧在那儿什么都没认到
-    small = False                        # 这一帧认到的是只剩「1」的小冰晶
+    small = False                        # 这一帧认到的：False 大冰晶／True 只剩「1」的小冰晶／None 认不出（碎开的那几帧），先占着不点
     ended = False                        # 这一次冰冻里，小冰晶上已经点过最后一下了
 
     def sense(self, look):
@@ -720,40 +730,46 @@ class Freeze(Unit):
             look.claimed[lo:hi] = True
             found.append((look.x0 + lo, look.x0 + hi))
         if found:
-            self.spot, self.blink, self.small = (found[0][0] + found[0][1]) / 2.0, 0, False
+            self.spot, self.spot_at, self.blink, self.zeros, self.small = (found[0][0] + found[0][1]) / 2.0, look.at, 0, 0, False
             return found
-        if self.spot is not None:
-            last = self.last_one(look, ice)
-            if last:
-                self.blink, self.small = 0, True
-                return [last]
+        if self.spot is None:
+            return None
+        seen, a, b = self.at_spot(look, ice)
+        self.zeros = self.zeros + 1 if seen == "zero" else 0
+        if seen == "one":
+            self.spot_at, self.blink, self.small = look.at, 0, True
+        else:                                # 认不出（变小时碎开的那几帧），或头一眼像「0」：位置先留着，还当它冻着，只占着不点
             self.blink += 1
-            if self.blink > cfg["freeze_blink"]:
+            timed = look.at is not None and self.spot_at is not None
+            late = look.at - self.spot_at > cfg["freeze_keep"] if timed else self.blink > cfg["freeze_blink"]
+            if late or self.zeros >= cfg["freeze_zero"]:     # 等久了也没再认到，或连着几帧都是一圈宽的「0」：解开了
                 self.spot = None
-        return None
+                return None
+            self.small = None
+        look.hidden[a:b] = True
+        look.claimed[a:b] = True
+        return [(look.x0 + a, look.x0 + b)]
 
-    def last_one(self, look, ice):
-        """记着的位置上是不是只剩「1」的小冰晶：是就把那一截登记成挡住的、返回它（整屏 x）；数字宽（「0」，已经解开）或什么都没有，返回 None。"""
+    def at_spot(self, look, ice):
+        """记着的位置上现在是什么，只数颜色：one 只剩「1」的小冰晶（下半截里红边窄窄一竖，又有冰色）／zero 数字宽，像「0」／
+        None 一点红边都没有，认不出。连同那一截在色区带里的列区间一起返回。"""
         cfg = look.cfg
         mid, r = int(round(self.spot)) - look.x0, cfg["freeze_last"]
         a, b = max(0, mid - r), min(look.w, mid + r + 1)
         if b <= a:
-            return None
+            return "zero", a, b
         low = int(look.rows * 0.45)      # 数字「1」上头带一撇，只看下半截那一竖
         red = _inside(tuple(c[low:, a:b] for c in look._hsv), cfg["colors"]["ice_digit"]).sum(axis=0) >= 2
         cols = np.flatnonzero(red)
+        if not len(cols):
+            return None, a, b
         narrow, wide = cfg["freeze_one"]
-        if not len(cols) or not narrow <= int(cols[-1] - cols[0]) + 1 <= wide:
-            return None
-        if float(ice[a:b].sum()) / float(look.rows * (b - a)) < cfg["freeze_one_ice"]:
-            return None
-        look.hidden[a:b] = True
-        look.claimed[a:b] = True
-        return look.x0 + a, look.x0 + b
+        icy = float(ice[a:b].sum()) / float(look.rows * (b - a)) >= cfg["freeze_one_ice"]
+        return ("one" if narrow <= int(cols[-1] - cols[0]) + 1 <= wide and icy else "zero"), a, b
 
     def reset(self):
         self.taps, self.last, self.seen, self.wait_for, self.other = 0, None, None, False, None
-        self.spot, self.blink, self.small, self.ended = None, 0, False, False
+        self.spot, self.spot_at, self.blink, self.zeros, self.small, self.ended = None, None, 0, 0, False, False
 
     def fix(self, state, view):
         # 冰晶还认得到，别处却有一根在走的游标：已经解开了，这一帧不算冰冻，交还给主循环（点够之后就看这个：游标动了、有速度，还是冰晶还在）
@@ -776,6 +792,9 @@ class Freeze(Unit):
             self.taps, self.last, self.ended = 0, None, False
             return {"n": 0, "pin": True}
         note = {"n": self.taps, "pin": True, **({"one": True} if self.small else {})}
+        if self.small is None:           # 碎开的那几帧：认不出成了什么样，等认出来再定点不点
+            note["gap"] = True
+            return note
         if self.wait_for:
             note["hold"] = True
             return note
@@ -783,7 +802,7 @@ class Freeze(Unit):
             gap = cfg["freeze_retry"]
         elif self.small:                 # 只差最后一下：等上一下见了分晓再点；点过了还在，隔一阵补
             gap = cfg["freeze_wait"] if self.ended else cfg["freeze_settle"]
-        else:                            # 冰晶还大，至少还差两下：连点到只差最后一下
+        else:                            # 冰晶还大，至少还差两下：隔开点，点到只差最后一下
             gap = cfg["freeze_gap"] if self.taps < cfg["freeze_taps"] - 1 else cfg["freeze_wait"]
         if gap is None or (self.last is not None and now - self.last < gap):
             return note
@@ -797,10 +816,11 @@ class Freeze(Unit):
 UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado)
 
 
-def read_frame(frame, cfg, units=(), hold=None, need_ring=False):
+def read_frame(frame, cfg, units=(), hold=None, need_ring=False, at=None):
     """认一帧：圆圈、判定字、色区带，再让各技能单元认自己的东西。hold 见 read_text。
     need_ring：圆圈不在就不让技能单元认——判定条还没出来时，水面的浪花会被认成贝壳（12-10 白天烟波湖每条鱼开头都有）。"""
     look = Look(frame, cfg)
+    look.at = at                                         # 这一帧的时刻：要跨帧记事的单元（冰冻）按它算过了多久
     view = View()
     view.ring_share = ring_share(frame, cfg)
     view.ring = view.ring_share >= cfg["ring_share"]
@@ -1782,7 +1802,7 @@ class Operator:
             t = t_req + cfg["frame_at"] * (got - t_req)      # 这一帧画面的时刻；下面的模型都建在它上面
             grab_cost = self.delay.grab
             hold = self.badge_seen[0] if self.badge_seen and t - self.badge_seen[1] <= cfg["badge_hold"] else None
-            view = read_frame(img, cfg, self.units, hold, need_ring=not ring_seen)
+            view = read_frame(img, cfg, self.units, hold, need_ring=not ring_seen, at=t)
             if view.badge:
                 self.badge_seen = (view.badge, t)
             stats["frames"] += 1
