@@ -290,7 +290,7 @@
                 "日常-强制只跑指定子项",
                 "亲密度谈心"
             ],
-            "description": "依次执行：<code>公会每日签到</code>、<code>亲密度谈心</code>。<br>餐馆营业额与常客圣石、广场女神像祈祷已并入<b>每日结算</b>任务，餐馆升级也挂在它后面；小屋访问、进餐馆领装饰币暂不执行。"
+            "description": "依次执行：<code>公会每日签到</code>、<code>付费商店免费钻石</code>、<code>亲密度谈心</code>。<br>付费商店只领标着<b>免费</b>的钻石礼包（每日／每周／每月，有几份领几份），发到游戏邮箱，由<b>领取邮件</b>任务收取。<br>餐馆营业额与常客圣石、广场女神像祈祷已并入<b>每日结算</b>任务，餐馆升级也挂在它后面；小屋访问、进餐馆领装饰币暂不执行。"
         },
         {
             "name": "[领取]任务页(每日/每周)",
@@ -593,6 +593,9 @@
                         "Daily_Union_Hub": {
                             "enabled": false
                         },
+                        "Daily_PayShop_Hub": {
+                            "enabled": false
+                        },
                         "Daily_Intimacy_HUB": {
                             "enabled": false
                         }
@@ -613,6 +616,17 @@
                             "enabled": true
                         },
                         "Daily_Union_Switch": {
+                            "recognition": "DirectHit"
+                        }
+                    }
+                },
+                {
+                    "name": "付费商店免费钻石",
+                    "pipeline_override": {
+                        "Daily_PayShop_Hub": {
+                            "enabled": true
+                        },
+                        "Daily_PayShop_Switch": {
                             "recognition": "DirectHit"
                         }
                     }

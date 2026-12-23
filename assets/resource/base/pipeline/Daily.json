@@ -6,6 +6,7 @@
             "[JumpBack]Ledger_Begin_Daily",
             "[JumpBack]Daily_HomePage_Hub",
             "[JumpBack]Daily_Union_Hub",
+            "[JumpBack]Daily_PayShop_Hub",
             "[JumpBack]Daily_Intimacy_HUB",
             "Global_Hub_End"
         ]
@@ -186,6 +187,327 @@
             "Global_ToHomePage"
         ],
         "focus": "GOM.公会签到完成,已记录"
+    },
+    "Daily_PayShop_Hub": {
+        "desc": "付费商店免费钻石礼包jb1入口。enabled是interface的抓手,判据在Daily_PayShop_Switch。timeout必写——next只剩这一项,闸不命中时不写就会空转到默认20秒才退栈",
+        "enabled": true,
+        "max_hit": 1,
+        "timeout": 1,
+        "next": [
+            "Daily_PayShop_Switch"
+        ]
+    },
+    "Daily_PayShop_Switch": {
+        "desc": "付费商店免费礼包存档闸:本游戏日已领过则不命中,上级next就此耗尽,退栈换下一个子模块 | 每日、每周、每月三种礼包只记这一个日标:每天进来把还显示「免费」的都领掉,周、月不另建存档(用户 12-23)",
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "card_name": "Daily_PayShop",
+            "cycle_type": "g_daily"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Daily_PayShop_Goin",
+            "[JumpBack]Global_ToHomePage"
+        ]
+    },
+    "Daily_PayShop_Goin": {
+        "desc": "主页底栏点「付费商店」(先停在左侧第一类「特别礼包」)。还停在主页就再点。左边紧挨着「商店」,正则写死整串",
+        "max_hit": 5,
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            "Rec_HomePage_GA_Clr",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    838,
+                    656,
+                    82,
+                    34
+                ],
+                "expected": [
+                    "^付[费費]商店$"
+                ]
+            }
+        ],
+        "box_index": 2,
+        "action": "Click",
+        "post_delay": 2500,
+        "timeout": 15000,
+        "next": [
+            "Daily_PayShop_InShop",
+            "Daily_PayShop_ToNormal",
+            "Daily_PayShop_ToPack",
+            "Daily_PayShop_Goin",
+            "[JumpBack]Global_WaitingForLoading"
+        ],
+        "focus": "GOM.付费商店免费礼包组件"
+    },
+    "Daily_PayShop_ToPack": {
+        "desc": "在付费商店的别的大类(标题是特别礼包、月度礼包这类带前缀的):点左侧第二个图标切到「礼包」 | 图标半透明、底图会变,不用模板:标题把关,位置固定。切没切过去看小类「常规礼包」出没出现(只有「礼包」这一类有),不看图标。左侧有几类随账号和活动变(12-23 有的号第三项多一个会员主页),点了 3 次还不对就退栈、不打标",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            216,
+            18,
+            130,
+            46
+        ],
+        "expected": [
+            "^.{2,4}[礼禮]包$"
+        ],
+        "action": "Click",
+        "target": [
+            126,
+            184,
+            28,
+            30
+        ],
+        "post_delay": 1000,
+        "timeout": 8000,
+        "next": [
+            "Daily_PayShop_InShop",
+            "Daily_PayShop_ToNormal",
+            "Daily_PayShop_ToPack"
+        ]
+    },
+    "Daily_PayShop_ToNormal": {
+        "desc": "已在「礼包」大类:点小类「常规礼包」(进来默认停在「限时礼包」) | 繁体客户端叫「常態禮包」,不是「常規」。亮不亮(选没选中)由 Daily_PayShop_InShop 另核",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            185,
+            70,
+            130,
+            110
+        ],
+        "expected": [
+            "^常规礼包$",
+            "^常態禮包$"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 8000,
+        "next": [
+            "Daily_PayShop_InShop",
+            "Daily_PayShop_ToNormal"
+        ]
+    },
+    "Daily_PayShop_InShop": {
+        "desc": "小类「常规礼包」是亮的(已选中,且没有弹窗压着):等商品区静止后开始领 | 白字色核 12-23 实测:选中 281 点(PC 272),没选中、弹窗压暗时都是 0",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "Or",
+                "any_of": [
+                    "Daily_PayShop_ToNormal"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ],
+        "pre_delay": 0,
+        "post_wait_freezes": {
+            "time": 400,
+            "target": [
+                363,
+                75,
+                864,
+                580
+            ],
+            "timeout": 3000
+        },
+        "post_delay": 0,
+        "timeout": 8000,
+        "next": [
+            "Daily_PayShop_Claim",
+            "Daily_PayShop_GiveUp",
+            "Daily_PayShop_End"
+        ]
+    },
+    "Daily_PayShop_Claim": {
+        "desc": "点一份还能领的「免费」 | 这页其余按钮都是真钱或钻石,只认整串「免费」。领过的卡沉到列表最底下、变灰,按钮仍写着「免费」,所以要核白字(12-23 实测:能领 169 点、PC 133,领过的和隔着弹窗读到的都是 0)。能领的总排在领过的前面,先认第一行再认第二行、每行取最左。只读屏内这两行价格按钮的窄条,不读整个商品区:整区三十多段字,没有显卡推理的机器读一次要 5–7 秒。点了没弹窗就再点",
+        "max_hit": 8,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "Or",
+                "any_of": [
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            363,
+                            318,
+                            864,
+                            44
+                        ],
+                        "expected": [
+                            "^免[费費]$"
+                        ]
+                    },
+                    {
+                        "recognition": "OCR",
+                        "roi": [
+                            363,
+                            616,
+                            864,
+                            42
+                        ],
+                        "expected": [
+                            "^免[费費]$"
+                        ]
+                    }
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ],
+        "action": "Click",
+        "post_delay": 800,
+        "timeout": 8000,
+        "next": [
+            "Daily_PayShop_Confirm",
+            "Daily_PayShop_Claim"
+        ]
+    },
+    "Daily_PayShop_Confirm": {
+        "desc": "「确定购买」弹窗:商品名是「免费钻石礼包」才点「购买」 | 名字对不上就不点,等超时退栈,由下一个模块的回主页收拾。点了弹窗还在就再点",
+        "max_hit": 8,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    540,
+                    318,
+                    200,
+                    36
+                ],
+                "expected": [
+                    "免[费費][钻鑽]石[礼禮]包"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    664,
+                    472,
+                    120,
+                    40
+                ],
+                "expected": [
+                    "^[购購][买買]$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1000,
+        "timeout": 15000,
+        "next": [
+            "Daily_PayShop_Bought",
+            "Daily_PayShop_Confirm"
+        ]
+    },
+    "Daily_PayShop_Bought": {
+        "desc": "「购买完成,请查看邮箱」弹窗:点「确认」关掉,回列表接着领下一份 | 左边的「前往邮箱」不点,邮件由领取邮件任务统一收。关掉后等商品区静止,免得在变亮的半路上判成没有免费的了",
+        "max_hit": 8,
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    535,
+                    322,
+                    200,
+                    36
+                ],
+                "expected": [
+                    "[购購][买買]完成"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    660,
+                    382,
+                    92,
+                    40
+                ],
+                "expected": [
+                    "^[确確][认認]$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_wait_freezes": {
+            "time": 400,
+            "target": [
+                363,
+                75,
+                864,
+                580
+            ],
+            "timeout": 3000
+        },
+        "post_delay": 300,
+        "timeout": 8000,
+        "next": [
+            "Daily_PayShop_Bought",
+            "Daily_PayShop_Claim",
+            "Daily_PayShop_GiveUp",
+            "Daily_PayShop_End"
+        ],
+        "focus": "GOM.领到一份免费钻石礼包,已发往邮箱"
+    },
+    "Daily_PayShop_GiveUp": {
+        "desc": "还有能领的「免费」,但 Daily_PayShop_Claim 的次数已用完(点了一直没反应):不打标就回主页,下次运行再领 | 必须排在 Claim 后面、End 前面,否则会把没领完的记成领完",
+        "recognition": "Or",
+        "any_of": [
+            "Daily_PayShop_Claim"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Global_ToHomePage_Enter",
+            "Global_ToHomePage"
+        ],
+        "focus": "GOM.[WRN]付费商店还有免费礼包没领成,今天不记完成,下次运行再试"
+    },
+    "Daily_PayShop_End": {
+        "desc": "付费商店的正常出口:常规礼包页亮着、商品已经显示出来(第一行读得到「购买」价格按钮),而前面的 Claim 没找到能领的「免费」,才算领完,打日标再走公共复位",
+        "recognition": "And",
+        "all_of": [
+            "Daily_PayShop_InShop",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    363,
+                    318,
+                    864,
+                    44
+                ],
+                "expected": [
+                    "^[购購][买買]"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "Daily_PayShop",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_ToHomePage_Enter",
+            "Global_ToHomePage"
+        ],
+        "focus": "GOM.付费商店免费礼包已领完,已记录"
     },
     "Daily_Busin_Hub": {
         "desc": "餐馆日结jb1入口。enabled是interface的抓手,判据在Daily_Busin_Switch。timeout必写——next只剩这一项,闸不命中时不写就会空转到默认20秒才退栈。【2026-12-03 默认关】主页「经营管理」按钮换成了「每日结算」，本链从主页进餐馆的入口不存在，跑也只会空等超时；营业额与常客圣石改由「每日结算」任务的一键进行领取。装饰币、自动升级要进餐馆，新入口待实机确认后再接。",
