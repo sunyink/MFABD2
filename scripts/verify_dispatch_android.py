@@ -1,6 +1,7 @@
 """Offline checks for dispatching the Android release build and waiting for its run."""
 
 import contextlib
+from http.client import IncompleteRead
 import io
 import json
 import os
@@ -85,6 +86,14 @@ class DispatchChecks(unittest.TestCase):
                     dispatch(api, TAG, TAG, SHA, "release")
                 self.assertEqual(len(api.posts), 1)
 
+    def test_dispatch_cut_off_midway_fails_without_a_second_build(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.side_effect = IncompleteRead(b"{", 40)
+        with mock.patch.object(release_guard, "urlopen", return_value=response) as urlopen:
+            with self.assertRaisesRegex(ReleaseError, "IncompleteRead"):
+                dispatch(GitHub("example/test", "token"), TAG, TAG, SHA, "release")
+        self.assertEqual(urlopen.call_count, 1)
+
     def test_only_the_ci_channel_uses_the_ci_identity(self):
         self.assertEqual(identity_for("ci"), "ci")
         for version_type in ("release", "beta", "alpha", ""):
@@ -104,12 +113,22 @@ class WaitChecks(unittest.TestCase):
 
     def test_any_failed_read_is_retried_and_the_count_resets(self):
         failures = [not_found(f"actions/runs/{RUN_ID}"), ReleaseError("HTTP 502"), URLError("reset"),
-                    TimeoutError("read timed out"), ValueError("truncated JSON"), {"id": RUN_ID}, []]
+                    TimeoutError("read timed out"), ValueError("invalid JSON"), {"id": RUN_ID}, []]
         failures = (failures * MAX_MISSES)[:MAX_MISSES - 1]
         api = FakeGitHub(failures + [run("in_progress")] + failures + [run("completed", "failure")])
         conclusion, _ = quietly(wait, api, RUN_ID)
         self.assertEqual(conclusion, "failure")
         self.assertEqual(api.read_count, 2 * MAX_MISSES)
+
+    def test_a_response_cut_off_midway_is_retried(self):
+        # Goes through the real GitHub.request: that is where the exception gets its type.
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.side_effect = [
+            IncompleteRead(b'{"id"', 40), json.dumps(run("completed", "success")).encode()]
+        with mock.patch.object(release_guard, "urlopen", return_value=response) as urlopen:
+            conclusion, _ = quietly(wait, GitHub("example/test", "token"), RUN_ID)
+        self.assertEqual(conclusion, "success")
+        self.assertEqual(urlopen.call_count, 2)
 
     def test_a_run_that_never_becomes_readable_fails_after_the_limit(self):
         api = FakeGitHub([not_found(f"actions/runs/{RUN_ID}")] * (MAX_MISSES + 5))
@@ -165,8 +184,13 @@ class WorkflowChecks(unittest.TestCase):
         self.assertIn("uses: actions/checkout@", android)
         self.assertRegex(android, r"id: build\n(?:\s+#[^\n]*\n)*\s+timeout-minutes: \d+")
         self.assertIn("run: python3 scripts/dispatch_android.py", android)
-        for name in ("GH_TOKEN", "RELEASE_TAG", "SOURCE_REF", "SOURCE_SHA", "VERSION_TYPE"):
-            self.assertRegex(android, rf"\n\s+{name}: \$\{{\{{")
+        # Exact sources: a wrong VERSION_TYPE would ship the wrong package identity and signature.
+        for name, source in (("GH_TOKEN", "secrets.GITHUB_TOKEN"),
+                             ("RELEASE_TAG", "needs.meta.outputs.tag"),
+                             ("SOURCE_REF", "github.ref_name"),
+                             ("SOURCE_SHA", "github.sha"),
+                             ("VERSION_TYPE", "needs.meta.outputs.version_type")):
+            self.assertRegex(android, rf"\n\s+{name}: \$\{{\{{ {re.escape(source)} \}}\}}\n")
         self.assertIn("run_id: ${{ steps.build.outputs.run_id }}", android)
         self.assertIn("identity: ${{ steps.build.outputs.identity }}", android)
 

@@ -20,8 +20,8 @@ from release_guard import GitHub, ReleaseError
 POLL_INTERVAL = 10
 # Consecutive failed reads (about two minutes) before the run counts as unreachable.
 MAX_MISSES = 12
-# Anything GitHub.request can raise for one read: HTTP errors arrive as ReleaseError,
-# network errors and timeouts as OSError, a truncated body as ValueError.
+# Anything GitHub.request can raise for one read: HTTP errors and responses cut off midway
+# arrive as ReleaseError, network errors and timeouts as OSError, invalid JSON as ValueError.
 READ_ERRORS = (ReleaseError, OSError, ValueError)
 
 
