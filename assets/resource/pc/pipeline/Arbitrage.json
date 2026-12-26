@@ -1,11 +1,11 @@
 {
     "Arbitrage_Card5#_Goin": {
-        "desc": "点击PVE本子5=珍藏集剧情PACK5卡(TemplateMatch门卫)。|[PC覆盖·2026-07-13二修] 一修DirectHit踩坑:本节点在HomePageOldCardMenu_Goin的next里兼任门卫(模板命中=菜单已开)与点击者,DirectHit拆门后在主页直接'成功'乱点空白、永不走BackToPve_Anc开菜单(23:19实录)。二修恢复门卫:从MFA帧裁PACK5卡面pve5_PC.png(100x80,自匹1.000/集内次高0.389/负样本≤0.365),追加template;roi罩PACK5位[830,280,190,170];阈0.95→0.7(base安卓书模板0.48不achievable,PC卡面模板0.7充分区分);点击=命中框+base offset落卡身。|[07-16实录] 上游a02a7be为图钉模板把base偏移调至(-45,30),PC卡面模板继承后偏移框左伸出卡缘45px,随机取点落卡外(实测点(839,386)<卡左缘871)→插卡点空/误插邻卡→流程漂进未适配传送阵分支死循环。pc显式偏移[20,15,-40,-30]=收缩到卡面内区,与base图钉语义解耦。",
+        "desc": "点击PVE本子5=珍藏集剧情PACK5卡(TemplateMatch门卫)。|[PC覆盖·2026-07-13二修] 一修DirectHit踩坑:本节点在HomePageOldCardMenu_Goin的next里兼任门卫(模板命中=菜单已开)与点击者,DirectHit拆门后在主页直接'成功'乱点空白、永不走BackToPve_Anc开菜单(23:19实录)。二修恢复门卫:从MFA帧裁PACK5卡面pve5_PC.png(100x80,自匹1.000/集内次高0.389/负样本≤0.365),追加template;roi罩PACK5位[830,280,190,170];阈0.95→0.7(base安卓书模板0.48不achievable,PC卡面模板0.7充分区分);点击=命中框+base offset落卡身。|[07-16实录] 上游a02a7be为图钉模板把base偏移调至(-45,30),PC卡面模板继承后偏移框左伸出卡缘45px,随机取点落卡外(实测点(839,386)<卡左缘871)→插卡点空/误插邻卡→流程漂进未适配传送阵分支死循环。pc显式偏移[20,15,-40,-30]=收缩到卡面内区,与base图钉语义解耦。|[12-05] roi 纵向放宽成 [830,76,190,374]：传统卡带的故事行不必在页顶（标题 y 在 73–277 之间都算露出来），同 base。",
         "roi": [
             830,
-            280,
+            76,
             190,
-            170
+            374
         ],
         "template": [
             "pve5_PC.png"
@@ -907,7 +907,7 @@
         ]
     },
     "Arbitrage_Sell_PackShopSwich_Locked": {
-        "desc": "PC 未解锁卡带识别。LockIcon 使用 base 的 17×24 锁图按 PC 商店控件约 5/6 比例缩成 14×20 的 PackLocked_PC.png，锁区随选卡命中框推算为 [-43,-21,0,42]；顶部提示区按相同比例估计高度并居中留宽。简体词保留实测值，另补繁体提示词。模板和 ROI 为推算适配，2026-11-01 在 PC 繁体客户端实机核对通过（#569 评论）：锁图得分 0.976–0.982，锁区只含本行；繁体提示 OCR 得分 0.997，落在提示区内。PC 简体提示未实机核对；阈值沿用 0.8。any_of 整段覆盖，保留锁图、提示两路，流程与出口继承 base。",
+        "desc": "PC 未解锁卡带识别。LockIcon 使用 base 的 17×24 锁图按 PC 商店控件约 5/6 比例缩成 14×20 的 PackLocked_PC.png，锁区随选卡命中框推算为 [-43,-21,0,42]；顶部提示区按相同比例估计高度并居中留宽。简体词保留实测值，另补繁体提示词。模板和 ROI 为推算适配，2026-11-01 在 PC 繁体客户端实机核对通过（#569 评论）：锁图得分 0.976–0.982，锁区只含本行；繁体提示 OCR 得分 0.997，落在提示区内。PC 简体提示未实机核对；阈值沿用 0.8。提示词与 base 相同，前后半句各一条（ADB 长卡名的提示会被 OCR 拆成两个框，见 base）。any_of 整段覆盖，保留锁图、提示两路，流程与出口继承 base。",
         "any_of": [
             {
                 "sub_name": "LockIcon",
@@ -934,8 +934,10 @@
                     80
                 ],
                 "expected": [
-                    "游戏卡尚未解锁.*无法使用商店功能",
-                    "遊戲卡帶為鎖定狀態.*無法使用商店"
+                    "游戏卡尚未解锁",
+                    "无法使用商店功能",
+                    "遊戲卡帶為鎖定狀態",
+                    "無法使用商店"
                 ]
             }
         ]
@@ -1027,50 +1029,6 @@
             "threshold": 3.0
         }
     },
-    "Agt_SellList_Swip_Shifted": {
-        "desc": "PC 版换点重试：起手点比本包 Arbitrage_ItemList_Swip 上移 44 像素，其余照抄。PC 上那条拖不动的空隙没实测过，坐标按 base 的做法推出来，未实机。",
-        "custom_action_param": {
-            "detect_roi": [
-                329,
-                123,
-                56,
-                202
-            ],
-            "loop_exhausted": "error",
-            "loop_limit": 3,
-            "on_changed": "next",
-            "on_unchanged": "loop",
-            "proxy_node": "Agt_Proxy_Blank",
-            "proxy_override": {
-                "action": "Swipe",
-                "begin": [
-                    569,
-                    562,
-                    1,
-                    1
-                ],
-                "duration": 800,
-                "end": [
-                    569,
-                    61,
-                    1,
-                    1
-                ],
-                "end_hold": 800,
-                "post_wait_freezes": {
-                    "target": [
-                        344,
-                        142,
-                        26,
-                        97
-                    ],
-                    "time": 500
-                }
-            },
-            "settle_delay": 500,
-            "threshold": 3.0
-        }
-    },
     "Agt_<Sell_Item>_Ocr": {
         "roi": [
             392,
@@ -1107,22 +1065,6 @@
                 24
             ]
         }
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End": {
-        "roi": [
-            321,
-            84,
-            187,
-            553
-        ]
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End_Recipes": {
-        "roi": [
-            321,
-            84,
-            187,
-            553
-        ]
     },
     "Rec_<Arbitrage_Sell_Item_SellMenu>_Ocr_02": {
         "roi": [
@@ -2389,7 +2331,7 @@
         "roi": [
             322,
             79,
-            101,
+            140,
             44
         ],
         "post_wait_freezes": {

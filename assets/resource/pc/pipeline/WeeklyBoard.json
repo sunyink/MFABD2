@@ -3,7 +3,7 @@
         "desc": "[PC覆盖] 模板、roi、阈值抄 pc 包的 Collect_Pack_Character_4 与 Rec_Collect_PackFrames_Tpl。",
         "roi": [
             0,
-            600,
+            573,
             1240,
             90
         ],
@@ -18,11 +18,11 @@
         "desc": "[PC覆盖] 滑动参数抄 pc 包的 Collect_PackScroll_Restore。",
         "begin": [
             1252,
-            662
+            635
         ],
         "end": [
             55,
-            662
+            635
         ]
     },
     "WeeklyBoard_RepGood": {

@@ -818,6 +818,7 @@
         "focus": "Set.当前在卢戈村,Mod处理"
     },
     "Setup_Patch_Reset": {
+        "desc": "还原 Setup_ResetLoc_JumpBackUse 借采集导航链时改过的节点 | 名单要与它的 patches 逐个对齐：采集开头技能摆放初检不过时走这条复位链，漏还原的节点会带着复位用的样子跑完整个采集任务（#629：点白阵／点紫阵漏了，next 只剩自己，之后每次传送完接不上技能入口，守护节点重开地图来回点到超时）。不用 \"*\"：会把本任务此前其他模块打的补丁一并还原。",
         "max_hit": 1,
         "action": "Custom",
         "custom_action": "RestorePipeline",
@@ -826,7 +827,9 @@
                 "Global_BackToPve_TouchPVE2#Pack",
                 "Collect_OperationsMain_ToAreaMap",
                 "Collect_TargetMap1-2",
-                "Collect_ClickBackOnSecureMap"
+                "Collect_ClickBackOnSecureMap",
+                "Collect_ClickTelepor_TargetClass_White",
+                "Collect_ClickTelepor_TargetClass_Purple"
             ]
         },
         "focus": "Set.复位类Anchor调用的节点"

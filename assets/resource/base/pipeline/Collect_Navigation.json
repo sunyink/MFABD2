@@ -3,7 +3,7 @@
         "desc": "《卡带内导航模块》>>●开始>>【主流程】从进入箱庭开始，Collect_TargetMap系列主流程，每一个地图节点都包含大量子流程。通过下方地图名称通用前缀控制系列进度与退出（另一种思路是录入全部小地图名称）（另：起始包含一个图标点击托举异物Collect_FindPickupCat 不完善）。注意主流程子节点顺序。●>>找传送门>>【子流程1】初始节点_OperationsMain_Sandplay特殊卡带恢复。 | 【子流程2 FTC】找不到传送门。初始节点的error为进入强制传送门恢复模块。●>>进入传送地图后>>【子流程3】区域图强制进入白名单。Collect_TargetMap_Special_ClickTpCircleIco可复用的、无视地图前缀强制进入传送门（【重要】必须置于后面黑名单出口前。TargetMap系列主流程也要加上地图名）。 | 【子流程4】区域图越过黑名单，Collect_ClickTelepor_ButNotActive温和正则地图提示无传送阵、Collect_TeleporNotFind激进越过inverse判定故日常不应该触发（考虑删掉）。●>>命中出口>>● Collect_ClickTeleporCircleIco进入【技能模组】，技能模组结束会复位到下一站区域地图 ●>>非命中出口>>●【子流程5】拥有一套退出正则：Collect_QuickCart_TargetMapEnd温和识别关键词、Collect_Architecture_Underlying_Logic_Protection激进全局退出、Collect_OperationsEnd_NORight区域图到底、Collect_MapRight_NoFind区域图到底。"
     },
     "Collect_OperationsMain_Sandplay": {
-        "desc": "章节内主要操作开始；确认进入箱庭后清零本次寻路归位的命中次数，再沿通用流程采集。无法打开传送阵面板时，先尝试寻路列表归位，最多4次，随后交原传送技能链。回跳只重查next，不重复清零。S18补采由正常收尾出口调用。",
+        "desc": "章节内主要操作开始；确认进入箱庭后清零本次寻路归位的命中次数，再沿通用流程采集。无法打开传送阵面板时，先尝试寻路列表归位，最多4次，随后交原传送技能链；画面不在箱庭（点开了别的界面）时由 Collect_OperationsMain_Rehome 回箱庭再寻路归位，最多 3 轮。主线没打通的卡（没有技能组 pin、任务栏有「主线」）由 Collect_OperationsMain_Unplayed 本轮丢弃，不寻路。回跳只重查next，不重复清零。S18补采由正常收尾出口调用。",
         "recognition": "Or",
         "any_of": [
             "Rec_SandBox_Pin_Tpl",
@@ -20,7 +20,8 @@
                 "Collect_WayPoint_Csm",
                 "Collect_WayPoint_Board",
                 "Collect_WayPoint_Arrived",
-                "Collect_WayPoint_Arrived_OnFoot"
+                "Collect_WayPoint_Arrived_OnFoot",
+                "Collect_OperationsMain_Rehome"
             ]
         },
         "anchor": {
@@ -31,6 +32,7 @@
         "next": [
             "[JumpBack]Collect_OperationsMain_ResetTag",
             "[JumpBack]Collect_OperationsMain_Skirmish",
+            "Collect_OperationsMain_Unplayed",
             "Collect_OperationsMain_ToAreaMap",
             "[JumpBack]Collect_Special_QR7-CW",
             "[JumpBack]Collect_FindPickupCat",
@@ -41,12 +43,76 @@
         "on_error": [
             "[JumpBack]Collect_WayPoint_Try",
             "[JumpBack]Collect_Tab3",
-            "[JumpBack]Global_ToSandBox",
+            "[JumpBack]Collect_OperationsMain_Rehome",
             "Global_QuickCart_MenuReset",
             "Global_Null_Exception",
             "Global_Null_Panic"
         ],
         "focus": "CM.N.箱庭模块启动"
+    },
+    "Collect_OperationsMain_Rehome": {
+        "desc": "箱庭入口开不出移动魔法阵、画面又不在箱庭时：回箱庭后改走寻路归位，不回头再点手标 | 多半是手标认错、点开了别的界面（#629：商人钱袋被认成手标，点开对话；#464：NPC 交互键压住手标）。原先这里直接回箱庭，回来又点同一个位置，两头都「成功」，打转到任务超时。 | 识别同 Global_ToSandBox 的入口条件（看不到箱庭标记）；回箱庭后接 Collect_WayPoint_Try，寻路结束退栈回 Sandplay 重新找手标；寻路次数用完则本节点等满 timeout 后默认退栈。max_hit 3 由 Sandplay 清零，用完让位给 on_error 后面的 Global_QuickCart_MenuReset（本卡判失败、不写完成）。",
+        "max_hit": 3,
+        "recognition": "Custom",
+        "custom_recognition": "NotRecognition",
+        "custom_recognition_param": {
+            "node": "Global_ToSandBox_Enter"
+        },
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "[JumpBack]Global_ToSandBox",
+            "Collect_WayPoint_Try"
+        ],
+        "focus": "CM-P.[WRN]开出的不是移动魔法阵-回箱庭后寻路回阵"
+    },
+    "Collect_OperationsMain_Unplayed": {
+        "desc": "主线没打通的卡：本轮丢弃、不采 | 判据：右下没有技能组按钮（pin）且右上任务栏有「主线」。没打通的卡箱庭里没有技能组、放不了技能，进去只会寻路空转（#639：PC 角色卡 1–4 每次进卡寻路 4 轮约 2.4 分钟，失败后又被重选到卡节点 max_hit 3 用完，40 分钟任务里耗掉 24 分钟）。打通的卡任务栏也可能挂着主线（如「开始困难难度」），所以两条缺一不可。「没有 pin」要 Rec_SandBox_Pin_Tpl 与 Rec_SandBox_Pin3_Tpl 都认不到：12-08 日志里打通卡的 Pin_Tpl 最低只有 0.706（阈值 0.7）、Pin3 最低 0.749，单看一个会把打通的卡误丢；未打通卡里两者是无候选与 0.40 以下。 | 动作照 Collect_PackEnd_Disable 关掉当前具名卡（锚 CurrentCollectPack），不写完成存档；之后同失败出口回快速卡带列表。只管本轮：每周奖励模式按徽章选卡、不读完成存档，下次任务还会进一次再丢弃（用户 12-08 定）。roi 取 PC 两张样本里「主线」的位置，ADB 未实测。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_SandBox_Pin_Tpl"
+                }
+            },
+            {
+                "recognition": "Custom",
+                "custom_recognition": "NotRecognition",
+                "custom_recognition_param": {
+                    "node": "Rec_SandBox_Pin3_Tpl"
+                }
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    1040,
+                    74,
+                    130,
+                    32
+                ],
+                "expected": [
+                    "主线",
+                    "主線"
+                ]
+            }
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "PatchPipeline",
+        "custom_action_param": {
+            "target": "[Anchor]CurrentCollectPack",
+            "patch": {
+                "enabled": false
+            }
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_QuickCart_MenuReset"
+        ],
+        "focus": "CM.[WRN]卡带主线未通关，本轮跳过"
     },
     "Collect_OperationsMain_Skirmish": {
         "desc": "普通卡箱庭里撞上遭遇战：调通用脱战链逃跑并快速移动离开，之后回到传送阵再交回箱庭入口 | 活动卡（Skirmish_Resume 已设）接回活动入口，不走后面的回阵；落在阵上（狩猎场）直接退栈；回了主城就步行走回阵（Collect_TeleporCircle_OnFoot_Start，到阵后其出口退栈），不用传送技能。max_hit 8 限脱战链额度用完后的重进（按节点名借识别不看对方的 max_hit），由进卡前的 Collect_Pack_ResetSkirmish 清零。",
@@ -163,7 +229,7 @@
         "post_delay": 4000
     },
     "Collect_OperationsMain_ToAreaMap": {
-        "desc": "普通卡带确认移动魔法阵面板后，从最左页进入通用采集。异教塔由具名卡入口的 Pack_Bypass 整卡接管；美丽无望的禁闭室在第3页由 Collect_C3_Jail 接走。",
+        "desc": "普通卡带确认移动魔法阵面板后，从最左页进入通用采集。异教塔由具名卡入口的 Pack_Bypass 整卡接管；美丽无望的禁闭室在第3页由 Collect_C3_Jail 接走。 | 先清零本面板的左翻轮数，再按页码认第一页；不是第一页就由 _Lift 连点左翻、退栈回来重认；认不到页码时沿用 TargetMap1-1 的左箭头消失判据。#636：有客户端第一页仍显示左箭头、往左循环到末页，只看箭头会无限左翻。",
         "recognition": "OCR",
         "roi": [
             128,
@@ -175,6 +241,13 @@
             "移动魔法阵",
             "移動魔法陣"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_OperationsMain_ToAreaMap_Lift"
+            ]
+        },
         "post_wait_freezes": {
             "time": 50,
             "timeout": 10000,
@@ -187,12 +260,62 @@
             "rate_limit": 500
         },
         "next": [
-            "[JumpBack]Collect_MapLift",
+            "Collect_TargetMap1_PageMarker",
+            "[JumpBack]Collect_OperationsMain_ToAreaMap_Lift",
             "Collect_TargetMap1-1"
         ]
     },
+    "Collect_OperationsMain_ToAreaMap_Lift": {
+        "desc": "进卡选图左翻一轮：借 Collect_MapLift 连点 7 下，退栈回 ToAreaMap 重认页码 | 每开一次面板最多 5 轮，由 ToAreaMap 清零；用完不再命中，第一页仍认不到时按超时退栈、本卡不打完成。正常客户端翻到头就停，15 页以内 2 轮够；第一页仍有左箭头、往左循环的客户端（#636）每轮落点会变，余下轮数给它绕圈。写法同 ToMap1_LiftOnlyOnce。",
+        "max_hit": 5,
+        "recognition": "Or",
+        "any_of": [
+            "Collect_MapLift"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 2000,
+        "next": [
+            "Collect_MapLift"
+        ]
+    },
+    "Collect_TargetMap1_PageMarker": {
+        "desc": "区域地图已在第一页：底部页码最左一格是亮的 | 单分支 Or 把页码候选收成最左一个框，色核只验这一格；直接在 And 里借框会验到所有格，哪一页都过。认不到页码时不命中，交 Collect_TargetMap1-1。色核 V≥150、S≤40：12-13 两端实测亮条 V 约 206、S≤1，暗条 V≤78；亮点数 PC 60、安卓 72。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Leftmost",
+                "recognition": "Or",
+                "any_of": [
+                    "Rec_AreaMap_PageMarker_Tmp"
+                ]
+            },
+            {
+                "recognition": "ColorMatch",
+                "roi": "Leftmost",
+                "method": 40,
+                "lower": [
+                    0,
+                    0,
+                    150
+                ],
+                "upper": [
+                    180,
+                    40,
+                    255
+                ],
+                "count": 30
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Collect_TargetMap1_Special_PerRight",
+            "Collect_TargetMap1-2"
+        ]
+    },
     "Collect_TargetMap1-1": {
-        "desc": "色核判断区域地图最左页；暗色足量表示左侧白色箭头消失。",
+        "desc": "色核判断区域地图最左页；暗色足量表示左侧白色箭头消失。认不到页码时的旧判据，ToAreaMap 先看 Collect_TargetMap1_PageMarker。",
         "recognition": "ColorMatch",
         "roi": [
             269,
@@ -646,9 +769,7 @@
         "custom_action_param": {
             "node_name": [
                 "Collect_S18_Locate",
-                "Collect_S18_ReturnOnce",
-                "Collect_S18_Return_OpenMap",
-                "Collect_S18_Return_PageRight"
+                "Collect_S18_ReturnOnce"
             ]
         },
         "post_delay": 0,
@@ -743,77 +864,44 @@
         ]
     },
     "Collect_S18_ReturnOnce": {
-        "desc": "从暗黑神殿回到传送阵，每次进卡只调用一次 | 走本卡专用回程：导航地图往右翻到儿童房，点那一页的传送阵快速移动过去。不借通用步行回阵——暗黑神殿是本卡最左一张图、这一页没有阵，通用回阵只会往左翻，在这里两头落空（2026-11-21 PC 实机两次各等 40 秒后整体复位，本卡常规图没采）。 | 本节点 max_hit 1 由 Collect_S18_Entry 清零。",
+        "desc": "从暗黑神殿回到传送阵，每次进卡只调用一次 | 寻路列表指定快速移动到旅館（在儿童房，与传送阵叠在同一处），到达后由 Collect_S18_Return_AtInn 交通用旅馆后段步行回阵；快速移动失败交 Collect_S18_Abort 回列表，不写完成。 | 目的地要指定，不让通用寻路自己挑：神殿的列表是「旅館/酒館、招募、商店、艾琳」，通用顺序先选艾琳，而艾琳就在神殿，等于原地不动（2026-11-21 PC 实机两次各等 40 秒后整体复位）。 | 本节点 max_hit 1 由 Collect_S18_Entry 清零。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
             "Global_ToSandBox_Enter"
         ],
         "pre_delay": 0,
+        "anchor": {
+            "QuickMove_Target": "Collect_QuickMove_ToInn",
+            "QuickMove_Success": "Collect_S18_Return_AtInn",
+            "QuickMove_Failure": "Collect_S18_Abort"
+        },
         "post_delay": 0,
         "next": [
-            "Collect_S18_Return_OpenMap"
+            "Collect_QuickMove_Entry"
         ],
-        "focus": "S18.回到传送阵"
+        "focus": "S18.回阵-寻路去旅馆（儿童房）"
     },
-    "Collect_S18_Return_OpenMap": {
-        "desc": "暗黑神殿回程：点左上小地图打开导航地图 | 开图点击位与判据同 Collect_S18_Locate；地图开了就看当前页是不是儿童房，不是就往右翻。max_hit 3 由 Collect_S18_Entry 清零。",
-        "max_hit": 3,
-        "recognition": "Or",
-        "any_of": [
-            "Rec_SandBox_Pin_Tpl",
-            "Rec_SandBox_Run_Tpl"
-        ],
-        "action": "Click",
-        "target": [
-            148,
-            119,
-            34,
-            38
-        ],
-        "post_delay": 2000,
-        "timeout": 5000,
-        "next": [
-            "Collect_S18_Return_Nursery",
-            "Collect_S18_Return_PageRight",
-            "Collect_S18_Return_OpenMap"
-        ],
-        "focus": "S18.回阵-打开导航地图"
-    },
-    "Collect_S18_Return_PageRight": {
-        "desc": "导航地图往右翻一页 | 当前页不是儿童房时点右侧「>」，识别借 Rec_NavMap_Right。本卡面板页序为暗黑神殿、记忆岔路口、科库托斯圣域、儿童房，导航地图上要翻几页未实测，max_hit 4 封顶，由 Collect_S18_Entry 清零。",
-        "max_hit": 4,
-        "recognition": "Or",
-        "any_of": [
-            "Rec_NavMap_Right"
-        ],
-        "action": "Click",
-        "post_delay": 1000,
-        "timeout": 5000,
-        "next": [
-            "Collect_S18_Return_Nursery",
-            "Collect_S18_Return_PageRight"
-        ],
-        "focus": "S18.回阵-导航地图往右翻"
-    },
-    "Collect_S18_Return_Nursery": {
-        "desc": "翻到儿童房：点这一页的传送阵快速移动回阵 | 标题只认子串「儿童房」，roi 同 Collect_S18_InTemple。找阵、点阵、确认弹框、行路与到阵判据都借通用的 Collect_TeleporCircle_OnFoot_TPIco 一串；到阵后退栈回 InTemple / Entry_Done，由 Collect_S18_Rehome_Ck 认手标后交通用流程。",
-        "recognition": "OCR",
-        "roi": [
-            171,
-            15,
-            555,
-            48
-        ],
-        "expected": [
-            "[儿兒]童房"
-        ],
+    "Collect_S18_Return_AtInn": {
+        "desc": "快速移动到旅馆（儿童房）后步行回阵 | 快速移动成功的接收点：清成功／失败返回锚，清零 Collect_WayPoint_Arrived_OnFoot 的计次，交它走通用旅馆后段（开导航地图 → 点阵 → 子菜单 → 步行）。 | 设 IntSubMenu_ErrReturn 指回 Arrived_OnFoot：子菜单第一次弹出点不动（游戏 bug，退出地图重开后才点得动），公共错误链回箱庭后原地重开地图，不再快速移动；max_hit 3 即到达一次加重开两次。到阵后 Collect_ForceTelepor_FindTeleporCircle 清锚并退栈回 InTemple / Entry_Done，由 Collect_S18_Rehome_Ck 认手标。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Collect_WayPoint_Arrived_OnFoot"
+            ]
+        },
+        "anchor": {
+            "QuickMove_Success": "",
+            "QuickMove_Failure": "",
+            "IntSubMenu_ErrReturn": "Collect_WayPoint_Arrived_OnFoot"
+        },
         "post_delay": 0,
-        "timeout": 5000,
         "next": [
-            "Collect_TeleporCircle_OnFoot_TPIco"
+            "Collect_WayPoint_Arrived_OnFoot"
         ],
-        "focus": "S18.回阵-儿童房，点传送阵快速移动"
+        "focus": "S18.回阵-已到旅馆，步行回传送阵"
     },
     "Collect_S18_Rehome_Ck": {
         "desc": "确认已站上传送阵再交通用流程 | 看得到传送阵手标才进通用箱庭入口；复位没成功时不命中，调用方超时退栈，本卡不写完成。",
@@ -828,7 +916,7 @@
         ]
     },
     "Collect_S18_Abort": {
-        "desc": "S18暗黑神殿采集未确认成功时返回卡带列表 | 快速移动失败或技能调用超时走这里；不写完成记录，清理本次快速移动和技能出口参数。",
+        "desc": "S18暗黑神殿补采或回阵未确认成功时返回卡带列表 | 末页去艾琳、神殿回阵去旅馆两处快速移动失败，或技能调用超时走这里；不写完成记录，清理本次快速移动和技能出口参数。",
         "pre_delay": 0,
         "anchor": {
             "QuickMove_Target": "",
@@ -1436,22 +1524,12 @@
         "focus": "CM.N.[WRN]区域地图传送阵没有激活!"
     },
     "Collect_ClickTelepor_Abnormal_Overlap": {
-        "desc": "当传送阵地图中存在重叠时的处理,找三角(无法处理紫色情况) | 注意:特征太泛,少用",
-        "recognition": "TemplateMatch",
-        "roi": [
-            100,
-            71,
-            1133,
-            534
+        "desc": "当传送阵地图中存在重叠时的处理,找三角(无法处理紫色情况) | 注意:特征太泛,少用 | 三角借 Rec_Collect_OverlapArrow_Tpl，另借 Collect_OperationsMain_ToAreaMap 认到区域地图标题「移动魔法阵」才算：末页没有右箭头时失败收尾先调出卡带列表、再退栈回 Collect_TargetMap*，本节点排在 Collect_MapRight_NoFind 前，12-03 改版后三角在卡带列表上以 0.821 误中，点到页签并自循环（12-04 ADB 实跑 18:44）。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_Collect_OverlapArrow_Tpl",
+            "Collect_OperationsMain_ToAreaMap"
         ],
-        "template": [
-            "map_tcArrowGE.png"
-        ],
-        "green_mask": true,
-        "threshold": [
-            0.82
-        ],
-        "order_by": "Score",
         "action": "Click",
         "target_offset": [
             0,
@@ -1468,6 +1546,24 @@
             "Collect_ClickTelepor_Abnormal_Overlap"
         ],
         "focus": "CM.N.区域地图.tp1.找到传送阵图标"
+    },
+    "Rec_Collect_OverlapArrow_Tpl": {
+        "desc": "[识别]区域地图上重叠传送阵的三角箭头 | 特征太泛，只在 Collect_ClickTelepor_Abnormal_Overlap 里配区域地图标题一起用。PC 换模板在覆盖包。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            100,
+            71,
+            1133,
+            534
+        ],
+        "template": [
+            "map_tcArrowGE.png"
+        ],
+        "green_mask": true,
+        "threshold": [
+            0.82
+        ],
+        "order_by": "Score"
     },
     "Collect_ClickBackOnSecureMap": {
         "desc": "详细地图确定位置",
@@ -1752,6 +1848,20 @@
         ],
         "template": "TpMapRight.png",
         "green_mask": true
+    },
+    "Rec_AreaMap_PageMarker_Tmp": {
+        "desc": "[识别]区域地图底部页码短条，亮暗都认，按横向排序取最左一格 | 整排以 x=640 居中、间距固定（安卓 30.4，PC 25.3），S18 十页占 x 491–789。ROI 左右放到约 29 页，上下各留 3 行以上；宽带内实测除短条外无 0.6 以上的匹配。PC 在覆盖包换 roi 与模板。",
+        "recognition": "TemplateMatch",
+        "roi": [
+            200,
+            666,
+            880,
+            22
+        ],
+        "template": "TpMapPageMarker.png",
+        "threshold": 0.9,
+        "order_by": "Horizontal",
+        "index": 0
     },
     "Cpt_Collect_TargetMapEnd_Ocr": {
         "desc": "[判定]识别区域地图名称,卡带应该结束。★2026-10-10 本地追加 `^战斗Ⅲ被遗忘的神殿`(卡带19=被遗忘的战争的第4张图):用户口径该卡带按通用序列只采 3 张(地图1=安全 / 战斗1 / 战斗2),采完第3张『战斗Ⅱ通往神殿之路』后翻页看到的就是这张图,应判卡带结束、不再往后采。★为什么用带前缀的锚定正则而不是裸的『被遗忘的神殿』:END 白名单对所有卡带生效,裸串会误伤任何名字含该词的图(全库里『神殿』系图名很多:洞穴神殿/剑之神殿左右回廊/隐藏神殿/科库托斯暗黑神殿…);带 `^战斗Ⅲ` 前缀只匹配 19 这一张(实测 OCR 输出正是『战斗Ⅲ被遗忘的神殿』)。★降级行为:若 OCR 没认出前缀导致本项不命中,会回退到原来的行为(Collect_TargetMap4 白名单仍含『被遗忘的神殿』⇒ 多采一张),属『宁可多采不可漏采』,可接受。★2026-10-15『禁闭室』去掉 ^：美丽无望第3页名条实测为『战斗Ⅱ禁闭室』，先命中 Collect_TargetMap3；本轮禁闭室已采时要靠本项在 TargetMap3.next 里收尾。★2026-10-16 加『第四记忆空间』：S18 进卡当场采过暗黑神殿时 Collect_TargetMap_Special_S18 不命中，同样靠本项收尾，不传送进第四记忆空间。",

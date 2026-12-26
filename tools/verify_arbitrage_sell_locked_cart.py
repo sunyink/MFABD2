@@ -19,6 +19,10 @@ BatchExit → BatchEnd，验证收尾识别。补买退出还需滑回列表顶�
 批次结果和汇总测试仍注入节点结果，只验证 Python 的状态与日志。源码仓库没有 OCR 模型
 （选卡是 OCR），模型缺失时跳过截图识别用例；计数重置用例改用 DirectHit，其他检查照常运行。
 
+ADB 用例用 2026-12-10 实机截图（101-3 MuMu 新号，简体）：adb_locked_split_toast.png 剧情 12–19 全锁，
+顶部是点「被遗忘的战争」弹的提示，被 OCR 从逗号处拆成两个框；adb_character_unlocked.png 角色 2–7、13、14 可用，
+其中 13、14 是 12-03 改版前的活动游戏卡 1、2。
+
 PC 用例将原夹具按 5/6 缩放后放入 1280×720 画布，加载真实 base + PC 资源验证选卡、锁图、
 简体提示和相邻可用行的分流。它是推算尺寸下的合成回放，不是 PC 实机截图；本脚本对繁体提示
 只核对提示文字与正则。PC 繁体真实字体的 OCR 已于 2026-11-01 实机核对，结果和素材说明见
@@ -202,6 +206,58 @@ class SellLockedCartTests(unittest.TestCase):
         self.assertNotIn(LOCKED, names)
         self.assertNotIn(LOCKED_EXIT, names)
         self.assertNotIn(SELECTED, names)
+
+    @unittest.skipUnless(HAS_OCR, "源码仓库没有 OCR 模型")
+    def test_adb_lock_icons_exit_after_one_click(self):
+        # base 锁图取自 PlayCover，ADB 实机截图上同样每行一把、只认本行
+        for number in range(12, 20):
+            with self.subTest(cart=f"剧情游戏卡{number}"):
+                controller, names, failed, timed_out = self.select(
+                    f"剧情游戏卡{number}", load("adb_locked_split_toast.png"),
+                    extra=self.locked_branch_override("LockIcon"))
+                self.assertFalse(timed_out)
+                self.assertFalse(failed)
+                self.assertEqual(len(controller.clicks), 1)
+                self.assertEqual(names[-1], LOCKED_EXIT)
+                self.assertNotIn(SELECTED, names)
+
+    @unittest.skipUnless(HAS_OCR, "源码仓库没有 OCR 模型")
+    def test_adb_split_toast_exits_without_lock_icon(self):
+        # 提示被拆成「被遗忘的战争游戏卡尚未解锁，」「无法使用商店功能。」两个框，任一半都要认得
+        controller, names, failed, timed_out = self.select(
+            "剧情游戏卡19", load("adb_locked_split_toast.png"),
+            extra=self.locked_branch_override("LockedToast"))
+        self.assertFalse(timed_out)
+        self.assertFalse(failed)
+        self.assertEqual(len(controller.clicks), 1)
+        self.assertEqual(names[-1], LOCKED_EXIT)
+        self.assertIn(LOCKED, names)
+
+    @unittest.skipUnless(HAS_OCR, "源码仓库没有 OCR 模型")
+    def test_adb_merged_character_carts_are_selected(self):
+        # 角色 13、14（原活动卡）按价目表的新编号找得到、选得中，不误认锁
+        for number in ("13", "14"):
+            with self.subTest(cart=f"角色游戏卡{number}"):
+                controller, names, failed, timed_out = self.select(
+                    f"角色游戏卡{number}", load("adb_character_unlocked.png"), selectable=True)
+                self.assertFalse(timed_out)
+                self.assertFalse(failed)
+                self.assertEqual(len(controller.clicks), 1)
+                self.assertEqual(names[-1], SELECTED)
+                self.assertNotIn(LOCKED, names)
+
+    @unittest.skipUnless(HAS_OCR, "源码仓库没有 OCR 模型")
+    def test_adb_unlocked_rows_ignore_lock_icon(self):
+        # 只留锁图分支、点了也选不中：可用行点满上限后结束，不走锁出口
+        for number in ("7", "13"):
+            with self.subTest(cart=f"角色游戏卡{number}"):
+                controller, names, failed, timed_out = self.select(
+                    f"角色游戏卡{number}", load("adb_character_unlocked.png"),
+                    extra=self.locked_branch_override("LockIcon"))
+                self.assertFalse(timed_out)
+                self.assertEqual(len(controller.clicks), CLICKS_LIMIT)
+                self.assertEqual(names[-1], FALLBACK)
+                self.assertNotIn(LOCKED, names)
 
     @unittest.skipUnless(HAS_OCR, "源码仓库没有 OCR 模型")
     def test_pc_scaled_lock_icons_exit_after_one_click(self):
@@ -454,13 +510,16 @@ class SellLockedCartTests(unittest.TestCase):
         self.assertEqual(toast["sub_name"], "LockedToast")
         self.assertEqual(toast["recognition"], "OCR")
         self.assertEqual(toast["roi"], [400, 130, 650, 80])
-        self.assertEqual(toast["expected"], ["游戏卡尚未解锁.*无法使用商店功能",
-                                           "遊戲卡帶為鎖定狀態.*無法使用商店"])
-        # 简繁提示的句式不同，分别匹配，不做逐字简繁转换。
+        self.assertEqual(toast["expected"], ["游戏卡尚未解锁", "无法使用商店功能",
+                                           "遊戲卡帶為鎖定狀態", "無法使用商店"])
+        # 简繁提示的句式不同，分别匹配，不做逐字简繁转换。长卡名的提示会被 OCR 从逗号处拆成两个框
+        # （2026-12-10 ADB「被遗忘的战争」），所以前后半句各认一条。
         for text in ("救赎游戏卡尚未解锁，无法使用商店功能。",
-                     "救贖遊戲卡帶為鎖定狀態，無法使用商店。"):
+                     "被遗忘的战争游戏卡尚未解锁，", "无法使用商店功能。",
+                     "救贖遊戲卡帶為鎖定狀態，無法使用商店。",
+                     "被遺忘的戰爭遊戲卡帶為鎖定狀態，", "無法使用商店。"):
             self.assertTrue(any(re.search(pattern, text) for pattern in toast["expected"]))
-        for text in ("遊戲卡帶為鎖定狀態", "無法使用商店", "救贖遊戲卡帶已解鎖"):
+        for text in ("遊戲卡帶", "救贖遊戲卡帶已解鎖", "剧情游戏卡18", "商店", "材料"):
             self.assertFalse(any(re.search(pattern, text) for pattern in toast["expected"]))
         self.assertEqual(base[LOCKED]["next"], ["[Anchor]PackSelect_Locked"])
         self.assertTrue((BASE / "image" / icon["template"][0]).exists())

@@ -467,6 +467,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((rice["deltas"], rice["spans"][0]["cols"], rice["spans"][0]["delta"], rice["spans"][0]["reason"]),
                          ({}, ["collect", "shop"], 6, "unknown"))
         self.assertTrue(any("没读准" in notice["text"] for notice in model["notices"]))
+        unread = next(notice for notice in model["notices"] if "没读准" in notice["text"])
+        self.assertEqual(unread["names"], ["米"])
+        self.assertIn('<div class="names">米</div>', render_day_html(model))
+
+    def test_unread_names_are_listed_in_full(self):
+        """提醒里的名单列全（12-13 用户：以前 46 项只露前 6 个名字）；短的直接列，长的折叠，点开看全份。"""
+        from utils.inventory_report_render import NOTICE_INLINE_NAMES, _notice
+        few = [f"物品{index}" for index in range(NOTICE_INLINE_NAMES)]
+        page = _notice({"level": "warn", "text": "S1 的盘点有 6 项没读准。", "names": few})
+        self.assertIn(f'<div class="names">{"、".join(few)}</div>', page)
+        self.assertNotIn("<details", page)
+        many = [f"物品{index}" for index in range(46)]
+        page = _notice({"level": "warn", "text": "S1 的盘点有 46 项没读准。", "names": many})
+        self.assertIn("<summary>46 项名单</summary>", page)
+        self.assertIn("、".join(many), page)
+        self.assertEqual(_notice({"level": "info", "text": "无名单"}), '<div class="alert info">无名单</div>')
 
     def test_zero_between_two_equal_readings_is_a_missed_read(self):
         """11-14 实机：吸取开头那次盘点把 9 万多个鸡蛋判成了 0，前后两次读数相同。"""
@@ -1011,6 +1027,19 @@ class OutputTests(unittest.TestCase):
         self.assertEqual((catalog["兽肉"]["scope"], catalog["兽肉"]["category"]), ("A", "ingredient"))
         self.assertEqual(catalog["牛奶"]["category"], "ingredient")   # 亲密饮品里有同名的，不能盖掉食材
         self.assertTrue(any(row["category"] == "ticket" for row in catalog.values()))
+
+    def test_new_anniversary_tickets_follow_their_siblings(self):
+        """物品表里还没有的周年族新成员（以后的 4 周年券之类）：凭证里出现了就按兄弟补科目，不落进「其他」（用户 12-13）。
+        3.5 周年那张 12-06 快照起已在物品表里，与 3 周年那张同科目。"""
+        names = {"3.5周年5★服装抽抽乐券", "4周年服装选择券", "4周年特别投票券", "兽肉"}
+        catalog = output.load_catalog(ROOT / "agent", names)
+        self.assertEqual(catalog["3.5周年5★服装抽抽乐券"], catalog["3周年5★服装抽抽乐券"])
+        self.assertEqual(catalog["4周年服装选择券"], {"category": "ticket", "scope": "B", "kind": "服装券"})
+        self.assertNotIn("4周年特别投票券", catalog)      # 目录外的周年物品不成族，照旧不收
+        self.assertIsNone(catalog["3.5周年特别投票券"]["scope"])   # 物品表里有，但是目录外：不归任何扫描类型
+        self.assertEqual(output._voucher_names([{"kind": "inventory_scan", "quantities": {"米": 1}, "absent": ["盐"],
+                                                 "unknown": {"糖": "cell_unverified"}}, {"kind": "sale", "item": "兽肉"}]),
+                         {"米", "盐", "糖"})
 
     def test_vouchers_come_from_hot_and_cold_and_reports_are_written(self):
         story = next_morning(preset_run(Story()))

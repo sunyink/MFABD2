@@ -197,7 +197,8 @@ class CookingStockTests(unittest.TestCase):
         pattern = stock._NUMBER + "/" + stock._NUMBER
         self.assertEqual(stock._unique_parsed(["０／２"], pattern), (0, 2))
         self.assertEqual(stock._unique_parsed(["60,264/4"], pattern), (60264, 4))
-        for texts in ([], ["0", "/2"], ["0/2", "8/2"], ["60.264/4"], ["0264/4"]):
+        self.assertEqual(stock._unique_parsed(["60.264/4"], pattern), (60264, 4))  # 小逗号读成句点，整数里当千分位
+        for texts in ([], ["0", "/2"], ["0/2", "8/2"], ["60.26/4"], ["0264/4"]):
             self.assertIsNone(stock._unique_parsed(texts, pattern))
 
     def test_task_isolation_and_latest_incomplete_observation(self):

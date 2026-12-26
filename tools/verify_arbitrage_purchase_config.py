@@ -6,11 +6,14 @@ import argparse
 import json
 import re
 from pathlib import Path
+import sys
 from typing import Any
 
 
 FORCED_UNFAVORITES = {"天赋神药"}
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT / "scripts"))
+import release_interface  # noqa: E402  套利选项在 assets/tasks/Arbitrage.json，经 import 合并后才读得到
 
 
 def _name_set(values: Any) -> set[str]:
@@ -161,7 +164,7 @@ def validate(catalog: dict, interface: dict, pipeline: dict) -> list[str]:
 def _load() -> tuple[dict, dict, dict]:
     read = lambda path, **kwargs: json.loads(Path(path).read_text(encoding="utf-8"), **kwargs)
     return (read(ROOT / "agent/data/arbitrage_shop_catalog.json"),
-            read(ROOT / "assets/interface.json", strict=False),
+            release_interface.load_source(),
             read(ROOT / "assets/resource/base/pipeline/Arbitrage.json"))
 
 

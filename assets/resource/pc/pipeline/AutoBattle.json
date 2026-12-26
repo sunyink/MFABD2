@@ -41,10 +41,10 @@
     },
     "AutoBattle_Settlement_Victory": {
         "roi": [
-            903,
-            15,
-            135,
-            64
+            860,
+            0,
+            280,
+            120
         ]
     },
     "AutoBattle_Settlement_Defeat": {
@@ -53,27 +53,6 @@
             8,
             614,
             403
-        ]
-    },
-    "AutoBattle_Egress_Next": {
-        "all_of": [
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    778,
-                    615,
-                    478,
-                    91
-                ],
-                "expected": [
-                    "前往下一个战斗",
-                    "前往下個戰鬥",
-                    "挑战下一级",
-                    "挑戰下一難度"
-                ]
-            },
-            "Sub_Ocr_Enable_Clr"
         ]
     },
     "AutoBattle_Egress_TurnBack_SkipTalk": {

@@ -163,7 +163,8 @@ class ReadTest(unittest.TestCase):
         self.assertEqual(lf.parse_row("水果罐头×1008"), ("水果罐头", 1008))
         self.assertEqual(lf.parse_row(" 金币 x 360,000 "), ("金币", 360000))
         self.assertEqual(lf.parse_row("小麥×312"), ("小麥", 312))
-        for bad in ("巧克力×224+", "雷瓦", "×12", "豆756", "金币×", ""):
+        self.assertEqual(lf.parse_row("金币×360.000"), ("金币", 360000))  # 小逗号读成句点
+        for bad in ("巧克力×224+", "雷瓦", "×12", "豆756", "金币×", "", "金币×36,00", "金币×360.00"):
             self.assertIsNone(lf.parse_row(bad), bad)
 
     def test_split_line(self):

@@ -518,6 +518,15 @@ class EngineTests(unittest.TestCase):
         result = run(device, ["番茄", "苹果"])
         self.assertEqual(result["quantities"], amounts("番茄", "苹果"))
 
+    def test_single_trailing_character_is_dropped_only_if_it_looks_like_a_star(self):
+        # 一星料理只有一个星：单个符号、标点或米形字照去，混着也去；两个以上相同的字什么字都去。
+        # 单个普通汉字不去（12-05 之前一个字也去，「苹果糖」会并成苹果、「牛奶箱」会并成牛奶）。名字自己带的米不能跟着去掉。
+        engine = engine_for(Device(Bag(layout(*others(10), end=False), blank_rows=2), {}), ["番茄"])
+        for text, plain in (("番茄 *", "番茄"), ("番茄★", "番茄"), ("苹果米", "苹果"), ("番茄*米", "番茄"),
+                            ("番茄茶茶", "番茄"), ("米*", "米"), ("米米", "米"), ("苹果糖", "苹果糖"), ("牛奶箱", "牛奶箱")):
+            with self.subTest(text=text):
+                self.assertEqual(engine._plain(text), plain)
+
     def test_name_unclear_on_the_first_frame_is_read_again(self):
         # 数量先读全、名称还在出现动画里：第一帧名字不成样，弹窗还开着，再看一眼就对了。
         device = Device(Bag(layout("番茄", *fillers(20)), blank_rows=2), amounts("番茄"), first_names={"番茄": "番茄?*"})
@@ -571,12 +580,77 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(result["absent"], [])
         self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified", "金矿石": "cell_unverified"})
 
-    def test_name_close_to_a_catalog_name_is_not_taken_as_foreign(self):
-        # 读出来像目录物品的名字被截了一截：宁可当没读清，不能当成目录外物品放过。
+    def test_name_close_to_a_catalog_name_blocks_only_that_item(self):
+        # 读得清、复读一致，但像某个目录物品（可能是它被读错或截了一截）：不能当目录外放过，只把像的那一样记存疑；
+        # 别的待查物品照常判 0。以前这里整趟不许判 0（12-10 起每次全盘列表底 46 项记未知，用户 12-13 定按谁拦下的定存疑）。
         bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
-        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "鱼子酱罐"})
-        result = run(device, ["铁矿石"], sections=[])
-        self.assertEqual(result["unknown"], {"铁矿石": "cell_unverified"})
+        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "铁矿石块"})
+        result = run(device, ["铁矿石", "金矿石"], sections=[])
+        self.assertEqual((result["absent"], result["unknown"]), (["金矿石"], {"铁矿石": "name_near"}))
+        self.assertEqual(result["cells"]["near"], 1)
+        # 像的那一样在列表里另有自己的格子、读到了数：谁都不挡。
+        bag = Bag(layout("神秘宝箱", "铁矿石", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {"铁矿石": 7}, sees={"神秘宝箱": None}, says={"神秘宝箱": "铁矿石块"})
+        result = run(device, ["铁矿石", "金矿石"], sections=[])
+        self.assertEqual((result["quantities"], result["absent"], result["unknown"]), ({"铁矿石": 7}, ["金矿石"], {}))
+        # 不当成目录外的图记下来：下一趟还要点开，重新看它挡不挡谁（像的那一样那时可能还没读到）。
+        bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "铁矿石块"})
+        engine = engine_for(device, ["铁矿石", "金矿石"])
+        engine.run()
+        self.assertEqual(engine.pictures()[1], [])
+
+    def test_near_name_needs_a_clear_and_steady_read(self):
+        # 只有读得清、再读一次还是它，才能说「它就是这个名字，只是像谁」；否则这一格是谁不知道，照旧整趟不判 0。
+        device = Device(Bag(layout(*others(10), end=False), blank_rows=2), {})
+        engine = engine_for(device, ["铁矿石"])
+        device.read_names = lambda: [("铁矿石块", .99)]
+        self.assertEqual(engine._resolve_name([("铁矿石块", .99)]), ("near", "铁矿石块"))
+        self.assertEqual(engine._resolve_name([("铁矿石砖", .99)]), ("unreadable", None))   # 前后两次不一样
+        self.assertEqual(engine._resolve_name([("铁矿石块", .6)]), ("unreadable", None))    # 读不清
+
+    def test_look_alike_ticket_with_near_name_blocks_only_its_lookalike(self):
+        # 券的图标信不过，以前读名一失败就挡住所有还没读到的券；读得清只是像谁时，只挡像的那一张。
+        kinds = {"新券": "票券"}
+        bag = Bag(layout("新券", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {"新券": 2}, sees={"新券": "金矿石"}, says={"新券": "铁矿石块"}, kinds=kinds)
+        loose = dict(sections=[], loose_kinds={"票券"}, loose_names={"铁矿石", "金矿石", "铜矿石"})
+        result = run(device, ["铁矿石", "金矿石", "铜矿石"], **loose)
+        self.assertEqual((result["absent"], result["unknown"]), (["金矿石", "铜矿石"], {"铁矿石": "name_near"}))
+
+    def test_name_close_only_to_an_outside_item_is_foreign(self):
+        # 只和目录外物品相近（12-05 试跑：「自选箱」对表里的「#随机箱」差两个字）：读混了也还是目录外，照常判 0。
+        bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {}, sees={"神秘宝箱": None}, says={"神秘宝箱": "UR传说装备自选箱"})
+        aliases = {**ALIASES, "UR传说装备随机箱": "#UR传说装备随机箱"}
+        result = run(device, ["铁矿石"], sections=[], aliases=aliases)
+        self.assertEqual((result["absent"], result["unknown"]), (["铁矿石"], {}))
+        # 同一个写法换成目录物品，就挡住那个目录物品（只挡它）。
+        device = Device(Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2), {}, sees={"神秘宝箱": None},
+                        says={"神秘宝箱": "UR传说装备自选箱"})
+        result = run(device, ["铁矿石", "金矿石"], sections=[], aliases={**ALIASES, "UR传说装备随机箱": "铁矿石"})
+        self.assertEqual((result["absent"], result["unknown"]), (["金矿石"], {"铁矿石": "name_near"}))
+
+    def test_box_names_are_outside_whatever_they_resemble(self):
+        # 目录外名字规则（节点 outside_patterns，现为「箱」）：物品表里还没有的新箱子，像谁都按目录外跳过，目标照常判 0。
+        # 不走这条时：「牛奶箱」去掉结尾一个字成了牛奶、「铁矿箱」差一个字被纠成铁矿石，数记到目录物品头上；
+        # 「自选箱」若与目录物品只差两个字，会被当成没读清、整趟不许判 0（12-05 试跑）。
+        for text, target in (("牛奶箱", "牛奶"), ("铁矿箱", "铁矿石"), ("UR传说装备自选箱", "铁矿石")):
+            with self.subTest(text=text):
+                bag = Bag(layout("神秘宝箱", *others(10), end=False), blank_rows=2)
+                device = Device(bag, {"神秘宝箱": 9}, sees={"神秘宝箱": None}, says={"神秘宝箱": text})
+                result = run(device, [target], sections=[], outside_patterns=["箱"],
+                             aliases={**ALIASES, "UR传说装备随机箱": "铁矿石"})
+                self.assertEqual((result["quantities"], result["absent"], result["unknown"]), ({}, [target], {}))
+
+    def test_box_name_still_needs_a_clear_and_steady_read(self):
+        # 命中规则也照目录外的老规矩：读得清（0.8 以上）、再读一次还是它才认；前后两次不一样（出现动画里的虚影）当没读清。
+        device = Device(Bag(layout(*others(10), end=False), blank_rows=2), {})
+        engine = engine_for(device, ["铁矿石"], outside_patterns=["箱"])
+        device.read_names = lambda: [("钻石箱", .99)]
+        self.assertEqual(engine._resolve_name([("钻石箱", .99)]), ("foreign", "钻石箱"))
+        self.assertEqual(engine._resolve_name([("金币箱", .99)]), ("unreadable", None))
+        self.assertEqual(engine._resolve_name([("钻石箱", .6)]), ("unreadable", None))
 
     def test_same_name_for_two_items_needs_the_icon_to_agree(self):
         # 简体「牛奶」既是食材也是一个活动道具：图标认不出时读到这个名字不能记数，也不许判 0。
@@ -1418,6 +1492,146 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn("牛奶", ambiguous["tw"])        # 繁体里那个活动道具叫「純白牛奶」，「牛奶」只会是食材（11-15 PC 实机）
         self.assertNotIn("兽肉", ambiguous["cn"] | ambiguous["tw"])
         self.assertNotIn("精炼水晶", set(item_aliases().values()))     # 共用名录没被动过
+
+    def test_outside_patterns_never_hit_a_catalog_item(self):
+        """目录外名字规则（Agt_BagScan_Config.attach.outside_patterns）的维护底线：目录物品的名字一个都不许命中，
+        命中的会被当目录外跳过、判 0。改名单、重新生成物品表、共用名录加新物品之后都要过这条。"""
+        import re
+        bag_scan = import_bag_scan(self)
+        patterns = [re.compile(pattern) for pattern in pipeline("base")["Agt_BagScan_Config"]["attach"]["outside_patterns"]]
+        self.assertTrue(patterns)
+        aliases, _ = bag_scan._names()
+        texts = {text for text, name in aliases.items() if not str(name).startswith("#")}
+        texts |= {item[key] for item in item_table()["items"] if item["profile"] != "other"
+                  for key in ("cn", "tw") if item.get(key)}
+        hits = sorted(text for text in texts if any(pattern.search(text) for pattern in patterns))
+        self.assertEqual(hits, [])
+        # 反过来，物品表里的宝箱都该命中（不命中的只是照旧走读名，不出错；全不命中多半是规则写坏了）。
+        boxes = [item["cn"] for item in item_table()["items"] if item["kind"] == "宝箱"]
+        self.assertTrue(all(any(pattern.search(name) for pattern in patterns) for name in boxes))
+
+    def test_items_seen_since_12_10_are_read_by_their_full_names(self):
+        """12-10 起每次全盘都有一格读名像目录物品、整趟不许判 0：PC 繁体的「巧克力棒」（像食材巧克力），
+        模拟器简体的「3.5周年5★服装抽抽乐券」（像 3 周年那张）。物品表改用 12-06 快照后名单里有它们的全名，
+        全名排在一切「像谁」之前（用户 12-13：名单里有「巧克力」也有「巧克力棒」，当然是后者）。"""
+        bag_scan = import_bag_scan(self)
+        aliases, _ = bag_scan._names()
+        device = Device(Bag(layout(*others(10), end=False), blank_rows=2), {})
+        plain = engine_for(device, [], aliases=aliases)
+        self.assertEqual(plain._near_names("巧克力棒"), {"巧克力"})       # 它确实像巧克力，但全名先认下
+        expected = {"巧克力棒": "#饼干棒",                                 # 繁体「巧克力棒」就是简体的「饼干棒」
+                    "饼干棒": "#饼干棒",
+                    "3.5周年5★服装抽抽乐券": "3.5周年5★服装抽抽乐券",
+                    "3.5週年★5服裝抽抽樂券": "3.5周年5★服装抽抽乐券",
+                    "3.5週年★5服装抽抽樂券": "3.5周年5★服装抽抽乐券",     # 12-12 PC：裝读成了装，一字纠错认下
+                    "3.5周年特别投票券": "#3.5周年特别投票券",
+                    "盧班希亞尊爵不凡造型幸運抽抽樂券": "卢班希亚至臻皮肤幸运抽抽乐券"}
+        for text, name in expected.items():
+            with self.subTest(text=text):
+                device.read_names = lambda text=text: [(text, .99)]
+                self.assertEqual(plain._resolve_name([(text, .99)]), ("named", name))
+        # 切成两段的只认拼起来的整段：「巧克力」+「棒」不先认成巧克力
+        device.read_names = lambda: [("巧克力", .99), ("棒", .99)]
+        self.assertEqual(plain._resolve_name([("巧克力", .99), ("棒", .99)]), ("named", "#饼干棒"))
+
+    def test_later_anniversaries_without_names_in_the_table(self):
+        """名单里还没有的以后的周年物品：券按周年族认成目录物品（照常读数），投票券、硬币这类按目录外认；
+        已有的周年数不认目录外（多半是目录物品读错了两个字），交给相近名去挡。都由物品表现推，不在节点里写规则。"""
+        bag_scan = import_bag_scan(self)
+        from utils.ocr_item_name import clean
+        patterns = pipeline("base")["Agt_BagScan_Config"]["attach"]["outside_patterns"]
+        aliases, _ = bag_scan._names()
+        device = Device(Bag(layout(*others(10), end=False), blank_rows=2), {})
+        plain = engine_for(device, [], aliases=aliases)
+        ruled = engine_for(device, [], aliases=aliases, outside_patterns=patterns, family=bag_scan._member,
+                           outside=bag_scan._stranger)
+        cases = {
+            # 不认族更糟：同时像几张的读不清（整趟不判 0），只像一张的被纠错成那张、数记到它头上
+            "4周年服装选择券": (("unreadable", None), ("named", "4周年服装选择券")),
+            "4.5週年！幸運抽抽樂券": (("named", "2.5周年！幸运抽抽乐券"), ("named", "4.5周年！幸运抽抽乐券")),
+            "4周年特别投票券": (None, ("foreign", "4周年特别投票券")),
+            "4週年紀念交換所硬幣": (None, ("foreign", "4週年紀念交換所硬幣")),
+            # 3 周年那张错了两个字：周年数是已有的，不认目录外，只挡像的那一张
+            "3周年5★服裝抽抽乐劵": (None, ("near", clean("3周年5★服裝抽抽乐劵"))),
+        }
+        for text, (before, after) in cases.items():
+            with self.subTest(text=text):
+                device.read_names = lambda text=text: [(text, .99)]
+                if before is not None:
+                    self.assertEqual(plain._resolve_name([(text, .99)]), before)
+                self.assertEqual(ruled._resolve_name([(text, .99)]), after)
+
+
+class FamilyTests(unittest.TestCase):
+    """周年族（agent/utils/item_family.py）：只差周年数的一组目录物品；新周年的券按兄弟认（用户 12-13）。"""
+
+    def test_members_of_real_families(self):
+        from utils import item_family
+        table = item_family.build(item_table()["items"])
+        cases = {"3.5周年5★服装抽抽乐券": "3.5周年5★服装抽抽乐券", "3.5週年★5服裝抽抽樂券": "3.5周年5★服装抽抽乐券",
+                 "3.5週年★5服装抽抽樂券": "3.5周年5★服装抽抽乐券",      # 繁体客户端 OCR 把一个字读成简体，容一个字
+                 "4周年服装选择券": "4周年服装选择券", "4.5週年！幸運抽抽樂券": "4.5周年！幸运抽抽乐券",
+                 "10周年纪念幸运抽抽乐券": "10周年纪念幸运抽抽乐券",
+                 "3周年服装选择券": "3周年服装选择券",                   # 物品表里已有的，规范名就是它自己
+                 # 不成族：目录外的周年物品、不是周年数的年份、错两个字
+                 "3.5周年特别投票券": None, "3.5周年纪念兑换所硬币": None, "2025年新年幸运抽抽乐券": None,
+                 "23年8月5★服装必得抽抽乐兑换券": None, "3.5週年★5服装抽抽乐券": None, "巧克力棒": None}
+        for text, name in cases.items():
+            with self.subTest(text=text):
+                found = item_family.member(text, table)
+                self.assertEqual(found and found["name"], name)
+        found = item_family.member("4周年服装选择券", table)
+        self.assertEqual((found["item"]["profile"], found["item"]["kind"]), ("growth", "服装券"))
+
+    def test_new_member_is_adopted_read_and_not_remembered(self):
+        # 物品表里没有的新周年券：图标认不出、点开读名是族成员 → 加进待查、照常读数；不当目录外记图；别的照常判 0。
+        family = lambda text: text if text.startswith("3.5周年") else None   # noqa: E731
+        bag = Bag(layout("新券", *others(10), end=False), blank_rows=2)
+        device = Device(bag, {"新券": 2}, sees={"新券": None}, says={"新券": "3.5周年券甲"})
+        engine = engine_for(device, ["铁矿石"], family=family, adopt=lambda name: True)
+        result = engine.run()
+        self.assertEqual((result["quantities"], result["absent"], result["unknown"]),
+                         ({"3.5周年券甲": 2}, ["铁矿石"], {}))
+        self.assertEqual(engine.pictures()[1], [])
+        # 不是整类盘点（adopt 没给）：认得出是谁就够了，不读数，也不挡判 0、不记图
+        device = Device(Bag(layout("新券", *others(10), end=False), blank_rows=2), {"新券": 2}, sees={"新券": None},
+                        says={"新券": "3.5周年券甲"})
+        engine = engine_for(device, ["铁矿石"], family=family)
+        result = engine.run()
+        self.assertEqual((result["quantities"], result["absent"], result["unknown"]), ({}, ["铁矿石"], {}))
+        self.assertEqual(engine.pictures()[1], [])
+
+    def test_known_member_that_is_gone_is_judged_zero(self):
+        # 以前读到过的新周年券列进待查：这一趟到列表底没见到，照常判 0（不列进来就永远停在上次的数）。
+        device = Device(Bag(layout(*others(10), end=False), blank_rows=2), {})
+        engine = BagScanEngine(device, device.read, ["铁矿石", "3.5周年券甲"], known_names=KNOWN | {"3.5周年券甲"},
+                               grid_roi=GRID, row_height=ROW, columns=6, sections=[], aliases=ALIASES,
+                               family=lambda text: text if text.startswith("3.5周年") else None)
+        self.assertEqual(engine.run()["absent"], ["3.5周年券甲", "铁矿石"])
+
+    def test_launcher_helpers(self):
+        bag_scan = import_bag_scan(self)
+        aliases, _ = bag_scan._names()
+        # 3.5 周年那张已经在物品表里（12-06 快照），是普通目录物品；以后的 4 周年那张才算族的新成员
+        store = {"4周年服装选择券": {}, "3.5周年5★服装抽抽乐券": {}, "兽肉": {}, "4周年特别投票券": {}}
+        self.assertEqual(bag_scan._known_members(store, {"growth"}), ["4周年服装选择券"])
+        self.assertEqual(bag_scan._known_members(store, {"ingredients", "dishes"}), [])
+        # 记住的图里现在算目录物品的放出来；真正目录外的留着
+        known = [{"name": name, "patch": None, "seen": 0} for name in
+                 ("3.5週年★5服装抽抽樂券", "卢班希亚至臻皮肤幸运抽抽乐券", "巧克力棒", "UR傳說裝備選擇箱", "#幽灵糖果",
+                  "3.5週年特別投票券")]
+        kept = [entry["name"] for entry in bag_scan._release_pictures(known, aliases)]
+        self.assertEqual(kept, ["巧克力棒", "UR傳說裝備選擇箱", "#幽灵糖果", "3.5週年特別投票券"])
+
+    def test_known_anniversary_numbers_come_from_the_table(self):
+        from utils import item_family
+        items = item_table()["items"]
+        table, known = item_family.build(items), item_family.numbers(items)
+        self.assertEqual(known, {"1", "1.5", "2", "2.5", "3", "3.5"})
+        for text, outcome in (("4周年特别投票券", True), ("3.5周年普通投票券", False), ("3周年5★服裝抽抽乐劵", False),
+                              ("4周年服装选择券", False), ("2025年新年幸运抽抽乐券", False), ("巧克力棒", False)):
+            with self.subTest(text=text):
+                self.assertIs(item_family.stranger(text, table, known), outcome)
 
 
 class ActionTests(unittest.TestCase):

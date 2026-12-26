@@ -213,46 +213,32 @@ class ItemWiringTests(unittest.TestCase):
         self.assertIsNone(selected.box)
         self.assertFalse(selected.detail["unconfirmed_names"])
 
-    def test_uncertainty_on_earlier_page_prevents_zero_inventory_at_end(self):
+    def test_first_screen_decides_zero_inventory_without_swiping(self):
+        # 12-19：出售列表按溢价率从高到低、拥有 0 的物品不显示，首屏没有即判 0；首屏有名字没认准时不判零
         for uncertain in (False, True):
             with self.subTest(uncertain=uncertain):
                 reads = iter([
                     NS(hit=True), NS(hit=False, raw_detail={"detail": [{"detail": {"all": [{"detail": {
-                        "unconfirmed_names": ["未确认"] if uncertain else []}}]}}]}), NS(hit=False),
-                    NS(hit=True), NS(hit=False, raw_detail={}), NS(hit=True)])
+                        "unconfirmed_names": ["未确认"] if uncertain else []}}]}}]})])
                 ctx = NS(tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: IMAGE)))),
-                         get_node_object=lambda _: NS(attach={"max_pages": 2}), get_anchor=lambda _: "end",
-                         run_recognition=lambda *args: next(reads),
-                         run_task=lambda _: NS(status=NS(succeeded=True), nodes=[
-                             NS(name="Arbitrage_ItemList_Swip", action=NS(success=True))]))
+                         run_recognition=lambda *args: next(reads), run_task=Mock())
                 batch = NS(request={"item_name": "三文鱼芥末寿司"}, absent=Mock(), fail=Mock())
                 with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
                     self.assertFalse(sale.ArbitrageSaleSearch().run(ctx, NS(node_name="search")))
                 self.assertEqual(batch.absent.call_count, 0 if uncertain else 1)
                 self.assertEqual(batch.fail.call_count, 1 if uncertain else 0)
+                ctx.run_task.assert_not_called()
 
-    def test_unmoved_swipe_retries_from_shifted_start_before_giving_up(self):
-        # 11-20 实机：起手点落在分类标题上方那条空隙，列表拖不动；换上移半行的起手点再滑
-        for shifted_moves in (True, False):
-            with self.subTest(shifted_moves=shifted_moves):
-                reads = iter([NS(hit=True), NS(hit=False, raw_detail={}), NS(hit=False), NS(hit=True), NS(hit=True)])
-                runs = []
-
-                def run_task(node):
-                    runs.append(node)
-                    moved = node == sale._SWIPE_SHIFTED and shifted_moves
-                    return NS(status=NS(succeeded=moved), nodes=[NS(name=node, action=NS(success=moved))])
-
-                ctx = NS(tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: IMAGE)))),
-                         get_node_object=lambda _: NS(attach={"max_pages": 2}), get_anchor=lambda _: "end",
-                         run_recognition=lambda *args: next(reads), run_task=run_task)
-                batch = NS(request={"item_name": "米"}, absent=Mock(), fail=Mock())
-                with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
-                    found = sale.ArbitrageSaleSearch().run(ctx, NS(node_name="search"))
-                self.assertEqual(runs, [sale._SWIPE, sale._SWIPE_SHIFTED])
-                self.assertEqual(found, shifted_moves)
-                self.assertEqual(batch.absent.call_count, 0)
-                self.assertEqual(batch.fail.call_count, 0 if shifted_moves else 1)
+    def test_target_on_first_screen_is_found(self):
+        reads = iter([NS(hit=True), NS(hit=True, raw_detail={})])
+        ctx = NS(tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: IMAGE)))),
+                 run_recognition=lambda *args: next(reads), run_task=Mock())
+        batch = NS(request={"item_name": "米"}, absent=Mock(), fail=Mock())
+        with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
+            self.assertTrue(sale.ArbitrageSaleSearch().run(ctx, NS(node_name="search")))
+        batch.absent.assert_not_called()
+        batch.fail.assert_not_called()
+        ctx.run_task.assert_not_called()
 
 
 class NameSlotTests(unittest.TestCase):

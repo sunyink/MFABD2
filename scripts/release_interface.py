@@ -134,7 +134,9 @@ def drop_dev_cases(interface, target=None):
 # The source keeps the multi-save switch in global_option: VS Code MaaSupport stores global
 # values per task, so a single task run can pick its account, injected into the Agt_ node.
 # MFAA shares global values across instances, so releases move the switch into the
-# multi-save task (saved per instance) and drop the injection; the agent reads MFAA's file.
+# multi-save task (saved per instance); the agent reads MFAA's file and ignores injections.
+# The injection stays: other clients (AUTO-MAS, MXU…) deliver it to the multi-save task only,
+# whose action keeps the number for the later tasks of that agent process.
 # 用户侧说明见 docs/multi-save.md。
 MULTI_SAVE_ENTRY = "Env_MultiSave_Config"
 MULTI_SAVE_SWITCH = "启用多存档"
@@ -159,15 +161,8 @@ def relocate_multi_save_switch(interface, target=None):
     elif task.get("option") != [MULTI_SAVE_SWITCH]:
         raise ValueError(f"The multi-save task must carry only {MULTI_SAVE_SWITCH!r}")
     for name in MULTI_SAVE_OPTIONS:
-        option = interface.get("option", {}).get(name)
-        if option is None:
+        if interface.get("option", {}).get(name) is None:
             raise ValueError(f"Missing multi-save option {name!r}")
-        for holder in (option, *option.get("cases", [])):
-            override = holder.get("pipeline_override")
-            if isinstance(override, dict):
-                override.pop(MULTI_SAVE_INJECT_NODE, None)
-                if not override:
-                    del holder["pipeline_override"]
 
 
 # The source keeps the PC window options in global_option for VS Code MaaSupport. MFAA keeps one
@@ -376,10 +371,35 @@ STEPS = (
 
 # ── 读、算、写、查 ─────────────────────────────────────────────────────────────
 
-def load_source(path: Path = SOURCE) -> dict:
-    """Read as JSONC, matching the json-with-comments loader install.py used to rely on."""
+IMPORT_FIELDS = ("task", "option", "preset")
+
+
+def _read_jsonc(path: Path) -> dict:
     text = Path(path).read_text(encoding="utf-8-sig")
     return json.loads(strip_trailing_commas(strip_jsonc_comments(text)), strict=False)
+
+
+def load_source(path: Path = SOURCE) -> dict:
+    """Read as JSONC, matching the json-with-comments loader install.py used to rely on.
+
+    PI `import` files are merged in here, the way the client merges them (MFAAvalonia
+    LoadMaaInterfaceRecursive): main file first, then each import in order; task and preset
+    are appended, an option of the same name is replaced by the later one. The release
+    package therefore stays one self-contained interface.json and every step below sees
+    the imported tasks too. Imports may only carry task / option / preset, and no imports
+    of their own, so nothing is silently dropped.
+    """
+    interface = _read_jsonc(path)
+    for relative in interface.pop("import", None) or []:
+        part = _read_jsonc(Path(path).parent / relative)
+        extra = sorted(set(part) - set(IMPORT_FIELDS) - {"$schema"})
+        if extra:
+            raise ValueError(f"{relative}: import 只合并 {IMPORT_FIELDS}，多出 {extra}")
+        interface.setdefault("task", []).extend(part.get("task") or [])
+        interface.setdefault("option", {}).update(part.get("option") or {})
+        if part.get("preset"):
+            interface.setdefault("preset", []).extend(part["preset"])
+    return interface
 
 
 def build(source: dict, target: Target) -> dict:

@@ -1,15 +1,12 @@
 {
     "Daily_HomePage": {
-        "desc": "日常枢纽。保留base子项顺序与Daily_Square_Switch存档判据、选项开关,只在Global_Hub_End前追加PC广场收尾归位。#462后不可直连Daily_Square_Hub,否则会绕过今日已完成检查、广场关闭和强制指定子项设置。",
+        "desc": "日常枢纽。保留base子项顺序,只在Global_Hub_End前追加PC广场收尾归位。小屋、餐馆、广场的入口已随base摘除(业务节点保留),恢复时base与本覆盖同步加回;广场须经Daily_Square_Switch进,#462后不可直连Daily_Square_Hub,否则会绕过今日已完成检查、广场关闭和强制指定子项设置。",
         "next": [
             "Env_AgentLost_Stop",
             "[JumpBack]Ledger_Begin_Daily",
             "[JumpBack]Daily_HomePage_Hub",
             "[JumpBack]Daily_Union_Hub",
-            "[JumpBack]Daily_VisitCabin_Hub",
-            "[JumpBack]Daily_Busin_Hub",
             "[JumpBack]Daily_Intimacy_HUB",
-            "[JumpBack]Daily_Square_Switch",
             "[JumpBack]Daily_End_CassetteHome_PC",
             "Global_Hub_End"
         ]
@@ -279,54 +276,6 @@
             197,
             185,
             38
-        ]
-    },
-    "Daily_Busin_StageUp": {
-        "desc": "餐厅星级'下一阶段'升级。|[PC覆盖] base sub roi[1155,937,158,81]×0.667=[770,625,105,54];实机进成长视图见升级花费区约1080(1150-1260,994)(720~803,663),按钮略低→PC sub roi[760,635,120,55]。默认关(餐馆自动升级),无可升状态未触发实按钮,待MFA验。",
-        "all_of": [
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    760,
-                    635,
-                    120,
-                    55
-                ],
-                "expected": [
-                    "^(?=.*[下])(?=.*[一])(?=.*[阶段]).{2,5}$"
-                ]
-            },
-            "Sub_Ocr_Enable_Clr"
-        ]
-    },
-    "Daily_Busin_LevelUp": {
-        "desc": "餐厅等级'升级'。|[PC覆盖] 同StageUp区域,base sub roi[1155,937,158,81]→PC sub roi[760,635,120,55]。默认关,待MFA验。",
-        "all_of": [
-            {
-                "sub_name": "OCR",
-                "recognition": "OCR",
-                "roi": [
-                    760,
-                    621,
-                    135,
-                    69
-                ],
-                "expected": [
-                    "升级",
-                    "升級"
-                ]
-            },
-            "Sub_Ocr_Enable_Clr"
-        ]
-    },
-    "Daily_Busin_LevelUp_Ck": {
-        "desc": "升级动画'点击画面关闭'。|[PC覆盖] base roi[834,761,252,221]×0.667→[555,505,170,150](中下区通用点击关闭)。待MFA验。",
-        "roi": [
-            555,
-            505,
-            170,
-            150
         ]
     },
     "Daily_Busin_Quick_BackPVEPage_Str": {

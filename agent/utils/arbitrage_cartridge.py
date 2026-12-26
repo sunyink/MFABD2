@@ -28,7 +28,10 @@ DEFAULT_CONFIG = {
     "number_right_pad": 10,
     "scan_step": 3,
     "max_scan_windows": 24,
-    "number_ranges": {"story": [1, 19], "character": [1, 7], "event": [1, 7], "manager": []},
+    # 2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17，价目表与柜台都按新编号写；
+    # 只认一对上下限，8～12 也算合法（价目表里未见过），靠四个裁剪位一致才采信。
+    # 「活动游戏卡」类保留给更新前留下的行情缓存。
+    "number_ranges": {"story": [1, 19], "character": [1, 17], "event": [1, 7], "manager": []},
     "type_labels": {"story": "剧情游戏卡", "character": "角色游戏卡",
                     "event": "活动游戏卡", "manager": "店长游戏卡"},
     "type_patterns": {

@@ -17,7 +17,7 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-from utils import bag_pictures, mfaalog
+from utils import bag_pictures, item_family, mfaalog
 from utils.account_sync import sync_from_context
 from utils.bag_cells import Grid, icon_pack, item_table, read_page
 from utils.bag_corner import CornerLayout, corner_box, parse_corner
@@ -92,6 +92,58 @@ def _bag_items():
 def profile_names(*profiles) -> list:
     """这些档案（ingredients / dishes / growth / craft）里的目录物品，按物品表的顺序。"""
     return [item["cn"] for item in _bag_items() if item["profile"] in profiles]
+
+
+@lru_cache(maxsize=1)
+def _families():
+    """周年族（utils/item_family）：物品表里只差周年数的目录物品，按族名归好。"""
+    return item_family.build(_bag_items())
+
+
+def _member(text):
+    """读到的名字是周年族成员时的规范名（简体），否则 None。"""
+    found = item_family.member(text, _families())
+    return found["name"] if found else None
+
+
+@lru_cache(maxsize=1)
+def _anniversaries():
+    return item_family.numbers(_bag_items())
+
+
+def _stranger(text):
+    """名单里还没有、又不成族的周年物品（以后的周年投票券、兑换所硬币之类）：按目录外认。已有的周年数由物品表现算。"""
+    return item_family.stranger(text, _families(), _anniversaries())
+
+
+def _new_member(name, profiles):
+    """物品表里还没有、属于这几个档案的周年族成员（3.5 周年那张券之类）：这一趟要读它的数。"""
+    found = item_family.member(name, _families())
+    return (found is not None and found["name"] == name and found["item"]["profile"] in profiles
+            and name not in _catalog_names())
+
+
+@lru_cache(maxsize=1)
+def _catalog_names():
+    return frozenset(item["cn"] for item in _bag_items() if item["profile"] != OTHER)
+
+
+def _known_members(items, profiles) -> list:
+    """以前读到过的、物品表里还没有的周年族成员：整类盘点时也找它们，没了才判得了 0。"""
+    return sorted(name for name in items if _new_member(name, profiles))
+
+
+def _release_pictures(known, aliases) -> list:
+    """记住的目录外物品的图里，名字现在算目录物品（物品表新加的、周年族的新成员）的放出来：它们要点开读数，不能凭图跳过。
+    12-12 PC 把「3.5週年★5服装抽抽樂券」当目录外记了图（OCR 把裝读成装，没认出是 3 周年那张的兄弟）。"""
+    kept = []
+    for entry in known:
+        canonical = aliases.get(clean(entry["name"]))
+        if (canonical is not None and not str(canonical).startswith("#")) or _member(entry["name"]):
+            mfaalog.debug(f"[BagScan] 记住的图「{entry['name']}」现在算目录物品，不再凭图跳过")
+            continue
+        kept.append(entry)
+    return kept
 
 
 @lru_cache(maxsize=1)
@@ -395,7 +447,8 @@ def _log(level, text):
 
 _UNKNOWN_TEXT = {
     "template_missing": "不在物品表里", "detail_unreadable": "详情未核实", "continuity_broken": "翻页接不上",
-    "cell_unverified": "有格子没核实", "persist_failed": "存档写入失败", "page_limit": "翻页上限",
+    "cell_unverified": "有格子没核实", "name_near": "有一格名字和它相近、分不清", "persist_failed": "存档写入失败",
+    "page_limit": "翻页上限",
     "timeout": "超时", "stopped": "任务停止", "state_lost": "列表状态丢失", "error": "扫描出错",
     "not_scanned": "没进背包核对", "corner_unconfirmed": "角标读过但没走完那一段",
 }
@@ -475,12 +528,17 @@ class BagScanRun(CustomAction):
             record["scope"] = _scope_keys(params.get("scope", "A"), config["scopes"])
             names, sections = _plan(config, record["scope"])
             targets = _targets(params.get("targets"), names)
+            # 整类盘点：周年族里物品表还没有的新成员也要读数——以前读到过的列进待查（没了才判得了 0），新见到的当场加。
+            full = params.get("targets") in (None, "", "all")
+            profiles = frozenset(profile for key in record["scope"] for profile in config["scopes"][key]["profiles"])
+            members = _known_members(get_inventory_items(), profiles) if full else []
+            targets += [name for name in members if name not in targets]
             record["target_count"] = len(targets)
             reference = {"scan_id": record["scan_id"], "label": record["label"]}
             grid, pack = _grid(layout), icon_pack(layout["icons"])
             aliases, ambiguous = _names()
             pictures_dir = _pictures_dir()
-            known_pictures = bag_pictures.load(pictures_dir, layout["icons"])
+            known_pictures = _release_pictures(bag_pictures.load(pictures_dir, layout["icons"]), aliases)
             loose_kinds = frozenset(config.get("loose_kinds", ()))
 
             def persist(page, quantities):
@@ -493,18 +551,20 @@ class BagScanRun(CustomAction):
             baseline = _baseline(account, day) if params.get("targets") in (None, "", "all") else {}
             engine = BagScanEngine(
                 device, lambda image: read_page(image, grid, pack), targets,
-                known_names=frozenset(item["cn"] for item in _bag_items() if item["profile"] != OTHER),
+                known_names=_catalog_names() | frozenset(members),
                 grid_roi=grid.area, row_height=grid.pitch[1], columns=grid.columns, footer_rows=grid.footer,
                 sections=sections, loose_kinds=loose_kinds,
                 loose_names=frozenset(item["cn"] for item in _bag_items()
-                                      if item["profile"] != OTHER and item["kind"] in loose_kinds),
-                ambiguous=ambiguous, aliases=aliases,
+                                      if item["profile"] != OTHER and item["kind"] in loose_kinds)
+                | frozenset(name for name in members if item_family.member(name, _families())["item"]["kind"] in loose_kinds),
+                ambiguous=ambiguous, aliases=aliases, outside_patterns=tuple(config.get("outside_patterns", ())),
                 max_pages=config["max_pages"], timeout_seconds=config["timeout_seconds"],
                 confirm_frames=config["confirm_frames"], box_tolerance=config["box_tolerance"],
                 continuity_threshold=config["continuity_threshold"], on_page=persist, log=_log,
                 known_pictures=known_pictures,
                 corner=(lambda image, cell: device.read_corner(image, cell.box)) if baseline else None,
-                baseline=baseline)
+                baseline=baseline, family=_member, outside=_stranger,
+                adopt=(lambda name: _new_member(name, profiles)) if full else None)
             result = engine.run()
             _keep_pictures(pictures_dir, layout["icons"], known_pictures, engine)
             record.update({key: result[key] for key in (
@@ -540,6 +600,7 @@ class BagScanRun(CustomAction):
                         f"又见到别的格改点开 {cells.get('corner_reopened', 0)}），"
                         if cells.get("corner") or cells.get("corner_missed") else "")
                      + f"没核实 {cells.get('unverified', 0)}"
+                     + (f"（其中名字与目录物品相近 {cells['near']}）" if cells.get("near") else "")
                      + (f"，对齐没把握 {cells['unaligned_pages']} 页" if cells.get("unaligned_pages") else "")
                      + (f"，重新分格 {cells['resplit']} 次" if cells.get("resplit") else "") + "）")
         if record["unknown"]:

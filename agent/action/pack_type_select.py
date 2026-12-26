@@ -108,12 +108,16 @@ class PackTypeSelect(CustomAction):
                 continue
             label = t.get("label") or t.get("switch")
             prefix, switch = t.get("pack_prefix"), t.get("switch")
-            if not prefix or not switch:
+            # 一类可横跨多个节点前缀（如「每周奖励」页签混排剧情、角色与原活动卡）
+            prefixes = [prefix] if isinstance(prefix, str) else prefix
+            if not prefixes or not isinstance(prefixes, list) or not all(
+                isinstance(p, str) and p for p in prefixes
+            ) or not switch:
                 mfaalog.error(f"[目标选择] 类别配置缺少 pack_prefix 或 switch: {t}")
                 continue
             cards, unknown = [], []
             for nm in names:
-                if not (nm.startswith(prefix) and nm[len(prefix):].isdigit()):
+                if not any(nm.startswith(p) and nm[len(p):].isdigit() for p in prefixes):
                     continue
                 try:
                     data = context.get_node_data(nm)

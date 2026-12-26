@@ -108,58 +108,254 @@
         "post_wait_freezes": 1000,
         "post_delay": 1000,
         "next": [
-            "Equip_EquipMake",
+            "Equip_Make_Page",
             "Equip_EquipSelect"
         ],
         "focus": "EM.装备制作.决定选垃圾"
     },
-    "Equip_EquipMake": {
-        "desc": "制作装备界面，点击制作",
+    "Equip_Make_Page": {
+        "desc": "佣兵剑的制作页（左上装备名）。接着看底下的数量：红字 1 是材料不够、直接退；白字 1 往下开强化设置；不是 1 就点 MIN",
         "recognition": "OCR",
         "roi": [
-            943,
-            600,
-            149,
-            120
+            180,
+            60,
+            320,
+            40
         ],
         "expected": [
-            "制作",
-            "製作"
+            "佣兵剑",
+            "傭兵劍",
+            "傭兵剑"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Equip_Make_NoMaterial",
+            "Equip_Make_QtyOne",
+            "[JumpBack]Equip_Make_QtyMin"
+        ],
+        "focus": "EM.装备制作.佣兵剑"
+    },
+    "Equip_Make_NoMaterial": {
+        "desc": "数量是红字 1：材料连一件都不够，今天不做装备，回主页退出、不打完成标。红字借套利料理页的缺料识别（同款数量控件，两端的框都对得上）",
+        "recognition": "And",
+        "all_of": [
+            "Arbitrage_Cooking_MaterialInsufficient",
+            "Equip_Make_QtyOne"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Global_ToHomePage"
+        ],
+        "focus": "EM.【警告】佣兵剑的材料不够做一件，今天不做装备"
+    },
+    "Equip_Make_QtyOne": {
+        "desc": "制作页数量是 1（白字；红字 1 由排在前面的 Equip_Make_NoMaterial 截走）。框同套利料理页的份数读数",
+        "recognition": "OCR",
+        "roi": [
+            342,
+            605,
+            133,
+            39
+        ],
+        "expected": [
+            "^1[^\\d]*$"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Equip_Make_SettingsOpen"
+        ]
+    },
+    "Equip_Make_QtyMin": {
+        "desc": "制作页数量不是 1：点数量条左端的 MIN，最多 3 次",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            183,
+            557,
+            118,
+            44
+        ],
+        "expected": [
+            "^MIN$"
         ],
         "action": "Click",
-        "post_delay": 3000,
-        "next": [
-            "Equip_EquipMakeClose",
-            "Equip_EquipMake"
-        ],
-        "focus": "EM.装备制作.敲敲敲~"
+        "post_delay": 500
     },
-    "Equip_EquipMakeClose": {
-        "desc": "制作完成，点击X",
-        "recognition": "TemplateMatch",
-        "roi": [
-            995,
-            174,
-            25,
-            27
+    "Equip_Make_SettingsOpen": {
+        "desc": "点「强化设置」开弹窗：制作、强化、分解在弹窗里一次做完。认法借刷粉的制作页按钮；按钮在弹窗底下也认得到，所以重点排在认弹窗之后，最多 3 次",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_CraftPage"
         ],
-        "template": [
-            "equipclose.png"
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "post_delay": 500,
+        "next": [
+            "Equip_Make_Popup",
+            "Equip_Make_SettingsOpen"
+        ],
+        "focus": "EM.装备制作.强化设置"
+    },
+    "Equip_Make_Popup": {
+        "desc": "强化设置弹窗开着（左上标题，借刷粉的识别）",
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Settings_Popup"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Equip_Make_AutoSwitch"
+        ]
+    },
+    "Equip_Make_AutoSwitch": {
+        "desc": "自动分解开关：万能识色取开关框、设锚点 SliderSwitchColor，灰的交给公共滑块节点点成黄，点完经锚点回到本节点再判。框同一键强化的分解开关 Equip_EquipUp_AndDec（两个弹窗的开关在同一处）",
+        "recognition": "ColorMatch",
+        "roi": [
+            891,
+            483,
+            39,
+            20
+        ],
+        "lower": [
+            0,
+            0,
+            0
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "pre_delay": 0,
+        "anchor": "SliderSwitchColor",
+        "post_delay": 0,
+        "next": [
+            "Anc_SliderSwitch_Gry_TurnOn_Clr",
+            "Equip_Make_AutoOn"
+        ]
+    },
+    "Equip_Make_AutoOn": {
+        "desc": "自动分解确实勾上了：弹窗里出现「装备制作数量」行（借刷粉的识别）。没出现就不往下做",
+        "recognition": "Or",
+        "any_of": [
+            "Agt_EquipPowder_AutoOn_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Equip_Make_LevelOne",
+            "[JumpBack]Equip_Make_LevelMin"
+        ]
+    },
+    "Equip_Make_LevelOne": {
+        "desc": "单个目标强化值是 1。紧框直接识别（only_rec）：大号的单个「1」又细又窄，带检测时同一画面有时整框认不出（离线回放里连点了 3 次 MIN），紧框直接认稳定在 0.99；框留了两位数的宽度，「17」不会被读成 1",
+        "recognition": "OCR",
+        "roi": [
+            346,
+            209,
+            40,
+            28
+        ],
+        "expected": [
+            "^1$"
+        ],
+        "only_rec": true,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Equip_Make_CountOne",
+            "[JumpBack]Equip_Make_CountMin"
+        ]
+    },
+    "Equip_Make_LevelMin": {
+        "desc": "目标强化值不是 1：点这一行的 MIN（=+1），最多 3 次。位置同刷粉 Agt_EquipPowder_Level_Min",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Settings_Popup"
+        ],
+        "action": "Click",
+        "target": [
+            563,
+            240
+        ],
+        "post_delay": 500
+    },
+    "Equip_Make_CountOne": {
+        "desc": "装备制作数量是 1：一次任务只做这 1 件（#637）。框同刷粉的数量读数 Agt_EquipPowder_Count_Ocr",
+        "recognition": "OCR",
+        "roi": [
+            340,
+            398,
+            130,
+            32
+        ],
+        "expected": [
+            "^1$"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Equip_Make_Confirm"
+        ]
+    },
+    "Equip_Make_CountMin": {
+        "desc": "装备制作数量不是 1：点这一行的 MIN，最多 3 次。位置同刷粉 Agt_EquipPowder_Count_Min",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Settings_Popup"
+        ],
+        "action": "Click",
+        "target": [
+            563,
+            434
+        ],
+        "post_delay": 500
+    },
+    "Equip_Make_Confirm": {
+        "desc": "点弹窗的「强化」：制作 1 件、强化到 +1、自动分解一次做完，出口是结果框的「确认」。弹窗还在、「强化」还认得到才重点（游戏吞操作），最多 3 次，每次只做 1 件",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "EquipPowder_Confirm"
         ],
         "action": "Click",
         "post_wait_freezes": 1000,
         "post_delay": 1000,
         "next": [
-            "Equip_EquipMakeBack",
-            "Equip_EquipMakeClose"
+            "Equip_Make_ResultClose",
+            "Equip_Make_Confirm"
         ],
-        "focus": "EM.装备制作.完毕页面x找到"
+        "focus": "EM.装备制作.制作并强化"
     },
-    "Equip_EquipMakeBack": {
-        "desc": "制作装备界面，左上返回",
+    "Equip_Make_ResultClose": {
+        "desc": "结果框点「确认」关掉，回到制作页。只认按钮：标题常被「天赋技能升星所需的经验值已满」这类提示盖住（借刷粉的识别）。确认还在就再点，最多 3 次",
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
-            "Equip_EquipMake"
+            "EquipPowder_Result_Close"
+        ],
+        "action": "Click",
+        "post_wait_freezes": 500,
+        "post_delay": 1000,
+        "next": [
+            "Equip_Make_ResultClose",
+            "Equip_EquipMakeBack"
+        ],
+        "focus": "EM.装备制作.完成"
+    },
+    "Equip_EquipMakeBack": {
+        "desc": "制作页（认左上装备名），点左上返回到选择页；最多 5 次——装备名在结果框底下也认得到，结果框关不掉时别一直点",
+        "max_hit": 5,
+        "recognition": "Or",
+        "any_of": [
+            "Equip_Make_Page"
         ],
         "action": "Click",
         "target": [
@@ -174,7 +370,7 @@
         "focus": "EM.装备制作.返回"
     },
     "Equip_ToEquipGui": {
-        "desc": "前往装备界面",
+        "desc": "选择页点「立刻前往装备」到装备页，接着直接精炼（强化、分解已在制作页一次做完，不再走一键强化）",
         "recognition": "Or",
         "any_of": [
             "Equip_EquipMakeGui"
@@ -183,7 +379,7 @@
         "post_wait_freezes": 1000,
         "post_delay": 1500,
         "next": [
-            "Equip_EquipGui",
+            "Equip_Refine_filter",
             "Equip_ToEquipGui"
         ],
         "focus": "EM.前往武器库存"
@@ -819,7 +1015,15 @@
             99
         ],
         "duration": 250,
-        "post_wait_freezes": 2000
+        "post_wait_freezes": {
+            "time": 2000,
+            "target": [
+                918,
+                75,
+                207,
+                151
+            ]
+        }
     },
     "Equip_Sequen_MenuFind": {
         "recognition": "OCR",

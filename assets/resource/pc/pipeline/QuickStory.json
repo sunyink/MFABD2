@@ -1,0 +1,165 @@
+{
+    "QuickStory_Story_Row": {
+        "desc": "[PC覆盖] PC 下标在标题下约 150 像素，标题 y 不超过约 540 时下标还在屏内。",
+        "roi": [
+            80,
+            70,
+            300,
+            470
+        ]
+    },
+    "QuickStory_Character_Row": {
+        "roi": [
+            80,
+            70,
+            300,
+            470
+        ]
+    },
+    "QuickStory_Shop_Row": {
+        "roi": [
+            80,
+            70,
+            300,
+            470
+        ]
+    },
+    "Anc_QuickStory_RowFirstPlus": {
+        "desc": "[PC覆盖] PC 圆钮模板 18×18，在行标题下约 45。",
+        "roi_offset": [
+            1180,
+            40,
+            -1600,
+            17
+        ],
+        "template": [
+            "CardMenu/PackPlus_PC.png"
+        ]
+    },
+    "Anc_QuickStory_RowLastPlus": {
+        "roi_offset": [
+            1180,
+            40,
+            -1600,
+            17
+        ],
+        "template": [
+            "CardMenu/PackPlus_PC.png"
+        ]
+    },
+    "Agt_QuickStory_SwipeRight": {
+        "desc": "[PC覆盖] PC 卡面在圆钮左下约 (-55, +42)。",
+        "begin_offset": [
+            -55,
+            42,
+            0,
+            0
+        ],
+        "end_offset": [
+            845,
+            42,
+            0,
+            0
+        ]
+    },
+    "Agt_QuickStory_SwipeLeft": {
+        "begin_offset": [
+            -55,
+            42,
+            0,
+            0
+        ],
+        "end_offset": [
+            -955,
+            42,
+            0,
+            0
+        ]
+    },
+    "Sub_QuickStory_Plus": {
+        "desc": "[PC覆盖] PC 圆钮模板 18×18，在下标框左边界右侧约 85～125、上方约 100。",
+        "roi_offset": [
+            60,
+            -115,
+            0,
+            22
+        ],
+        "template": [
+            "CardMenu/PackPlus_PC.png"
+        ]
+    },
+    "Sub_QuickStory_StoryNum": {
+        "desc": "[PC覆盖] PC 编号圆圈在圆钮左边约 116。",
+        "roi_offset": [
+            -89,
+            -8,
+            -54,
+            8
+        ]
+    },
+    "Sub_QuickStory_CharacterNum": {
+        "roi_offset": [
+            -89,
+            -8,
+            -54,
+            8
+        ]
+    },
+    "Sub_QuickStory_ShopNum": {
+        "roi_offset": [
+            -89,
+            -8,
+            -54,
+            8
+        ]
+    },
+    "QuickStory_Story_Hard": {
+        "desc": "[PC覆盖] PC 下标在编号框右下 (60, 107)。",
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Story_VeryHard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Character_Hard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Character_VeryHard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Shop_Hard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    },
+    "QuickStory_Shop_VeryHard": {
+        "target_offset": [
+            60,
+            107,
+            0,
+            0
+        ]
+    }
+}

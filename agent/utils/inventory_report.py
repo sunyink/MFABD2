@@ -674,8 +674,9 @@ def _notices(status, first_ever, day_intervals, day_scans, tail, checks, shop, v
                        else "这是到目前为止最后一盘：它们的期末先取更早的读数，今天再盘到会补上。")
             else:
                 how = "它们前后两段合并显示。"
-            notices.append({"level": "warn", "text": f"{kst(scan['at'])} 的盘点有 {len(scan['unknown'])} 项没读准："
-                                                     f"{'、'.join(scan['unknown'][:6])}。{how}"})
+            # 名单整份交给网页排（names）：以前只在句子里截前 6 个，46 项也只露 6 个名字（用户 12-13）。
+            notices.append({"level": "warn", "text": f"{kst(scan['at'])} 的盘点有 {len(scan['unknown'])} 项没读准。{how}",
+                            "names": list(scan["unknown"])})
         elif not scan["complete"]:
             notices.append({"level": "warn", "text": f"{kst(scan['at'])} 的盘点没盘完（{scan['termination']}）。"})
     for item in items:

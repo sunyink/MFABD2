@@ -1,15 +1,55 @@
 {
     "AutoBattle_Entry": {
-        "desc": "[模块入口]检测是否存在自动战斗界面",
+        "desc": "[模块入口]检测是否存在自动战斗界面（开场弹出潜力锁定提醒也算）",
         "recognition": "Or",
         "any_of": [
             "AutoBattle_Is_Auto",
-            "AutoBattle_TabTo_Auto"
+            "AutoBattle_TabTo_Auto",
+            "AutoBattle_PotentialLock_Msg"
         ],
         "next": [
+            "[JumpBack]AutoBattle_PotentialLock_Msg",
             "AutoBattle_Is_Auto",
             "[JumpBack]AutoBattle_TabTo_Auto"
         ]
+    },
+    "AutoBattle_PotentialLock_Msg": {
+        "desc": "战斗开场的「潜力锁定提醒」弹窗（队伍里有潜力还锁着的服装）点确认，继续打。标题和确认键都认到才点，点的是确认键。繁体标题「潛力鎖定通知」查自语言库 LocalTextTable 1000。框按 12-09 用户 PC 截图换算后放大，安卓按 PC 界面约为安卓 0.84 倍推算一并罩住，安卓未实测",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "Title",
+                "recognition": "OCR",
+                "roi": [
+                    470,
+                    215,
+                    340,
+                    125
+                ],
+                "expected": [
+                    "潜力锁定",
+                    "潛力鎖定"
+                ]
+            },
+            {
+                "sub_name": "Confirm",
+                "recognition": "OCR",
+                "roi": [
+                    600,
+                    400,
+                    290,
+                    130
+                ],
+                "expected": [
+                    "确认",
+                    "確認"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000,
+        "focus": "潜力锁定提醒：点确认继续战斗"
     },
     "AutoBattle_Is_Auto": {
         "recognition": "Or",
@@ -19,6 +59,7 @@
         ],
         "post_delay": 5000,
         "next": [
+            "[JumpBack]AutoBattle_PotentialLock_Msg",
             "AutoBattle_Settlement_Victory",
             "AutoBattle_Settlement_Defeat",
             "AutoBattle_Is_Auto"
@@ -150,24 +191,28 @@
         ]
     },
     "AutoBattle_Settlement_Victory": {
+        "desc": "战斗结果-胜利 | 活动／每日任务完成的条幅会从顶上压住 VICTORY 上半截（12-13 PC 实拍），框放大到下面一行「MISSION COMPLETED」也认。出口：前往下一个战斗 → 返回 → 离开（剧情战斗只有离开）。",
         "recognition": "OCR",
         "roi": [
-            847,
-            12,
-            177,
-            86
+            820,
+            0,
+            320,
+            130
         ],
         "expected": [
-            "VICTORY"
+            "VICTORY",
+            "MISSION COMPLETED"
         ],
         "next": [
             "AutoBattle_Egress_Next",
             "AutoBattle_Egress_TurnBack",
+            "AutoBattle_Egress_Leave",
             "[JumpBack]Global_WaitingForLoading"
         ],
         "focus": "战斗结果-胜利"
     },
     "AutoBattle_Settlement_Defeat": {
+        "desc": "战斗结果-失利 | 调用方可设锚点 BattleDefeat 接走（快速剧情设成停止任务）；没设就照旧返回。",
         "recognition": "OCR",
         "roi": [
             559,
@@ -180,6 +225,7 @@
             "END"
         ],
         "next": [
+            "[Anchor]BattleDefeat",
             "AutoBattle_Egress_TurnBack",
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
             "[JumpBack]Global_WaitingForLoading"
@@ -288,6 +334,22 @@
             "[JumpBack]Global_WaitingForLoading",
             "AutoBattle_Egress_TurnBack"
         ]
+    },
+    "AutoBattle_Egress_Leave": {
+        "desc": "胜利结算右下只有「离开」（繁体「離開」，剧情战斗与快速剧情的战斗胜利页）：点了退出战斗，之后的转场、对话、领奖交给调用方。PC 上 OCR 常把「離」读成「雕」（12-14 实跑过半如此），一并认。",
+        "recognition": "OCR",
+        "roi": [
+            960,
+            620,
+            320,
+            100
+        ],
+        "expected": [
+            "^离开$",
+            "^[離雕]開$"
+        ],
+        "action": "Click",
+        "post_delay": 3000
     },
     "AutoBattle_Egress_TurnBack_SkipTalk": {
         "desc": "场景转换,可能出现对话的跳过。战斗失败后,进旅馆。",

@@ -124,12 +124,16 @@
         ]
     },
     "Fishing_Entry": {
-        "desc": "next 里插入 Fishing_PlayCover_ReelIn:线还在水里时先收线,再走原有识别。其余字段(anchor 等)继承 base。",
+        "desc": "next 在 base 的基础上、紧跟 Fishing_Already_Setsail 插入 Fishing_PlayCover_ReelIn:线还在水里时先收线,再走原有识别。其余字段继承 base。12-07 base 改走快速卡带进钓鱼卡带,本列表照抄 base 新列表;iOS 上快速卡带这条路没跑过。",
         "next": [
-            "Daily_Busin_Hub_Post",
+            "Env_AgentLost_Stop",
             "Fishing_Already_Setsail",
             "Fishing_PlayCover_ReelIn",
-            "[JumpBack]Global_ToHomePage"
+            "Fishing_InMap",
+            "[JumpBack]Fishing_InMap_TalkSkip",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Fishing_QuickCart",
+            "[JumpBack]Global_ToSandBox"
         ]
     }
 }

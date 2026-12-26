@@ -4,11 +4,16 @@ The client decides where the account comes from, never whichever value happens
 to be present. MFAA's instance file owns the independent switch and user number,
 not the task checkbox; its global options are shared across instances, so an
 injected value is never read there. Android APKs intentionally use account 0.
-Other clients (VS Code MaaSupport keeps global options per task) read the value
-injected into the current task. Running from source (dev mode) falls back to
-account 0 when nothing is injected, so a single node can be debugged; release
-packages still block. Business callbacks must synchronize before accessing
-PersistentStore, including cached task decisions.
+Other clients read the value injected into the current task (VS Code MaaSupport
+keeps global options per task, so every task carries it). Release interfaces put
+the switch on the multi-save task, so AUTO-MAS / MXU deliver it to that task only;
+its action keeps the number for the later tasks of this agent process. That is
+safe only while one agent process serves one instance's run: AUTO-MAS and MXU start
+a new agent per run, other clients are trusted by decision, not verified.
+Running from source (dev mode) falls back to account 0 when nothing is injected
+or kept, so a single node can be debugged; release packages still block.
+Business callbacks must synchronize before accessing PersistentStore, including
+cached task decisions.
 """
 from collections import OrderedDict
 import os
@@ -45,6 +50,7 @@ class AccountSession:
         self._choices = OrderedDict()
         self._reported = set()
         self._lock = RLock()
+        self._kept = None  # injected clients: what the multi-save task delivered last, valid or not
 
     @property
     def source_label(self) -> str:
@@ -60,12 +66,49 @@ class AccountSession:
             if node is None:
                 return AccountSelection(reason=f"缺少节点 {INJECT_NODE}，请更新 base 资源")
             attach = node.attach
-            if self.dev_default and isinstance(attach, dict) and attach.get("account_id") in (None, ""):
-                # e.g. VS Code debugging from a single node, where no account is injected.
-                logger.warning("[Account] 本任务没有下发存档号；源码运行（dev）按 0 号档继续，发布包仍会拦截")
-                return AccountSelection("0")
+            if isinstance(attach, dict) and attach.get("account_id") in (None, ""):
+                with self._lock:
+                    kept = self._kept
+                if kept is not None:
+                    return kept if kept.valid else AccountSelection(
+                        reason=f"「⚙️ 多存档」下发的存档号不可用：{kept.reason}")
+                if self.dev_default:
+                    # e.g. VS Code debugging from a single node, where no account is injected.
+                    logger.warning("[Account] 本任务没有下发存档号；源码运行（dev）按 0 号档继续，发布包仍会拦截")
+                    return AccountSelection("0")
+                return AccountSelection(reason=f"还没有收到存档号：请勾选任务「⚙️ 多存档」并排在队列最前"
+                                               f"（当前客户端 {self.client or '未知'} 不是 MFAA，存档号由该任务下发）")
             return parse_injected_account(attach)
         return read_instance_account(self.project_root, self.instance_id)
+
+    def keep_task_account(self, context) -> AccountSelection | None:
+        """Task「⚙️ 多存档」: keep the number it delivered for later tasks of this agent process.
+
+        Injected clients only; MFAA reads its instance file and Android is fixed. Each run
+        replaces the kept choice, an unusable or unreadable one included, so later tasks block
+        instead of falling back to an older number. Tasks that already selected keep their account.
+        """
+        if self.source != "injected":
+            return None
+        try:
+            node = context.get_node_object(INJECT_NODE)
+            attach = None if node is None else node.attach
+            if node is None:
+                selection = AccountSelection(reason=f"缺少节点 {INJECT_NODE}，请更新 base 资源")
+            elif isinstance(attach, dict) and attach.get("account_id") in (None, ""):
+                selection = AccountSelection(reason="没有收到存档号，客户端没有下发这个任务的选项")
+            else:
+                selection = parse_injected_account(attach)
+        except Exception as exc:
+            selection = AccountSelection(reason=f"读取本任务下发的存档号失败：{exc}")
+        with self._lock:
+            self._kept = selection
+        if selection.valid:
+            logger.info(f"[Account] ⚙️ 多存档：本次运行后续任务使用存档 {selection.account_id}"
+                        f"（{self.client or '未知客户端'}）")
+        else:
+            logger.error(f"[Account] ⚙️ 多存档：{selection.reason}；本次运行后续任务会被拦下")
+        return selection
 
     def sync(self, context, where="", *, stop=True) -> bool:
         """stop=False: an optional feature asks; a missing account blocks the store but leaves the task running."""
@@ -139,6 +182,11 @@ def sync_from_context(context, where: str = "", *, stop: bool = True) -> bool:
         # an injected client without a value is blocked the same way.
         configure_account_session(Path(__file__).resolve().parents[2])
     return _session.sync(context, where, stop=stop)
+
+
+def keep_task_account(context):
+    """Action of task「⚙️ 多存档」; returns the kept choice, or None outside injected clients."""
+    return current_session().keep_task_account(context)
 
 
 def current_session():

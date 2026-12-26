@@ -43,7 +43,6 @@
         ],
         "timeout": 10000,
         "next": [
-            "Gacha_Quick_All",
             "Gacha_FindFreeGacha",
             "Gacha_Slip",
             "Gacha_FindEquRedDot"
@@ -67,7 +66,6 @@
             "兌換"
         ],
         "next": [
-            "Gacha_Quick_All",
             "Gacha_FindFreeGacha",
             "Gacha_Slip"
         ],

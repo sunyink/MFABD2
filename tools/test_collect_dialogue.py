@@ -52,10 +52,10 @@ class CollectDialogueTest(unittest.TestCase):
 
     def test_sandbox_recovery_handles_dialogue(self):
         pipeline = json.loads((BASE / "pipeline/Global.json").read_text())
-        for name in ("Global_ToSandBox", "Global_ToSandBox_Reset"):
+        for name in ("Global_ToSandBox_Round", "Global_ToSandBox_Reset"):
             with self.subTest(node=name):
                 candidates = pipeline[name]["next"]
-                for competitor in ("Global_ToSandBox_Enter", "Global_ToSandBox_Reset"):
+                for competitor in ("Global_ToSandBox_Arrived", "Global_ToSandBox_Reset"):
                     self.assertLess(candidates.index(f"[JumpBack]{SKIP}"), candidates.index(competitor))
 
     def test_dialogue_over_sandbox_does_not_bypass_recovery(self):

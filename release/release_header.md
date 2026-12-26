@@ -46,6 +46,3 @@ Release 头部草稿 · 注入目标：GitHub Release Notes 顶部
 
 ---end---
 
----target: stable---
-### 项目现在自己在修前端，近期的UI全是自家版号（比如v2.16.4-MFABD2.beta.1）。
----end---

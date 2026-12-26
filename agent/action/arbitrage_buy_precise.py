@@ -8,10 +8,11 @@ from uuid import uuid4
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-from .arbitrage_sell_quantity import QuantityAdjuster, parse_quantity, _clean, _integer, _COUNT
+from .arbitrage_sell_quantity import QuantityAdjuster, parse_quantity, _integer
 from .gold_verify import clear_verdict, get_baseline
 from utils import mfaalog
 from utils.arbitrage_quote import parse_money, parse_quote as parse_cost
+from utils.ocr_read import GROUPED, clean, grouped_int
 from utils.arbitrage_purchase_lists import load_purchase_catalog
 
 
@@ -30,9 +31,9 @@ def take_buy_result(request_id):
 def parse_available(texts):
     values = set()
     for text in texts:
-        match = re.fullmatch(r"可[购購][买買](" + _COUNT + r")[个個]", _clean(text))
+        match = re.fullmatch(r"可[购購][买買](" + GROUPED + r")[个個]", clean(text))
         if match:
-            values.add(int(match[1].replace(",", "")))
+            values.add(grouped_int(match[1]))
     if len(values) != 1:
         raise ValueError(f"商店可买余量没有唯一完整读数: {texts!r}")
     return values.pop()
@@ -246,8 +247,7 @@ def buy_overrides(context, request):
                     "attach": config, "next": [_EXIT] if request.get("dry_run")
                     else ["Arbitrage_Sell_Item_Selling"]},
     })
-    for node in ("Arbitrage_ItemList_Swip", "Agt_SellList_Swip_Shifted", "Arbitrage_Sell_Item_ListTraverse_End",
-                 "Arbitrage_ItemList_Sorting_Entry", "Arbitrage_Sell_TypeB"):
+    for node in ("Arbitrage_ItemList_Swip", "Arbitrage_ItemList_Sorting_Entry", "Arbitrage_Sell_TypeB"):
         patch[node] = {"enabled": False}
     return patch
 

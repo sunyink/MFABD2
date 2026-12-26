@@ -1,0 +1,167 @@
+{
+    "DailySettle_HomeEntry_OCR": {
+        "roi": [
+            80,
+            190,
+            70,
+            25
+        ]
+    },
+    "DailySettle_HomeEntry_Tpl": {
+        "roi": [
+            80,
+            142,
+            63,
+            59
+        ],
+        "template": "DailySettle_Entry_PC.png"
+    },
+    "DailySettle_TabSwitch_Day": {
+        "target": [
+            117,
+            102
+        ]
+    },
+    "Rec_DailySettle_TabDaily_Batt_Clr": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    92,
+                    142,
+                    50,
+                    50
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "Rec_DailySettle_TabDaily_On_Clr": {
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "ColorMatch",
+                "roi": [
+                    105,
+                    87,
+                    24,
+                    30
+                ],
+                "lower": [
+                    0,
+                    0,
+                    0
+                ],
+                "upper": [
+                    255,
+                    255,
+                    255
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ]
+    },
+    "DailySettle_ScrollTop": {
+        "begin": [
+            560,
+            170,
+            1,
+            1
+        ],
+        "end": [
+            560,
+            640,
+            1,
+            1
+        ]
+    },
+    "Rec_DailySettle_Row1_Ocr": {
+        "roi": [
+            195,
+            68,
+            165,
+            580
+        ]
+    },
+    "Rec_DailySettle_Row2_Ocr": {
+        "roi": [
+            195,
+            68,
+            165,
+            580
+        ]
+    },
+    "Rec_DailySettle_Row3_Ocr": {
+        "roi": [
+            195,
+            68,
+            165,
+            580
+        ]
+    },
+    "Rec_DailySettle_Row4_Ocr": {
+        "roi": [
+            195,
+            68,
+            165,
+            580
+        ]
+    },
+    "Rec_DailySettle_BusinLvLow_Ocr": {
+        "roi": [
+            160,
+            130,
+            260,
+            300
+        ]
+    },
+    "Sub_DailySettle_BusinJump_Tpl": {
+        "template": [
+            "DailySettle/BusinJump_PC.png"
+        ]
+    },
+    "Rec_DailySettle_RiceIcon_Tpl": {
+        "template": [
+            "DailySettle/RiceIcon_PC.png"
+        ]
+    },
+    "Rec_DailySettle_TorchIcon_Tpl": {
+        "template": [
+            "DailySettle/TorchIcon_PC.png"
+        ]
+    },
+    "Sub_DailySettle_RowDouble_Tpl": {
+        "template": [
+            "DailySettle/DoubleMark_PC.png"
+        ]
+    },
+    "Sub_DailySettle_RowMenu_Clr": {
+        "desc": "[PC覆盖] PC 行高与字号不同，≡ 相对标题框的窗口另算。",
+        "roi_offset": [
+            230,
+            22,
+            0,
+            10
+        ]
+    },
+    "DailySettle_Challenge_TabSwitch": {
+        "desc": "[PC覆盖] 左侧双剑图标约 (117,165)。",
+        "target": [
+            108,
+            157,
+            18,
+            18
+        ]
+    }
+}

@@ -43,7 +43,7 @@
         ]
     },
     "Arbitrage_Archive_End": {
-        "desc": "五阶段返回且确认页面已收尾后捕获库存位置B；覆盖同日上次B并记录本轮正常结束，不声称库存完整或全部交易成功。随后到库存记账的商店正常结束位置（Ledger_End_Shop，留正常结束标记并当场盘），它不写 next，盘完任务结束。本节点是任务的栈底出口：这之后不能再接会动库存的节点，否则那部分变化没有标记。",
+        "desc": "五阶段返回且确认页面已收尾后捕获库存位置B；覆盖同日上次B并记录本轮正常结束，不声称库存完整或全部交易成功。随后回跳库存记账的商店正常结束位置（Ledger_End_Shop，留正常结束标记并当场盘），回来再回主页补领任务、活动红点（Arbitrage_ClaimRed_Start）。 | 记账约束：商店那一盘之后不该再动库存，否则那部分变化没有标记、漏进下一段。补领是用户认可的例外（12-14：领到的多是装饰币一类不进表的，量小，不为它盘仓库），别再往后接别的会动库存的节点。末项在箱庭时回主页再来。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
@@ -60,8 +60,63 @@
         },
         "post_delay": 0,
         "next": [
-            "Ledger_End_Shop"
+            "[JumpBack]Ledger_End_Shop",
+            "Arbitrage_ClaimRed_Start",
+            "[JumpBack]Global_ToHomePage"
         ]
+    },
+    "Arbitrage_ClaimRed_Start": {
+        "desc": "卖完东西后在主页补领任务、活动红点，各最多两轮，没有红点就直接结束。领取类任务排在代币商店、套利前面，兑换、买货、料理又把任务推进出新奖励，之后没人再领（12-14 PC 实跑）。 | 确认在主页才开工。next 是两个补领入口加末位收尾：每领完一边回到这里从头再看，领活动奖励又推进出的任务红点也能接住。补领不留记账标记、不盘仓库（用户 12-14 认可的例外，见 Arbitrage_Archive_End）。",
+        "recognition": "Or",
+        "any_of": [
+            "Global_ToHomePage_Enter"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]Arbitrage_ClaimRed_Quest",
+            "[JumpBack]Arbitrage_ClaimRed_Activities",
+            "Arbitrage_ClaimRed_End"
+        ],
+        "focus": "Arb.卖完回主页,看任务、活动红点"
+    },
+    "Arbitrage_ClaimRed_Quest": {
+        "desc": "补领入口·任务：主页任务按钮有红点才进，次数记在本节点（max_hit 2，本任务最多两轮）。交给 RewardsDaily_InIndex 点进任务页领，领完它回主页、退栈回 Arbitrage_ClaimRed_Start。 | 认到红点却没点进去（红点已消失），3 秒后静默退栈。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Global_ToHomePage_Enter",
+            "RewardsDaily_InIndex"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3000,
+        "next": [
+            "RewardsDaily_InIndex"
+        ],
+        "focus": "Arb.补领.任务有红点"
+    },
+    "Arbitrage_ClaimRed_Activities": {
+        "desc": "补领入口·活动：主页活动按钮有红点才进，次数记在本节点（max_hit 2，本任务最多两轮）。交给 Activities_InIndex 点进活动页领，走的是活动页领取同一条链（不先领邮件），领完回主页、退栈回 Arbitrage_ClaimRed_Start。 | 其余同 Arbitrage_ClaimRed_Quest；Activities_InIndex 自己的 max_hit 3 在本任务里用完时，本入口 3 秒后静默退栈。",
+        "max_hit": 2,
+        "recognition": "And",
+        "all_of": [
+            "Global_ToHomePage_Enter",
+            "Activities_InIndex"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 3000,
+        "next": [
+            "Activities_InIndex"
+        ],
+        "focus": "Arb.补领.活动有红点"
+    },
+    "Arbitrage_ClaimRed_End": {
+        "desc": "补领收尾：任务、活动都没有红点了，或各两轮已用完。不写 next，退栈后套利任务结束。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "Arb.补领结束"
     },
     "#1总控与进图寻路": {},
     "Arbitrage_HomePageOldCardMenu_Goin": {
@@ -81,13 +136,13 @@
         ]
     },
     "Arbitrage_Card5#_Goin": {
-        "desc": "点击PVE本子5",
+        "desc": "点击PVE本子5 | 12-05 起传统卡带的剧情行不必在页顶（Tp2 改认剧情行标题），roi 纵向放宽到标题从页顶位置往上约 245 都盖得住；不借 Tp2 的框，因为本节点还在 HomePageOldCardMenu_Goin 里当「菜单已开」的门卫，那时 Tp2 可能没认过。",
         "recognition": "TemplateMatch",
         "roi": [
             1005,
-            366,
+            121,
             182,
-            129
+            374
         ],
         "template": [
             "pve5.png"
@@ -2497,8 +2552,7 @@
             ]
         },
         "anchor": {
-            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry",
-            "Arbitrage_Sell_ListEnd": "Arbitrage_Sell_Item_ListTraverse_End_Recipes"
+            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
         },
         "timeout": 4000,
         "next": [
@@ -2516,8 +2570,7 @@
         "enabled": true,
         "max_hit": 1,
         "anchor": {
-            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry",
-            "Arbitrage_Sell_ListEnd": "Arbitrage_Sell_Item_ListTraverse_End_Recipes"
+            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
         },
         "next": [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
@@ -2920,7 +2973,7 @@
         ]
     },
     "Arbitrage_Sell_Cart_RescueNum": {
-        "desc": "价目表卡带救援：类型与编号分开判断；共用简繁匹配规则及规范名称，平台仅覆盖裁剪几何。",
+        "desc": "价目表卡带救援：类型与编号分开判断；共用简繁匹配规则及规范名称，平台仅覆盖裁剪几何。编号超出 number_ranges 的读数一律不采信（该行不派发）；2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17，角色上限随之由 7 改为 17（与 agent/utils/arbitrage_cartridge.py 默认值同步）。",
         "recognition": "OCR",
         "roi": [
             960,
@@ -2958,7 +3011,7 @@
                 ],
                 "character": [
                     1,
-                    7
+                    17
                 ],
                 "event": [
                     1,
@@ -3254,7 +3307,7 @@
         ]
     },
     "Arbitrage_Sell_PackShopSwich_Locked": {
-        "desc": "目标卡带未解锁：本行锁图或屏幕提示任一路命中即退出，选中高亮仍由前置 _Clr 优先处理。锁图 roi 取选卡命中框左移 51、上下各扩 25，覆盖本行缩略图中央，不含相邻行；提示 ROI 与简体词取自 1280×720 截图，另补繁体提示词。PC 图与区域由覆盖包适配，PC 繁体提示已于 2026-11-01 实机核对；ADB、PlayCover 的繁体提示 OCR 未实机核对。按入口锚点 PackSelect_Locked 退出：出售侧结束本批、主控跳过本项；补买侧按未找到处理。",
+        "desc": "目标卡带未解锁：本行锁图或屏幕提示任一路命中即退出，选中高亮仍由前置 _Clr 优先处理。锁图 roi 取选卡命中框左移 51、上下各扩 25，覆盖本行缩略图中央，不含相邻行。锁图取自 PlayCover 截图，2026-12-10 ADB 实机核对通用：剧情 12～19 八把锁 0.959～0.985，未上锁的行最高 0.529。提示词按前后半句各写一条：ADB 长卡名（被遗忘的战争）的提示被 OCR 从逗号处拆成两个框，整句正则认不到；短卡名（救赎）仍是一个框，提示框都在 roi 内。PC 图与区域由覆盖包适配，PC 繁体提示已于 2026-11-01 实机核对；ADB、PlayCover 的繁体提示 OCR 未实机核对。按入口锚点 PackSelect_Locked 退出：出售侧结束本批、主控跳过本项；补买侧按未找到处理。",
         "recognition": "Or",
         "any_of": [
             {
@@ -3282,8 +3335,10 @@
                     80
                 ],
                 "expected": [
-                    "游戏卡尚未解锁.*无法使用商店功能",
-                    "遊戲卡帶為鎖定狀態.*無法使用商店"
+                    "游戏卡尚未解锁",
+                    "无法使用商店功能",
+                    "遊戲卡帶為鎖定狀態",
+                    "無法使用商店"
                 ]
             }
         ],
@@ -3511,55 +3566,6 @@
         "timeout": 1,
         "focus": "滑动出售物品列表"
     },
-    "Agt_SellList_Swip_Shifted": {
-        "desc": "出售列表下滑的换点重试：起手点比 Arbitrage_ItemList_Swip 上移半行（44 像素），其余照抄。py 独占（ArbitrageSaleSearch 在第一次滑不动时调用），勿挂进管路。 | 分类标题（如「料理食材」）上方那条空隙按下去拖不动列表，再上、再下一点都能拖（11-20 用户实测）；空隙不到半行高，两个起手点不会同时落进去。",
-        "max_hit": 15,
-        "recognition": "Or",
-        "any_of": [
-            "Arbitrage_Merchant_Egress"
-        ],
-        "action": "Custom",
-        "custom_action": "SmartAction",
-        "custom_action_param": {
-            "proxy_node": "Agt_Proxy_Blank",
-            "proxy_override": {
-                "action": "Swipe",
-                "begin": [
-                    894,
-                    536
-                ],
-                "end": [
-                    894,
-                    0
-                ],
-                "duration": 800,
-                "end_hold": 800,
-                "post_wait_freezes": {
-                    "time": 500,
-                    "target": [
-                        407,
-                        157,
-                        50,
-                        142
-                    ]
-                }
-            },
-            "detect_roi": [
-                384,
-                128,
-                85,
-                276
-            ],
-            "settle_delay": 500,
-            "on_changed": "next",
-            "on_unchanged": "loop",
-            "loop_limit": 3,
-            "loop_exhausted": "error",
-            "threshold": 3.0
-        },
-        "timeout": 1,
-        "focus": "滑动出售物品列表（换起手点）"
-    },
     "Arbitrage_Sell_Item_ListTraverse": {
         "desc": "出售物品双入口；先从全名OCR候选中选置信度最高者，未命中才试模板。Python向源OCR传名称、向子模板传路径，无对应模板时仅使用OCR。",
         "recognition": "Or",
@@ -3708,40 +3714,6 @@
                 ""
             ]
         ]
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End": {
-        "desc": "列表关注项类已结束",
-        "recognition": "OCR",
-        "roi": [
-            384,
-            96,
-            186,
-            552
-        ],
-        "expected": [
-            "圣石",
-            "聖石",
-            "[装裝][备備]材料"
-        ]
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End_Recipes": {
-        "desc": "纯料理出售的列表结束判定。料理排在食材前，看到料理食材即可结束；由①④入口设置Arbitrage_Sell_ListEnd锚点，⑤仍使用原材料末端。",
-        "recognition": "OCR",
-        "roi": [
-            384,
-            96,
-            186,
-            552
-        ],
-        "expected": [
-            "圣石",
-            "^料理食材$",
-            "聖石",
-            "[装裝][备備]材料"
-        ],
-        "focus": {
-            "Node.Recognition.Succeeded": "已查至料理类别末端，未找到目标料理。"
-        }
     },
     "Arbitrage_Sell_Gold_Snapshot": {
         "desc": "金币检测点A；串行放行，Python每次派发只记录首次基准。勿加max_hit，其计数跨run_task共享。",
@@ -7211,17 +7183,17 @@
         "post_delay": 2000
     },
     "Arbitrage_Sell_Item_ListReset_PostOcr": {
-        "desc": "确认柜台列表回顶并等待稳定；有返回锚点就退回，否则进入Search。末位滑动仅展示Python搜索内部的调用关系，前方Search恒命中，动作失败走其on_error，不会落到滑动；若改Search识别、enabled或max_hit，须重新检查此连线。供Or借用时仅提供识别。",
+        "desc": "确认柜台列表回顶并等待稳定：认首段段头，简体「料理/食材」、繁体「料理/料理食材」（游戏 v2.41 起食物与材料合为一段、按溢价降序）。有返回锚点就退回，否则进入Search。供Or借用时仅提供识别。",
         "recognition": "OCR",
         "roi": [
             377,
             100,
-            100,
+            140,
             43
         ],
         "expected": [
-            "食物$",
-            "料理$"
+            "料理/食材$",
+            "料理/料理食材$"
         ],
         "post_wait_freezes": {
             "time": 500,
@@ -7235,15 +7207,14 @@
         "timeout": 4000,
         "next": [
             "[Anchor]SellList_Return",
-            "Arbitrage_Sell_Item_Search",
-            "[JumpBack]Arbitrage_ItemList_Swip"
+            "Arbitrage_Sell_Item_Search"
         ],
         "on_error": [
             "Arbitrage_Sell_Item_BatchExit"
         ]
     },
     "Arbitrage_Sell_Item_Search": {
-        "desc": "从已回顶的列表查找；同屏先找目标后判末端，滑动失败或疑似命中详情失败不判零。",
+        "desc": "只查回顶后的首屏：列表按溢价率从高到低（Arbitrage_ItemList_Sorting 每日设定），拥有 0 的物品不显示，首屏没有即判 0；首屏有商品名没认准时不判零。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSaleSearch",
@@ -7255,10 +7226,7 @@
         ],
         "on_error": [
             "Arbitrage_Sell_Item_BatchExit"
-        ],
-        "attach": {
-            "max_pages": 16
-        }
+        ]
     },
     "Arbitrage_Sell_Item_BatchExit": {
         "desc": "只关闭残留子窗口并确认出售列表，保留当前卡带和物品位置交回主控。",
@@ -8085,8 +8053,7 @@
             ]
         },
         "anchor": {
-            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry",
-            "Arbitrage_Sell_ListEnd": "Arbitrage_Sell_Item_ListTraverse_End"
+            "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
         },
         "post_delay": 0,
         "timeout": 4000,

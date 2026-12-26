@@ -37,7 +37,6 @@
     },
     "StartGame_RunApp": {
         "desc": "ADB 调用框架 StartApp，失败转 Shell 兜底；其他平台保留各自启动方式。登录和更新仍由下游节点处理。",
-        "pre_wait_freezes": 500,
         "action": "Custom",
         "custom_action": "StartupRunApp",
         "post_delay": 8000,
@@ -348,7 +347,7 @@
         "focus": "SM.需要更新-数据,下载"
     },
     "StartGame_Update_Data_DownLoading": {
-        "desc": "下载数据中",
+        "desc": "下载数据中，自循环等它下完。|自循环用普通 next，不能写成指向自己的 [JumpBack]：那样每轮压一层回跳栈，下载完走到 StartGame_End 退栈时会被弹回本节点重判，箱庭里认不到任何候选，启动任务判失败（#627，下载 3 分半压了 7 层）。",
         "recognition": "OCR",
         "roi": [
             7,
@@ -371,7 +370,7 @@
         "next": [
             "[JumpBack]StartGame_PayFailed",
             "StartGame_GameIsMaint",
-            "[JumpBack]StartGame_Update_Data_DownLoading",
+            "StartGame_Update_Data_DownLoading",
             "StartGame_Loading",
             "StartGame_TouchStart"
         ],
@@ -430,7 +429,7 @@
             "StartGame_Update_Data",
             "StartGame_Update_Data_DownLoading",
             "[JumpBack]StartGame_PayFailed",
-            "[JumpBack]StartGame_LinkDown",
+            "StartGame_LinkDown",
             "StartGame_TouchStart",
             "StartGame_LoadingPage",
             "StartGame_Loading",
@@ -675,6 +674,44 @@
             1
         ],
         "post_delay": 1000
+    },
+    "StartGame_PackAD_Check": {
+        "desc": "限时礼包关闭时的二次确认框：标题「关闭弹窗」和「确认」键都在才点「确认」 | 回大厅时会弹「MEGA SALE 首次倒数」这类限时礼包，点它左上返回只会弹出这个确认框；框上再点返回等于取消，又回到礼包，复位链在两个画面间来回点到超时（2026-12-04 ADB 全局跑 22:06 起空转十余分钟）。所以挂在回主页、回箱庭点返回的那一项之前。只认「确认」一颗：取消在它左边、购买键在礼包本体下方，都不在 roi 内。两端一套 roi（ADB 简体现场图 2026-12-03 12:05：标题约 593–688×283–308、确认键 644–772×414–450；PC 繁体现场图 12:03：标题约 580–700×296–318、确认键 643–750×405–435）。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "PackAD_Title",
+                "recognition": "OCR",
+                "roi": [
+                    520,
+                    265,
+                    240,
+                    65
+                ],
+                "expected": [
+                    "关闭弹窗",
+                    "關閉快顯視窗"
+                ]
+            },
+            {
+                "sub_name": "PackAD_ConfirmBtn",
+                "recognition": "OCR",
+                "roi": [
+                    645,
+                    395,
+                    140,
+                    60
+                ],
+                "expected": [
+                    "^确认$",
+                    "^確認$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000,
+        "focus": "SM.关掉限时礼包弹窗（确认关闭）"
     },
     "StartGame_SandPlayPage": {
         "desc": "识别右下奔跑图标-章节主页",
@@ -948,6 +985,7 @@
         "focus": "[WRN]SM.意料外卡带-黄金竞技场"
     },
     "StartGame_LinkDown": {
+        "desc": "启动中与服务器断开：点掉提示再确认，游戏回到开场 Logo，接着走启动主链。|StartGame_Loading 用普通 next 进来、不用 [JumpBack]：这条链经 Logo 一路走到进箱庭，不会自己退栈回去；写成回跳会留下一层，进箱庭后弹回 StartGame_Loading 白等 120 秒 timeout。",
         "recognition": "OCR",
         "roi": [
             489,

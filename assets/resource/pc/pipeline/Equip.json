@@ -38,20 +38,72 @@
             120
         ]
     },
-    "Equip_EquipMake": {
+    "Equip_Make_Page": {
+        "desc": "[PC覆盖·12-01 截图实测] 框同 Agt_EquipPowder_CraftName_Ocr 的 PC 值",
         "roi": [
-            894,
-            636,
-            150,
-            71
+            140,
+            50,
+            280,
+            32
         ]
     },
-    "Equip_EquipMakeClose": {
+    "Equip_Make_QtyOne": {
+        "desc": "[PC覆盖·12-01 截图实测] 「1個」在 (342,640)，框同 Agt_Cooking_Quantity_Ocr 的 PC 值、往下放到 654（滑条从 659 起）",
         "roi": [
-            910,
-            153,
-            78,
-            78
+            282,
+            620,
+            129,
+            34
+        ]
+    },
+    "Equip_Make_QtyMin": {
+        "desc": "[PC覆盖·12-01 截图实测] MIN 在 (204,601)",
+        "roi": [
+            152,
+            584,
+            98,
+            36
+        ]
+    },
+    "Equip_Make_AutoSwitch": {
+        "desc": "[PC覆盖] 同 Equip_EquipUp_AndDec 的 PC 值",
+        "roi": [
+            847,
+            460,
+            40,
+            21
+        ]
+    },
+    "Equip_Make_LevelOne": {
+        "desc": "[PC覆盖] 弹窗按屏幕中心缩小 1.2 倍：由 base 框推算，与 Agt_EquipPowder_Level_Ocr 的 PC 值同一推法",
+        "roi": [
+            395,
+            234,
+            34,
+            24
+        ]
+    },
+    "Equip_Make_LevelMin": {
+        "desc": "[PC覆盖] 同 Agt_EquipPowder_Level_Min 的 PC 值",
+        "target": [
+            576,
+            260
+        ]
+    },
+    "Equip_Make_CountOne": {
+        "desc": "[PC覆盖] 同 Agt_EquipPowder_Count_Ocr 的 PC 值",
+        "roi": [
+            390,
+            392,
+            108,
+            27
+        ]
+    },
+    "Equip_Make_CountMin": {
+        "desc": "[PC覆盖] 同 Agt_EquipPowder_Count_Min 的 PC 值",
+        "target": [
+            576,
+            422
         ]
     },
     "Equip_EquipMakeBack": {
@@ -297,7 +349,15 @@
             68,
             3,
             3
-        ]
+        ],
+        "post_wait_freezes": {
+            "target": [
+                956,
+                73,
+                208,
+                207
+            ]
+        }
     },
     "Equip_Sequen_MenuFind": {
         "roi": [

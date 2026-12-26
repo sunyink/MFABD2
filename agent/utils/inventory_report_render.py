@@ -143,6 +143,9 @@ header.sheet .meta b{color:var(--fg);font-weight:500}
 .alert{background:var(--warn-bg);color:var(--warn-fg);border-left:3px solid var(--c-mixed);padding:8px 10px;border-radius:0 4px 4px 0;font-size:13px}
 .alert.info{background:var(--head);color:var(--fg);border-left-color:var(--c-outside)}
 .alert.error{border-left-color:var(--crit);color:var(--crit);font-weight:600}
+.alert .names{margin-top:4px;font-size:12px;opacity:.85}
+.alert details.plain>summary{padding:4px 0 0;font-weight:400;font-size:12px}
+.alert details.plain .names{margin-top:2px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-width:0}
 .kpi .k{font-size:12px;color:var(--mut)} .kpi .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25;margin-top:2px}
@@ -1014,14 +1017,27 @@ def _page(title, body, *, script=True) -> str:
             f'<div class="wrap">\n{body}\n</div>\n' + (f"<script>{JS}</script>\n" if script else "") + "</body>\n</html>\n")
 
 
+NOTICE_INLINE_NAMES = 6     # 提醒带的名单不超过这么多项就直接列出，再多折叠起来，点开看全份
+
+
+def _notice(notice) -> str:
+    """一条提醒：一句话说明，带名单的（names）在句子下面另起一行列全，长名单折叠。"""
+    names = notice.get("names") or []
+    out = [f'<div class="alert {notice["level"]}">{"" if notice["level"] == "info" else "⚠ "}{esc(notice["text"])}']
+    if names:
+        listed = f'<div class="names">{esc("、".join(names))}</div>'
+        out.append(listed if len(names) <= NOTICE_INLINE_NAMES
+                   else f'<details class="plain"><summary>{len(names)} 项名单</summary>{listed}</details>')
+    out.append("</div>")
+    return "".join(out)
+
+
 def render_day_html(model) -> str:
     """某一个游戏日的日报。"""
     show = clock(model["game_day"])
     parts = [_header(model, show)]
     if model["notices"]:
-        parts.append('<section class="alerts">' + "".join(
-            f'<div class="alert {notice["level"]}">{"" if notice["level"] == "info" else "⚠ "}{esc(notice["text"])}</div>'
-            for notice in model["notices"]) + "</section>")
+        parts.append('<section class="alerts">' + "".join(_notice(notice) for notice in model["notices"]) + "</section>")
     parts.append('<details class="rules"><summary>适用准则 <small>编制基础与统计口径</small></summary><div class="body">'
                  + "".join(f'<div class="rule"><b>{esc(title)}</b><p>{text}</p></div>' for title, text in RULES)
                  + "</div></details>")
