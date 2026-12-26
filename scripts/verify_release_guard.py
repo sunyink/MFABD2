@@ -254,6 +254,12 @@ class WorkflowChecks(unittest.TestCase):
         matrix = re.findall(r"- os: (\w+)\s+arch: (\w+)", workflow)
         self.assertEqual({f"{system}-{arch}" for system, arch in matrix}, set(DESKTOP_TARGETS))
 
+    def test_mirrorchyan_uploads_do_not_need_a_mac(self):
+        for name in ("mirrorchyan_release.yml", "mirrorchyan_release_note.yml"):
+            with self.subTest(workflow=name):
+                workflow = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+                self.assertEqual(set(re.findall(r"runs-on: (\S+)", workflow)), {"ubuntu-latest"})
+
     def test_mirrorchyan_android_uploads_only_the_released_apk(self):
         workflow = (ROOT / ".github/workflows/mirrorchyan_release.yml").read_text(encoding="utf-8")
         android = workflow.split("\n  mirrorchyan_android:\n", 1)[1].split("\n  mirrorchyan_res:\n", 1)[0]
