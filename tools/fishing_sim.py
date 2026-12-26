@@ -6,7 +6,9 @@
 攻略里写、录像没量到的：点空扣 1 秒；锁定（蓝区变灰、不收、只能打黄区）；牙口（那一段点了无效，5 秒内没打中扣 2 秒）。
 冰冻照 2026-12 两端实跑的留痕与样本写：冰晶罩住游标、钉在原地，点够下数当场解冻、游标从原地朝原方向接着走；冻着时点不出字，
 蓝区照收、照样 FAIL，换了回合冰晶还在原处；不点要好几秒才自己解开。点到只剩「1」冰晶变小（矮到伸不出条槽），解开后小冰晶连同「0」还留一小会儿
-（2026-12-16 PC 实跑的样本）。认了一下之后 0.15 秒里再点不算；数字从 2 变 1 时冰晶先碎开闪 80 毫秒，这期间没有数字（2026-12-18 安卓实跑）。
+（2026-12-16 PC 实跑的样本）。认了一下之后 0.15 秒里再点不算（2026-12-18 安卓实跑）。
+冻住的头半秒冰晶还没长出来：先是游标停着，再转圈、收成白团、长成白色结晶，0.54 秒才是大冰晶「3」；这期间点下去就算数，画面直接跳到「2」。
+每点一下，新数字先发白 0.135 秒才有红边。命中后的停顿里到了时候，就在停顿结束那一刻、上一击停住的位置冻上，色区照常刷新（2026-12-26 安卓整段录像）。
 隐形指针也照实跑的留痕写：到了时候，下一次刷新回合起游标整根看不见一两秒，别的照常（色区照收，游标照常从左端起步、照常能点中）。
 这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
@@ -40,7 +42,10 @@ GRAY, GRAY_DARK, TEETH, ODD = (150, 150, 150), (120, 120, 120), (40, 30, 220), (
 ICE, ICE_DIGIT = (255, 222, 155), (40, 30, 230)    # 冰晶：亮的青蓝（色相 100）；上面数字的红边
 ICE_BODY, ICE_TIP = (17, 12), (8, 9)               # 冰晶在色区带里左右各多宽；伸到条槽上方的尖顶左右各多宽（照 PC 样本）
 ICE_SMALL, ICE_LINGER = 7, 0.3                     # 只剩「1」时的小冰晶左右各多宽；解开后它连同「0」再留几秒
-ICE_COOLDOWN, ICE_FLASH = 0.15, 0.08               # 认了一下之后这么久以内再点不算；变小时碎开闪这么久
+ICE_COOLDOWN, ICE_PALE = 0.15, 0.135               # 认了一下之后这么久以内再点不算；新数字先发白这么久
+# 冻住后没人点的话，原位先后是什么样子、各到第几秒为止；之后是大冰晶
+ICE_FORMS = ((0.075, "still"), (0.295, "swirl"), (0.365, "ball"), (0.54, "white"))
+ICE_ARM = (255, 250, 110)                          # 转圈的旋臂：青白
 OVER = 12                                          # 牙口的上颚、冰晶的尖顶伸到色区带上方这么多行
 BORDER_RED, CURSOR_RED, SWIRL = (60, 60, 230), (140, 120, 250), (215, 210, 205)     # 龙卷：条槽边框、红色细线游标、旋涡
 SWIRL_HALF = 28
@@ -55,7 +60,7 @@ class Game:
     def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
-                 yellow=(13, 33), freeze=None, halo=0.0, ghost=None):
+                 yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -63,7 +68,7 @@ class Game:
         hide_text：HIT、CRITICAL 的字被挡住看不见的概率（警示牌正好压在上面）；
         late_text：(哪种字, 晚几秒)，打中后本来的字看不见，过一会儿冒出一个错的（淡出的字被认错）。
         yellow：自己随机摆色区时黄区多宽（最窄, 最宽）；安卓第三章实测有只有 7–8 px 的。
-        freeze：(判定条出现后几秒冻住, 要点几下, 不点的话几秒后自己解开)。正在命中后的停顿里就等新回合开始再冻。
+        freeze：(判定条出现后几秒冻住, 要点几下, 不点的话几秒后自己解开)。正在命中后的停顿里就等停顿结束那一刻、在停住的位置冻上。
         halo：黄区的判定范围比画出来的每头宽出多少像素（实机约 4–5）。
         ghost：(判定条出现后几秒起, 一次看不见几秒, 隔几秒再来一次或 None[, 露面几秒])。到了时候，从下一次刷新回合那一刻起游标看不见；
         给了第四项，就是新回合开头先露面这么一小会儿再消失。
@@ -79,6 +84,10 @@ class Game:
         self.tornado = None if tornado is None else (t_bar + tornado[0], t_bar + tornado[1])
         self.hide_text, self.late_text = hide_text, late_text
         self.freeze, self.halo = freeze, halo
+        self.under = []
+        self.shells, self.fish_hp = shells, fish_hp     # 贝壳贴图（给了就每 6 秒出三个、盖 2 秒，点在上面无效）；开局的距离
+        self.shell_at = sorted(rng.choice([530.0, 585.0, 640.0, 695.0, 750.0], 3, replace=False)) if shells is not None else []
+        self.gleam = gleam         # 黄区右边那一头画不画一列宽的白色反光（实机一直有，游标看不见时会被读成游标）
         self.ghost = ghost
         self.ghost_at = None if ghost is None else t_bar + ghost[0]
         self.ghost_from = self.ghost_until = None      # 游标从几时到几时看不见
@@ -86,7 +95,9 @@ class Game:
         self.ice = None            # 冻着时：[游标钉在哪, 它的路程, 还要点几下, 几时自己解开]
         self.ice_gone = None       # 刚解开：(冰晶原来在哪, 残影留到几时)
         self.ice_tap = -9.0        # 冻着时上一次算数的点击是几时
-        self.ice_flash = -9.0      # 冰晶碎开闪到几时
+        self.ice_from = None       # 这一次几时冻上的；点过一下之后是 None（动画跳过去了）
+        self.ice_pale = -9.0       # 新数字发白到几时
+        self.ice_due = False       # 停顿一结束就冻上
         self.clicks = []           # 还没生效的点击时刻
         self.frozen = None         # (停住的 x, 蓝区, 解冻时刻)
         self.result = None         # 'caught' / 'lost'
@@ -212,13 +223,12 @@ class Game:
                 self.clicks.pop(0)
                 self._click(when)
             elif what == "freeze":
-                if self.frozen:                          # 命中后的停顿里：等新回合开始再冻
-                    self.freeze_at = self.frozen[2] + 0.05
+                self.freeze_at = None
+                if self.frozen:                          # 命中后的停顿里：等停顿结束
+                    self.ice_due = True
                 else:
                     t_ref, s_ref = self.ref
-                    self.ice = [self.cursor(when), s_ref + self.speed * (when - t_ref), self.freeze[1], when + self.freeze[2]]
-                    self.log.append((when, "frozen"))
-                    self.freeze_at = None
+                    self._ice(when, self.cursor(when), s_ref + self.speed * (when - t_ref))
             elif what == "melt":
                 self._melt(when)
             elif what == "change":                       # 变速：从这一刻的位置接着走
@@ -235,8 +245,11 @@ class Game:
                 self.t_end -= 2.0
                 self.bite = None
             elif what == "thaw":
-                self.frozen = None
+                stopped, self.frozen = self.frozen[0], None
                 self._round(when)
+                if self.ice_due:
+                    self.ice_due = False
+                    self._ice(when, stopped, stopped - LO)
             elif what == "fail":
                 self.log.append((when, "fail"))
                 self.text = (when, "fail")
@@ -254,6 +267,28 @@ class Game:
         if self.rng.random() < self.ring_flash:
             self.flash = t + 0.12
 
+    def covered(self, t):
+        """这一刻贝壳的左沿都在哪。判定条出来 4.1 秒起，每 6 秒一回、一回 2 秒（12-26 历次留痕）。"""
+        return self.shell_at if self.shells is not None and t - self.t_bar >= 4.1 and (t - self.t_bar - 4.1) % 6.0 < 2.0 else []
+
+    def _ice(self, t, x, s):
+        self.under.append(any(a <= x <= a + 40 for a in self.covered(t)))      # 每次冰冻是不是冻在贝壳底下
+        """在 x（路程 s）冻住。"""
+        self.ice = [x, s, self.freeze[1], t + self.freeze[2]]
+        self.ice_from, self.ice_pale = t, -9.0
+        self.log.append((t, "frozen"))
+
+    def _ice_look(self, t):
+        """冰晶现在的样子：(在哪, 数字, 哪一段动画——空的是红边的数字)。没有是 None。"""
+        if self.ice:
+            stage = "pale" if t < self.ice_pale else ""
+            if self.ice_from is not None:
+                stage = next((name for until, name in ICE_FORMS if t - self.ice_from < until), "")
+            return self.ice[0], self.ice[2], stage
+        if self.ice_gone and t < self.ice_gone[1]:
+            return self.ice_gone[0], 0, ""
+        return None
+
     def _melt(self, t):
         """解冻：游标从钉住的地方朝原来的方向接着走。"""
         self.ice_gone = (self.ice[0], t + ICE_LINGER)
@@ -270,12 +305,14 @@ class Game:
             self.log.append((t, "ice"))
             self.ice_tap = t
             self.ice[2] -= 1
-            if self.ice[2] == 1:
-                self.ice_flash = t + ICE_FLASH
+            self.ice_from, self.ice_pale = None, t + ICE_PALE
             if self.ice[2] <= 0:
                 self._melt(t)
             return
         x, blue = self.cursor(t), self.blue(t)
+        if any(a <= x <= a + 40 for a in self.covered(t)):
+            self.log.append((t, "block"))
+            return
         if self.bite and self.bite[0] <= x <= self.bite[1]:
             self.log.append((t, "void"))                 # 点在牙口上：无效，什么字都不出
             return
@@ -308,8 +345,7 @@ class Game:
                  "tornado": bool(self.tornado and self.tornado[0] <= t < self.tornado[1]),
                  "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
-                 "ice": ((self.ice[0], self.ice[2], t < self.ice_flash) if self.ice
-                         else (self.ice_gone[0], 0, False) if self.ice_gone and t < self.ice_gone[1] else None),
+                 "ice": self._ice_look(t), "gleam": self.gleam, "shells": self.covered(t), "art": self.shells,
                  "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until),
                  "gray": self.is_locked(t)}
         if self.frozen:
@@ -382,6 +418,8 @@ def paint(frame, scene, decor=True):
             band[:, a:b] = np.where(stripe, GRAY_DARK, GRAY) if scene["gray"] else np.where(stripe, BLUE_DARK, BLUE)
     a, b = span(*scene["yellow"])
     band[:, a:b] = YELLOW
+    if scene.get("gleam"):
+        band[:, b:b + 1] = WHITE
     if decor:
         for x in DECOR:
             band[4:h - 4, x - x0:x - x0 + 2] = WHITE
@@ -401,18 +439,33 @@ def paint(frame, scene, decor=True):
     else:
         band[:, max(0, c - 4):c + 5] = HALO
         band[:, max(0, c - 1):c + 2] = WHITE
-    if scene.get("ice") and scene["ice"][1] >= 2:      # 冰晶罩住游标：身子在色区带里，尖顶伸到上方，正中一个红边白心的数字
+    ice = scene.get("ice")
+    stage = ice[2] if ice and len(ice) > 2 else ""
+    if stage in ("still", "swirl", "ball"):            # 冰晶还没长出来：游标停着／两侧青白的旋臂（占四成）／正中一团白
+        near, far = 5, 18
+        if stage == "swirl":
+            arms = np.arange(h) % 5 < 2
+            band[arms, max(0, c - far):max(0, c - near + 1)] = band[arms, c + near:c + far + 1] = ICE_ARM
+        elif stage == "ball":
+            band[8:h - 6, max(0, c - 5):c + 6] = WHITE
+    elif stage == "white":                             # 白色结晶：和大冰晶一样大，一片白
+        a, b = span(ice[0] - ICE_BODY[0], ice[0] + ICE_BODY[1])
+        band[:, a:b] = WHITE
+        a, b = span(ice[0] - ICE_TIP[0], ice[0] + ICE_TIP[1])
+        frame[y0 - OVER:y0 - 2, x0 + a:x0 + b] = WHITE
+    elif ice and ice[1] >= 2:                          # 冰晶罩住游标：身子在色区带里，尖顶伸到上方，正中一个红边白心的数字
         a, b = span(scene["ice"][0] - ICE_BODY[0], scene["ice"][0] + ICE_BODY[1])
         band[:, a:b] = ICE
         a, b = span(scene["ice"][0] - ICE_TIP[0], scene["ice"][0] + ICE_TIP[1])
         frame[y0 - OVER:y0 - 2, x0 + a:x0 + b] = ICE
-        band[5:h - 5, max(0, c - 4):c + 4] = ICE_DIGIT
+        if stage != "pale":
+            band[5:h - 5, max(0, c - 4):c + 4] = ICE_DIGIT
         band[7:h - 7, max(0, c - 2):c + 2] = WHITE
-    elif scene.get("ice"):                             # 只剩「1」、或刚解开还留着「0」：小冰晶，矮到伸不出条槽，顶上一点红
+    elif ice:                             # 只剩「1」、或刚解开还留着「0」：小冰晶，矮到伸不出条槽，顶上一点红
         k = int(round(scene["ice"][0])) - x0           # 冰晶钉在原处；游标解开后已经走开了
         band[:, max(0, k - ICE_SMALL):k + ICE_SMALL] = ICE
         frame[y0 - 9:y0 - 2, x0 + max(0, k - 2):x0 + k + 2] = ICE_DIGIT
-        if len(scene["ice"]) > 2 and scene["ice"][2]:  # 正碎开：一团冰色，没有数字，中间一道白
+        if stage == "pale":                            # 「1」刚画出来、还发白：一团冰色，中间一道白，没有红边
             frame[y0 - 9:y0 - 2, x0 + max(0, k - 2):x0 + k + 2] = ICE
             band[:, max(0, k - 1):k + 1] = WHITE
         elif scene["ice"][1] == 1:                     # 「1」：窄窄一竖
@@ -424,6 +477,13 @@ def paint(frame, scene, decor=True):
     if scene["ink"]:
         a, b = span(*scene["ink"])
         band[:, a:b] = INK
+    for left in scene.get("shells") or []:             # 贝壳：几乎不透明，只有通高的白线（游标）透得出来，留两成五
+        art = np.pad(scene["art"], ((0, 0), (3, 3), (0, 0)), "edge")         # 贴图只取了中间清楚的一截，两边各补几列才和真贝壳一样宽
+        a = int(round(left)) - x0 - 1
+        under = band[:, a:a + art.shape[1]].astype(np.float32)
+        under = np.where(under.min(axis=2, keepdims=True) >= 250, under, np.array(BG, np.float32))
+        band[:, a:a + art.shape[1]] = np.clip(art + 0.25 * (under - np.array(BG, np.float32)), 0, 255)
+        frame[y0 - OVER:y0 - 1, x0 + a:x0 + a + art.shape[1]] = np.median(art, axis=(0, 1))      # 贝壳比条槽高，冰晶的尖顶也盖住
     return frame
 
 
@@ -501,6 +561,13 @@ class SimIO:
         t_submit = self.t
         self.touch_up()
         return t_down, t_held, t_submit, self.t, True
+
+    def read_hp(self, image):
+        self.t += 0.1
+        return self.game.fish_hp
+
+    def tell(self, fish):
+        self.samples.append(fish.text())
 
     def trail(self, line):
         self.lines.append(line)

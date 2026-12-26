@@ -98,6 +98,25 @@
         ],
         "focus": "测试钓鱼：连着钓（蓄满抛竿）"
     },
+    "test_fishing_loop_freeze": {
+        "desc": "钓鱼测试入口·等冰冻：在寒霜海峡钓点的待机画面启动，蓄满抛竿、连着钓，照正式的钓鱼循环走（背包满了卖鱼，钓上 100 条停，可随时手动停）。小游戏里每一帧都录着（debug=reel），带冰冻的、盲打过的、没钓上的鱼整段存成 npz，普通钓上的不存；存下一条日志里报一句「整段画面留下了（冰冻）」。这次任务的全部资料放在 debug/fishing_operator/<开始时刻>_freeze/：trail.jsonl 留痕（不轮转）、每一击的小图、*_reel.npz、run.json（代码版本与参数）。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingRound",
+        "custom_action_param": {
+            "set": {
+                "debug": "reel",
+                "level": 1.0,
+                "folder": "freeze"
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Fishing_Loop"
+        ],
+        "focus": "测试钓鱼：等冰冻（整段录下来）"
+    },
     "test_fishing_loop_ab": {
         "desc": "钓鱼测试入口·连着钓并轮换对比：先登记对比计划，再进 test_fishing_loop 照常连着钓。这里登记的是牙口在场时的 k——0（哪个区先到打哪个）与 null（不改 k、照常打）一条鱼换一次；要比别的参数就改 plan。每条鱼用的是哪一种记在留痕那条鱼的 arm 里，日志里每条鱼的那行末尾也带着。需启动Agent；PC端加载base+pc资源。",
         "pre_delay": 0,

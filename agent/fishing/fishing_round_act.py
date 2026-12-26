@@ -20,10 +20,11 @@
                 level、coins 要读数，读数用哪个节点写在 level_read、coins_read 里（没写就不读，那一条等于没设）。
 
 FishingRound 的 custom_action_param（都可省）：
-  debug  调试图模式 off／lite／taps／draw。不写用 lite；这次任务登记过的优先
+  debug  调试图模式 off／lite／taps／draw／reel。不写用 lite；这次任务登记过的优先
   watch  true 只看不点（校位置用，鱼会跑）
   cfg    操作器的参数节点，默认 Agt_FishOperator_Cfg
-  set    只登记、不钓：{"debug": "taps", "level": 1.0} 之后这次任务里每一竿都照这个来（level 是抛竿力度，0 轻点、1 蓄满）
+  set    只登记、不钓：{"debug": "taps", "level": 1.0} 之后这次任务里每一竿都照这个来（level 是抛竿力度，0 轻点、1 蓄满）；
+         再写 "folder": "一个词"，这次任务的资料就单放一个文件夹（见 fishing_io.py）
 
 FishingCast：只抛一竿，不等咬钩（量蓄力条用）。level 抛竿力度；max_ms 最多按住多久；keep true 把抛竿键一带的每一帧存成小图；
   set 同上，只登记。
@@ -41,7 +42,7 @@ from maa.custom_action import CustomAction
 
 from utils import mfaalog
 from .fishing_cast import CAST_DEFAULTS, CAST_NODE, cast_crop, cast_note, cast_once
-from .fishing_io import debug_mode, node_attach, operator_config, params_of, save_png, stamp, task_id_of, write_trail
+from .fishing_io import debug_mode, enter_task, node_attach, open_folder, operator_config, params_of, save_png, save_reel, stamp, task_id_of, write_trail
 from .fishing_play_act import health_note, play_fish
 from .fishing_see import Seer
 from .fishing_session import DONE, limit_of, parse_number, session, stop_reason
@@ -103,6 +104,8 @@ class Round:
         self.last_image = None
         self.taps = 0                        # 最近一次等回待机时点了几下屏幕
         self.bite_by = ""                    # 最近一次认到咬钩凭的是什么：mark 感叹号／ring 白环
+        self.fish = ""                       # 这一竿是哪种鱼（认不出是空的）
+        self.reels = [] if self.mode["reel"] else None       # 这一竿小游戏的录像，一段一份（判定条又冒出来接着打的另算一段）
 
     # ---- 手脚 ----
 
@@ -347,12 +350,27 @@ class Round:
         return "gone"
 
     def play(self, resumed):
-        out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch)
+        out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch, reels=self.reels)
         result = out["result"]
         if out.get("err") and out["err"] not in self.errors:
             self.errors.append(out["err"])   # 判定条还在会回去接着打，同样的错只记一次
+        self.fish = out.get("species") or self.fish
         self.step("play", result=result, **({"resumed": True} if resumed else {}))
         return result
+
+    def keep_reels(self, outcome):
+        """这一竿走完了（多半已经回到待机），定录像留不留：带冰冻的、盲打过的、没钓上的留，普通钓上的丢掉。
+        没钓上的一律留，防的是冰冻压根没认出来——那正是最要查的一种。压缩写盘要几秒，所以放在这里、不放在小游戏里。"""
+        reels, self.reels = [r for r in self.reels or [] if r["frames"] and r["result"] != "no_bar"], None
+        why = [text for text, hit in (("冰冻", any("freeze" in r["units"] for r in reels)), ("盲打", any(r["blind"] for r in reels)),
+                                      ("没钓上", outcome not in ("caught", "stopped"))) if hit]
+        if not why:
+            return
+        for reel in reels:
+            name = save_reel(reel)
+            if name:
+                self.step("reel", file=name, frames=len(reel["frames"]), why=why)
+                mfaalog.info(f"[Fishing] 整段画面留下了（{'、'.join(why)}）：{len(reel['frames'])} 帧，{name}")
 
     def until_standby(self, tapping_from, limit=None, also_bite=False):
         """看到回到待机为止。tapping_from：过了这么多秒还没回来就开始点屏幕（None 是只看不点）。
@@ -451,10 +469,17 @@ class FishingRoundAction(CustomAction):
             mfaalog.error(f"[Fishing] FishingRound 的参数读不了: {e!r}")
             params = {}
         task_id = task_id_of(argv)
+        enter_task(task_id)
         sess = session(task_id)
         if isinstance(params.get("set"), dict):
             sess.settings.update(params["set"])
             mfaalog.info(f"[Fishing] 这次任务的设定：{sess.settings}")
+            if params["set"].get("folder"):
+                try:
+                    mfaalog.info(f"[Fishing] 这次任务的资料放在 {open_folder(context, task_id, params['set']['folder'], sess.settings)}")
+                except Exception as e:
+                    mfaalog.error(f"[Fishing] 资料文件夹没建成: {e!r}")
+                    return False                     # 就是来收资料的：放不下就别钓了
             return True
         one, stuck_after, errors = None, ROUND_DEFAULTS["stuck_after"], []
         try:
@@ -469,12 +494,14 @@ class FishingRoundAction(CustomAction):
             errors.append(f"这一竿出错: {e!r}")
             mfaalog.error(f"[Fishing] {errors[-1]}")
             outcome = "error"
+        if one is not None:
+            one.keep_reels(outcome)
         if outcome == "stopped":
             return False
         if one is not None and outcome == "lost" and one.mode["samples"] and one.last_image is not None:
             save_png(one.last_image, f"{one.tag}_lost.png")      # 认不出的画面留一张整帧
         told = sess.note(outcome, stuck_after)
-        mfaalog.info(f"[Fishing] 第 {sess.rounds} 竿：{OUTCOME_NAMES.get(outcome, outcome)}"
+        mfaalog.info(f"[Fishing] 第 {sess.rounds} 竿：{OUTCOME_NAMES.get(outcome, outcome)}{' ' + one.fish if one is not None and one.fish and outcome in ('caught', 'escaped') else ''}"
                      + (f"；{OUTCOME_NAMES['stuck']}" if told == "stuck" else "")
                      + f"（累计钓上 {sess.caught}、跑了 {sess.escaped}）")
         route = "stuck" if told == "stuck" else "nobite" if outcome in MOVE else ""
@@ -506,6 +533,7 @@ class FishingCastAction(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         try:
             params = params_of(argv)
+            enter_task(task_id_of(argv))
             sess = session(task_id_of(argv))
             if isinstance(params.get("set"), dict):
                 sess.settings.update(params["set"])

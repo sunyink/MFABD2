@@ -7,12 +7,22 @@
   lite    全量                       没打对的那几击、技能、FAIL、放弃            不出
   taps    全量                       每一击的出手帧与结果帧、每回合头一帧        不出
   draw    全量                       同 taps，另加抛竿时抛竿键一带的每一帧        一条鱼打完后给关键帧出图
+  reel    全量                       同 taps，另把小游戏里的每一帧整段录下来        不出
 
 等咬钩、收场这两段是在本地读图的（fishing_see.py），哪种模式都不出图。
 回显图是把留下的关键帧各用框架自带的颜色识别再过一遍、由框架画的：一帧要跑四五次识别、存十来张图，
 一条技能鱼能拖六七秒，所以只在看单条鱼时用 draw，连着钓别用。
 
 留痕 debug/custom.log.fishing_operator.jsonl.log，满 8 MB 轮转、只留一代。
+
+reel 是等少见的技能用的（2026-12-26 为冰冻加）：小图隔半秒才一张，冰晶变小那 80 毫秒没有一张图，事后查不了。
+一条鱼的每一帧先攒在内存里，回到待机才定留不留、才写盘，不占出手的时间：带冰冻的、盲打过的、没钓上的留成
+<时刻>_reel.npz，普通钓上的丢掉。npz 里 frames 是色区带到字区那一条（BGR），box 是它在整屏上的 [左, 上, 右, 下]，
+t_req／t_got 与留痕帧行（k=f）的 req／got 同一个起点、逐帧对得上。
+
+资料文件夹：FishingRound 的 set 里写 folder（一个词），这次任务的留痕、样本、录像就都放进
+debug/fishing_operator/<开始时刻>_<folder>/，留痕叫 trail.jsonl、不轮转，另有一份 run.json 记当时的代码版本与参数。
+换了任务自动回到平常的位置。
 """
 
 import json
@@ -24,25 +34,33 @@ from PIL import Image
 
 from utils import mfaalog
 from .fishing_operator import DEFAULTS
+from .fishing_see import find_image
+from .fishing_species import parse_hp
 
 CFG_NODE = "Agt_FishOperator_Cfg"
+HP_NODE = "Rec_FishMinigame_Hp_Ocr"      # 开局时鱼的距离「xxxCM」在哪、怎么认
 TAP_POINT = (1130, 570)          # 抛竿键；小游戏里点它就是出手
 TRAIL_NAME = "custom.log.fishing_operator.jsonl.log"
 TRAIL_MAX_BYTES = 8 * 1024 * 1024
 DRAW_LIMIT = 12                  # 一条鱼最多给这么多帧出调试图
 DEBUG_DIR = Path(__file__).resolve().parents[2] / "debug"
 KEEP_DIR = DEBUG_DIR / "fishing_operator"
+REEL_MAX = 1500                  # 一段最多录这么多帧（一帧约 0.2 MB，封顶约 300 MB 内存；一条鱼十几秒是五六百帧）
 FULL_FRAME = ("watch", "gave_up", "lost")    # 这几种样本存整帧，别的只存色区带到字区那一条
 BRIEF_KINDS = ("fish", "end", "cast", "round")
 
 DEBUG_MODES = {
-    # trail：留痕写多少；samples：样本小图留不留；keep：出手帧、结果帧留哪些；cast：抛竿键一带的帧留不留；echo：出不出框架回显图
-    "off": {"trail": "brief", "samples": False, "keep": False, "cast": False, "echo": False},
-    "lite": {"trail": "full", "samples": True, "keep": "bad", "cast": False, "echo": False},
-    "taps": {"trail": "full", "samples": True, "keep": "all", "cast": False, "echo": False},
-    "draw": {"trail": "full", "samples": True, "keep": "all", "cast": True, "echo": True},
+    # trail：留痕写多少；samples：样本小图留不留；keep：出手帧、结果帧留哪些；cast：抛竿键一带的帧留不留；echo：出不出框架回显图；
+    # reel：小游戏里的每一帧录不录
+    "off": {"trail": "brief", "samples": False, "keep": False, "cast": False, "echo": False, "reel": False},
+    "lite": {"trail": "full", "samples": True, "keep": "bad", "cast": False, "echo": False, "reel": False},
+    "taps": {"trail": "full", "samples": True, "keep": "all", "cast": False, "echo": False, "reel": False},
+    "draw": {"trail": "full", "samples": True, "keep": "all", "cast": True, "echo": True, "reel": False},
+    "reel": {"trail": "full", "samples": True, "keep": "all", "cast": False, "echo": False, "reel": True},
 }
 DEFAULT_DEBUG = "lite"
+_ART = {}
+_FOLDER = {"task": None, "name": None}      # 这次任务的资料文件夹（见文件头）；name 是 None 就放平常的位置
 
 
 def debug_mode(name=None):
@@ -77,17 +95,71 @@ def operator_config(context, node=None):
     attach = node_attach(context, node or CFG_NODE)
     cfg = {**DEFAULTS, **{k: v for k, v in attach.items() if k != "colors"}}
     cfg["colors"] = {**DEFAULTS["colors"], **(attach.get("colors") or {})}
+    cfg["shell_art"] = load_art(cfg["shell_art"], node_attach(context, "Agt_FishRound_Cfg").get("packs") or ["base"])
     return cfg
+
+
+def load_art(name, packs):
+    """贝壳贴图：节点里写图片名，这里换成数组（BGR）。没写、找不到就是 None（不看贝壳底下）。"""
+    path = find_image(name, packs) if name else None
+    if path is None:
+        return None
+    if path not in _ART:
+        _ART[path] = np.array(Image.open(path).convert("RGB"), np.float32)[..., ::-1]
+    return _ART[path]
 
 
 def stamp():
     return time.strftime("%Y%m%d_%H%M%S")
 
 
+def enter_task(task_id):
+    """每个会写资料的动作开头叫一声：换了任务，上一个任务的资料文件夹就作废。"""
+    if _FOLDER["task"] != task_id:
+        _FOLDER.update(task=task_id, name=None)
+
+
+def open_folder(context, task_id, name, settings):
+    """给这次任务单开一个资料文件夹，并记下当时的代码版本与参数（run.json）。返回文件夹。"""
+    _FOLDER.update(task=task_id, name=f"{stamp()}_{name}")
+    folder = keep_dir()
+    about = {"task": task_id, "at": time.time(), "settings": settings, "commit": code_version(),
+             "cfg": {node: node_attach(context, node) for node in ("Agt_FishOperator_Cfg", "Agt_FishRound_Cfg", "Agt_FishCast_Cfg", "Agt_FishStop_Cfg")}}
+    try:
+        about["ctrl"] = context.tasker.controller.info
+    except Exception as e:
+        mfaalog.debug(f"[Fishing] 控制器信息读不了: {e!r}")
+    try:
+        (folder / "run.json").write_text(json.dumps(about, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    except Exception as e:
+        mfaalog.warning(f"[Fishing] run.json 没存成: {e!r}")
+    return folder
+
+
+def code_version():
+    """仓库现在检出的提交（只读 .git 里的文件，不跑 git）。发布包里没有 .git，返回空。工作区里没提交的改动看不出来。"""
+    try:
+        git = DEBUG_DIR.parent / ".git"
+        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        if not head.startswith("ref: "):
+            return head
+        ref = head[5:]
+        loose = git / ref
+        if loose.exists():
+            return f"{loose.read_text(encoding='utf-8').strip()} {ref}"
+        for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
+            if line.endswith(" " + ref):
+                return line
+    except OSError:
+        pass
+    return ""
+
+
 def keep_dir():
-    """样本目录（没有就建）。"""
-    KEEP_DIR.mkdir(parents=True, exist_ok=True)
-    return KEEP_DIR
+    """样本目录（没有就建）。这次任务单开了资料文件夹就是那一个。"""
+    folder = KEEP_DIR / _FOLDER["name"] if _FOLDER["name"] else KEEP_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def save_png(image, name):
@@ -102,8 +174,8 @@ def write_trail(lines):
     """往留痕文件里追加几行。写不成只记 debug。"""
     try:
         DEBUG_DIR.mkdir(parents=True, exist_ok=True)
-        target = DEBUG_DIR / TRAIL_NAME
-        if target.exists() and target.stat().st_size > TRAIL_MAX_BYTES:
+        target = keep_dir() / "trail.jsonl" if _FOLDER["name"] else DEBUG_DIR / TRAIL_NAME
+        if not _FOLDER["name"] and target.exists() and target.stat().st_size > TRAIL_MAX_BYTES:
             target.replace(target.with_name(TRAIL_NAME.replace(".jsonl.log", ".prev.jsonl.log")))
         with target.open("a", encoding="utf-8") as f:
             for line in lines:
@@ -112,13 +184,30 @@ def write_trail(lines):
         mfaalog.debug(f"[Fishing] 留痕文件写入失败: {e!r}")
 
 
-def _strip(cfg, image):
-    """色区带到字区那一条。"""
+def _strip_box(cfg, shape):
+    """色区带到字区那一条在整屏上的 (左, 上, 右, 下)。"""
     x0, y0, w, h = cfg["band"]
     tx, ty, tw, th = cfg["text"]
-    top, bottom = max(0, min(y0, ty) - 6), min(image.shape[0], max(y0 + h, ty + th) + 6)
-    left, right = max(0, min(x0, tx) - 6), min(image.shape[1], max(x0 + w, tx + tw) + 6)
+    return (max(0, min(x0, tx) - 6), max(0, min(y0, ty) - 6),
+            min(shape[1], max(x0 + w, tx + tw) + 6), min(shape[0], max(y0 + h, ty + th) + 6))
+
+
+def _strip(cfg, image):
+    """色区带到字区那一条。"""
+    left, top, right, bottom = _strip_box(cfg, image.shape)
     return image[top:bottom, left:right]
+
+
+def save_reel(reel):
+    """一段录像写成 npz。返回文件名；没存成返回空。"""
+    try:
+        name = f"{reel['tag']}_reel.npz"
+        np.savez_compressed(keep_dir() / name, frames=np.array(reel["frames"]), box=np.array(reel["box"]),
+                            t_req=np.array(reel["req"]) - reel["begin"], t_got=np.array(reel["got"]) - reel["begin"])
+        return name
+    except Exception as e:
+        mfaalog.warning(f"[Fishing] 整段画面没存成 {reel['tag']}: {e!r}")
+        return ""
 
 
 def _echo(context, name, image, roi, spec):
@@ -161,8 +250,9 @@ class MaaIO:
     """核心要的那几样能力。留痕与样本先攒在内存里，一条鱼打完再落盘，免得磁盘读写挤占取帧。
     时钟用 perf_counter：Windows 上 monotonic 一格是 15.6 毫秒，量取帧时刻不够细。"""
 
-    def __init__(self, context, cfg, tag, mode=None):
-        self.tasker = context.tasker
+    def __init__(self, context, cfg, tag, mode=None, reel=None):
+        self.context, self.tasker = context, context.tasker
+        self.reel = reel             # 录像往哪攒：{"frames", "req", "got", "box", "begin", …}；None 是不录
         self.cfg, self.tag = cfg, tag
         self.mode = mode or debug_mode()
         self.tap_point = tuple(cfg.get("tap_point") or TAP_POINT)
@@ -179,7 +269,10 @@ class MaaIO:
         return self.tasker.controller
 
     def now(self):
-        return time.perf_counter()
+        t = time.perf_counter()
+        if self.reel is not None and self.reel["begin"] is None:
+            self.reel["begin"] = t   # 操作器头一次问的时刻就是留痕的零点（Operator.play 的 begin）：录像照它算，两边逐帧对得上
+        return t
 
     def sleep_until(self, t):
         wait = t - time.perf_counter()
@@ -192,7 +285,13 @@ class MaaIO:
         image = job.get() if job.succeeded else None
         if image is None or getattr(image, "ndim", 0) != 3:
             image = None
-        return image, t_req, time.perf_counter()
+        t_got = time.perf_counter()
+        if image is not None and self.reel is not None and len(self.reel["frames"]) < REEL_MAX:
+            self.reel["box"] = _strip_box(self.cfg, image.shape)
+            self.reel["frames"].append(_strip(self.cfg, image).copy())
+            self.reel["req"].append(t_req)
+            self.reel["got"].append(t_got)
+        return image, t_req, t_got
 
     def tap(self, pos=None):
         x, y = pos or self.tap_point
@@ -217,6 +316,20 @@ class MaaIO:
             t_submit = time.perf_counter()
             ok = self.controller.post_touch_up().wait().succeeded and ok
         return t_down, t_held, t_submit, time.perf_counter(), ok
+
+    def read_hp(self, image):
+        """开局那一帧上鱼的距离（CM）。文字识别，经框架；认不出返回 None。"""
+        try:
+            detail = self.context.run_recognition(HP_NODE, image)
+            texts = [getattr(one, "text", "") for one in (getattr(detail, "all_results", None) or [])]
+        except Exception as e:
+            mfaalog.debug(f"[Fishing] 读鱼的距离出错: {e!r}")
+            return None
+        return parse_hp("".join(texts))
+
+    def tell(self, fish):
+        """认出是哪种鱼了：稀有、传说的当场报，普通的等收竿那一句再带。"""
+        (mfaalog.info if fish.special else mfaalog.debug)(f"[Fishing] 这条是 {fish.text()}")
 
     def stopping(self):
         return bool(self.tasker.stopping)

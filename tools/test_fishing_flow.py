@@ -65,13 +65,14 @@ class Boat:
     时钟是虚拟的：取一帧、点一下、睡一会儿都往前走。"""
 
     def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby",
-                 mark=True, ring=False, bite_for=0.88, glint=None, inboard=0):
+                 mark=True, ring=False, bite_for=0.88, glint=None, inboard=0, freeze=None):
         self.rng, self.hp, self.seconds = rng, hp, seconds
         self.bite_after, self.popup_taps, self.swallow, self.full, self.bites = bite_after, popup_taps, swallow, full, bites
         self.mark, self.ring = mark, ring    # 咬钩时画不画感叹号、白环
         self.bite_for = bite_for             # 一次咬钩能提竿的时长（感叹号亮 0.88 秒；白环约 2.4 秒）
         self.glint = list(glint) if glint else None      # [线出去后几秒, 几帧]：那时起连着几帧，抛竿键左上有一道反光凑出白环的样子
         self.inboard = inboard               # 人离船边还有几步（0 是就在船边）：不在船边时抛竿键是灰的，按了抛不出去
+        self.freeze = freeze                 # 鱼带冰冻：同 fishing_sim.Game 的 freeze
         self.t, self.state = 0.0, start
         self.t_line = self.t_bite = 0.0
         self.popup_left = popup_taps
@@ -129,7 +130,7 @@ class Boat:
                 self.state, self.t_line = "line", self.t
         elif self.state == "bite":
             self.state = "bar"
-            self.game = sim.Game(self.rng, t_bar=self.t + 0.3, hp=self.hp, seconds=self.seconds, rounds=None)
+            self.game = sim.Game(self.rng, t_bar=self.t + 0.3, hp=self.hp, seconds=self.seconds, rounds=None, freeze=self.freeze)
         elif self.state == "bar":
             self.game.click(self.t)
         elif self.state == "line":
@@ -214,7 +215,11 @@ class FlowCase(unittest.TestCase):
         self.recognized, self.tasks, self.anchors = [], [], []
         self.texts = {}                                              # 读数节点认到的字
 
+        self.hp = getattr(self, "hp", "")                            # 开局的距离认成什么字；一条鱼只认一次，不算在 recognized 里
+
         def recognize(name, image, pipeline_override=None):
+            if name == "Rec_FishMinigame_Hp_Ocr":
+                return types.SimpleNamespace(hit=bool(self.hp), all_results=[types.SimpleNamespace(text=self.hp)])
             self.recognized.append(name)
             if name == "SellFish_BagFull":
                 return types.SimpleNamespace(hit=boat.toast_until > boat.t, best_result=None)
@@ -266,6 +271,19 @@ class RoundTests(FlowCase):
         self.assertEqual((line["outcome"], line["told"], line["route"], line["caught"]), ("caught", "caught", "", 1))
         self.assertEqual([s["s"] for s in line["steps"]], ["cast", "hook", "play", "settle"])
         self.assertEqual(self.trail("cast")[-1]["want"], 0.0)                    # 没登记力度：轻点
+
+    def test_the_species_is_told_with_the_round(self):
+        """认出是哪种鱼：稀有的当场报一句，收竿那句和留痕都带鱼名；认不出就和原来一样。"""
+        self.hp = "1180CM"
+        context, boat = self.world()
+        self.round(context)
+        self.assertTrue(any("这条是" in text and "1180CM" in text for text in self.said))
+        self.assertTrue(any("钓上了 " in text and "1180CM" in text for text in self.said), self.said)
+        self.assertEqual([line["hp"] for line in self.trail("end")], [1180])
+        self.said.clear()
+        self.hp = "？？"
+        self.round(context)
+        self.assertFalse(any("CM" in text for text in self.said))
 
     def test_a_fish_that_gets_away_is_not_counted(self):
         context, boat = self.world(hp=500, seconds=2.5)                          # 打不完，倒计时走完鱼就跑
@@ -507,6 +525,106 @@ class RoundTests(FlowCase):
         self.round(context)
         self.assertIn("Fishing_Already_Setsail", self.recognized)                # 本地算不了：改用框架识别
         self.assertTrue(any("Fishing_Already_Setsail" in text and "框架识别" in text for text in self.said))
+
+
+class ReelTests(FlowCase):
+    """录像模式（debug=reel）与单开的资料文件夹：等少见的技能用的，碰上一次就要能查到底。"""
+
+    def register(self, context, **more):
+        self.assertTrue(self.round(context, set={"debug": "reel", "folder": "freeze", **more}))
+        return next(self.io.KEEP_DIR.glob("*_freeze"))
+
+    def lines(self, folder, kind):
+        found = [json.loads(line) for line in (folder / "trail.jsonl").read_text(encoding="utf-8").splitlines()]
+        return [line for line in found if line["k"] == kind]
+
+    def test_a_frozen_fish_leaves_every_frame_in_the_folder_of_the_task(self):
+        self.attach = {"Agt_FishStop_Cfg": {"count": 9}}
+        context, boat = self.world(hp=3, freeze=(1.0, 3, 5.0))
+        folder = self.register(context)
+        self.assertEqual(boat.clicks, [])                                        # 只登记，不钓
+        about = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual((about["cfg"]["Agt_FishStop_Cfg"], about["ctrl"], about["settings"]["debug"]), ({"count": 9}, {"stub": True}, "reel"))
+        self.assertTrue(self.round(context))
+        self.assertEqual(boat.fish, ["caught"])                                  # 钓上了也留：带冰冻
+        saved = np.load(next(folder.glob("*_reel.npz")))
+        frames = self.lines(folder, "f")
+        self.assertTrue(any("freeze" in line.get("units", {}) for line in frames))
+        self.assertEqual(len(saved["frames"]), len(frames))                      # 一帧不少，和留痕逐帧对得上
+        np.testing.assert_allclose(saved["t_req"], [line["req"] for line in frames], atol=1e-4)
+        np.testing.assert_allclose(saved["t_got"], [line["got"] for line in frames], atol=1e-4)
+        left, top, right, bottom = saved["box"]
+        self.assertEqual(saved["frames"].shape[1:], (bottom - top, right - left, 3))
+        step = self.lines(folder, "round")[-1]["steps"][-1]
+        self.assertEqual((step["s"], step["frames"], step["why"]), ("reel", len(frames), ["冰冻"]))
+        self.assertTrue(list(folder.glob("*_tap.png")))                          # 每一击的小图也在同一个文件夹
+        self.assertEqual(self.trail(), [])                                       # 平常那份留痕一个字没写
+
+    def test_the_picture_saved_is_the_picture_seen(self):
+        context, boat = self.world(hp=3, freeze=(1.0, 3, 5.0))
+        seen, look = [], boat.frame
+        boat.frame = lambda: (seen.append((boat.state, look())), seen[-1][1])[1]
+        folder = self.register(context)
+        self.round(context)
+        saved = np.load(next(folder.glob("*_reel.npz")))
+        left, top, right, bottom = saved["box"]
+        strips = [frame[top:bottom, left:right] for _, frame in seen]
+        count = len(saved["frames"])                                             # 判定条出来前有好几帧一样，位置要整段都对得上才算
+        self.assertTrue(any(all(np.array_equal(a, b) for a, b in zip(strips[i:i + count], saved["frames"]))
+                            for i in range(len(strips) - count + 1)))
+
+    def test_a_plain_catch_is_dropped_and_a_lost_fish_is_kept(self):
+        context, boat = self.world()
+        folder = self.register(context)
+        self.round(context)
+        self.assertEqual((boat.fish, list(folder.glob("*_reel.npz"))), (["caught"], []))
+        boat.hp, boat.seconds = 500, 2.5
+        self.round(context)
+        self.assertEqual((boat.fish[-1], len(list(folder.glob("*_reel.npz")))), ("lost", 1))
+        self.assertEqual(self.lines(folder, "round")[-1]["steps"][-1]["why"], ["没钓上"])
+
+    def test_an_error_in_the_middle_still_leaves_the_frames_and_the_trail(self):
+        errors = []
+        self.log.error = errors.append
+        context, boat = self.world(hp=500, seconds=4.0)
+        folder = self.register(context)
+        real, count = self.mods["play_act"].MaaIO.stopping, [0]
+
+        def stopping(io):
+            count[0] += 1
+            if count[0] == 60:
+                raise RuntimeError("半路坏了")
+            return real(io)
+
+        self.mods["play_act"].MaaIO.stopping = stopping
+        self.round(context)
+        self.assertTrue(errors)
+        broken = next(line for line in self.lines(folder, "fish") if "err" in line)
+        self.assertIn("半路坏了", broken["err"])
+        saved = np.load(folder / f"{broken['tag']}_reel.npz")
+        self.assertGreater(len(saved["frames"]), 10)
+
+    def test_stopping_by_hand_keeps_what_was_frozen(self):
+        context, boat = self.world(hp=30, freeze=(1.0, 3, 5.0))
+        folder = self.register(context)
+        advance = boat.step
+
+        def step(seconds):
+            advance(seconds)
+            if boat.state == "bar" and any(what == "melted" for _, what in boat.game.log):
+                context.tasker.stopping = True                                   # 解冻之后用户按了停止
+
+        boat.step = step
+        self.assertFalse(self.round(context))
+        self.assertEqual(len(list(folder.glob("*_reel.npz"))), 1)
+
+    def test_the_next_task_goes_back_to_the_usual_place(self):
+        context, _ = self.world()
+        folder = self.register(context)
+        self.round(context, task_id=8)
+        self.assertEqual(len(self.trail("round")), 1)
+        self.assertFalse((folder / "trail.jsonl").exists())
+        self.assertTrue(self.io.keep_dir() == self.io.KEEP_DIR)
 
 
 class RingTests(FlowCase):

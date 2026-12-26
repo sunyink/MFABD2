@@ -279,7 +279,7 @@ class FishingPlayTests(unittest.TestCase):
         self.assertGreater(lines[-1]["taps"], 0)
         self.assertEqual(set(controller.clicks), {self.io.TAP_POINT})
         self.assertIsNotNone(game.gone)
-        self.assertEqual(set(self.asked), {"Agt_FishOperator_Cfg"})
+        self.assertEqual(set(self.asked), {"Agt_FishOperator_Cfg", "Agt_FishRound_Cfg"})
         self.assertEqual(self.echoes, [])                                       # 没要调试图就不多跑识别
 
     def test_press_hold_goes_down_then_up_instead_of_clicking(self):

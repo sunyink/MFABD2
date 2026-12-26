@@ -7,7 +7,7 @@ FishingOperator：管一条鱼从判定条出现到消失。custom_action_param�
   cfg      存参数的节点名，它的 attach 盖在核心的默认值上（位置、颜色、k、余量倍数、tap_point……）。默认 Agt_FishOperator_Cfg
   resumed  true 表示这次是认到「判定条还在」又回来的，不是新的一条鱼
   watch    true 只看不点
-  debug    调试图模式 off／lite／taps／draw，见 fishing_io.py。不写用 lite
+  debug    调试图模式 off／lite／taps／draw／reel，见 fishing_io.py。不写用 lite（reel 的录像由 FishingRound 存，这里用等于 taps）
   plan     实机对比用。{参数名: [值, 值…]}：只登记、不打鱼；这次任务里之后每条新鱼把这个参数轮换成下一个值，
            用的是哪个值记在留痕那条鱼的 arm 里。例：{"teeth_k": [0.0, null]}
 返回值：用户停止时 false，其余 true——结果只写留痕，外面按画面接着走。
@@ -27,8 +27,9 @@ from maa.custom_action import CustomAction
 import numpy as np
 
 from utils import mfaalog
-from .fishing_io import MaaIO, debug_mode, draw_frame, keep_dir, operator_config, params_of, save_png, stamp, task_id_of
+from .fishing_io import MaaIO, debug_mode, draw_frame, enter_task, keep_dir, operator_config, params_of, save_png, stamp, task_id_of
 from .fishing_operator import DEFAULTS, UNITS, Operator, read_frame
+from .fishing_species import Book
 
 _OPERATORS = {}                  # 任务号 → 这次任务的操作器：delay、沿用值、回合周期在任务里跨鱼沿用
 _PLANS = {}                      # 任务号 → 对比计划 {参数名: [轮流用的值]}
@@ -88,16 +89,23 @@ def _yellow_note(out):
     return f"｜黄区 {name}{width}{aimed}{dropped}"
 
 
-def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
+def _units_seen(lines):
+    """留痕的帧行里认到过哪些技能。"""
+    return sorted({name for line in lines if line.get("k") == "f" for name in line.get("units", ())})
+
+
+def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, reels=None):
     """打一条鱼：判定条出现到消失。返回操作器给的结果（result 见 fishing_operator.py）；
-    出错时只有 result="error" 与 err（异常原文，给调用方记进留痕），日志已经记了。"""
+    出错时只有 result="error" 与 err（异常原文，给调用方记进留痕），日志已经记了。
+    reels：给一个列表就把这一段的每一帧录进去（往里添一段），留不留、几时写盘由调用方定。"""
+    io = None
     try:
         cfg = operator_config(context, cfg_node)
         cfg["watch"] = bool(cfg.get("watch", False) if watch is None else watch)
         cfg["keep_taps"] = mode["keep"]
         if task_id not in _OPERATORS:
             _OPERATORS.clear()
-            _OPERATORS[task_id] = Operator(cfg)
+            _OPERATORS[task_id] = Operator(cfg, book=Book())
         if not resumed:
             _FISH[task_id] = _FISH.get(task_id, 0) + 1
         arm = {k: v[(_FISH.get(task_id, 1) - 1) % len(v)] for k, v in _PLANS.get(task_id, {}).items()}
@@ -105,8 +113,15 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
         operator = _OPERATORS[task_id]
         operator.cfg = cfg
         tag = stamp()
-        io = MaaIO(context, cfg, tag, mode)
+        reel = None
+        if reels is not None:
+            reel = {"tag": tag, "frames": [], "req": [], "got": [], "box": None, "begin": None, "units": [], "blind": 0, "result": "error"}
+            reels.append(reel)                               # 先挂上再打：中途出错，录到的那些帧也还在
+        io = MaaIO(context, cfg, tag, mode, reel)
         out = operator.play(io, resumed=resumed)
+        if reel is not None:
+            reel.update(units=_units_seen(io.lines), blind=out.get("blind", 0), result=out["result"])
+        out["species"] = operator.fish.text() if operator.fish else ""
         _tally(task_id, operator, out, resumed)
         if mode["echo"]:
             io.draw(context)
@@ -121,6 +136,9 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None):
         io.flush(head)
     except Exception as e:
         mfaalog.error(f"[Fishing] 小游戏出错: {e!r}")
+        if io is not None and io.reel is not None:           # 录像模式：出错之前的留痕与样本也写下来，不然录到的帧没有东西可对
+            io.reel["units"] = _units_seen(io.lines)
+            io.flush({"k": "fish", "tag": io.tag, "task": task_id, "at": time.time(), "err": repr(e)})
         return {"result": "error", "err": f"小游戏出错: {e!r}"}
     mfaalog.debug(f"[Fishing] {out}")
     # 每条鱼的这一行是诊断用的，只进日志文件（任务开了调试显示才上界面）；给用户看的是任务收尾时 health_note 的那一句
@@ -142,6 +160,7 @@ class FishingOperatorAction(CustomAction):
             mfaalog.error(f"[Fishing] FishingOperator 的参数读不了: {e!r}")
             return True
         task_id = task_id_of(argv)
+        enter_task(task_id)
         if isinstance(params.get("plan"), dict):
             plan_fish(task_id, params["plan"])
             return True
@@ -155,6 +174,7 @@ class FishingLookAction(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         try:
             params = params_of(argv)
+            enter_task(task_id_of(argv))
             cfg = operator_config(context, params.get("cfg"))
             io = MaaIO(context, cfg, stamp())
             units = [u() for u in UNITS]
@@ -185,6 +205,7 @@ class FishingRecordAction(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         try:
             params = params_of(argv)
+            enter_task(task_id_of(argv))
             seconds = float(params.get("seconds", 18))
             limit = int(params.get("max_frames", 220))
             x, y, w, h = params.get("crop") or (0, 360, 1280, 360)
