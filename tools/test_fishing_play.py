@@ -335,6 +335,16 @@ class FishingPlayTests(unittest.TestCase):
         self.assertTrue(note)
         self.assertEqual(hint, "")
 
+    def test_a_stuttering_game_is_pointed_out(self):
+        """游戏跑不满（另开着别的游戏）的鱼到三条，收尾时说一声。"""
+        context, _, _ = self.fish()
+        self.clock.io.grab_cost = (0.03, 0.004)
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        for paces, said in (([1.0, 0.99, 0.87, 0.86], ""), ([1.0, 0.88, 0.87, 0.80], "有 3 条鱼是在游戏卡顿时打的（只跑到平时的 87%）")):
+            self.play._HEALTH[7]["paces"] = paces
+            hint = self.play.health_note(7)[1]
+            self.assertIn(said, hint) if said else self.assertEqual(hint, "")
+
     def test_node_attach_overrides_defaults(self):
         self.attach = {"tap_point": [100, 200], "margin": 1.5, "colors": {"ink": [[0, 0, 0], [180, 255, 30]]}}
         context, controller, _ = self.fish()

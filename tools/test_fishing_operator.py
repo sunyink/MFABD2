@@ -1817,6 +1817,13 @@ def shell_art():
     return np.array(Image.open(Path(__file__).resolve().parents[1] / "assets/resource/pc/image/Fish/Shell_PC.png").convert("RGB"), np.float32)[..., ::-1]
 
 
+def table_speed(hp, sea=3):
+    """这种鱼的游标在模拟器里该多快：照鱼表。不说是哪种鱼的用模拟器平常的 209。"""
+    from fishing.fishing_species import table
+    speed = next((f["speed"] for f in table()["fish"] if f["map"] == sea and f["hp"] == hp), None)
+    return 209.0 if speed is None else speed * DEFAULTS["speed_unit"] * (sim.HI - sim.LO)
+
+
 class KnowTheFish(unittest.TestCase):
     """认鱼（fishing_species）与看穿贝壳。"""
 
@@ -1824,6 +1831,7 @@ class KnowTheFish(unittest.TestCase):
 
     def test_distance_and_time_of_day_tell_the_species(self):
         from fishing.fishing_species import Book, parse_hp
+        self.assertEqual(Book().look(1180, self.NIGHT).speed, 0.95)                               # 鱼表里还有游标多快
         for hp, now, name, skills in ((1180, self.DAY, "裸海蝶", {"blind"}), (1180, self.NIGHT, "七鳃鳗", {"freeze"}), (1500, self.NIGHT, "石蟹", {"shell"}),
                                       (1980, self.NIGHT, "格陵兰睡鲨", {"blind", "shell"})):
             fish = Book().look(hp, now)
@@ -1839,6 +1847,28 @@ class KnowTheFish(unittest.TestCase):
         self.assertEqual(book.look(1740, self.DAY).skills, {"freeze", "shell", "lock"})
         self.assertEqual(book.look(1740, self.DAY).text(), "弗罗斯特（1740CM，会冰冻、锁定、贝壳）")
         self.assertEqual([parse_hp(x) for x in ("1,180CM", "S80CM", "58OCM", "CM", None, "1740cm")], [1180, 580, 580, None, None, 1740])
+
+    def test_the_spot_name_on_screen_settles_the_sea_from_the_first_fish(self):
+        """待机画面左上角写着海域名：读到了，头一条鱼就报得出名字（2026-12-26 第三轮头三条只报「580CM」）。"""
+        from fishing.fishing_species import Book, parse_spot, table
+        maps = table()["maps"]
+        for text, want in (("烟波湖更改", 1), ("濃霧湖變更M", 1), ("浅岸更改", 2), ("淺海沿岸變更", 2), ("寒霜海峡更改", 3), ("冰霜海峡變更M", 3), ("天空島變更", 7),
+                           ("更改", None), ("海", None), ("", None), (None, None)):
+            self.assertEqual(parse_spot(text, maps)[0], want, text)
+        self.assertEqual(parse_spot("冰霜海峽變更", maps)[1], "寒霜海峡")
+        self.assertEqual(Book().look(580, self.DAY).text(), "580CM")                              # 没读到：浅岸白天也有 580 的
+        self.assertIsNone(Book().usual())
+        book = Book(here=3)
+        self.assertEqual(book.look(580, self.DAY).text(), "柳叶鱼／北太平洋海星（580CM）")
+        self.assertEqual(book.look(580, self.DAY).skills, frozenset())
+        self.assertIsNone(book.look(2600, self.DAY))                                              # 天空岛的鱼：读错了，不认，也不挪地方
+        self.assertEqual(book.look(1740, self.DAY).text(), "弗罗斯特（1740CM，会冰冻、锁定、贝壳）")
+        normal, spread = book.usual()
+        self.assertEqual((normal, round(spread, 3)), (0.93, 0.1))
+        late = Book()
+        late.look(580, self.DAY)
+        late.settle(3)                                                                            # 头一竿开打之后才读到
+        self.assertEqual(late.look(580, self.DAY).text(), "柳叶鱼／北太平洋海星（580CM）")
 
     def test_the_cursor_shows_through_a_shell(self):
         art = shell_art()
@@ -1871,7 +1901,7 @@ class KnowTheFish(unittest.TestCase):
         rng = np.random.default_rng(seed)
         op = Operator({"press_hold": 0.05, "margin_yellow": 1.2, "shell_art": art if more.pop("through", True) else None}, book=book)
         for _ in range(24):
-            game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=int(rng.integers(8, 12)), shells=art, **more)
+            game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=int(rng.integers(8, 12)), shells=art, speed=table_speed(more.get("fish_hp")), **more)
             io = sim.SimIO(game, rng, **PROFILES["pc_1212"])
             out = op.play(io)
             since, nth = None, -1
@@ -1983,12 +2013,13 @@ class Gleam(unittest.TestCase):
 class InvisibleCursor(unittest.TestCase):
     """隐形指针：到了时候，从刷新回合那一刻起游标整根看不见两秒多，色区照常。"""
 
-    NODES = {"adb": {"margin": 1.5, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_min": 2, "yellow_halo": 3},
-             "pc_1212": {"margin": 2.0, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_min": 2, "yellow_halo": 3, "press_hold": 0.05,
+    NODES = {"adb": {"margin": 1.5, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_min": 2, "yellow_halo": 5.5,
+                     "frame_at": 0.25, "fit_frames": 24, "speed_blend": True},
+             "pc_1212": {"margin": 2.0, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_min": 2, "yellow_halo": 4.5, "press_hold": 0.05,
                          "frame_at": 0.5, "fit_frames": 24, "speed_blend": True, "squeeze_wait": True}}
 
     def play(self, profile, more=None, ghost=(2.0, 2.2, 5.0), **game):
-        return play_many(profile, 40, seed=20261216, cfg=dict(self.NODES[profile], **(more or {})), ghost=ghost, halo=4.0, **game)
+        return play_many(profile, 40, seed=20261216, cfg=dict(self.NODES[profile], **(more or {})), ghost=ghost, halo=6.0, **game)
 
     def blind_taps(self, total):
         """盲推着出的每一击：(瞄的哪区, 出的什么字, 那次选择)。"""
@@ -2004,9 +2035,10 @@ class InvisibleCursor(unittest.TestCase):
 
     def test_unseen_rounds_are_played_blind(self):
         """不盲推：隐身的回合一眼没见到游标，整回合不出手、挨 FAIL。盲推：照常打，蓝区为主，黄区留得出余量才打。"""
+        early = (1.0, 2.2, 4.0)                      # 这些鱼三五击就钓上：隐身早点来，样本才够
         for profile in ("adb", "pc_1212"):
-            off = self.play(profile, {"blind_after": None})
-            on = self.play(profile)
+            off = self.play(profile, {"blind_after": None}, ghost=early)
+            on = self.play(profile, ghost=early)
             self.assertEqual(set(on["results"]), {"ended"}, profile)
             self.assertEqual(on["early"], 0, profile)
             ghosts = sum(what == "ghost" for log in off["logs"] for _, what in log)
@@ -2190,6 +2222,120 @@ class SpeedBlend(unittest.TestCase):
         self.assertLessEqual(on["bad"], off["bad"] + 2)
         self.assertGreaterEqual(on["crit"], 0.9 * off["crit"])
         self.assertLess(on["op"].delay.spread(), off["op"].delay.spread() + 0.001)
+
+
+class Hitch(unittest.TestCase):
+    """机器忙、游戏一卡一卡的（2026-12-26 安卓第三轮后半段）：不会变速的鱼，读数对不上只重定位置、不丢速度；速度照鱼表、照这会儿游戏跑得多快。"""
+
+    NEW = {"margin": 1.5, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_halo": 5.5, "fit_frames": 24, "speed_blend": True}
+    OLD = {"margin": 1.5, "margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_halo": 3}
+
+    def feed(self, points, steady=True, known=(217.0, 2.0)):
+        cfg = {**DEFAULTS, **self.NEW}
+        carry = Carry(cfg)
+        carry.known, carry.sure, carry.speed, carry.noise = known, True, known[0], 1.5
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.steady = steady
+        for t, x in points:
+            rnd.add(View(ring=True, cursor=x), t)
+        return rnd
+
+    def stalled(self, long=0.06, speed=217.0):
+        """匀速走，第 8 帧起整个往后错了 long 秒，之后照原来的速度走。"""
+        return [(0.03 * i, 520.0 + speed * (0.03 * i - (long if i >= 8 else 0.0))) for i in range(16)]
+
+    def test_a_stall_moves_the_position_and_leaves_the_speed(self):
+        points = self.stalled()
+        rnd = self.feed(points)
+        self.assertEqual(rnd.hitches, 1)
+        self.assertAlmostEqual(rnd.speed()[0], 217.0, delta=3.0)
+        self.assertAlmostEqual(float(rnd.where(points[-1][0] + 0.15)), points[-1][1] + 217.0 * 0.15, delta=2.0)
+        self.assertTrue(rnd.blend)
+
+    def test_a_fish_that_changes_speed_is_still_measured_afresh(self):
+        """会变速的（龙卷、麻痹，或不知道是什么鱼）：对不上照旧当变速，丢掉旧的速度。"""
+        points = [(0.03 * i, 520.0 + 217.0 * 0.03 * i) for i in range(8)]
+        points += [(points[7][0] + 0.03 * i, points[7][1] + 1.8 * 217.0 * 0.03 * i) for i in range(1, 8)]
+        rnd = self.feed(points, steady=False)
+        self.assertEqual(rnd.hitches, 0)
+        self.assertAlmostEqual(rnd.speed()[0], 1.8 * 217.0, delta=12.0)
+
+    def test_the_pace_of_the_game_is_learnt_from_whole_rounds(self):
+        """游戏只跑到平时的八成五：一回合回合学下来；冻住的那一阵不算，差得离谱的不收。"""
+        cfg = {**DEFAULTS, **self.NEW}
+        carry = Carry(cfg)
+        carry.known, carry.sure = (217.0, 2.0), True
+        self.assertEqual(carry.pace(), 1.0)
+        for _ in range(4):
+            rnd = Round(cfg, carry, Delay(cfg))
+            rnd.steady = True
+            for i in range(20):
+                rnd.add(View(ring=True, cursor=520.0 + 0.85 * 217.0 * 0.03 * i), 0.03 * i)
+            carry.keep(rnd)
+        self.assertAlmostEqual(carry.pace(), 0.85, delta=0.01)
+        self.assertAlmostEqual(carry.prior()[0], 0.85 * 217.0, delta=3.0)
+        frozen = Round(cfg, carry, Delay(cfg))
+        frozen.steady = True
+        for i in range(8):
+            frozen.add(View(ring=True, cursor=520.0 + 6.0 * i), 0.03 * i)
+        frozen.pin()
+        self.assertIsNone(frozen.walked())
+        paces = list(carry.paces)
+        stuck = Round(cfg, carry, Delay(cfg))
+        stuck.steady = True
+        stuck.leg = [(0.1 * i, 2.0 * i) for i in range(10)]                                        # 20 px/s：被什么东西停住过
+        carry.keep(stuck)
+        self.assertEqual(carry.paces, paces)
+
+    def test_when_the_cursor_can_change_speed(self):
+        from fishing.fishing_species import Book
+        night, day = 3600.0 * 9 + 2400, 3600.0 * 9 + 600
+        op = Operator({"speed_blend": True}, book=Book(here=1))
+        op.know(None)
+        self.assertAlmostEqual(op.carry.known[0], 0.8 * 0.75 * 311, delta=0.1)                    # 还没认出来：照烟波湖的普通鱼
+        self.assertFalse(op.carry.sure)
+        self.assertTrue(op.steady(1.0, 0.0))                                                       # 刚出来：什么技能都还没有
+        self.assertFalse(op.steady(3.0, 0.0))                                                      # 不知道是什么鱼：可能会变速
+        self.assertFalse(op.steady(1.0, None))
+        for hp, now, steady in ((220, night, False), (250, night, True), (55, day, True)):         # 黑鱼会龙卷；鲟鱼只会锁定
+            op.know(op.book.look(hp, now))
+            self.assertEqual(op.steady(9.0, 0.0), steady, hp)
+            self.assertTrue(op.carry.sure)
+        op.cfg = {**op.cfg, "speed_blend": False}
+        self.assertFalse(op.steady(1.0, 0.0))
+
+    def play(self, cfg, hitch, seed=20261230, count=40, book=True):
+        from fishing.fishing_species import Book
+        rng = np.random.default_rng(seed)
+        op = Operator(cfg, book=Book(here=3) if book else None)
+        if book:
+            op.book.look = lambda hp, now=None, look=op.book.look: look(hp, 3600.0 * 9 + 600)
+        total = {k: 0 for k in KEYS + ("yel", "yel_crit", "hitches")}
+        for _ in range(count):
+            game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), speed=table_speed(820), hp=int(rng.integers(8, 12)), halo=6.0, yellow=(7, 9), rounds=None, fish_hp=820)
+            io = sim.SimIO(game, rng, grab=(0.03, 0.005), stale=0.0, tap=(0.075, 0.006), shot_at=(0.2, 0.4), hitch=hitch)
+            out = op.play(io)
+            self.assertIn(out["result"], ("ended",))
+            for k in total:
+                total[k] += out.get(k, 0)
+        total["pace"] = op.carry.pace()
+        return total
+
+    def test_narrow_yellow_is_struck_more_when_the_game_stutters(self):
+        """窄黄区、游戏每秒卡三四次：原来多半只打蓝区，现在黄区打得多、也不多点空。"""
+        hitch = (3.5, 0.03, 0.055)
+        old, new = self.play(self.OLD, hitch, book=False), self.play(self.NEW, hitch)
+        self.assertGreater(new["yel"] / new["taps"], old["yel"] / old["taps"] + 0.15)
+        self.assertGreater(new["yel_crit"], 0.85 * new["yel"])
+        self.assertLessEqual(new["bad"] / new["taps"], old["bad"] / old["taps"] + 0.02)
+        self.assertGreater(new["hitches"], 10)
+        self.assertLess(new["pace"], 0.95)
+
+    def test_a_smooth_game_runs_at_the_speed_of_the_table(self):
+        new = self.play(self.NEW, None, count=20)
+        self.assertAlmostEqual(new["pace"], 1.0, delta=0.015)
+        self.assertLessEqual(new["hitches"], 3)
+        self.assertGreater(new["yel_crit"], 0.93 * new["yel"])
 
 
 class Press(unittest.TestCase):

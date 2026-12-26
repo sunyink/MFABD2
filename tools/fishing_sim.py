@@ -492,11 +492,13 @@ class SimIO:
 
     def __init__(self, game, rng, grab=(0.17, 0.02), stale=0.02, tap=(0.06, 0.01), tap_block=0.055,
                  sleep_err=0.002, lose_frame=0.0, lose_tap=0.0, stop_at=None, blind_from=None, shot_at=(0.1, 0.3),
-                 down=(0.025, 0.004), up=(0.006, 0.003), up_block=0.011):
+                 down=(0.025, 0.004), up=(0.006, 0.003), up_block=0.011, hitch=None):
         """shot_at：画面是取帧这段时间里哪一刻的（占取帧耗时的比例，0 是刚请求时，1 是返回时），每帧在这区间里抽。
         lose_tap：点击没进游戏的概率。
         down、up、up_block 是「先按下、到点松开」（press）用的：按下这一步要多久、松开提交后多久生效（都是均值与抖动），松开这一步占多久。
-        游戏在松开时判定，所以 tap 的生效延迟里含着按下与按住的那几段，press 的只有松开那一小段。"""
+        游戏在松开时判定，所以 tap 的生效延迟里含着按下与按住的那几段，press 的只有松开那一小段。
+        hitch：机器忙时游戏一卡一卡的，(平均每秒几次, 一次最短多久, 最长多久)。卡住那一下画面和游标都停着，过后照原来的速度接着走、耽误的不补
+        （2026-12-26 安卓第三轮后半段：101 上另开着一个游戏，游标平均只有平时的 78%–91% 快，一次多是错开 5–13 个像素）。"""
         self.game, self.rng, self.shot_at = game, rng, shot_at
         self.grab_cost, self.stale, self.tap_lag, self.tap_block = grab, stale, tap, tap_block
         self.down_cost, self.up_lag, self.up_block = down, up, up_block
@@ -510,6 +512,16 @@ class SimIO:
         self.samples = []
         self.true_delays = []
         self._age = 0.0
+        self.stalls = []                                   # 游戏卡住的那几段：(几时起, 多久)
+        t = game.t_bar
+        while hitch and t < game.t_bar + 60.0:
+            t += rng.exponential(1.0 / hitch[0])
+            self.stalls.append((t, float(rng.uniform(*hitch[1:]))))
+            t += self.stalls[-1][1]
+
+    def played(self, t):
+        """真实时刻 t，游戏自己走到了几时。"""
+        return t - sum(min(long, t - start) for start, long in self.stalls if t > start)
 
     def now(self):
         return self.t
@@ -528,13 +540,13 @@ class SimIO:
         if (self.blind_from is not None and t_req >= self.blind_from) or self.rng.random() < self.lose_frame:
             return None, t_req, self.t
         self._age = cost * (1.0 - self.rng.uniform(*self.shot_at)) + self.stale   # 取帧途中某一刻的画面，再加固定滞后
-        return paint(self.frame, self.game.look(self.t - self._age)), t_req, self.t
+        return paint(self.frame, self.game.look(self.played(self.t - self._age))), t_req, self.t
 
     def tap(self, pos=None):
         t_submit = self.t
         lag = max(0.0, self.rng.normal(*self.tap_lag))
         if self.rng.random() >= self.lose_tap:
-            self.game.click(t_submit + lag)
+            self.game.click(self.played(t_submit + lag))
         self.true_delays.append(lag + self._age)
         self.t += self.tap_block
         return t_submit, self.t, True
@@ -549,7 +561,7 @@ class SimIO:
         self.holds.append(self.t - self._held)
         lag = max(0.0, self.rng.normal(*self.up_lag))
         if self.rng.random() >= self.lose_tap:
-            self.game.click(self.t + lag)
+            self.game.click(self.played(self.t + lag))
         self.true_delays.append(lag + self._age)
         self.t += self.up_block
 

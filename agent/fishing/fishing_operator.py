@@ -7,7 +7,7 @@
 游标停住的位置对应的时刻减去提交时刻，就是一次 delay 的实测。
 
 量得到的都现量：游标速度、蓝区两条边的收缩速度只用本回合最近几帧，量不出来才沿用上一个量到的值；
-当常量用的只有游标的两个折返端点。
+当常量用的只有游标的两个折返端点。开了 speed_blend 的端，游标速度另和这条鱼前几回合量到的、鱼表里写的合起来用。
 
 io 要提供：now() 秒、sleep_until(t)、grab() -> (图或 None, 请求时刻, 返回时刻)、
 tap(pos=None) -> (提交时刻, 完成时刻, 成没成)、stopping() -> bool、trail(dict)、sample(图, 原因, 附注=None)；
@@ -80,8 +80,9 @@ DEFAULTS = {
     # 按 6 筛掉之后整条鱼一帧黄区都读不到，它连同两头的光晕还会凑成「不明的列」被当成禁点区（2026-12-14 安卓一轮 44 条贝壳鱼一击 CRITICAL 都没有）
     "yellow_min": None,
     # 黄区的判定范围比读到的（够亮的那几列）每头宽出多少像素。0 是不算：只把读到的那几列当黄区。
-    # 两端 2026-12-09 到 12-14 的留痕：游标停在读到的黄区外 1–4 px 的 106 击里 105 击出的是 CRITICAL，外 6 px 的 17 击里 9 击，外 8 px 的 7 击全是 HIT；
-    # 黄区宽 8 px 还是 20 px 以上都是这样。写了它，留余量、瞄正中的门槛、按游标停住算打中，都按宽出来的范围算；挨不挨着蓝区仍按读到的算
+    # 安卓 2026-12-26 三轮：游标停在读到的黄区外 6 px 以内的 302 击全是 CRITICAL，6.5 px 的 6 击里 4 击，7 px 起全是 HIT，左右两头一样；
+    # 鱼表里黄区写的宽度也比读到的每头多 4 px 上下，再加上游标自己的宽度。黄区宽 4 px 还是 15 px 都是这样。PC 按 0.83 倍缩（那边留痕只到外 5 px，全是 CRITICAL）。
+    # 写了它，留余量、瞄正中的门槛、按游标停住算打中，都按宽出来的范围算；挨不挨着蓝区仍按读到的算
     "yellow_halo": 0,
     "ring_share": 0.03,              # 圆圈里这么大比例是它的亮绿（或红）就算在：数字一直在，亮的那段环随时间变短
     "text_white": 0.012,             # 字区里白色至少占这么多才去分是什么字
@@ -209,8 +210,17 @@ DEFAULTS = {
     # 本回合量的速度，要不要和这条鱼前几个回合量到的合并：各按自己的把握加权（量得准的听得多）。同一条鱼各回合的速度实测只差 1–2 px/s，
     # 而本回合头三四百毫秒量出来的速度自己就有四五 px/s 的出入，往后推 170 毫秒落点能差两三个像素——出手的抖动几乎全是这么来的
     # （2026-12-12 PC 五轮、安卓一轮留痕的留出检验：合并后预测误差减半）。本回合量的和前几回合差得超出 speed_gate 倍把握（技能让游标变速）就只信本回合。
-    # False 是不合并：速度只用本回合最近几帧量，量不出来才沿用上一个（§0.2 第 1 条的原样）
+    # False 是不合并：速度只用本回合最近几帧量，量不出来才沿用上一个（§0.2 第 1 条的原样）。
+    #
+    # 开了合并、又知道鱼表里这条鱼的游标多快（fishing_species.py）时，表里的也算一份，不用从头攒；再乘上这次任务里游戏实际跑得有多快（Carry.paces）：
+    # 平时是 1，机器忙、游戏跑不满时会小一些。
+    #
+    # 不会让游标变速的鱼（认出来了、技能里没有龙卷和麻痹；或判定条刚出来 calm 秒以内，什么技能都还没有）：读数对不上时不当它变速。
+    # 那是游戏自己卡了一下，游标整个往后错，之后照原来的速度走——只重定位置，速度留着，也不设闸。原先当成变速、丢掉旧帧拿两三帧重新量，
+    # 量出过 518 px/s（真的是 260）；2026-12-26 安卓第三轮后半段截图慢、卡顿多，落点差九成在 18.6 px，照这样改重放同一批出手是 9.5 px
     "speed_blend": False,
+    "speed_unit": 0.75,              # 鱼表的 speed 乘它，就是游标每秒走几个折返行程（两端、四片海域的留痕差不到 0.5%）
+    "calm": 2.5,                     # 判定条出来后这么久以内没有技能（1119 条鱼里最早的一次在 2.6 秒）
     "speed_drift": 2.0,              # 同一条鱼回合之间速度本来会差这么多 px/s：前几回合合起来的把握不好于它
     "speed_gate": 3.0,
     "cursor_noise": 4.0,             # 单帧游标位置的不确定量 px 的起步值；之后按实际残差更新
@@ -237,7 +247,8 @@ DEFAULTS = {
     "fail_lag": 0.1,                 # 蓝区收没后这么久出 FAIL
     # 时序
     # 一帧画面的时刻取请求与返回之间的哪一点：1 是返回那一刻，0 是请求那一刻。取帧要二三十毫秒、长短在变，画面定格在这中间的某一刻：
-    # 时刻记得离它越近，同一回合各帧越贴在一条直线上。PC 的 PrintWindow 实测大约在正中（记 0.5 比记 1 预测误差小一两成）
+    # 时刻记得离它越近，同一回合各帧越贴在一条直线上。PC 的 PrintWindow 实测大约在正中（记 0.5 比记 1 预测误差小一两成），
+    # MuMu 的模拟器增强截图大约在前三分之一（2026-12-26 三轮：取帧每慢 10 毫秒，画面比按返回时刻算的旧 5–9 毫秒）
     "frame_at": 1.0,
     "delay_start": None,             # delay 的起步值（秒），各端在节点里写个大概的；None 就按「取帧耗时的一半 + tap_lag」估
     "tap_lag": 0.06,                 # 没写 delay_start 时，起步值里的点击耗时
@@ -299,6 +310,9 @@ DEFAULTS = {
     "return_limit": 2,               # 同一条鱼最多从收场链回来这么多次
     "sample_gap": 0.5,               # 同一种原因的样本最少隔这么久存一张
 }
+
+
+CHANGERS = frozenset(("tornado", "slow"))     # 会让游标变速的技能：龙卷（1.5–1.8 倍）、麻痹（0.4–0.5 倍）
 
 
 def _hsv(bgr):
@@ -1227,6 +1241,9 @@ class Carry:
         self.speed = None
         self.speeds = []                 # 近几回合各自量到的速度
         self.fish = []                   # 这条鱼各回合自己量到的 (速度, 它的误差)，没和别的回合合并过的；换了鱼清空
+        self.known = None                # 按鱼表这条鱼的游标多快：(px/s, 可能差多少)；不知道是 None
+        self.sure = False                # known 是认出了哪条鱼才写的（不是照这片海域的普通鱼猜的）
+        self.paces = []                  # 近几个回合游戏实际跑得有多快：量到的速度 ÷ 鱼表的。平时是 1，机器忙的时候小一些
         self.shrink = None               # 上一个量到的每边收缩速度
         self.widths = []                 # 这条鱼各回合量到的「回合开始时蓝区多宽」（同一条鱼每回合一样）
         self.yellows = []                # 这条鱼两头都看得清时读到的黄区宽度（同一条鱼各回合差不到 1 px，位置每回合换）
@@ -1238,20 +1255,34 @@ class Carry:
         if rnd.measured:
             self.speed = rnd.v
             self.speeds = (self.speeds + [rnd.v])[-5:]
-        if rnd.raw:
-            # 这一回合量到的和前几回合对不上（变速了）：前面的作废，从这一回合重新攒
-            self.fish = (self.fish + [rnd.raw])[-12:] if self.agrees(*rnd.raw) else [rnd.raw]
+        raw = rnd.walked() if rnd.steady else rnd.raw
+        if raw and rnd.steady and self.sure and not 0.6 < raw[0] / self.known[0] < 1.4:
+            raw = None                   # 离鱼表的差得离谱：游标中途被什么东西停住过，不是游戏快慢
+        if raw:
+            if rnd.steady or self.agrees(*raw):
+                self.fish = (self.fish + [raw])[-12:]
+            elif not self.sure:          # 这一回合量到的和前几回合对不上（变速了）：前面的作废，从这一回合重新攒。知道该多快的不用
+                self.fish = [raw]
+            if rnd.steady and self.sure and raw[1] < 0.1 * self.known[0]:
+                self.paces = (self.paces + [raw[0] / self.known[0]])[-12:]
         rate = rnd.rate()
         if rate is not None and rate > 1.0:
             self.shrink = rate
 
     def prior(self):
-        """这条鱼前几个回合量到的速度合起来是多少、有多大把握（px/s）；还没有就是 None。"""
-        if not self.fish:
+        """量这一回合之前就知道的速度、有多大把握（px/s）：这条鱼前几个回合量到的，连同鱼表里写的，按各自的把握合起来。都没有就是 None。"""
+        seen = list(self.fish)
+        if self.known:
+            seen.append((self.known[0] * self.pace(), max(self.known[1], self.cfg["speed_drift"])))
+        if not seen:
             return None
-        v = np.array([one[0] for one in self.fish])
-        w = np.array([1.0 / one[1] ** 2 for one in self.fish])
+        v = np.array([one[0] for one in seen])
+        w = np.array([1.0 / one[1] ** 2 for one in seen])
         return float((v * w).sum() / w.sum()), float(np.hypot(1.0 / np.sqrt(w.sum()), self.cfg["speed_drift"]))
+
+    def pace(self):
+        """这次任务里游戏跑得有多快（1 是正常）。"""
+        return float(np.median(self.paces)) if self.paces else 1.0
 
     def agrees(self, v, v_err):
         """本回合量到的速度和前几回合的对不对得上（差在 speed_gate 倍把握以内）；前面还没有就算对得上。"""
@@ -1323,6 +1354,9 @@ class Round:
         self.measured = False     # 速度是本回合量的，还是沿用的
         self.raw = None           # 本回合自己量到的 (速度, 误差)，没和前几回合合并过的
         self.blend = True         # 本回合还和不和前几回合的速度合并（回合中途认出变速、丢过旧帧，就不合并了）
+        self.steady = False       # 这会儿游标不会变速（见 speed_blend），主循环每帧填
+        self.hitches = 0          # 本回合有几次读数对不上、当成游戏卡顿只重定了位置
+        self.leg = []             # 头一程（从出发点往右、还没折返）对得上的读数 (时刻, 离左端多远)，重定过位置也不断：量整回合平均走得多快用
         self.frames = 0
         self.t_first = None       # 本回合头一帧的时刻与游标位置
         self.x_first = None
@@ -1347,6 +1381,9 @@ class Round:
     def speed(self):
         if self.v is not None:
             return self.v, self.v_err
+        prior = self.carry.prior() if self.cfg["speed_blend"] else None
+        if prior:
+            return prior
         if self.carry.speed is not None:
             return self.carry.speed, self.carry.speed_err()
         return None, None
@@ -1435,6 +1472,7 @@ class Round:
         same = 3.0 if view.coarse else 1.0
         if not self.cur:                 # 新回合头一帧：先当它从出发点向右（第二帧再核方向）
             self.cur = [(t, p)]
+            self._walk(t, p, view)
             self.hold = (t, p)
             if self.t_first is None:     # 被钉住（冰冻）过的回合，解开后重新看到游标：回合几时开始的照旧
                 self.t_first, self.x_first = t, view.cursor
@@ -1469,6 +1507,9 @@ class Round:
                 going_right = p > self.lost[1]
                 self.cur = [(self.lost[0], self.lost[1] if going_right else 2 * self.span - self.lost[1]),
                             (t, p if going_right else 2 * self.span - p)]
+                if going_right:
+                    self._walk(self.lost[0], self.lost[1], view)
+                    self._walk(t, p, view)
                 self.lost = self.blind = None
                 self._forget()
                 self._refit()
@@ -1504,8 +1545,22 @@ class Round:
                     seen = s - (sm + own * (t - tm)) if self.cfg["speed_blend"] else s - guess
                     self.carry.learn(seen / np.sqrt(1.0 + 1.0 / len(self.cur) + (t - tm) ** 2 / spread))
         self.cur.append((t, s))
+        if s <= self.span:
+            self._walk(t, s, view)
         self._refit()
         return None
+
+    def _walk(self, t, p, view):
+        """头一程里又往右走到了 p。折返之后（往回走了）不再记；拿旋涡正中、贝壳底下估的位置不记。"""
+        if not view.coarse and (not self.leg or t > self.leg[-1][0] and p > self.leg[-1][1]):
+            self.leg.append((t, p))
+
+    def walked(self):
+        """本回合头一程平均走得多快：(px/s, 误差)。中间卡顿耽误的也算在内——要的就是「这会儿实际多快」。帧太少返回 None。"""
+        if len(self.leg) < 4 or self.leg[-1][0] - self.leg[0][0] < 0.15:
+            return None
+        slope, _, _, spread = _line(self.leg)
+        return slope, float(np.hypot(self.carry.noise, self.cfg["pixel_err"]) / np.sqrt(spread))
 
     def gleam(self, view, t, before, aim=None):
         """这一帧读到的游标是不是黄区边上的反光（见 gleam_edge）。before 是上一帧读到的（反光也算），没读到是 None；
@@ -1526,7 +1581,7 @@ class Round:
 
     def pin(self):
         """游标被钉在原地了（冰冻）：之前的读数、估的起点都不算数——模型还当它一直在走。解开后重新看到它再量；速度留着。"""
-        self.cur, self.past = [], []
+        self.cur, self.past, self.leg = [], [], []           # 冻着的那一阵不算进「整回合平均走得多快」
         self.hold = self.lost = self.drift = self.blind = self.origin = None
         self.measured = False
 
@@ -1554,7 +1609,13 @@ class Round:
 
     def _forget(self):
         """丢掉旧帧重新量的时候，旧的速度也一并作废，先用上一回合留下的顶着。
-        不然两帧隔得太近、一时拟合不出新的（安卓两帧才 19 毫秒），错的旧速度会一直留着，后面每一帧都对不上、又被丢掉。"""
+        不然两帧隔得太近、一时拟合不出新的（安卓两帧才 19 毫秒），错的旧速度会一直留着，后面每一帧都对不上、又被丢掉。
+        不会变速的鱼：对不上只能是游戏卡了一下，速度没变，只丢旧帧（重定位置），照知道的速度接着推、接着合并。"""
+        prior = self.carry.prior() if self.steady else None
+        if prior:
+            self.raw, (self.v, self.v_err) = None, prior
+            self.hitches += 1
+            return
         self.raw, self.blend = None, False   # 变速之前量的不留给后面的回合；这一回合剩下的帧也不再和前几回合合并
         if self.carry.speed is None:     # 连上一回合的都没有（任务头一个回合）：旧的再不准也先留着
             return
@@ -1576,7 +1637,7 @@ class Round:
         prior = self.carry.prior() if cfg["speed_blend"] and self.blend else None
         # 对不对得上，按本回合这几帧离自己那条直线的散布来判（不用平时的读数抖动：那是跨回合学来的，变速的头几帧它偏大）。
         # 对不上（游标变速了）这一帧就只信本回合量的；每帧重新判，帧少时偶然对不上的，看多几帧会回来
-        if prior and self.carry.agrees(slope, self._scatter(slope) / np.sqrt(spread)):
+        if prior and (self.steady or self.carry.agrees(slope, self._scatter(slope) / np.sqrt(spread))):
             w, w0 = 1.0 / v_err ** 2, 1.0 / prior[1] ** 2    # 各按自己的把握加权
             slope, v_err = (slope * w + prior[0] * w0) / (w + w0), float(1.0 / np.sqrt(w + w0))
         self.v, self.measured = slope, True
@@ -1914,9 +1975,25 @@ class Operator:
     def know(self, fish):
         """认出这条鱼了（None 是还不知道）：只防它会的技能。"""
         self.fish, self.skills, self.dry = fish, None if fish is None else fish.skills, 0
+        usual = self.book.usual() if self.book is not None else None
+        if fish is not None and fish.speed:
+            self.carry.known, self.carry.sure = (self.nominal(fish.speed), 0.01 * self.nominal(fish.speed)), True
+        else:                            # 还没认出来、认不出：照这片海域的普通鱼算，可能差多少按这片海域最快最慢的鱼留
+            self.carry.known, self.carry.sure = usual and (self.nominal(usual[0]), 0.5 * self.nominal(usual[1])), False
         for unit in self.units:
             if hasattr(unit, "expect"):
                 unit.expect = fish is not None and unit.name in fish.skills
+
+    def nominal(self, speed):
+        """鱼表的 speed 折成 px/s。"""
+        lo, hi = self.cfg["turn"]
+        return speed * self.cfg["speed_unit"] * (hi - lo)
+
+    def steady(self, t, bar_from):
+        """这会儿游标是不是不会变速：说明在 speed_blend 旁。bar_from 是判定条几时出来的（从收场链回来接着打的不知道，是 None）。"""
+        if not self.cfg["speed_blend"]:
+            return False
+        return (bar_from is not None and t - bar_from < self.cfg["calm"]) or (self.skills is not None and not self.skills & CHANGERS)
 
     def identify(self, io, image):
         """读开局那一帧上的距离、查表。读一次要零点一秒上下，只在打中后的停顿里、或迟迟没打中时做。"""
@@ -2002,6 +2079,7 @@ class Operator:
         tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
         rnd = click = pause = shown = last_text = ring_lost_at = prev_t = None
         ring_seen, ring_gone = False, 0
+        bar_from, hitches = None, 0                  # 判定条几时出来的；这条鱼有几次读数对不上、当成游戏卡顿
         opening = None                               # 开局那一帧，留着认鱼；认过了是 False
         if self.book is None or resumed or not hasattr(io, "read_hp"):
             opening = False
@@ -2026,7 +2104,8 @@ class Operator:
                    "cycle": _r(self.cycle()),
                    # 黄区：这条鱼多宽、出手用到的最窄一档（一次没瞄过黄区是 None）、降了几档
                    "yw": _r(self.carry.yellow0(), 0), "ytier": next((n for n in ("thin", "narrow", "wide", "backed") if n in tiers), None),
-                   "ydrop": self.yellow_drop, **({"hp": self.fish.hp, "fish": list(self.fish.names)} if self.fish else {})}
+                   "ydrop": self.yellow_drop, "pace": _r(self.carry.pace()), "hitches": hitches + (rnd.hitches if rnd is not None else 0),
+                   **({"hp": self.fish.hp, "fish": list(self.fish.names)} if self.fish else {})}
             if click:                                # 最后一击还没见分晓判定条就没了：留痕里也给它一行，免得出手和结果对不上数
                 queue.append({"k": "res", "got": _r(io.now() - begin, 4), "text": None, "zone": click["zone"], "verdict": None,
                               "aim_x": _r(click["x"], 1), "by": "end"})
@@ -2050,15 +2129,17 @@ class Operator:
                 one["shot"] = None
 
         def new_round(origin=None):
-            nonlocal rnd
+            nonlocal rnd, hitches
             if rnd is not None:
                 self.carry.keep(rnd)
+                hitches += rnd.hitches
                 if rnd.tapped:
                     self.idle = 0
                 elif rnd.starved:
                     self.idle += 1
             rnd = Round(cfg, self.carry, self.delay)
             rnd.origin = origin
+            rnd.steady = self.steady(t, bar_from)
             stats["rounds"] += 1
 
         def check_gleam(aim=None):
@@ -2098,6 +2179,10 @@ class Operator:
             view = read_frame(img, cfg, known, hold, need_ring=not ring_seen, at=t)
             if opening is None and view.ring:
                 opening = (img.copy(), t)
+            if bar_from is None and view.ring and not resumed:
+                bar_from = t
+            if rnd is not None:
+                rnd.steady = self.steady(t, bar_from)
             before, read = read, view.cursor
             if view.badge:
                 self.badge_seen = (view.badge, t)

@@ -36,6 +36,7 @@ _PLANS = {}                      # 任务号 → 对比计划 {参数名: [轮�
 _FISH = {}                       # 任务号 → 这次任务已经开打了几条鱼
 _HEALTH = {}                     # 任务号 → 这次任务小游戏合起来的数：出手与结果、取一帧要多久。任务收尾时报一句，不逐条鱼报
 SLOW_GRAB = 0.05                 # 取一帧（各条鱼的中位）超过这么久算偏慢。PC 窗口模式实测 25–32 毫秒，开着全屏 68 毫秒（2026-12-12）
+SLOW_PACE = 0.95                 # 游戏跑得不到平时的这么多算卡顿。平时差不到 2%；另开着一个游戏时 78%–91%（2026-12-26 安卓）
 
 
 def plan_fish(task_id, plan):
@@ -50,19 +51,21 @@ def _tally(task_id, operator, out, resumed):
     """把这条鱼的数记进这次任务的账。"""
     if task_id not in _HEALTH:
         _HEALTH.clear()
-        _HEALTH[task_id] = {"fish": 0, "taps": 0, "yel": 0, "yel_crit": 0, "miss": 0, "fail": 0, "grabs": [], "delay": None, "spread": None}
+        _HEALTH[task_id] = {"fish": 0, "taps": 0, "yel": 0, "yel_crit": 0, "miss": 0, "fail": 0, "grabs": [], "paces": [], "delay": None, "spread": None}
     tally = _HEALTH[task_id]
     tally["fish"] += not resumed
     for key in ("taps", "yel", "yel_crit", "miss", "fail"):
         tally[key] += out.get(key, 0)
     if out.get("frames"):
         tally["grabs"].append(operator.delay.grab)
+    if operator.carry.paces:                             # 认出了鱼才量得到
+        tally["paces"].append(operator.carry.pace())
     if out.get("taps"):
         tally["delay"], tally["spread"] = out.get("delay"), out.get("delay_spread")
 
 
 def health_note(task_id):
-    """这次任务小游戏打得怎样的一句话，和取帧偏慢时的一句提示。没出过手两样都是空。"""
+    """这次任务小游戏打得怎样的一句话，和取帧偏慢、游戏卡顿时的提示。没出过手两样都是空。"""
     tally = _HEALTH.get(task_id)
     if not tally or not tally["taps"]:
         return "", ""
@@ -71,11 +74,14 @@ def health_note(task_id):
             f"点空 {tally['miss']}、FAIL {tally['fail']}"
             + (f"；截一帧 {grab * 1000:.0f} 毫秒" if grab is not None else "")
             + (f"，出手延迟 {tally['delay'] * 1000:.0f}±{tally['spread'] * 1000:.0f} 毫秒" if tally["delay"] is not None else ""))
-    hint = ""
+    hints = []
+    slow = [pace for pace in tally["paces"] if pace < SLOW_PACE]
+    if len(slow) >= 3:
+        hints.append(f"有 {len(slow)} 条鱼是在游戏卡顿时打的（只跑到平时的 {float(np.median(slow)) * 100:.0f}%），多半是电脑上别的程序占着资源，黄区会打得少一些")
     if grab is not None and grab >= SLOW_GRAB:
-        hint = (f"截一帧要 {grab * 1000:.0f} 毫秒，偏慢，小游戏的落点会跟着偏。PC 客户端开着全屏时会这样（窗口模式一般 25–32 毫秒），"
-                "请换回窗口模式；模拟器上多半是机器正忙")
-    return text, hint
+        hints.append(f"截一帧要 {grab * 1000:.0f} 毫秒，偏慢，小游戏的落点会跟着偏。PC 客户端开着全屏时会这样（窗口模式一般 25–32 毫秒），"
+                     "请换回窗口模式；模拟器上多半是机器正忙")
+    return text, "；".join(hints)
 
 
 def _yellow_note(out):
@@ -94,10 +100,11 @@ def _units_seen(lines):
     return sorted({name for line in lines if line.get("k") == "f" for name in line.get("units", ())})
 
 
-def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, reels=None):
+def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, reels=None, here=None):
     """打一条鱼：判定条出现到消失。返回操作器给的结果（result 见 fishing_operator.py）；
     出错时只有 result="error" 与 err（异常原文，给调用方记进留痕），日志已经记了。
-    reels：给一个列表就把这一段的每一帧录进去（往里添一段），留不留、几时写盘由调用方定。"""
+    reels：给一个列表就把这一段的每一帧录进去（往里添一段），留不留、几时写盘由调用方定。
+    here：人在哪片海域（鱼表里的编号），不知道是 None。"""
     io = None
     try:
         cfg = operator_config(context, cfg_node)
@@ -106,6 +113,9 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
         if task_id not in _OPERATORS:
             _OPERATORS.clear()
             _OPERATORS[task_id] = Operator(cfg, book=Book())
+        book = _OPERATORS[task_id].book
+        if here and book.here != here:
+            book.settle(here)
         if not resumed:
             _FISH[task_id] = _FISH.get(task_id, 0) + 1
         arm = {k: v[(_FISH.get(task_id, 1) - 1) % len(v)] for k, v in _PLANS.get(task_id, {}).items()}
@@ -125,7 +135,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
         _tally(task_id, operator, out, resumed)
         if mode["echo"]:
             io.draw(context)
-        head = {"k": "fish", "tag": tag, "task": task_id, "watch": cfg["watch"], "at": time.time()}
+        head = {"k": "fish", "tag": tag, "task": task_id, "watch": cfg["watch"], "at": time.time(), "spot": book.here}
         if arm:
             head["arm"] = arm
         if not resumed and _FISH.get(task_id) == 1:      # 任务头一条鱼：记一下控制器报的信息（截图、点击用的是哪种方式）

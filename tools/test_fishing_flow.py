@@ -216,10 +216,14 @@ class FlowCase(unittest.TestCase):
         self.texts = {}                                              # 读数节点认到的字
 
         self.hp = getattr(self, "hp", "")                            # 开局的距离认成什么字；一条鱼只认一次，不算在 recognized 里
+        self.spot, self.spot_looks = getattr(self, "spot", ""), 0    # 待机画面左上角认成什么字、认了几次；也不算在 recognized 里
 
         def recognize(name, image, pipeline_override=None):
             if name == "Rec_FishMinigame_Hp_Ocr":
                 return types.SimpleNamespace(hit=bool(self.hp), all_results=[types.SimpleNamespace(text=self.hp)])
+            if name == "Rec_FishSpot_Name_Ocr":
+                self.spot_looks += 1
+                return types.SimpleNamespace(hit=bool(self.spot), all_results=[types.SimpleNamespace(text=one) for one in self.spot.split()])
             self.recognized.append(name)
             if name == "SellFish_BagFull":
                 return types.SimpleNamespace(hit=boat.toast_until > boat.t, best_result=None)
@@ -284,6 +288,33 @@ class RoundTests(FlowCase):
         self.hp = "？？"
         self.round(context)
         self.assertFalse(any("CM" in text for text in self.said))
+
+    def test_the_sea_is_read_once_at_standby_and_names_the_first_fish(self):
+        """左上角的海域名：头一次待机时认，认出来就不再认；头一条鱼就报得出名字。"""
+        self.spot, self.hp = "冰霜海峽 變更", "580CM"
+        context, _ = self.world(hp=3)
+        self.assertTrue(self.round(context))
+        self.assertIn("[Fishing] 在寒霜海峡钓", self.said)
+        self.assertTrue(any("钓上了 柳叶鱼／北太平洋海星（580CM）" in text for text in self.said), self.said)
+        self.assertEqual((self.account().spot, self.spot_looks), (3, 1))
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.spot_looks, 1)
+        self.assertEqual([line["spot"] for line in self.trail("fish")], [3, 3])
+        self.assertEqual([line.get("spot") for line in self.trail("round")], [{"map": 3, "text": "冰霜海峽變更"}, None])
+
+    def test_a_sea_that_cannot_be_read_is_given_up_after_three_looks(self):
+        self.spot = "變更"
+        context, _ = self.world()
+        for _ in range(5):
+            self.assertTrue(self.round(context))
+        self.assertEqual((self.account().spot, self.spot_looks), (None, 3))
+        self.assertFalse(any("在" in text and "钓" in text and "海" in text for text in self.said))
+
+    def test_reading_the_sea_can_be_switched_off(self):
+        self.attach["Agt_FishRound_Cfg"] = {"spot": ""}
+        context, _ = self.world()
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.spot_looks, 0)
 
     def test_a_fish_that_gets_away_is_not_counted(self):
         context, boat = self.world(hp=500, seconds=2.5)                          # 打不完，倒计时走完鱼就跑

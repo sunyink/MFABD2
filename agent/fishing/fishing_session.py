@@ -35,6 +35,8 @@ class Session:
     last: str = ""                   # 上一竿对外报的结局
     settings: dict = field(default_factory=dict)     # 这次任务登记的设定：debug（调试图模式）、level（抛竿力度）
     readings: dict = field(default_factory=dict)     # 最近读到的等级、钓鱼币
+    spot: int | None = None          # 在哪片海域钓（鱼表里的编号），待机时从画面左上角读的；没读到是 None
+    spot_looks: int = 0              # 读过几次了
 
     def note(self, outcome, stuck_after):
         """记下这一竿的结局，返回对外报的结局。"""

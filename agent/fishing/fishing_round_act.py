@@ -46,6 +46,7 @@ from .fishing_io import debug_mode, enter_task, node_attach, open_folder, operat
 from .fishing_play_act import health_note, play_fish
 from .fishing_see import Seer
 from .fishing_session import DONE, limit_of, parse_number, session, stop_reason
+from .fishing_species import parse_spot, table
 
 ROUND_NODE = "Agt_FishRound_Cfg"
 STOP_NODE = "Agt_FishStop_Cfg"
@@ -59,6 +60,8 @@ ROUND_DEFAULTS = {
     "bite_boxes": [],                        # 咬钩的辅助判据：抛竿键外那圈白环 12 点左右的两个小框 [[x, y, 宽, 高], [x, y, 宽, 高]]（fishing_see.py）。不写就只认感叹号
     "rehook_after": 1.0,                     # 提竿按下去这么久判定条还没出来、咬钩的记号（感叹号或白环）还在：再按一下
     "rehook_max": 1,                         # ……最多再按几下。白环约 2.4 秒才缩完，再按一下还来得及
+    "spot": "Rec_FishSpot_Name_Ocr",         # 待机画面左上角的海域名用哪个节点认：每个任务认出一次为止，好知道会钓上哪些鱼。写空就不认，照钓到的鱼推
+    "spot_max": 3,                           # ……最多认这么多次，还认不出就算了
     "bag_full": "SellFish_BagFull",          # 背包满了：这个节点的识别认「背包已满」那行字，认到就从它开始跑卖鱼链。写空就不管背包
     "dismiss": [640, 360],                   # 收场时点哪：跳上鱼动画、关收获与升级弹窗。点这里不会抛竿
     "poll": 0.06,                            # 等咬钩、收场时每看一眼之后歇多久（秒）。感叹号只亮不到 1 秒
@@ -285,6 +288,25 @@ class Round:
             save_png(cast_crop(image, self.cast_cfg), f"{self.tag}_inboard.png")
         return True
 
+    def know_spot(self):
+        """还不知道在哪片海域的话，在这张待机图上认一次左上角的名字。认一次约 0.1 秒，一个任务只要认出一次。"""
+        node, sess = self.cfg.get("spot"), self.sess
+        if not node or sess.spot or sess.spot_looks >= self.cfg["spot_max"] or self.last_image is None:
+            return
+        sess.spot_looks += 1
+        try:
+            detail = self.context.run_recognition(node, self.last_image)
+            text = "".join(getattr(one, "text", "") for one in (getattr(detail, "all_results", None) or []))
+            sess.spot, name = parse_spot(text, table()["maps"])
+        except Exception as e:
+            mfaalog.debug(f"[Fishing] 认海域名出错: {e!r}")
+            return
+        self.line["spot"] = {"map": sess.spot, "text": text}
+        if sess.spot:
+            mfaalog.info(f"[Fishing] 在{name}钓")
+        elif sess.spot_looks >= self.cfg["spot_max"]:
+            mfaalog.debug(f"[Fishing] 左上角的海域名认不出来（最后认到 {text!r}），照钓到的鱼推")
+
     def bag_full(self, image):
         """这一帧上有没有「背包已满」那行字。用的是卖鱼组件入口节点自己的识别（文字识别，经框架）。"""
         node = self.cfg.get("bag_full")
@@ -350,7 +372,8 @@ class Round:
         return "gone"
 
     def play(self, resumed):
-        out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch, reels=self.reels)
+        out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch, reels=self.reels,
+                        here=self.sess.spot)
         result = out["result"]
         if out.get("err") and out["err"] not in self.errors:
             self.errors.append(out["err"])   # 判定条还在会回去接着打，同样的错只记一次
@@ -424,6 +447,7 @@ class Round:
             return seen
         probes = hooks = 0
         if seen == "cast":
+            self.know_spot()
             info = self.cast()
             if info is None:
                 return "void"
