@@ -58,6 +58,14 @@ jobs:
             tag=$(python3 scripts/version_rules.py next "$version_type")
           fi
 
+          # 完整构建：标签、公测、内测，以及手动运行。只有它们建 macOS 包和安卓包并公开发布；
+          # 平时推分支只建 Windows 与 Linux，不去占 GitHub 紧缺的 mac 机器。
+          if [ "$version_type" != "ci" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            full_build=true
+          else
+            full_build=false
+          fi
+
           echo "Generated tag: $tag"
           echo "Version type: $version_type"
 
@@ -65,6 +73,7 @@ jobs:
           echo "is_tag_push=$is_tag_push" | tee -a $GITHUB_OUTPUT
           echo "is_dev_version=$([ "$version_type" = "ci" ] && echo "true" || echo "false")" | tee -a $GITHUB_OUTPUT
           echo "version_type=$version_type" | tee -a $GITHUB_OUTPUT
+          echo "full_build=$full_build" | tee -a $GITHUB_OUTPUT
 
         # 2. 下载资源 (用于探测)
       # 解析与探测都走 scripts/detect_maa_version.py —— android.yml 用的是同一个脚本，
@@ -124,6 +133,7 @@ jobs:
       is_tag_push: ${{ steps.set_tag.outputs.is_tag_push }}
       is_dev_version: ${{ steps.set_tag.outputs.is_dev_version }}
       version_type: ${{ steps.set_tag.outputs.version_type }}
+      full_build: ${{ steps.set_tag.outputs.full_build }}
       maa_version: ${{ steps.detect_maa.outputs.version }}
       mfaa_tag: ${{ steps.mfaa_source.outputs.tag }}
       mfaa_repository: ${{ steps.mfaa_source.outputs.repository }}
@@ -192,10 +202,10 @@ jobs:
     needs: [meta, resource_check]
     # PR 只跑资源检查，不跑完整构建
     if: github.event_name != 'pull_request'
-    # 动态选择运行环境：Win跑Win，Mac跑Mac，Linux/安卓跑Ubuntu
+    # 动态选择运行环境：Win跑Win，Linux跑Ubuntu；Mac 在下面的 install_macos
     runs-on: ${{ matrix.runner }}
 
-    env:
+    env: &install_env
       MAA_VERSION: ${{ needs.meta.outputs.maa_version }}
       MFAA_TAG: ${{ needs.meta.outputs.mfaa_tag }}
       MFAA_REPOSITORY: ${{ needs.meta.outputs.mfaa_repository }}
@@ -243,28 +253,6 @@ jobs:
             pip_plat: "win_arm64"
 
           # -------------------------------------------------------------------
-          # 🍎 macOS (x64)
-          # -------------------------------------------------------------------
-          - os: macos
-            arch: x86_64
-            runner: macos-latest
-            mfa_os: "osx"
-            mfa_arch: "x64"
-            standalone_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20240415/cpython-3.11.9+20240415-x86_64-apple-darwin-install_only.tar.gz"
-            standalone_sha256: "9afd734f63a23783cf0257bef25c9231ffc80e7747486dc54cf72f325213fd15"
-
-          # -------------------------------------------------------------------
-          # 🍎 macOS (ARM64)
-          # -------------------------------------------------------------------
-          - os: macos
-            arch: aarch64
-            runner: macos-latest
-            mfa_os: "osx"
-            mfa_arch: "arm64"
-            standalone_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20240415/cpython-3.11.9+20240415-aarch64-apple-darwin-install_only.tar.gz"
-            standalone_sha256: "7af7058f7c268b4d87ed7e08c2c7844ef8460863b3e679db3afdce8bb1eedfae"
-
-          # -------------------------------------------------------------------
           # 🐧 Linux (x64)
           # -------------------------------------------------------------------
           - os: linux
@@ -282,7 +270,7 @@ jobs:
             mfa_os: "linux"
             mfa_arch: "arm64"
 
-    steps:
+    steps: &install_steps
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           submodules: true
@@ -777,18 +765,47 @@ jobs:
           name: MFABD2-${{ needs.meta.outputs.tag }}-${{ matrix.os }}-${{ matrix.arch }}
           path: "install"
           include-hidden-files: true
+
+  # macOS 两个包单独成 job，步骤与 install 完全相同（YAML 锚点，改步骤只改 install 那份）。
+  # GitHub 的 ARM mac 机器从 2026-11 起不够分，排不到的作业约 15 分钟后被取消、整轮变红，
+  # 所以只在完整构建里建。排不到时由 rerun-unacquired.yml 自动重跑，release 照旧等到两个包齐了才发。
+  install_macos:
+    needs: [meta, resource_check]
+    if: needs.meta.outputs.full_build == 'true'
+    runs-on: ${{ matrix.runner }}
+    env: *install_env
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # -------------------------------------------------------------------
+          # 🍎 macOS (x64)
+          # -------------------------------------------------------------------
+          - os: macos
+            arch: x86_64
+            runner: macos-latest
+            mfa_os: "osx"
+            mfa_arch: "x64"
+            standalone_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20240415/cpython-3.11.9+20240415-x86_64-apple-darwin-install_only.tar.gz"
+            standalone_sha256: "9afd734f63a23783cf0257bef25c9231ffc80e7747486dc54cf72f325213fd15"
+
+          # -------------------------------------------------------------------
+          # 🍎 macOS (ARM64)
+          # -------------------------------------------------------------------
+          - os: macos
+            arch: aarch64
+            runner: macos-latest
+            mfa_os: "osx"
+            mfa_arch: "arm64"
+            standalone_url: "https://github.com/astral-sh/python-build-standalone/releases/download/20240415/cpython-3.11.9+20240415-aarch64-apple-darwin-install_only.tar.gz"
+            standalone_sha256: "7af7058f7c268b4d87ed7e08c2c7844ef8460863b3e679db3afdce8bb1eedfae"
+    steps: *install_steps
+
   android:
     name: Build Android APK
-    # 只为发版构建 APK；资源和安卓检查通过后，与 install 平台矩阵并行。
+    # 只为完整构建建 APK（与 install_macos 同一个开关）；资源和安卓检查通过后，与各平台构建并行。
     # 普通 push 和 fork 跳过此 job，release 会随 needs 一起跳过。
-    if: >-
-      github.repository == 'sunyink/MFABD2' &&
-      (
-        needs.meta.outputs.is_tag_push == 'true' ||
-        contains(needs.meta.outputs.tag, '-beta') ||
-        contains(needs.meta.outputs.tag, '-alpha') ||
-        (github.event_name == 'workflow_dispatch' && contains(needs.meta.outputs.tag, '-ci'))
-      )
+    if: github.repository == 'sunyink/MFABD2' && needs.meta.outputs.full_build == 'true'
     needs: [meta, resource_check, android_check]
     runs-on: ubuntu-latest
     permissions:
@@ -893,9 +910,9 @@ jobs:
           echo "$EOF" >> $GITHUB_OUTPUT
 
   release:
-    # 发版条件集中在 android；桌面、安卓和更新日志全部成功后才汇总发布。
+    # 发版条件集中在 meta 的 full_build；桌面、macOS、安卓和更新日志全部成功后才汇总发布。
     # 任一依赖失败、取消或跳过时，沿用 needs 默认行为停止发布。
-    needs: [meta, install, android, changelog]
+    needs: [meta, install, install_macos, android, changelog]
     runs-on: ubuntu-latest
     defaults:
       run:

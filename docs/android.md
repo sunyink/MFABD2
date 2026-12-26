@@ -14,6 +14,7 @@
 手动不勾发布选项归普通 CI，勾选 `ci_as_stable` 则归正式通道（仍保留 CI 版号和构建身份）。
 构建流程由独立的 `android` job 调用安卓入口，在资源检查和安卓源码检查通过后，与 `install` 平台矩阵并行构建。
 安卓 job 沿用原有发版条件：手动发版、版本标签推送、alpha / beta 发版才运行，普通 push 不通过主流程触发 APK。
+macOS 两个包与它同一个条件（`meta` 的 `full_build`），普通 push 只构建 Windows 与 Linux。
 两端沿用同一个版本标签，并用 `source_sha` 锁定与桌面包相同的资源提交。
 `release_build=true` 保留安卓工作流自己的安装编号序列；`release` job 等待桌面、安卓和更新日志全部成功，
 再按安卓 job 返回的运行编号取回 APK、校验文件和构建元数据，

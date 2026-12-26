@@ -236,7 +236,7 @@ class WorkflowChecks(unittest.TestCase):
         self.assertNotIn("draft: false", release)
         self.assertNotIn("continue-on-error:", release)
         self.assertNotIn("always()", release)
-        self.assertIn("needs: [meta, install, android, changelog]", release)
+        self.assertIn("needs: [meta, install, install_macos, android, changelog]", release)
         self.assertRegex(release, r"defaults:\s+run:\s+(?:#[^\n]*\n\s+)?shell: bash")
 
     def test_original_prerelease_policy_is_preserved_and_shared(self):
@@ -253,6 +253,43 @@ class WorkflowChecks(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/install-build.yml").read_text(encoding="utf-8")
         matrix = re.findall(r"- os: (\w+)\s+arch: (\w+)", workflow)
         self.assertEqual({f"{system}-{arch}" for system, arch in matrix}, set(DESKTOP_TARGETS))
+
+    def test_macos_and_android_build_together_or_not_at_all(self):
+        """release needs both: with different conditions a release would be skipped without a word."""
+        workflow = (ROOT / ".github/workflows/install-build.yml").read_text(encoding="utf-8")
+        install, rest = workflow.split("\n  install:\n", 1)[1].split("\n  install_macos:\n", 1)
+        macos, rest = rest.split("\n  android:\n", 1)
+        android = rest.split("\n  changelog:\n", 1)[0]
+        gate = "needs.meta.outputs.full_build == 'true'"
+        self.assertIn(f"\n    if: {gate}\n", macos)
+        self.assertIn(f"\n    if: github.repository == 'sunyink/MFABD2' && {gate}\n", android)
+        # Ordinary pushes run `install` alone, so no Mac may slip back into it.
+        self.assertNotIn("macos-latest", install)
+        self.assertEqual(re.findall(r"runner: (\S+)", macos), ["macos-latest"] * 2)
+        self.assertIn("\n    steps: &install_steps\n", install)
+        self.assertIn("\n    steps: *install_steps\n", macos)
+
+    def test_full_build_covers_every_published_build_and_no_ordinary_push(self):
+        """If this output ever came out empty, a tag would end green without a release."""
+        workflow = (ROOT / ".github/workflows/install-build.yml").read_text(encoding="utf-8")
+        self.assertIn("\n      full_build: ${{ steps.set_tag.outputs.full_build }}\n", workflow)
+        step = workflow.split("      - id: set_tag\n", 1)[1].split("\n      - name: ", 1)[0]
+        script = re.search(r'( +if \[ "\$version_type" != "ci" \].*\$GITHUB_OUTPUT\n)', step, re.S).group(1)
+        cases = [(kind, event, "true") for kind in ("release", "beta", "alpha") for event in ("push", "workflow_dispatch")]
+        cases += [("ci", "workflow_dispatch", "true"), ("ci", "push", "false"), ("ci", "pull_request", "false")]
+        output = self.output()
+        for version_type, event, expected in cases:
+            with self.subTest(version_type=version_type, event=event):
+                output.write_text("", encoding="utf-8")
+                subprocess.run(["bash", "-e", "-c", script], check=True, capture_output=True,
+                               env={**os.environ, "version_type": version_type, "GITHUB_EVENT_NAME": event,
+                                    "GITHUB_OUTPUT": output.as_posix()})
+                self.assertIn(f"full_build={expected}\n", output.read_text(encoding="utf-8"))
+
+    def output(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        return Path(temporary.name) / "output.txt"
 
     def test_mirrorchyan_uploads_do_not_need_a_mac(self):
         for name in ("mirrorchyan_release.yml", "mirrorchyan_release_note.yml"):
