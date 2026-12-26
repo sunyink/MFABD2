@@ -10,7 +10,7 @@
                 下一步去哪也在这里定：平常什么都不设，管路照静态的 next 再钓一竿；要拐出去时把锚点 FishLoop_Detour
                 指到该去的节点（分派口 Fishing_Loop 的 next 头一项就是它），三种情形——
                   stop    截止条件到了（开钓前、每钓完一竿各问一遍）    → 收尾
-                  nobite  这一竿一直没咬钩                              → 挪一步再钓
+                  nobite  这一竿一直没咬钩，或竿没抛出去（含人站在船中间） → 往船边挪一步再钓
                   stuck   连着几竿走不完                                → 停下
                 各去哪个节点写在 Agt_FishRound_Cfg 的 detour 里；被指到的节点自己负责把锚点清掉。
                 不用识别节点来分路：自定义识别每问一次，调试模式下框架也存一张图（实测每条鱼多 4 张）。
@@ -62,6 +62,7 @@ ROUND_DEFAULTS = {
     "dismiss": [640, 360],                   # 收场时点哪：跳上鱼动画、关收获与升级弹窗。点这里不会抛竿
     "poll": 0.06,                            # 等咬钩、收场时每看一眼之后歇多久（秒）。感叹号只亮不到 1 秒
     "void_after": 1.5,                       # 抛竿键上的鱼钩连着亮这么久：竿没抛出去（刚抛出去时鱼钩也会再亮 0.2–2 秒）
+    "hook_lit": 185,                         # 竿没抛出去时抛竿键图标的亮度不到这么多：键是灰的，人站在船中间，按多少下都没用，直接去挪（亮 228 以上，灰 137）
     "bite_wait": 30.0,                       # 等咬钩最多这么久
     "probe_max": 3,                          # 一竿里最多补按几下抛竿键
     "full_looks": 3,                         # 每补按一下之后看几眼有没有「背包已满」（经框架的文字识别，只在补按之后才看）
@@ -75,7 +76,9 @@ ROUND_DEFAULTS = {
     # 要拐出钓鱼循环时各去哪个节点（见文件头）。某一项写空，那种情形就不拐、照常再钓一竿
     "detour": {"stop": "Fishing_End", "nobite": "Fishing_Round_NoBite", "stuck": "Fishing_Round_Stuck"},
 }
+MOVE = ("nobite", "void", "inboard")          # 这几种结局：挪一步再钓（detour 的 nobite）
 OUTCOME_NAMES = {"caught": "钓上了", "escaped": "鱼跑了", "sold": "背包满了，卖了一次鱼", "void": "竿没抛出去", "nobite": "一直没咬钩",
+                 "inboard": "站在船中间，抛不了竿",
                  "lost": "画面认不出来", "error": "出错了", "stuck": "连着几竿走不完，停下"}
 
 
@@ -267,6 +270,18 @@ class Round:
             time.sleep(cfg["poll"])
         return "stopped"
 
+    def inboard(self):
+        """竿没抛出去之后看一眼：抛竿键是不是灰的（人站在船中间，够不着船边）。
+        只在这里看、不在每竿开头看：这时抛竿键已经连着亮了一阵，收场后界面淡入的那段暗不会被当成灰。"""
+        image = self.grab()
+        level = None if image is None else self.see.hook_level(image)
+        if level is None or level >= self.cfg["hook_lit"]:
+            return False
+        self.step("inboard", level=round(level))
+        if self.mode["samples"]:
+            save_png(cast_crop(image, self.cast_cfg), f"{self.tag}_inboard.png")
+        return True
+
     def bag_full(self, image):
         """这一帧上有没有「背包已满」那行字。用的是卖鱼组件入口节点自己的识别（文字识别，经框架）。"""
         node = self.cfg.get("bag_full")
@@ -399,6 +414,8 @@ class Round:
             seen = self.wait_bite(time.perf_counter(), False, lit=False)
         while True:
             if seen == "void":
+                if self.inboard():
+                    return "inboard"         # 不补按了：交回管路去挪
                 if probes >= self.cfg["probe_max"]:
                     return "void"
                 probes += 1                  # 补按一下（轻点）：没满的话这一下就是正常抛竿；满了会再弹一行「背包已满」
@@ -460,7 +477,7 @@ class FishingRoundAction(CustomAction):
         mfaalog.info(f"[Fishing] 第 {sess.rounds} 竿：{OUTCOME_NAMES.get(outcome, outcome)}"
                      + (f"；{OUTCOME_NAMES['stuck']}" if told == "stuck" else "")
                      + f"（累计钓上 {sess.caught}、跑了 {sess.escaped}）")
-        route = "stuck" if told == "stuck" else "nobite" if outcome in ("nobite", "void") else ""
+        route = "stuck" if told == "stuck" else "nobite" if outcome in MOVE else ""
         if one is not None:
             try:
                 reason = one.stop_reason() if outcome in DONE else ""    # 钓完（或卖完）再问一遍

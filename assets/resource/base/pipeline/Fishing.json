@@ -114,7 +114,7 @@
         }
     },
     "Agt_FishRound_Cfg": {
-        "desc": "【py 独占，勿挂进管路】一竿（FishingRound）的参数：读它的 attach，盖在 agent/fishing/fishing_round_act.py 的默认值上，没写的项用默认值。standby=待机借哪个节点的识别（抛竿键上的鱼钩）；bite=咬钩借哪个节点的（感叹号）——这两个节点的 roi、template、threshold、green_mask 由 py 读去、在本地按框架同一种算法算，改它们就是改 py 认什么；bite_boxes=咬钩的辅助判据：抛竿键外那圈白环在 12 点左右紧挨着的两个小框 [[左 x, y, 宽, 高], [右 x, y, 宽, 高]]，框横跨环线（白环咬钩时出现、从 12 点顺时针往回缩约 2.4 秒；py 看左框纯白、右框不白，感叹号没认到时它也算咬钩），这里是用户 12-12 原设计的安卓坐标（环圆心 (1135,570)、半径 87.5，夜间录帧量的），写空就只认感叹号。2026-12-17 从沿弧取点改回这两个框：沿弧那版左段伸到 12 点左边 20°，12-16 PC 抛竿后一道青色反光扫过那里时凑出了「左白右不白」；多白算白、几成算数可以用 ring_white／ring_lit／ring_dark 覆盖（默认值与含义见 agent/fishing/fishing_see.py 的 RING_DEFAULTS），现场微调不用改 py；提竿后也复用这个判据：按下去 rehook_after 秒判定条没出来、感叹号或白环还在就再按，最多 rehook_max 下；line=线在水里借哪个节点的识别（抛竿键上的水花图标；认到就不点屏幕、直接等咬钩）；bag_full=背包满了从哪个节点起跑卖鱼链（它的识别认「背包已满」那行字），写空字符串就不管背包；detour=要拐出钓鱼循环时各去哪个节点（stop 截止条件到了／nobite 这一竿没咬钩／stuck 连着几竿走不完），py 把锚点 FishLoop_Detour 指过去；packs=当前加载的资源包、覆盖包排前面，py 找模板图用（覆盖包在自己的同名节点里写成 [\"pc\", \"base\"] 这样）；dismiss=收场时点哪；bite_wait=等咬钩最多多少秒；stuck_after=连着几竿走不完就停。其余时限见 py 默认值旁的说明。",
+        "desc": "【py 独占，勿挂进管路】一竿（FishingRound）的参数：读它的 attach，盖在 agent/fishing/fishing_round_act.py 的默认值上，没写的项用默认值。standby=待机借哪个节点的识别（抛竿键上的鱼钩）；bite=咬钩借哪个节点的（感叹号）——这两个节点的 roi、template、threshold、green_mask 由 py 读去、在本地按框架同一种算法算，改它们就是改 py 认什么；bite_boxes=咬钩的辅助判据：抛竿键外那圈白环在 12 点左右紧挨着的两个小框 [[左 x, y, 宽, 高], [右 x, y, 宽, 高]]，框横跨环线（白环咬钩时出现、从 12 点顺时针往回缩约 2.4 秒；py 看左框纯白、右框不白，感叹号没认到时它也算咬钩），这里是用户 12-12 原设计的安卓坐标（环圆心 (1135,570)、半径 87.5，夜间录帧量的），写空就只认感叹号。2026-12-17 从沿弧取点改回这两个框：沿弧那版左段伸到 12 点左边 20°，12-16 PC 抛竿后一道青色反光扫过那里时凑出了「左白右不白」；多白算白、几成算数可以用 ring_white／ring_lit／ring_dark 覆盖（默认值与含义见 agent/fishing/fishing_see.py 的 RING_DEFAULTS），现场微调不用改 py；提竿后也复用这个判据：按下去 rehook_after 秒判定条没出来、感叹号或白环还在就再按，最多 rehook_max 下；line=线在水里借哪个节点的识别（抛竿键上的水花图标；认到就不点屏幕、直接等咬钩）；bag_full=背包满了从哪个节点起跑卖鱼链（它的识别认「背包已满」那行字），写空字符串就不管背包；detour=要拐出钓鱼循环时各去哪个节点（stop 截止条件到了／nobite 这一竿没咬钩或没抛出去／stuck 连着几竿走不完），py 把锚点 FishLoop_Detour 指过去；packs=当前加载的资源包、覆盖包排前面，py 找模板图用（覆盖包在自己的同名节点里写成 [\"pc\", \"base\"] 这样）；dismiss=收场时点哪；bite_wait=等咬钩最多多少秒；hook_lit=竿没抛出去时，抛竿键图标的亮度不到这么多就算灰的（人站在船中间，够不着船边），不补按、直接去挪（没写用 py 默认的 185：亮着 228 以上，灰的 137）；stuck_after=连着几竿走不完就停。其余时限见 py 默认值旁的说明。",
         "enabled": false,
         "attach": {
             "packs": [
@@ -642,7 +642,7 @@
         ]
     },
     "Fishing_Loop": {
-        "desc": "钓鱼循环的分派口（不看画面，只调度）：平常钓一竿（Fishing_Round），钓完回到这里。要拐出去时由 FishingRound 把锚点 FishLoop_Detour 指到该去的节点——截止条件到了去 Fishing_End、这一竿没咬钩去 Fishing_Round_NoBite、连着几竿走不完去 Fishing_Round_Stuck（各去哪写在 Agt_FishRound_Cfg 的 detour 里），那几个节点各自把锚点清掉。不用识别节点分路：开着调试模式时识别每问一次存一张图，这里一圈一张都不出。人已在钓点待机时，测试入口 test_fishing_loop 也从这里进。",
+        "desc": "钓鱼循环的分派口（不看画面，只调度）：平常钓一竿（Fishing_Round），钓完回到这里。要拐出去时由 FishingRound 把锚点 FishLoop_Detour 指到该去的节点——截止条件到了去 Fishing_End、这一竿没咬钩或没抛出去就去 Fishing_Round_NoBite、连着几竿走不完去 Fishing_Round_Stuck（各去哪写在 Agt_FishRound_Cfg 的 detour 里），那几个节点各自把锚点清掉。不用识别节点分路：开着调试模式时识别每问一次存一张图，这里一圈一张都不出。人已在钓点待机时，测试入口 test_fishing_loop 也从这里进。",
         "pre_delay": 0,
         "post_delay": 0,
         "rate_limit": 0,
@@ -677,7 +677,7 @@
         "focus": "[WRN]钓鱼：连着几竿走不完，停止钓鱼"
     },
     "Fishing_Round_NoBite": {
-        "desc": "这一竿未抛出去，或一直没咬钩（py 已把线收回来）：FishingRound 经锚点 FishLoop_Detour 指到这里。照旧链的做法往前挪一步再钓，位置与 Move_Forward 是同一组；挪完清掉锚点、回分派口。连续异常到上限走的是 Fishing_Round_Stuck。",
+        "desc": "往船边挪一步再钓：这一竿没抛出去，或一直没咬钩（py 已把线收回来），FishingRound 经锚点 FishLoop_Detour 指到这里。最常见的是人站在船中间（头一回进钓点、转场之后），抛竿键是灰的，按了只弹「当前位置无法抛竿」。方向键要按住再拖才走，原地长按不动；位置与 Move_Forward 是同一组。拖 1 秒够走到船边（2026-12-26 安卓烟波湖的帆船，从最靠里的灰处起步；更大的船没试过，一次不够会再挪一次），已经在船边时拖也不会掉下去。挪完清掉锚点、回分派口；连着几竿走不完走的是 Fishing_Round_Stuck。",
         "action": "Swipe",
         "begin": [
             230,
@@ -694,7 +694,7 @@
         "next": [
             "Fishing_Loop"
         ],
-        "focus": "钓鱼：抛竿未成功或未等到咬钩，挪一步再钓"
+        "focus": "钓鱼：竿没抛出去或没等到咬钩，往船边挪一步再钓"
     },
     "Fishing_End": {
         "desc": "钓鱼收尾（截止条件到了，FishingRound 经锚点 FishLoop_Detour 指到这里）：报这次钓了多少，卖一次鱼（Fishing_FinalSell_Switch，每个任务一次），再走出口。进来时刚收完最后一条鱼，顶栏卖鱼图标还在淡入；清包与出口认的都是这个图标，一起等它亮出来（见 Fishing_Exit）。",

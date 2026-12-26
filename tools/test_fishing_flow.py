@@ -65,12 +65,13 @@ class Boat:
     时钟是虚拟的：取一帧、点一下、睡一会儿都往前走。"""
 
     def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby",
-                 mark=True, ring=False, bite_for=0.88, glint=None):
+                 mark=True, ring=False, bite_for=0.88, glint=None, inboard=0):
         self.rng, self.hp, self.seconds = rng, hp, seconds
         self.bite_after, self.popup_taps, self.swallow, self.full, self.bites = bite_after, popup_taps, swallow, full, bites
         self.mark, self.ring = mark, ring    # 咬钩时画不画感叹号、白环
         self.bite_for = bite_for             # 一次咬钩能提竿的时长（感叹号亮 0.88 秒；白环约 2.4 秒）
         self.glint = list(glint) if glint else None      # [线出去后几秒, 几帧]：那时起连着几帧，抛竿键左上有一道反光凑出白环的样子
+        self.inboard = inboard               # 人离船边还有几步（0 是就在船边）：不在船边时抛竿键是灰的，按了抛不出去
         self.t, self.state = 0.0, start
         self.t_line = self.t_bite = 0.0
         self.popup_left = popup_taps
@@ -100,6 +101,9 @@ class Boat:
             sim.paint(frame, self.game.look(self.t))
         elif self.state == "standby":
             paste(frame, HOOK_AT, "Fishhook.png")
+            if self.inboard > 0:                                     # 灰键：图案不变，亮度六成（2026-12-26 实测 231 → 137）
+                key = frame[HOOK_AT[1]:HOOK_AT[1] + 95, HOOK_AT[0]:HOOK_AT[0] + 91]
+                key[:] = (key * 0.595).astype(np.uint8)
         elif self.state == "line":
             paste(frame, SPLASH_AT, "Fish/LineOut.png")
             if self.glint and self.glint[1] > 0 and self.t >= self.t_line + self.glint[0]:
@@ -115,7 +119,9 @@ class Boat:
 
     def press_cast(self):
         if self.state == "standby":
-            if self.full:
+            if self.inboard > 0:
+                pass                                                 # 弹「当前位置无法抛竿」，竿没出去
+            elif self.full:
                 self.toast_until = self.t + 1.5                      # 背包满：抛不出去，弹一行字
             elif self.swallow > 0:
                 self.swallow -= 1                                    # 这一下被吞了（转场）
@@ -315,6 +321,33 @@ class RoundTests(FlowCase):
         self.assertEqual(self.anchors[-1], ("FishLoop_Detour", "Fishing_Round_Stuck"))
         line = self.trail("round")[-1]
         self.assertEqual((line["outcome"], line["route"]), ("void", "stuck"))
+
+    def test_a_grey_cast_key_goes_straight_to_the_move_without_pressing_again(self):
+        context, boat = self.world(inboard=1)                                    # 人站在船中间
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.account().streak), ("inboard", 1))
+        self.assertEqual(boat.clicks, [CAST])                                    # 只有抛竿那一下，没有补按
+        self.assertEqual(self.recognized, [])                                    # 也没去认背包满
+        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_Round_NoBite")])
+        line = self.trail("round")[-1]
+        self.assertEqual((line["outcome"], line["route"], [s["s"] for s in line["steps"]]), ("inboard", "nobite", ["cast", "inboard"]))
+        self.assertEqual(len(list(self.io.KEEP_DIR.rglob("*_inboard.png"))), 1)  # 留一张抛竿键的小图，各端灰键的样子靠它攒
+        boat.inboard = 0                                                         # 管路挪了一步，到船边了
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.account().streak, boat.fish), ("caught", 0, ["caught"]))
+
+    def test_a_key_that_stays_grey_stops_after_three_rounds(self):
+        context, boat = self.world(inboard=9)
+        for _ in range(3):
+            self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.clicks), ("stuck", [CAST] * 3))
+        self.assertEqual([node for _, node in self.anchors], ["Fishing_Round_NoBite"] * 2 + ["Fishing_Round_Stuck"])
+
+    def test_a_charged_cast_on_a_grey_key_also_goes_to_the_move(self):
+        self.attach = {"Agt_FishCast_Cfg": {"level": 1.0}}
+        context, boat = self.world(inboard=1)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.clicks), ("inboard", [CAST]))
 
     def test_no_bite_reels_in_and_three_bad_rounds_in_a_row_are_stuck(self):
         self.attach = {"Agt_FishRound_Cfg": {"bite_wait": 4}}
@@ -759,6 +792,19 @@ class SeeTests(unittest.TestCase):
         flat, why = self.see.read_spec({"recognition": "TemplateMatch", "roi": [1057, 483, 162, 175], "template": "Fishhook.png",
                                         "green_mask": True}, ("base",))          # 扁平写法也认；门槛没写用 0.7
         self.assertEqual((why, flat.thresholds), (None, [0.7]))
+
+    def test_a_grey_cast_key_still_matches_but_is_darker(self):
+        """真截图上裁的抛竿键（tools/fixtures/fishing_cast_key，识别区那一块）：灰的照样认成待机，靠图标的亮度分得开。"""
+        folder = ROOT / "tools/fixtures/fishing_cast_key"
+        spec_of = lambda name, packs: self.see.read_spec({"recognition": "TemplateMatch", "roi": [1057, 483, 162, 175], "template": name,
+                                                          "green_mask": True}, packs)[0]
+        adb, pc = spec_of("Fishhook.png", ("base",)), spec_of("Fishhook_PC.png", ("pc", "base"))
+        for name, spec, low, high in (("adb_grey", adb, 130, 145), ("adb_lit", adb, 220, 240), ("adb_lit_bagfull", adb, 220, 240), ("pc_lit", pc, 220, 240)):
+            frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+            frame[483:658, 1057:1219] = np.array(Image.open(folder / f"{name}.png").convert("RGB"))[..., ::-1]
+            self.assertGreater(spec.best(frame)[0], 0.95, name)
+            self.assertTrue(low <= spec.level(frame) <= high, (name, spec.level(frame)))
+        self.assertIsNone(adb.level(np.zeros((720, 1280, 3), dtype=np.uint8)))    # 没在待机：不给亮度
 
     def test_overlay_pack_is_searched_first(self):
         with tempfile.TemporaryDirectory() as root:

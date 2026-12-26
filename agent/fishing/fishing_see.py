@@ -15,6 +15,9 @@ OpenCV 的 TM_CCOEFF_NORMED）在本地算同一个分数。节点照常可以�
 （RING_DEFAULTS 的键）。提竿后也用它：判定条没出来、记号还在，就再按一下。
 12-12 两端实测见 priv doc/agent/fishing_v2/钓鱼任务流_设计.md §12.4；12-17 从沿弧取点改回两个小框，见同节。
 
+待机模板认的是图案：抛竿键灰着（人站在船中间、够不着船边，抛不了竿）时图案一样，分数照样 0.98。灰不灰另看图标的亮度（hook_level）：
+亮着时 228–231（两端、昼夜、背包满都是），灰着时 137（安卓 2026-12-26 实测，昼夜一样；PC 的灰键没采到）。
+
 只依赖 numpy 与 Pillow，不碰 maa：框架那头的东西（读节点、退回框架识别）都从 context 进来。
 """
 
@@ -73,6 +76,7 @@ class Template:
         else:
             used = np.ones((self.h, self.w), dtype=bool)
         self.mask = used.astype(np.float64)
+        self.white = used & (bgr.min(axis=2) >= 215)     # 图标上近白的那些像素：量画面上同一处有多亮（Spec.level）
         self.count = float(self.mask.sum())
         values = bgr.astype(np.float64)
         mean = (values * self.mask[..., None]).sum(axis=(0, 1)) / max(self.count, 1.0)
@@ -123,10 +127,22 @@ class Spec:
 
     def best(self, image):
         """整张图上的最高分与它的框 (分数, [x, y, 宽, 高], 过没过门槛)。识别区按图的大小截断。"""
+        return self._search(image)[:3]
+
+    def level(self, image):
+        """认到的图标有多亮：模板上近白的那些像素，在画面上三个通道里最暗的那个的中位数。没认到、模板上没有近白的像素时返回 None。"""
+        _, box, hit, template = self._search(image)
+        if not hit or not template.white.any():
+            return None
+        x, y, w, h = box
+        return float(np.median(image[y:y + h, x:x + w, :3].min(axis=2)[template.white]))
+
+    def _search(self, image):
+        """best 的三样，再加认到的是哪张模板。"""
         x, y, w, h = self.roi
         left, top = max(0, x), max(0, y)
         patch = image[top:min(image.shape[0], y + h), left:min(image.shape[1], x + w)]
-        found = (0.0, None, False)
+        found = (0.0, None, False, None)
         for template, threshold in zip(self.templates, self.thresholds):
             scores = template.scores(patch)
             if scores is None:
@@ -134,7 +150,7 @@ class Spec:
             row, col = np.unravel_index(int(np.argmax(scores)), scores.shape)
             score = float(scores[row, col])
             if found[1] is None or score > found[0]:
-                found = (score, [left + int(col), top + int(row), template.w, template.h], score >= threshold)
+                found = (score, [left + int(col), top + int(row), template.w, template.h], score >= threshold, template)
         return found
 
 
@@ -217,6 +233,11 @@ class Seer:
         if not self.nodes.get(what):
             return False
         return self.score(what, image)[2]
+
+    def hook_level(self, image):
+        """待机时抛竿键图标的亮度（0–255）。没在待机、本地算不了时返回 None。"""
+        spec = self._spec("standby")
+        return None if spec is None else spec.level(image)
 
     def ring(self, image):
         """咬钩白环在不在：12 点左框白、右框不白。没配位置就是不在。"""

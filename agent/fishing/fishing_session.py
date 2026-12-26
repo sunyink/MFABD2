@@ -9,7 +9,8 @@
 一竿的结局：
   caught   钓上了        escaped  鱼跑了        sold  背包满了，卖了一次鱼（这一竿没钓）
   void     竿没抛出去    nobite   一直没咬钩    lost  画面认不出来    error  代码出错
-  stuck    上面第二行的结局连着出现到上限：别再试了。它只对外报，不单独记数
+  inboard  竿没抛出去，抛竿键是灰的：人站在船中间，够不着船边（头一回进钓点、转场之后会这样）
+  stuck    上面第二、三行的结局连着出现到上限：别再试了。它只对外报，不单独记数
 """
 
 from __future__ import annotations
