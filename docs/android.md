@@ -16,6 +16,7 @@
 派发与等待由 `scripts/dispatch_android.py` 完成：它只轮询派发出的那一条运行，刚派发时短暂查不到属正常，
 连续约 2 分钟都查不到才判失败；运行结束但结论不是成功同样判失败。
 安卓 job 沿用原有发版条件：手动发版、版本标签推送、alpha / beta 发版才运行，普通 push 不通过主流程触发 APK。
+macOS 两个包与它同一个条件（`meta` 的 `full_build`），普通 push 只构建 Windows 与 Linux。
 两端沿用同一个版本标签，并用 `source_sha` 锁定与桌面包相同的资源提交。
 `release_build=true` 保留安卓工作流自己的安装编号序列；`release` job 等待桌面、安卓和更新日志全部成功，
 再按安卓 job 返回的运行编号取回 APK、校验文件和构建元数据，

@@ -1,4 +1,12 @@
 name: install
+# 手动运行时标题写明通道：接口不给勾选了什么，scripts/rerun_unacquired.py 靠标题分辨（改字要两边一起改）。
+# 推送与 PR 得到空串，GitHub 照旧用提交信息当标题。
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && (
+  inputs.deploy_alpha && '手动运行：内测' ||
+  inputs.deploy_beta && '手动运行：公测' ||
+  inputs.ci_as_stable && '手动运行：CI 版（正式发布）' ||
+  '手动运行：CI 版') || '' }}
 
 on:
   push:
@@ -78,6 +86,7 @@ jobs:
       - name: Verify release channel and publication rules
         run: |
           python3 scripts/verify_release_channels.py
+          python3 scripts/verify_rerun_unacquired.py
           python3 scripts/verify_release_guard.py
           python3 scripts/verify_dispatch_android.py
           python3 scripts/verify_version_rules.py
