@@ -477,11 +477,12 @@ def paint(frame, scene, decor=True):
     if scene["ink"]:
         a, b = span(*scene["ink"])
         band[:, a:b] = INK
-    for left in scene.get("shells") or []:             # 贝壳：几乎不透明，只有通高的白线（游标）透得出来，留两成五
+    for left in scene.get("shells") or []:             # 贝壳：几乎不透明，只有通高的白线（游标）和黄区透得出来，留两成五
         art = np.pad(scene["art"], ((0, 0), (3, 3), (0, 0)), "edge")         # 贴图只取了中间清楚的一截，两边各补几列才和真贝壳一样宽
         a = int(round(left)) - x0 - 1
         under = band[:, a:a + art.shape[1]].astype(np.float32)
-        under = np.where(under.min(axis=2, keepdims=True) >= 250, under, np.array(BG, np.float32))
+        clear = (under.min(axis=2, keepdims=True) >= 250) | (under == np.array(YELLOW, np.float32)).all(axis=2, keepdims=True)
+        under = np.where(clear, under, np.array(BG, np.float32))
         band[:, a:a + art.shape[1]] = np.clip(art + 0.25 * (under - np.array(BG, np.float32)), 0, 255)
         frame[y0 - OVER:y0 - 1, x0 + a:x0 + a + art.shape[1]] = np.median(art, axis=(0, 1))      # 贝壳比条槽高，冰晶的尖顶也盖住
     return frame

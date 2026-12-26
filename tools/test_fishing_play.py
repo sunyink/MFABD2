@@ -335,6 +335,14 @@ class FishingPlayTests(unittest.TestCase):
         self.assertTrue(note)
         self.assertEqual(hint, "")
 
+    def test_the_delay_told_at_the_end_is_the_usual_one(self):
+        """收尾那句的出手延迟是各条鱼的中位，不是最后一条的（2026-12-26 最后一条正赶上卡顿，报成了 167±66）。"""
+        context, _, _ = self.fish()
+        self.clock.io.grab_cost = (0.03, 0.004)
+        self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        self.play._HEALTH[7]["delays"] = [(0.125, 0.014), (0.127, 0.016), (0.126, 0.015), (0.130, 0.013), (0.167, 0.066)]
+        self.assertIn("出手延迟 127±15 毫秒", self.play.health_note(7)[0])
+
     def test_a_stuttering_game_is_pointed_out(self):
         """游戏跑不满（另开着别的游戏）的鱼到三条，收尾时说一声。"""
         context, _, _ = self.fish()

@@ -35,7 +35,7 @@ from PIL import Image
 from utils import mfaalog
 from .fishing_operator import DEFAULTS
 from .fishing_see import find_image
-from .fishing_species import parse_hp
+from .fishing_species import pick_hp
 
 CFG_NODE = "Agt_FishOperator_Cfg"
 HP_NODE = "Rec_FishMinigame_Hp_Ocr"      # 开局时鱼的距离「xxxCM」在哪、怎么认
@@ -325,7 +325,7 @@ class MaaIO:
         except Exception as e:
             mfaalog.debug(f"[Fishing] 读鱼的距离出错: {e!r}")
             return None
-        return parse_hp("".join(texts))
+        return pick_hp(texts)
 
     def tell(self, fish):
         """认出是哪种鱼了：稀有、传说的当场报，普通的等收竿那一句再带。"""

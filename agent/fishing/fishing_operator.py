@@ -172,6 +172,10 @@ DEFAULTS = {
     "freeze_rest": 0.08,
     "freeze_quiet": 0.85,
     "freeze_gone": 0.1,              # 停在贝壳最边上那几列时既不露着、也透不出来：在贝壳边上不见了这么久就当冻住（正常穿过那几列只要两帧）
+    # 冰还没画出来、只凭「停住了」「不见了」猜的，要离判定条出来、离上次解开满 freeze_rearm 秒才算：冰冻是歇 5 秒再来（游戏表），
+    # 四轮 46 次最短隔 4.93 秒。2026-12-26 一条弗罗斯特刚解开半秒又被猜成冻住，多点了两下空的、扣 2 秒。
+    # 「解开」要真看见游标又走起来：点够了放了手、却没见它走的，也许还冻着（那几下没进游戏），照旧可以再猜
+    "freeze_rearm": 4.5,
     "freeze_after": [],              # 这些单元（名字，如 "shell"）还在场就先不解冻，等它们没了再点。攻略楼里有人这么打；等的时候蓝区照收、照样 FAIL
     "freeze_forget": 1.0,            # 冰晶这么久没认到再认到，算新的一次冰冻，下数重新数
     # 冰晶还认得到、别处却读到一根游标，而且比上一帧挪了这么多像素以上：已经解开了（冰晶上的数字解冻后还留两三帧）。
@@ -181,12 +185,17 @@ DEFAULTS = {
     "shell_rows": 0.6,               # 一列里这么大比例的行是贝壳的淡紫才算（实测真贝壳九成以上的列够，误认的光晕不到一成）
     # 看穿贝壳：贝壳是同一张半透明的贴图，减掉它，底下的游标就显出来（12-26 安卓 1035 张空贝壳，减完平均只剩 3–6 级亮度，和底色无关）。
     # shell_art 是贴图（节点里写图片名，接 Maa 的那层换成数组；None 是不看）。左右试着对 shell_shift 列，对得最好时剩下的中位还到 shell_fit
-    # 就不算（贝壳正淡入淡出）；剩下最亮的一列高出 shell_line 级、亮的不超过 shell_thin 列，就是游标（实测 35 级，空贝壳 3 级）
+    # 就不算（贝壳正淡入淡出）；剩下最亮的一列高出 shell_line 级、亮的不超过 shell_thin 列，就是游标（实测 35 级，空贝壳 3 级）。
+    # 只看白的列：多出来的亮度里，蓝要有红的 shell_white 倍。被贝壳盖住的黄区也透得出来，窄的（3–4 px）比游标还亮，原先常被当成一根不动的游标
+    # （2026-12-26 安卓三轮录像 344 根里 77 根）。黄区的蓝不到红的 0.1 倍、冰上的数字「3」0.15 倍（PC 有一张 0.19 的），在走的游标都在 0.24 倍以上。
+    # 不白的亮条左右 shell_stain 列也不看：黄区两头各有一道白的反光（见 gleam_edge），单把黄的挡掉，读到的就换成它
     "shell_art": None,
     "shell_shift": 3,
     "shell_fit": 9.0,
     "shell_line": 14.0,
     "shell_thin": 5,
+    "shell_white": 0.21,
+    "shell_stain": 4,
     "shell_min": 36,                 # 连成这么宽才算贝壳（一个约 54 px）
     "ink_pad": 8,                    # 墨团的边是毛的：两头各多挡这么多列，紧挨着它的色区边不算看得清
     "ink_reach": 12,                 # 离墨团这么近以内的列，黄区可能被它的毛边啃掉一部分：黄的行不够整列也认（见 ink_eaten）
@@ -722,6 +731,12 @@ class Shell(Unit):
             return None
         cols = np.quantile(best[2].mean(axis=2), 0.25, axis=0)        # 游标是通高的：七成五以上的行都亮才算，条里那些矮一截的白色装饰不算
         cols = cols - np.median(cols)
+        tint = np.quantile(best[2], 0.25, axis=0)                     # 每列蓝、绿、红各多亮了多少
+        tint = tint - np.median(tint, axis=0)
+        white = tint[:, 0] >= cfg["shell_white"] * np.maximum(tint[:, 2], 1.0)
+        for j in np.flatnonzero(~white & (cols >= 0.5 * cfg["shell_line"])):                             # 不白的亮条：黄区、冰上的数字
+            white[max(0, j - cfg["shell_stain"]):j + cfg["shell_stain"] + 1] = False
+        cols = np.where(white, cols, 0.0)
         k = int(np.argmax(cols))
         if cols[k] < cfg["shell_line"] or int((cols > 0.5 * cols[k]).sum()) > cfg["shell_thin"]:
             return None
@@ -818,6 +833,9 @@ class Freeze(Unit):
         self.last = None                 # 上一下是几时点的（主循环那一击也算）
         self.ended = False               # 最后一下已经点过了
         self.seen = None                 # 上一次接管的时刻
+        self.born = None                 # 这条鱼头一次来认是几时：判定条刚出来
+        self.free = None                 # 上次解开、看见游标又走起来是几时
+        self.held = None                 # 接管过、之后还没看见游标走起来：冻在哪（整屏 x）；走起来了、没接管过是 None
         self.hit = None                  # 主循环最近一次出手：(时刻, 冰晶可能在的范围左, 右)
         self.lines = []                  # 上一帧像游标的白线都在哪（整屏 x）：转圈时游标是停着的
         self.wait_for = False            # 这一帧有没有要等的单元在场（freeze_after）
@@ -837,8 +855,12 @@ class Freeze(Unit):
 
     def sense(self, look):
         cfg = self.cfg = look.cfg
+        self.born = look.at if self.born is None else self.born
         before, self.lines = self.lines, [look.x0 + (a + b - 1) / 2.0 for a, b in look.lines()]
         x = look.main_line()
+        if self.held is not None and self.spot is None and x is not None and self.sight:
+            if abs(x - self.held) > cfg["freeze_near"] and abs(x - self.sight[0]) > 1.0:      # 离开了冻住的地方、还在动
+                self.held, self.free = None, look.at
         if x is None or self.rest is None or abs(x - self.rest[0]) > cfg["freeze_still"]:
             self.rest = None if x is None else (x, look.at)
         if x is not None:
@@ -869,10 +891,13 @@ class Freeze(Unit):
                 self.forming = True
                 mid, reach = int(round(x)) - look.x0, cfg["freeze_swirl"][1]
                 return self.settle("swirl", look, [(mid - reach, mid + reach + 1)])
-        if self.spot is None and x is None and self.buried(look):
+        due = self.due(look)             # 冰还没画出来的那几种：时候没到就不猜
+        if self.spot is None and due and x is None and self.buried(look):
             mid = int(round(self.deep[0])) - look.x0
             self.under = True
             return self.settle("pale", look, [(mid, mid + 1)])
+        if self.spot is None and not due:
+            return None
         if self.spot is None:
             if x is None and self.vanished(look):
                 where, self.under = self.sight[0], True
@@ -913,6 +938,12 @@ class Freeze(Unit):
         if kind != "one":
             self.spot = (spans[0][0] + spans[0][1]) / 2.0
         return spans
+
+    def due(self, look):
+        """这会儿有没有可能刚冻住：说明在 freeze_rearm 旁。"""
+        if look.at is None or self.born is None:
+            return False
+        return self.held is not None or look.at - max(self.born, self.free or self.born) >= self.cfg["freeze_rearm"]
 
     def buried(self, look):
         """主循环刚好点在贝壳底下的冰上：动画跳到「2」，白线没了、冰又被贝壳盖着。会冰冻的鱼、出手前游标在贝壳底下、
@@ -1022,7 +1053,7 @@ class Freeze(Unit):
             return False
         now = io.now()
         fresh = self.seen is None or now - self.seen > cfg["freeze_forget"]
-        self.seen = now
+        self.seen, self.held = now, self.spot
         early = self.kind in ("swirl", "pale", "still")
         if fresh:                        # 新的一次冰冻：下数重新数。主循环刚出的那一击落在了冰上，算一下
             struck = self.hit is not None and now - self.hit[0] <= cfg["freeze_struck"]

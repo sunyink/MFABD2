@@ -9,6 +9,7 @@ Run: python -B -m unittest tools.test_fishing_operator -v
 import json
 from pathlib import Path
 import sys
+import types
 import unittest
 
 import numpy as np
@@ -1830,7 +1831,7 @@ class KnowTheFish(unittest.TestCase):
     DAY, NIGHT = 3600.0 * 9 + 600, 3600.0 * 9 + 2400
 
     def test_distance_and_time_of_day_tell_the_species(self):
-        from fishing.fishing_species import Book, parse_hp
+        from fishing.fishing_species import Book, parse_hp, pick_hp
         self.assertEqual(Book().look(1180, self.NIGHT).speed, 0.95)                               # 鱼表里还有游标多快
         for hp, now, name, skills in ((1180, self.DAY, "裸海蝶", {"blind"}), (1180, self.NIGHT, "七鳃鳗", {"freeze"}), (1500, self.NIGHT, "石蟹", {"shell"}),
                                       (1980, self.NIGHT, "格陵兰睡鲨", {"blind", "shell"})):
@@ -1847,6 +1848,9 @@ class KnowTheFish(unittest.TestCase):
         self.assertEqual(book.look(1740, self.DAY).skills, {"freeze", "shell", "lock"})
         self.assertEqual(book.look(1740, self.DAY).text(), "弗罗斯特（1740CM，会冰冻、锁定、贝壳）")
         self.assertEqual([parse_hp(x) for x in ("1,180CM", "S80CM", "58OCM", "CM", None, "1740cm")], [1180, 580, 580, None, None, 1740])
+        # 血条上的竖亮纹会被单独认成一个「1」：逐段看，不接到距离前面（2026-12-26 安卓把 1500、580 读成了 11500、1580）
+        for texts, want in ((["1", "1500CM"], 1500), (["1", "580CM"], 580), (["580CM", "1"], 580), (["1,180", "CM"], 1180), (["820CM"], 820), (["1", "CM"], None), ([], None)):
+            self.assertEqual(pick_hp(texts), want, texts)
 
     def test_the_spot_name_on_screen_settles_the_sea_from_the_first_fish(self):
         """待机画面左上角写着海域名：读到了，头一条鱼就报得出名字（2026-12-26 第三轮头三条只报「580CM」）。"""
@@ -1882,16 +1886,60 @@ class KnowTheFish(unittest.TestCase):
         empty = scene(cursor=540.0, blue=(640, 760), yellow=(770, 786), shells=[600.0], art=art)
         self.assertAlmostEqual(read_frame(empty, cfg, [u() for u in UNITS]).cursor, 540.0, delta=1.5)
 
+    def test_the_yellow_zone_under_a_shell_is_not_the_cursor(self):
+        """窄黄区被贝壳盖住也透得出一条黄线，比底下的游标还亮：只有白的才是游标（2026-12-26 安卓第 68 竿）。"""
+        art = shell_art()
+        cfg, before = dict(DEFAULTS, shell_art=art), dict(DEFAULTS, shell_art=art, shell_white=-9.0)
+        def see(cfg, **more):
+            return read_frame(scene(blue=(640, 760), yellow=(612, 616), shells=[600.0, 700.0], art=art, **more), cfg, [u() for u in UNITS]).cursor
+        self.assertAlmostEqual(see(before, cursor=560.0, ghost=True), 613.5, delta=2.0)           # 原先：没有游标也读出一根
+        self.assertIsNone(see(cfg, cursor=560.0, ghost=True))
+        self.assertAlmostEqual(see(cfg, cursor=718.0), 718.0, delta=2.0)                          # 真游标在另一个贝壳底下
+        self.assertIsNone(see(cfg, cursor=560.0, ghost=True, gleam=True))                         # 黄区边上那道白的反光也不是
+
     def test_a_cursor_that_stops_by_itself_is_frozen_only_on_fish_that_freeze(self):
         for expect in (False, True):
             units = [u() for u in UNITS]
             ice = next(u for u in units if u.name == "freeze")
-            ice.expect = expect
+            ice.expect, ice.born = expect, -4.0                  # 判定条出来五秒了
             seen = ["freeze" in read_frame(scene(cursor=600.0, blue=(640, 760), yellow=(770, 786)), DEFAULTS, units, at=1.0 + 0.03 * i).units for i in range(5)]
             self.assertEqual(seen, [False, False, False, expect, expect])
             ice.reset()
+            ice.born = -4.0
             ice.struck(0.9, 600.0, 600.0)                        # 刚出过手：是打中后的停顿
             self.assertFalse(any("freeze" in read_frame(scene(cursor=600.0, blue=(640, 760), yellow=(770, 786)), DEFAULTS, units, at=1.0 + 0.03 * i).units for i in range(20)))
+
+    def test_it_is_not_guessed_frozen_before_the_next_freeze_is_due(self):
+        """冰冻是解开后歇 5 秒再来：判定条刚出来、刚解开的时候游标停住了，是游戏卡了一下，不去点（2026-12-26 安卓一条鱼多点了两下空的）。"""
+        clock = types.SimpleNamespace(t=0.0, taps=0)
+        def tap():
+            clock.taps += 1
+            return clock.t, clock.t + 0.05, True
+        io = types.SimpleNamespace(now=lambda: clock.t, tap=tap)
+        units = [u() for u in UNITS]
+        ice = next(u for u in units if u.name == "freeze")
+        ice.expect = True
+        def watch(since, count, x):
+            """从 since 起连着看 count 帧，游标在 x(第几帧)。返回当成冻住的有几帧。"""
+            seen = 0
+            for i in range(count):
+                clock.t = since + 0.03 * i
+                view = read_frame(scene(cursor=x(i), blue=(640, 760), yellow=(770, 786)), DEFAULTS, units, at=clock.t)
+                if "freeze" in view.units:
+                    seen += 1
+                    ice.act(view.units["freeze"], io)
+            return seen
+        still, walk = (lambda i: 600.0), (lambda i: 604.0 + 7.0 * i)
+        self.assertEqual(watch(0.0, 8, still), 0)                                                 # 判定条刚出来
+        self.assertEqual(watch(3.0, 8, still), 0)
+        self.assertGreater(watch(5.0, 8, still), 0)                                               # 到时候了
+        self.assertGreater(clock.taps, 0)
+        ice.forget()                                                                              # 放了手，却没见游标走起来：那几下也许没进游戏，照旧再猜
+        self.assertGreater(watch(5.6, 8, still), 0)
+        ice.forget()
+        self.assertEqual(watch(6.0, 6, walk), 0)                                                  # 走起来了：解开了
+        self.assertEqual(watch(6.6, 10, still), 0)                                                # 半秒后又停住：不是冰冻
+        self.assertGreater(watch(11.3, 8, still), 0)                                              # 再过五秒：又可能是了
 
     def play(self, seed=20261228, **more):
         from fishing.fishing_species import Book

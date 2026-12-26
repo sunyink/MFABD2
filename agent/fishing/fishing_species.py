@@ -47,6 +47,13 @@ def parse_hp(text):
     return int(found.group(1)) if found else None
 
 
+def pick_hp(texts):
+    """文字识别认到的几段字里，哪一段是距离。逐段看，不先接起来：血条上偶尔有一道竖着的亮纹，会被单独认成一个「1」，
+    接起来 1500 就成了 11500（2026-12-26 安卓 106 条里 2 条）。没有哪一段自己像的，才接起来再试（数字和「CM」被拆成两段）。"""
+    texts = [str(text or "") for text in texts]
+    return next((hp for hp in map(parse_hp, texts) if hp), None) or parse_hp("".join(texts))
+
+
 def table():
     """鱼表：{"maps": {编号: (官方名…)}, "fish": [...]}。"""
     data = json.loads(TABLE.read_text(encoding="utf-8"))
