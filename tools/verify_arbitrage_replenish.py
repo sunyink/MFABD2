@@ -563,16 +563,17 @@ class ShopAnchorLifetimeTests(unittest.TestCase):
 class SaleBoundaryTests(unittest.TestCase):
     """①④⑤ 共用首屏判零：出售列表按溢价率从高到低，拥有 0 的物品不显示（12-19）。"""
 
-    def search(self, found=False):
+    def search(self, found=False, in_order=True, status="new"):
         from unittest.mock import Mock
-        batch = NS(request={"item_name": "test"}, absent=Mock(), fail=Mock())
+        batch = NS(request={"item_name": "test"}, status=status, day="2026-12-19", absent=Mock(), fail=Mock())
         calls = []
 
         def recognize(node, image):
             calls.append(node)
-            return NS(hit=node == "Agt_SellList_Ready" or node == sale._LIST and found, raw_detail={})
+            return NS(hit={"Agt_SellList_Ready": True, sale._LIST: found, sale._SORTED: in_order}[node], raw_detail={})
 
-        context = NS(run_recognition=recognize,
+        self.cleared = Mock()
+        context = NS(run_recognition=recognize, clear_hit_count=self.cleared,
                      tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: NS(size=1))))))
         with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
             result = sale.ArbitrageSaleSearch().run(context, NS(node_name="test"))
@@ -585,7 +586,21 @@ class SaleBoundaryTests(unittest.TestCase):
         self.assertFalse(result)
         batch.absent.assert_called_once()
         batch.fail.assert_not_called()
-        self.assertEqual(calls, ["Agt_SellList_Ready", sale._LIST])
+        self.assertEqual(calls, ["Agt_SellList_Ready", sale._LIST, sale._SORTED])
+        self.cleared.assert_not_called()
+
+    def test_unconfirmed_sort_judges_nothing_and_is_checked_again(self):
+        result, batch, calls = self.search(in_order=False)
+        self.assertFalse(result)
+        batch.absent.assert_not_called()
+        batch.fail.assert_called_once()
+        self.cleared.assert_called_once_with("Arbitrage_ItemList_Sorting_Entry")
+
+    def test_item_sold_out_a_moment_ago_needs_no_sort_check(self):
+        # 点过出售、回来核对：刚才还在首屏的，现在没有就是卖光了
+        result, batch, calls = self.search(in_order=False, status="rechecking")
+        batch.absent.assert_called_once_with(True)
+        batch.fail.assert_not_called()
 
     def test_visible_target_is_not_marked_zero(self):
         result, batch, calls = self.search(found=True)

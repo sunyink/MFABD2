@@ -218,10 +218,11 @@ class ItemWiringTests(unittest.TestCase):
             with self.subTest(uncertain=uncertain):
                 reads = iter([
                     NS(hit=True), NS(hit=False, raw_detail={"detail": [{"detail": {"all": [{"detail": {
-                        "unconfirmed_names": ["未确认"] if uncertain else []}}]}}]})])
+                        "unconfirmed_names": ["未确认"] if uncertain else []}}]}}]}),
+                    NS(hit=True)])                                      # 排序今天确认过
                 ctx = NS(tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: IMAGE)))),
                          run_recognition=lambda *args: next(reads), run_task=Mock())
-                batch = NS(request={"item_name": "三文鱼芥末寿司"}, absent=Mock(), fail=Mock())
+                batch = NS(request={"item_name": "三文鱼芥末寿司"}, status="new", day="2026-12-19", absent=Mock(), fail=Mock())
                 with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
                     self.assertFalse(sale.ArbitrageSaleSearch().run(ctx, NS(node_name="search")))
                 self.assertEqual(batch.absent.call_count, 0 if uncertain else 1)

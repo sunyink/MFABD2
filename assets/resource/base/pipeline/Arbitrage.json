@@ -3640,7 +3640,7 @@
         ]
     },
     "Arbitrage_ItemList_Sorting_Entry": {
-        "desc": "当前账号每日检查一次出售列表排序方式，任务内最多一次；排序确认成功后打标。",
+        "desc": "每天第一次进柜台时确认出售列表的排序，按账号记；游戏会记住上次的设置，确认过当天不再看。 | 任务内最多一次。没确认成、又有东西在首屏没看到时，出售查找会清掉次数，让下一样（或最后那次重试）再确认一次。",
         "max_hit": 1,
         "recognition": "Custom",
         "custom_recognition": "CheckCoolDown",
@@ -3653,7 +3653,7 @@
         ]
     },
     "Arbitrage_ItemList_Sorting_Type_Not": {
-        "desc": "商店内,排序类型错误,切换(删除价格排序图像,因为除了价格图标,%图标但升序也是不对的)",
+        "desc": "打开排序菜单，看第一行是不是已经选中「溢价率从高到低」：是就记下、关掉，不是才去点。 | 图标上升序和降序都是「▼%」（2026-12-27 比过两端 9 组截图），只能看菜单里的字；点那一行会来回切换升降，本来就对时别去点。菜单没打开就再点一次图标。",
         "max_hit": 10,
         "action": "Click",
         "target": [
@@ -3663,7 +3663,9 @@
             5
         ],
         "post_delay": 800,
+        "timeout": 3000,
         "next": [
+            "Arbitrage_ItemList_Sorting_Reverse",
             "Arbitrage_ItemList_Sorting_Type_Not_Change",
             "Arbitrage_ItemList_Sorting_Type_Not"
         ]
@@ -7152,6 +7154,20 @@
         "pre_delay": 0,
         "post_delay": 0
     },
+    "Agt_SellList_Sorted": {
+        "desc": "【py独占，勿挂进管路】当前账号今天确认过出售列表是「溢价率从高到低」：排序对，首屏没有才等于没货。 | 认的是 Arbitrage_ItemList_Sorting_Reverse 写下的当日标记，名字和周期要与它一致。",
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "targets": [
+                {
+                    "card_name": "Arbitrage_ItemList_Sorting",
+                    "cycle_type": "g_daily"
+                }
+            ],
+            "match": "all_done"
+        }
+    },
     "Agt_SellList_BuyTab": {
         "desc": "仅识别左侧购买页签，不进入任何购买动作链。",
         "recognition": "OCR",
@@ -7331,7 +7347,7 @@
         ]
     },
     "Arbitrage_Sell_Item_Search": {
-        "desc": "只查回顶后的首屏：列表按溢价率从高到低（Arbitrage_ItemList_Sorting 每日设定），拥有 0 的物品不显示，首屏没有即判 0；首屏有商品名没认准时不判零。",
+        "desc": "只查回顶后的首屏：食物材料混排、按溢价率从高到低，拥有 0 的物品不显示，今天到最高价的首屏没有就是没货。 | 前提是排序今天确认过（Agt_SellList_Sorted）；没确认成，或首屏有商品名没认准时，都不下这个结论。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSaleSearch",

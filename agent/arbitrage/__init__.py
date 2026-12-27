@@ -7,7 +7,7 @@
 
 整轮
   arbitrage_stage_act.py      五阶段入口：开关与路线、③ 的准备与收尾、按需仓检、本轮小结
-  arbitrage_round.py          一轮套利的账：哪些事没做成、为什么；日期表核实过没有；哪些卡带没解锁
+  arbitrage_round.py          一轮套利的账：哪些事没做成、为什么；日期表核实过没有；哪些卡带没解锁、哪些东西柜台上没有
 今天卖什么
   arbitrage_calendar.py       内置日期表：几月几号、什么东西、去哪张卡带能卖到最高价；收购价按哪天算
   arbitrage_market.py         今天的行情从哪来：日期表，或实扫存档

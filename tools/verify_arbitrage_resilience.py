@@ -70,6 +70,9 @@ class Shop(CustomController):
         self.locked = set()
         self.wrong_rate = set()         # 柜台倍率和行情对不上的商品
         self.swipes_up = 0              # 往回滑了几次
+        self.sort, self.sort_known = "desc", True       # 出售列表怎么排（desc/asc/price）；今天确认过没有
+        self.menu, self.menu_dead = False, 0            # 排序菜单开着没有；点图标没反应的次数
+        self.sort_taps = 0                              # 点了几次「溢价率」那一行
         self.target, self.item, self.tapped = "", "", ""
         self.resets, self.sold, self.enters = 0, [], 0
 
@@ -109,7 +112,15 @@ class Shop(CustomController):
         return True
 
     def click(self, x, y):
-        if self.window:
+        if self.menu:
+            if 900 < x < 1110 and 100 < y < 125:        # 没选中就选中（从高到低），选中了就换升降
+                self.sort_taps += 1
+                self.sort = "asc" if self.sort == "desc" else "desc"
+            else:
+                self.menu = False
+        elif self.page == "sell" and not self.window and x > 1100 and y < 60:
+            self.menu, self.menu_dead = not self.menu_dead, max(self.menu_dead - 1, 0)
+        elif self.window:
             if x > 700:
                 self.sell()
             else:
@@ -149,7 +160,7 @@ class Shop(CustomController):
             return (240, y, 90, 17) if VIEW_TOP <= y < VIEW_BOTTOM - 17 else None
         if kind == "item" and self.page == "sell" and not self.window:
             card, count = self.stock.get(self.item, ("", 0))
-            return (560, 260, 60, 20) if card == self.selected and count else None
+            return (560, 260, 60, 20) if card == self.selected and count and self.sort == "desc" else None   # 别的排法不在首屏
         fixed = {
             "shop": (self.in_shop, (112, 100, 40, 20)),
             "buy_label": (self.in_shop, (112, 100, 40, 20)),
@@ -167,6 +178,11 @@ class Shop(CustomController):
             "sandbox": (self.page == "sandbox", (640, 360, 20, 20)),
             "not_sandbox": (self.page != "sandbox", (1, 1, 1, 1)),
             "back": (self.in_shop, (30, 30, 20, 20)),
+            "sort_due": (not self.sort_known, (0, 0, 1, 1)),
+            "sort_known": (self.sort_known, (0, 0, 1, 1)),
+            "menu": (self.menu, (925, 106, 175, 14)),
+            "menu_rate": (self.menu and self.sort != "price", (925, 106, 175, 14)),
+            "menu_desc": (self.menu and self.sort == "desc", (925, 106, 175, 14)),
         }
         hit, box = fixed.get(kind, (False, None))
         return box if hit else None
@@ -184,7 +200,11 @@ SEEN = {
     "Arbitrage_Sell_PackShopSwich": "card",
     "Arbitrage_Sell_PackShopSwich_Clr": "selected",
     "Arbitrage_Sell_PackShopSwich_Locked": "locked",
-    "Arbitrage_ItemList_Sorting_Entry": "never",
+    "Arbitrage_ItemList_Sorting_Entry": "sort_due",
+    "Arbitrage_ItemList_Sorting_Type_Not_Change": "menu",
+    "Arbitrage_ItemList_Sorting_Type_Not_Enter": "menu_rate",
+    "Arbitrage_ItemList_Sorting_Reverse": "menu_desc",
+    "Agt_SellList_Sorted": "sort_known",
     "Arbitrage_Sell_Item_ListTraverse": "item",
     "Arbitrage_Sell_Item_SellMenu": "window",
     "Arbitrage_Sell_Item_Selling": "sell_button",
@@ -233,7 +253,7 @@ class ResilienceTests(unittest.TestCase):
         self.tasker = Tasker()
         self.assertTrue(self.tasker.bind(self.resource, self.shop))
         self.addCleanup(self.resource.clear)
-        self.visited, self.logs = [], []
+        self.visited, self.logs, self.cook = [], [], None
         self.register()
         self.mock()
 
@@ -283,6 +303,13 @@ class ResilienceTests(unittest.TestCase):
             def run(self, context, argv):
                 owner.visited.append(argv.node_name)
                 shop.no_merchant = False
+                if argv.node_name == "Arbitrage_Cooking" and owner.cook:
+                    owner.cook()
+                return True
+
+        class Mark(CustomAction):
+            def run(self, context, argv):
+                shop.sort_known = True
                 return True
 
         class Market(CustomAction):
@@ -296,7 +323,7 @@ class ResilienceTests(unittest.TestCase):
             ("ArbitrageSaleConfirmed", sale.ArbitrageSaleConfirmed()),
             ("ArbitrageSaleMismatch", sale.ArbitrageSaleMismatch()),
             ("ArbitrageRunSummary", arbitrage_stage_act.ArbitrageRunSummary()),
-            ("test_quantity", Quantity()), ("test_reset", Reset()), ("test_work", Work()), ("test_market", Market()),
+            ("MarkComplete", Mark()), ("test_quantity", Quantity()), ("test_reset", Reset()), ("test_work", Work()), ("test_market", Market()),
         ):
             self.assertTrue(self.resource.register_custom_action(name, action))
         self.assertTrue(self.resource.register_custom_recognition("test_see", See()))
@@ -548,6 +575,80 @@ class ResilienceTests(unittest.TestCase):
         self.assertEqual(self.shop.sold, ["蘑菇汤", "草药三明治"])
         self.assertEqual(arbitrage_round.notes(), [])
 
+    # —— 柜台上没有 ——
+
+    def test_dish_missing_in_the_first_stage_is_not_looked_for_again(self):
+        # 12-27 ADB：① 看过两样都没有，④ 又跑一趟。日期表没机会核实，库存记录里也没有 0 可依据
+        self.start({"鸡肉卷": ("剧情游戏卡2", 0)}, counters={})
+        detail, names = self.run_round()
+        self.assertTrue(detail.status.succeeded)
+        self.assertEqual(self.shop.enters, 1)
+        self.assertEqual(self.visited, ["Arbitrage_BuyItem", "Arbitrage_Cooking", "Arbitrage_Archive_End"])
+        self.assertIn("[Arbitrage] [鸡肉卷] 这一轮在柜台没见到，之后也没再做，不去柜台", self.logs)
+        self.assertIn("[Arbitrage] 💤 今日峰值料理都没得卖，不去柜台：鸡肉卷", self.logs)
+        sale.store.set_inventory_quantities.assert_not_called()            # 只是不再去看，不当成库存 0 记下来
+        self.assertEqual(arbitrage_round.notes(), [])
+
+    def test_dish_made_in_between_is_looked_for_again(self):
+        for read in ("鸡肉卷", None):                                     # 读出了菜名；没读出，不知道做的是哪道
+            with self.subTest(read=read):
+                self.start({"鸡肉卷": ("剧情游戏卡2", 0)}, counters={})
+
+                def cook():
+                    self.shop.stock["鸡肉卷"][1] = 5
+                    arbitrage_round.dish_started(read)
+
+                self.cook = cook
+                self.run_round()
+                self.assertEqual((self.shop.enters, self.shop.sold), (2, ["鸡肉卷"]))
+
+    def test_making_another_dish_or_a_new_day_keeps_them_apart(self):
+        arbitrage_round.begin(object())
+        arbitrage_round.saw_absent("鸡肉卷", DAY)
+        arbitrage_round.dish_started("蘑菇汤")
+        self.assertEqual(arbitrage_round.absent_names(DAY), {"鸡肉卷"})
+        self.assertEqual(arbitrage_round.absent_names("2026-12-26"), frozenset())      # 换了日，去的柜台和倍率都变了
+        arbitrage_round.begin(object())
+        self.assertEqual(arbitrage_round.absent_names(DAY), frozenset())
+
+    # —— 出售列表的排序 ——
+
+    def test_right_sort_is_only_looked_at(self):
+        self.start({"鸡肉卷": ("剧情游戏卡2", 5), "蘑菇汤": ("剧情游戏卡4", 7)})
+        self.shop.sort_known = False
+        names = self.run_stage()
+        self.assertEqual(self.shop.sold, ["鸡肉卷", "蘑菇汤"])
+        self.assertEqual((self.shop.sort_taps, self.shop.sort_known, self.shop.menu), (0, True, False))
+        self.assertEqual(arbitrage_round.notes(), [])
+
+    def test_wrong_sort_is_fixed_with_one_tap(self):
+        for wrong in ("asc", "price"):
+            with self.subTest(wrong=wrong):
+                self.start({"鸡肉卷": ("剧情游戏卡2", 5)})
+                self.shop.sort, self.shop.sort_known = wrong, False
+                self.run_stage()
+                self.assertEqual(self.shop.sold, ["鸡肉卷"])
+                self.assertEqual((self.shop.sort, self.shop.sort_taps, self.shop.sort_known), ("desc", 1, True))
+
+    def test_missing_item_proves_nothing_until_the_sort_is_confirmed(self):
+        # 菜单一直打不开，列表是反着排的：鸡肉卷有货，只是不在首屏
+        self.start({"鸡肉卷": ("剧情游戏卡2", 5)})
+        self.shop.sort, self.shop.sort_known, self.shop.menu_dead = "asc", False, 99
+        self.run_stage()
+        self.assertEqual(self.shop.sold, [])
+        sale.store.set_inventory_quantities.assert_not_called()
+        self.assertEqual(arbitrage_round.absent_names(DAY), frozenset())
+        self.assertEqual(arbitrage_round.notes(), [
+            "①开局变现｜鸡肉卷：出售列表的排序今天没确认成，首屏没有不等于没货（试了两次）"])
+
+    def test_sort_gets_another_chance_when_something_is_missing(self):
+        # 头一次菜单没打开；下一样再确认时打开了，排好之后把前面那样补卖掉
+        self.start({"鸡肉卷": ("剧情游戏卡2", 5), "蘑菇汤": ("剧情游戏卡4", 7)})
+        self.shop.sort, self.shop.sort_known, self.shop.menu_dead = "asc", False, 10
+        self.run_stage()
+        self.assertEqual(self.shop.sold, ["蘑菇汤", "鸡肉卷"])
+        self.assertEqual((self.shop.sort_taps, arbitrage_round.notes()), (1, []))
+
     # —— 一个阶段的失败 ——
 
     def test_missing_market_leaves_the_other_stages_running(self):
@@ -749,6 +850,12 @@ class PipelineShapeTests(unittest.TestCase):
         users = {name for name, node in PIPE.items()
                  if stops & {*self.targets(node, "next"), *self.targets(node, "on_error")}}
         self.assertEqual(users, {"Arbitrage_StagePrepare"})
+
+    def test_sort_mark_is_written_and_read_under_one_name(self):
+        written = PIPE["Arbitrage_ItemList_Sorting_Reverse"]["custom_action_param"]
+        self.assertEqual(PIPE["Arbitrage_ItemList_Sorting_Entry"]["custom_recognition_param"], written)
+        self.assertEqual(PIPE[controller._SORTED]["custom_recognition_param"], {"targets": [written], "match": "all_done"})
+        self.assertIn(controller._SORT_CHECK, PIPE)
 
     def test_repeated_clicks_are_bounded_and_someone_resets_them(self):
         loops = {name for name, node in PIPE.items()

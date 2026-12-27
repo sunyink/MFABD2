@@ -28,6 +28,7 @@ from utils.name_i18n import canon
 from utils.ocr_item_name import item_aliases, resolve_ocr_name
 from utils.ocr_read import NUMBER as _NUMBER, clean as _clean
 from utils.ocr_read import read_texts as _read_texts, unique_parsed as _unique_parsed
+from . import arbitrage_round
 from .arbitrage_catalog import recipe_item_names
 from .arbitrage_common import Recent
 
@@ -99,6 +100,7 @@ class CookingInventoryBoundary(CustomAction):
                 mfaalog.info("[CookingStock] 制作前待更新: " + "、".join(names))
             if before is not None:
                 _remember(argv.task_detail.task_id, before, scan)
+            arbitrage_round.dish_started(before["recipe"] if before else None)
             result = context.run_action(params["click_node"], box=argv.box)
             return bool(result is not None and result.success)
         except Exception as exc:

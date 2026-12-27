@@ -174,7 +174,11 @@ class CookingStockTests(unittest.TestCase):
             store.set_inventory_quantities({"香甜马卡龙": 0, "炒蘑菇": 0}, "bag_absent")
             store.save_cooking_stock_observation({"observed_at": "01", "materials": [
                 {"name": "蜂蜜", "stock": 9}, {"name": "黄油", "stock": 3}]})
+            stock.arbitrage_round.begin(object())
+            for name in ("香甜马卡龙", "炒蘑菇"):                         # ① 在柜台没见到的
+                stock.arbitrage_round.saw_absent(name, "2026-12-27")
             self.assertTrue(stock.CookingInventoryBoundary().run(context, argv))
+            self.assertEqual(stock.arbitrage_round.absent_names("2026-12-27"), {"炒蘑菇"})     # 做了的 ④ 要再去看
             items = store.get_inventory_items()
             self.assertEqual(items["香甜马卡龙"]["quantity_status"], "unknown")
             self.assertEqual(items["蜂蜜"]["quantity_status"], "unknown")
@@ -185,6 +189,7 @@ class CookingStockTests(unittest.TestCase):
             page.return_value = {"recipe": None, "owned": None, "selected_count": None}
             store.set_inventory_quantities({"香甜马卡龙": 7}, "cooking_detail")
             self.assertTrue(stock.CookingInventoryBoundary().run(context, argv))
+            self.assertEqual(stock.arbitrage_round.absent_names("2026-12-27"), frozenset())
             items = store.get_inventory_items()
             self.assertEqual(items["香甜马卡龙"]["quantity_status"], "unknown")
             self.assertEqual(items["炒蘑菇"]["quantity_status"], "unknown")

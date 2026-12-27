@@ -35,6 +35,8 @@ _SELL_ITEM_TEMPLATE = "Agt_<Sell_Item>_Tmp"
 _SELL_NAME_SLOTS = "Agt_SellList_NameSlot"
 _OPEN_SHOP = "Arbitrage_Sale_EnsureShop"        # 打开出售页，走到 _SHOP_READY 才算就绪
 _SHOP_READY = "Arbitrage_Sale_Shop_PostOcr"
+_SORTED = "Agt_SellList_Sorted"                 # 出售列表的排序今天确认过
+_SORT_CHECK = "Arbitrage_ItemList_Sorting_Entry"  # 去确认排序的入口，任务内限一次
 SCORE_MIN = 0.6      # 卡带选中组组分低于此=低置信,打WRN(实录错读曾得0.51,正确读数更高,#B)
 SALE_RETRIES = 2     # 每个阶段最多几样东西能排到队尾再试一次
 SHOP_REPAIRS = 3     # 每个阶段最多重新打开几次出售页；再多说明不是偶然，收工走人
@@ -208,11 +210,9 @@ class ArbitrageSellController(CustomAction):
                                 f"{', '.join(market.get('unconfirmed_names') or [])}")
             mfaalog.info("[Arbitrage] 💤 今日无符合条件的最高价商品，收工！")
             return False
-        skipped_label = "库存记录为0" if recipes_only else "库存不超过保留量"
-        targets, skipped = self._drop_nothing_to_sell(targets)
+        targets, skipped = self._drop_nothing_to_sell(targets, day)
         if not targets:
-            what = "料理库存都记录为 0" if recipes_only else "材料库存都不超过保留量"
-            mfaalog.info(f"[Arbitrage] 💤 今日峰值{what}，不去柜台：{', '.join(skipped)}")
+            mfaalog.info(f"[Arbitrage] 💤 今日峰值{'料理' if recipes_only else '材料'}都没得卖，不去柜台：{', '.join(skipped)}")
             return False
         names = [target["name"] for target in targets]
         mfaalog.info(f"[Arbitrage] 🛒 确认共 {len(targets)} 项物品待出售: {', '.join(names)}")
@@ -224,7 +224,7 @@ class ArbitrageSellController(CustomAction):
         done = self._sell_targets(context, targets, day, stage, from_calendar)
         if done["left"] and not from_calendar:
             note(stage, f"价目表换日了（韩国时间 0 点），剩下的没卖：{'、'.join(done['left'])}")
-        self._report(done, len(targets), skipped, skipped_label)
+        self._report(done, len(targets), skipped)
         return bool(done["left"]) and from_calendar
 
     def _targets(self, market: dict, reserves: dict, stage: str) -> list:
@@ -261,7 +261,7 @@ class ArbitrageSellController(CustomAction):
         return [(card_title(key) if key else raw, rate)]
 
     @staticmethod
-    def _report(done: dict, total: int, skipped: list, skipped_label: str) -> None:
+    def _report(done: dict, total: int, skipped: list) -> None:
         if done["failed"]:
             mfaalog.warning(f"[Arbitrage] ⚠️ 本轮 {len(done['failed'])}/{total} 项未完成出售：{', '.join(done['failed'])}")
         parts = []
@@ -276,7 +276,7 @@ class ArbitrageSellController(CustomAction):
         if done["locked"]:
             parts.append(f"{len(done['locked'])}项{LOCKED_REASON}，已跳过")  # noqa: RUF001
         if skipped:
-            parts.append(f"{len(skipped)}项{skipped_label}、没去柜台")
+            parts.append(f"{len(skipped)}项没得卖、没去柜台")
         if parts:
             mfaalog.info(f"[Arbitrage] 本轮{'，'.join(parts)}")  # noqa: RUF001
         else:
@@ -395,10 +395,11 @@ class ArbitrageSellController(CustomAction):
         return _task_ok(detail) and any(node.name == _SHOP_READY and node.completed for node in detail.nodes)
 
     @staticmethod
-    def _drop_nothing_to_sell(targets: list) -> tuple[list, list]:
-        """本轮读到的数不超过保留量的不去柜台：①④ 料理保留 0，⑤ 材料按保留量（U62、U63）。
+    def _drop_nothing_to_sell(targets: list, day: str) -> tuple[list, list]:
+        """没得卖的不去柜台：读到的数不超过保留量（①④ 料理保留 0，⑤ 材料按保留量，U62、U63）；
+        或这一轮前面的阶段在柜台没见到、之后也没再做。
 
-        记录读不到就照旧每家都去。
+        库存记录读不到就不靠它判断，照旧去柜台核对。
         """
         reserves = {t["name"]: t["reserve"] for t in targets}
         try:
@@ -406,14 +407,19 @@ class ArbitrageSellController(CustomAction):
             skipped = known_within(reserves, get_inventory_items(), since) if since else {}
         except Exception as exc:
             mfaalog.warning(f"[Arbitrage] 库存记录读不到({exc})，照旧逐家柜台核对")
-            return targets, []
+            skipped = {}
         for name, (source, seen, quantity) in skipped.items():
             basis = f"（{source}，{seen.astimezone():%H:%M:%S}）"
             if quantity == 0:
                 mfaalog.info(f"[Arbitrage] [{name}] 库存记录为 0{basis}，不去柜台")
             else:
                 mfaalog.info(f"[Arbitrage] [{name}] 库存记录 {quantity}{basis}，不超过保留 {reserves[name]}，不去柜台")
-        return [t for t in targets if t["name"] not in skipped], list(skipped)
+        seen = arbitrage_round.absent_names(day)
+        absent = [name for name in reserves if name not in skipped and canon(name) in seen]
+        for name in absent:
+            mfaalog.info(f"[Arbitrage] [{name}] 这一轮在柜台没见到，之后也没再做，不去柜台")
+        gone = [*skipped, *absent]
+        return [t for t in targets if t["name"] not in gone], gone
 
 
 _QUANTITY = "Arbitrage_Sell_Item_Quantity"
@@ -505,7 +511,10 @@ class ArbitrageSaleMismatch(CustomAction):
 
 @AgentServer.custom_action("ArbitrageSaleSearch")
 class ArbitrageSaleSearch(CustomAction):
-    """只查已确认回顶的首屏：列表按溢价率从高到低，拥有 0 的物品不显示，首屏没有即判 0（倍率得是核实过的）。"""
+    """只查已确认回顶的首屏：食物材料混排、按溢价率从高到低，拥有 0 的不显示，今天到最高价的首屏没有就是没货。
+
+    前提是排序对。今天没确认过就不下结论，当这一样没卖成，并放排序确认再来一次（下一样，或最后那次重试）。
+    """
 
     def run(self, context, argv):
         batch = None
@@ -525,11 +534,17 @@ class ArbitrageSaleSearch(CustomAction):
                 return True
             if has_unconfirmed_item_name(found.raw_detail):
                 raise RuntimeError("首屏仍有商品名称未确认，不能判零")
-            # 按日期表来的，要等表这一轮对上过一次，「首屏没有」才等于没货；表要是过期了，它其实排在下面。
-            certain = (not batch.request.get("from_calendar") or arbitrage_round.calendar_proven()
-                       or batch.status == "rechecking")
+            name, rechecking = batch.request["item_name"], batch.status == "rechecking"
+            if not rechecking:                          # 正在回读的那样刚才还在首屏，不必再问排序
+                in_order = context.run_recognition(_SORTED, image)
+                if in_order is None or not in_order.hit:
+                    context.clear_hit_count(_SORT_CHECK)
+                    raise RuntimeError("出售列表的排序今天没确认成，首屏没有不等于没货")
+                arbitrage_round.saw_absent(name, batch.day)
+            # 按日期表来的，要等表这一轮对上过一次才记库存 0；表要是过期了，它其实排在下面。
+            certain = rechecking or not batch.request.get("from_calendar") or arbitrage_round.calendar_proven()
             batch.absent(certain)
-            mfaalog.info(f"[Arbitrage] [{batch.request['item_name']}] 柜台首屏没有，"
+            mfaalog.info(f"[Arbitrage] [{name}] 柜台首屏没有，"
                          + ("库存为0" if certain else "日期表今天还没核实过，不记成库存0"))
             return False
         except Exception as exc:

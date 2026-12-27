@@ -1,4 +1,5 @@
-"""出售派发前用库存记录跳过没得卖的柜台（U62、U63）：只认这一段里读到的数，①④ 料理读到 0、⑤ 材料不超过保留量。
+"""出售派发前跳过没得卖的柜台：库存记录说没有的（U62、U63，只认这一段里读到的数，①④ 料理读到 0、⑤ 材料不超过保留量），
+和这一轮已经在柜台见过没有的。
 
 不连接游戏、不加载资源；出售主控只跑到派发为止，派发本身被替换。
 运行：python -B tools/verify_arbitrage_sale_skip.py -v
@@ -122,11 +123,13 @@ SOLD = {"status": "confirmed", "actual_quantity": 4, "batches": [{"status": "con
 
 
 class SellDispatchTests(unittest.TestCase):
-    def run_sell(self, items, since=T0, params=None, extra=()):
+    def run_sell(self, items, since=T0, params=None, extra=(), absent=()):
         ui = SimpleNamespace(tasker=SimpleNamespace(stopping=False),
                              get_node_object=lambda name: SimpleNamespace(attach={}))
         logs, sent = [], []
         arbitrage_round.begin(object())
+        for name in absent:
+            arbitrage_round.saw_absent(name, "2026-11-15")
         with ExitStack() as mocks:
             mocks.enter_context(patch.object(controller, "market_day", return_value="2026-11-15"))
             mocks.enter_context(patch.object(controller, "today_market", return_value=MARKET))
@@ -154,13 +157,29 @@ class SellDispatchTests(unittest.TestCase):
         self.assertTrue(any(line.startswith("[Arbitrage] [鸡肉卷] 库存记录为 0（盘点判 0，") and
                             line.endswith("），不去柜台") for line in logs))
         self.assertIn("[Arbitrage] 🛒 确认共 1 项物品待出售: 蘑菇汤", logs)
-        self.assertEqual(logs[-1], "[Arbitrage] 本轮实际售出 1 项：蘑菇汤，1项库存记录为0、没去柜台")
+        self.assertEqual(logs[-1], "[Arbitrage] 本轮实际售出 1 项：蘑菇汤，1项没得卖、没去柜台")
 
     def test_all_known_zero_means_no_trip(self):
         ok, sent, logs = self.run_sell({"鸡肉卷": zero(1), "蘑菇汤": zero(2, "sale_confirmed")})
         self.assertTrue(ok)
         self.assertEqual(sent, [])
-        self.assertEqual(logs[-1], "[Arbitrage] 💤 今日峰值料理库存都记录为 0，不去柜台：鸡肉卷, 蘑菇汤")
+        self.assertEqual(logs[-1], "[Arbitrage] 💤 今日峰值料理都没得卖，不去柜台：鸡肉卷, 蘑菇汤")
+
+    def test_dish_seen_missing_this_round_is_not_visited(self):
+        unknown = {"quantity_status": "unknown"}
+        for since in (T0, None, RuntimeError("存档坏了")):                 # 不靠库存记录，记录读不到也照样跳过
+            with self.subTest(since=since):
+                ok, sent, logs = self.run_sell({"鸡肉卷": unknown, "蘑菇汤": unknown}, since=since, absent=["雞肉捲"])
+                self.assertTrue(ok)
+                self.assertEqual(sent, ["蘑菇汤"])
+                self.assertIn("[Arbitrage] [鸡肉卷] 这一轮在柜台没见到，之后也没再做，不去柜台", logs)
+                self.assertEqual(logs[-1], "[Arbitrage] 本轮实际售出 1 项：蘑菇汤，1项没得卖、没去柜台")
+
+    def test_each_skipped_dish_is_listed_once(self):
+        ok, sent, logs = self.run_sell({"鸡肉卷": zero(1), "蘑菇汤": {"quantity_status": "unknown"}}, absent=["鸡肉卷", "蘑菇汤"])
+        self.assertEqual((ok, sent), (True, []))
+        self.assertEqual(sum("[鸡肉卷]" in line for line in logs), 1)       # 两边都说没有，只说库存记录那句
+        self.assertEqual(logs[-1], "[Arbitrage] 💤 今日峰值料理都没得卖，不去柜台：鸡肉卷, 蘑菇汤")
 
     def test_stale_zero_or_unreadable_records_still_go(self):
         for since in (T0 + timedelta(minutes=5), None, RuntimeError("存档坏了")):
@@ -185,7 +204,7 @@ class SellDispatchTests(unittest.TestCase):
         self.assertEqual(sent, [])
         self.assertTrue(any(line.startswith("[Arbitrage] [蘑菇汤] 库存记录 300（盘点读数，") and
                             line.endswith("），不超过保留 300，不去柜台") for line in logs))
-        self.assertEqual(logs[-1], "[Arbitrage] 💤 今日峰值材料库存都不超过保留量，不去柜台：鸡肉卷, 蘑菇汤")
+        self.assertEqual(logs[-1], "[Arbitrage] 💤 今日峰值材料都没得卖，不去柜台：鸡肉卷, 蘑菇汤")
 
     def test_material_above_reserve_or_unknown_still_goes(self):
         held = dict(zero(2, source="bag_detail"), quantity=301)
@@ -195,7 +214,7 @@ class SellDispatchTests(unittest.TestCase):
                                                     {"鸡肉卷": 0, "蘑菇汤": 300})
                 self.assertTrue(ok)
                 self.assertEqual(sent, ["蘑菇汤"])
-                self.assertEqual(logs[-1], "[Arbitrage] 本轮实际售出 1 项：蘑菇汤，1项库存不超过保留量、没去柜台")
+                self.assertEqual(logs[-1], "[Arbitrage] 本轮实际售出 1 项：蘑菇汤，1项没得卖、没去柜台")
 
 
 if __name__ == "__main__":
