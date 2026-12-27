@@ -42,6 +42,8 @@ GRAY, GRAY_DARK, TEETH, ODD = (150, 150, 150), (120, 120, 120), (40, 30, 220), (
 ICE, ICE_DIGIT = (255, 222, 155), (40, 30, 230)    # 冰晶：亮的青蓝（色相 100）；上面数字的红边
 ICE_BODY, ICE_TIP = (17, 12), (8, 9)               # 冰晶在色区带里左右各多宽；伸到条槽上方的尖顶左右各多宽（照 PC 样本）
 ICE_SMALL, ICE_LINGER = 7, 0.3                     # 只剩「1」时的小冰晶左右各多宽；解开后它连同「0」再留几秒
+PEEK = 0.35                                        # 隐形时出了手，中没中游标都会露面这么久（安卓 2026-12-26 五轮）
+GLARE = 0.3                                        # 点在贝壳上：那个贝壳闪没了这么久，正中亮起一道 6 px 宽的白线（真游标两三 px）
 ICE_COOLDOWN, ICE_PALE = 0.15, 0.135               # 认了一下之后这么久以内再点不算；新数字先发白这么久
 # 冻住后没人点的话，原位先后是什么样子、各到第几秒为止；之后是大冰晶
 ICE_FORMS = ((0.075, "still"), (0.295, "swirl"), (0.365, "ball"), (0.54, "white"))
@@ -91,6 +93,8 @@ class Game:
         self.ghost = ghost
         self.ghost_at = None if ghost is None else t_bar + ghost[0]
         self.ghost_from = self.ghost_until = None      # 游标从几时到几时看不见
+        self.peek = t_bar          # 隐形时出过手，游标露面到几时
+        self.glare = None          # 刚点中的贝壳：(它的左沿, 闪到几时)
         self.freeze_at = None if freeze is None else t_bar + freeze[0]
         self.ice = None            # 冻着时：[游标钉在哪, 它的路程, 还要点几下, 几时自己解开]
         self.ice_gone = None       # 刚解开：(冰晶原来在哪, 残影留到几时)
@@ -310,8 +314,11 @@ class Game:
                 self._melt(t)
             return
         x, blue = self.cursor(t), self.blue(t)
-        if any(a <= x <= a + 40 for a in self.covered(t)):
+        self.peek = t + PEEK
+        hit = next((a for a in self.covered(t) if a <= x <= a + 40), None)
+        if hit is not None:                              # 点在贝壳上：无效，游标照走；字是白的「BLOCK」，和 MISS 一样没有光晕
             self.log.append((t, "block"))
+            self.text, self.glare = (t, "miss"), (hit, t + GLARE)
             return
         if self.bite and self.bite[0] <= x <= self.bite[1]:
             self.log.append((t, "void"))                 # 点在牙口上：无效，什么字都不出
@@ -346,8 +353,10 @@ class Game:
                  "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
                  "ice": self._ice_look(t), "gleam": self.gleam, "shells": self.covered(t), "art": self.shells,
-                 "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until),
+                 "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until and t >= self.peek),
                  "gray": self.is_locked(t)}
+        if self.glare and t < self.glare[1]:
+            scene.update(shells=[a for a in scene["shells"] if a != self.glare[0]], glare=self.glare[0] + 20.0)
         if self.frozen:
             scene.update(cursor=self.frozen[0], blue=self.frozen[1])
         else:
@@ -439,6 +448,9 @@ def paint(frame, scene, decor=True):
     else:
         band[:, max(0, c - 4):c + 5] = HALO
         band[:, max(0, c - 1):c + 2] = WHITE
+    if scene.get("glare"):
+        a = int(round(scene["glare"])) - x0
+        band[:, a - 3:a + 3] = WHITE
     ice = scene.get("ice")
     stage = ice[2] if ice and len(ice) > 2 else ""
     if stage in ("still", "swirl", "ball"):            # 冰晶还没长出来：游标停着／两侧青白的旋臂（占四成）／正中一团白

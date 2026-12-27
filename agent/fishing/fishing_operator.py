@@ -146,7 +146,8 @@ DEFAULTS = {
     # （变小的头一帧长什么样没有图，防它像「0」）；一点红边都没有的是认不出——
     # 数字刚变的头 0.1–0.15 秒是发白的、没有红边（安卓 12-18、12-26），这时还当它冻着，最多等 freeze_keep 秒。
     # 原来按帧数记（3 帧认不到就忘），那 4 帧一过位置就丢了，「1」再也没人认，剩下那一下只能等主循环碰巧点上。
-    # freeze_blink 只在没给时刻时（离线单张认图）才用。两端 2026-12 的样本：「1」152 张红边宽 4–7 列（PC 4–5）；「0」与大冰晶上的数字 10–14 列
+    # freeze_blink 只在没给时刻时（离线单张认图）才用。两端 2026-12 的样本：「1」152 张红边宽 4–7 列（PC 4–5）；「0」与大冰晶上的数字 10–14 列。
+    # 画质降下来之后「1」的红边会淡到只剩 1 列（2026-12-26 安卓第二轮后半段起），淡掉的「0」也会：还没点够 freeze_taps 下的不可能是「0」，再窄也算「1」
     "freeze_last": 9,
     "freeze_one": [2, 8],
     "freeze_one_ice": 0.2,
@@ -172,6 +173,10 @@ DEFAULTS = {
     "freeze_rest": 0.08,
     "freeze_quiet": 0.85,
     "freeze_gone": 0.1,              # 停在贝壳最边上那几列时既不露着、也透不出来：在贝壳边上不见了这么久就当冻住（正常穿过那几列只要两帧）
+    # 冰贴着贝壳边、被盖住半截时，尖顶、旋臂都不成样子，露着的只有数字：会冰冻的鱼到了该冻的时候，游标哪儿都看不见满 freeze_gone 秒，
+    # 就在整条上找数字的红边（最宽 freeze_figure 列，周围是冰色）。离最近一下不到 freeze_wait 秒不找：刚解开时「1」「0」还留一会儿。
+    # 2026-12-26 安卓第五轮两条弗罗斯特这样漏掉，剩着「1」没人点，各白冻四秒多直到鱼跑
+    "freeze_figure": 16,
     # 冰还没画出来、只凭「停住了」「不见了」猜的，要离判定条出来、离上次解开满 freeze_rearm 秒才算：冰冻是歇 5 秒再来（游戏表），
     # 四轮 46 次最短隔 4.93 秒。2026-12-26 一条弗罗斯特刚解开半秒又被猜成冻住，多点了两下空的、扣 2 秒。
     # 「解开」要真看见游标又走起来：点够了放了手、却没见它走的，也许还冻着（那几下没进游戏），照旧可以再猜
@@ -269,6 +274,7 @@ DEFAULTS = {
     "act_lead": 0.005,               # 算完到真正提交之间留的一点时间
     "commit_slack": 0.01,            # 离提交还剩「取一帧的时间 + 这么多」以上就再看一眼
     "hit_pause": 0.5,                # 命中后停顿的起步值；之后取量到的最小值
+    "pause_max": 1.2,                # 停顿最多等这么久：两端量到的 3410 次停顿最长 0.78 秒，过了还没认出换了回合，就当早换了
     "text_wait": 3.0,                # 等判定字等到「预计落点 + 这么多倍 delay 抖动 + 字的停留 + 一帧」
     "text_for": 0.17,                # 判定字停留多久（PC 录像里 HIT、CRITICAL 都是 0.15–0.17 秒）
     # 出手的动作。None：点一下（io.tap，框架的点击）。写一个秒数：先按下、至少按住这么久、到点再松开（io.press）。
@@ -305,6 +311,17 @@ DEFAULTS = {
     # 本回合见过它就从见到的那几帧接着推；一眼没见过就按「这一回合几时开始」起一个模型（上一击停住的时刻加量到的停顿，或 FAIL 字出来的那一刻）。
     # 盲推时余量按「推了多久」如实放大，不用瞄正中硬点的那几档：黄区两头留得出余量（或偏出去落在蓝区里）才打黄区，否则打蓝区。None 是不盲推。
     # 留出检验（看得见的回合假装看不见，两端 1300 多个回合）：PC 盲推差九成在 4 px 内；安卓回合开始后 0.3 秒九成 7–8 px、0.9 秒九成 12–16 px
+    #
+    # 盲推是退路。认出来是会隐形的鱼（裸海蝶、格陵兰睡鲨），先拿蓝区当钟：蓝区每秒收掉 blue_clock 个折返行程（两边合计；九种鱼、四片海域、两端都一样），
+    # 和游标走的是同一个钟，游戏卡住时一起停。所以同一条鱼「蓝区多宽 + 比 × 游标走过的路程」每帧、每回合都是同一个数（比 = blue_clock ÷ (speed_unit × 鱼表的 speed)）：
+    # 看得见的时候量出这个数，看不见的时候照宽度反推游标在哪，当读到的用，余量、选区都和看得见时一样。
+    # 2026-12-26 安卓五轮核过：52 次隐形时的出手，算的和游标露面的位置差九成 1.8 px、最大 3.1；盲推的九成 9.2，卡顿时差过三四十。
+    # 蓝区被遮掉一截、又没认出来，会凭空窄几十像素。所以边离贝壳、墨、不明的列 edge_yellow 像素以内不算看得清；比该有的窄——收得比时间还快——
+    # 或者变宽了，超过 clock_slack 像素的，这一帧不用。照这样 44408 帧里算错的只有 1 帧。
+    # 反过来也拿它核读数：读到的离它 clock_off 像素以上就不是游标，是黄区边的反光或误读。blue_clock 写 None 是不用，照旧盲推
+    "blue_clock": 0.268,
+    "clock_slack": 5.0,
+    "clock_off": 8.0,
     "blind_after": 0.12,
     "blind_start_err": 0.015,        # 「这一回合几时开始」可能差这么多秒（实测停顿离中位的差：中位 7–9 毫秒、九成 16–28 毫秒）
     "blind_drift": 5.0,              # 盲推时速度按至少差这么多 px/s 算（用的是这条鱼前几回合量到的，不是本回合量的）
@@ -322,6 +339,7 @@ DEFAULTS = {
 
 
 CHANGERS = frozenset(("tornado", "slow"))     # 会让游标变速的技能：龙卷（1.5–1.8 倍）、麻痹（0.4–0.5 倍）
+COVERS = frozenset(("blind", "shell", "ink"))  # 只挡视线的技能：游标照走、蓝区照收
 
 
 def _hsv(bgr):
@@ -886,10 +904,10 @@ class Freeze(Unit):
             if pale:
                 return self.settle("pale", look, pale[:1])
         if self.spot is None or self.forming:
-            x = next((x for x in self.lines if any(abs(x - was) <= cfg["freeze_still"] for was in before) and self.swirls(look, x)), None)
-            if x is not None:
+            spun = next((at for at in self.lines if any(abs(at - was) <= cfg["freeze_still"] for was in before) and self.swirls(look, at)), None)
+            if spun is not None:
                 self.forming = True
-                mid, reach = int(round(x)) - look.x0, cfg["freeze_swirl"][1]
+                mid, reach = int(round(spun)) - look.x0, cfg["freeze_swirl"][1]
                 return self.settle("swirl", look, [(mid - reach, mid + reach + 1)])
         due = self.due(look)             # 冰还没画出来的那几种：时候没到就不猜
         if self.spot is None and due and x is None and self.buried(look):
@@ -898,6 +916,10 @@ class Freeze(Unit):
             return self.settle("pale", look, [(mid, mid + 1)])
         if self.spot is None and not due:
             return None
+        if self.spot is None and x is None:
+            mid = self.figure(look)
+            if mid is not None:
+                return self.settle("big", look, [(mid, mid + 1)])
         if self.spot is None:
             if x is None and self.vanished(look):
                 where, self.under = self.sight[0], True
@@ -919,7 +941,8 @@ class Freeze(Unit):
             return self.settle("one", look, [(a, b)])
         self.blink += 1
         timed = look.at is not None and self.spot_at is not None
-        late = look.at - max(self.spot_at, self.last if self.under and self.last else 0.0) > cfg["freeze_keep"] if timed else self.blink > cfg["freeze_blink"]
+        short = self.last is not None and (self.under or self.done < cfg["freeze_taps"])         # 贝壳底下的、还没点够的：认不出也从最近一下算起
+        late = look.at - max(self.spot_at, self.last if short else 0.0) > cfg["freeze_keep"] if timed else self.blink > cfg["freeze_blink"]
         if late or self.zeros >= cfg["freeze_zero"]:             # 等久了也没再认到，或连着几帧都是一圈宽的「0」：解开了
             self.forget()
             return None
@@ -963,6 +986,21 @@ class Freeze(Unit):
             return False
         at = self.sight[0] - look.x0
         return cfg["freeze_gone"] <= look.at - self.sight[1] <= 0.6 and any(min(abs(at - a), abs(at - b)) <= cfg["freeze_near"] for a, b in look.covers)
+
+    def figure(self, look):
+        """不知道冰在哪时按数字找：正中在哪一列，没有是 None。说明在 freeze_figure 旁。"""
+        cfg = self.cfg
+        if not self.expect or self.sight is None or look.at is None or self.sight[1] is None or look.at - self.sight[1] < cfg["freeze_gone"]:
+            return None
+        if any(was is not None and look.at - was < cfg["freeze_wait"] for was in (self.last, self.fired)):
+            return None
+        best = None
+        for a, b in _merged(self.digits(look), np.zeros(look.w, dtype=bool), look.cfg["zone_gap"]):
+            lo, hi = max(0, a - cfg["freeze_last"]), min(look.w, b + cfg["freeze_last"])
+            icy = float(look._mask["ice"][lo:hi].sum()) / float(look.rows * (hi - lo))
+            if b - a <= cfg["freeze_figure"] and icy >= cfg["freeze_ice"] and (best is None or icy > best[0]):
+                best = (icy, (a + b) // 2)
+        return best and best[1]
 
     def stopped(self, look):
         """游标自己停住了：会冰冻的鱼、同一个位置待满 freeze_rest 秒，不是刚打中的停顿，也不在两头折返的地方。"""
@@ -1013,6 +1051,11 @@ class Freeze(Unit):
         lit = (look.band[..., 0] >= blue) & (look.band[..., 1] >= green)
         return min(lit[:, mid - far:mid - near + 1].mean(), lit[:, mid + near:mid + far + 1].mean()) >= look.cfg["freeze_glow"]
 
+    def digits(self, look):
+        """哪些列的下半截有冰上数字的红边（「1」上头带一撇，只看下半截那一竖）。"""
+        low = int(look.rows * 0.45)
+        return _inside(tuple(c[low:] for c in look._hsv), look.cfg["colors"]["ice_digit"]).sum(axis=0) >= 2
+
     def at_spot(self, look):
         """记着的位置上现在是什么，只数颜色：one 只剩「1」的小冰晶（下半截里红边窄窄一竖，又有冰色）／zero 数字宽，像「0」／
         None 一点红边都没有，认不出。连同那一截在色区带里的列区间一起返回。"""
@@ -1021,12 +1064,12 @@ class Freeze(Unit):
         a, b = max(0, mid - r), min(look.w, mid + r + 1)
         if b <= a:
             return "zero", a, b
-        low = int(look.rows * 0.45)      # 数字「1」上头带一撇，只看下半截那一竖
-        red = _inside(tuple(c[low:, a:b] for c in look._hsv), cfg["colors"]["ice_digit"]).sum(axis=0) >= 2
-        cols = np.flatnonzero(red)
+        cols = np.flatnonzero(self.digits(look)[a:b])
         if not len(cols):
             return None, a, b
         narrow, wide = cfg["freeze_one"]
+        if self.done < cfg["freeze_taps"]:
+            narrow = 1
         icy = float(look._mask["ice"][a:b].sum()) / float(look.rows * (b - a)) >= cfg["freeze_one_ice"]
         return ("one" if narrow <= int(cols[-1] - cols[0]) + 1 <= wide and icy else "zero"), a, b
 
@@ -1235,6 +1278,19 @@ def _line(points):
     return float(((t - tm) * (x - xm)).sum() / spread), float(tm), float(xm), spread
 
 
+def _covers(view):
+    """这一帧盖在条上的东西都占着哪几段（整屏 x）。"""
+    return [span for name in ("ink", "shell", "teeth", "freeze", "tornado") for span in view.units.get(name, [])] + list(view.unknown)
+
+
+def _rest(span, others, pad):
+    """区间 span 去掉 others（每个两头各放宽 pad）之后还剩多长。"""
+    parts = [span]
+    for a, b in others:
+        parts = [(lo, hi) for p, q in parts for lo, hi in ((p, min(q, a - pad)), (max(p, b + pad), q)) if hi > lo]
+    return sum(hi - lo for lo, hi in parts)
+
+
 class Delay:
     """画面滞后与点击生效延迟之和。只在一次任务里沿用，每次命中自测一次。"""
 
@@ -1275,6 +1331,8 @@ class Carry:
         self.known = None                # 按鱼表这条鱼的游标多快：(px/s, 可能差多少)；不知道是 None
         self.sure = False                # known 是认出了哪条鱼才写的（不是照这片海域的普通鱼猜的）
         self.paces = []                  # 近几个回合游戏实际跑得有多快：量到的速度 ÷ 鱼表的。平时是 1，机器忙的时候小一些
+        self.ratio = None                # 游标每走 1 px 蓝区收窄几 px：拿蓝区当钟用（见 blue_clock）；这条鱼用不上是 None
+        self.pairs = []                  # 这条鱼看得见游标、蓝区两头又都清楚的那些帧：(蓝区多宽, 游标走过的路程)
         self.shrink = None               # 上一个量到的每边收缩速度
         self.widths = []                 # 这条鱼各回合量到的「回合开始时蓝区多宽」（同一条鱼每回合一样）
         self.yellows = []                # 这条鱼两头都看得清时读到的黄区宽度（同一条鱼各回合差不到 1 px，位置每回合换）
@@ -1322,6 +1380,14 @@ class Carry:
 
     def width0(self):
         return float(np.median(self.widths)) if self.widths else None
+
+    def brim(self):
+        """游标在最左端时这条鱼的蓝区该有多宽（见 blue_clock）；看得还不够、或各帧对不拢（认错了鱼）是 None。"""
+        if self.ratio is None or len(self.pairs) < 8:
+            return None
+        brims = np.array([wide + self.ratio * path for wide, path in self.pairs])
+        mid = float(np.median(brims))
+        return mid if float(np.median(np.abs(brims - mid))) <= 1.5 else None
 
     def yellow0(self):
         """这条鱼的黄区多宽；还没完整看到过就是 None。"""
@@ -1406,7 +1472,9 @@ class Round:
         self.starved = False      # 本回合有没有因为余量留不出而够不着
         self.origin = None        # 这一回合几时开始的估计 (时刻, 可能差多少秒)，主循环在换回合时填；填不出是 None
         self.glint = None         # 本回合认出来的黄区反光在哪（见 gleam）
-        self.blind = None         # 盲推中（见 go_blind）：起点不准折成的像素；本回合见过游标、从那几帧接着推的是 0。看得见游标时是 None
+        self.gauge = None         # 拿蓝区当钟：上一次信得过的 (时刻, 蓝区多宽)；回合开头是 origin 那一刻、该有的起始宽
+        self.cores = []           # 拿蓝区当钟：两头都看得清、又信得过的那些帧里蓝区的正中
+        self.blind = None         # 盲推中（见 go_blind）：起点不准折成的像素；本回合见过游标、从那几帧接着推的是 0。看得见游标、或照蓝区算得出来时是 None
 
     # —— 游标 ——
     def speed(self):
@@ -1578,6 +1646,8 @@ class Round:
         self.cur.append((t, s))
         if s <= self.span:
             self._walk(t, s, view)
+            if self.cfg["blue_clock"] and not view.coarse and all(self._ends(view)):
+                self.carry.pairs = (self.carry.pairs + [(view.blue[1] - view.blue[0], s)])[-200:]
         self._refit()
         return None
 
@@ -1593,14 +1663,17 @@ class Round:
         slope, _, _, spread = _line(self.leg)
         return slope, float(np.hypot(self.carry.noise, self.cfg["pixel_err"]) / np.sqrt(spread))
 
-    def gleam(self, view, t, before, aim=None):
+    def gleam(self, view, t, before, aim=None, clock=None):
         """这一帧读到的游标是不是黄区边上的反光（见 gleam_edge）。before 是上一帧读到的（反光也算），没读到是 None；
-        aim：刚出完手、正等结果，瞄的是哪。命中后的停顿里不要问：那时游标就停在打中的位置。"""
+        aim：刚出完手、正等结果，瞄的是哪。命中后的停顿里不要问：那时游标就停在打中的位置。
+        clock：照蓝区算的游标在哪（见 blue_clock），知道就直接和它比。"""
         cfg, x = self.cfg, view.cursor
         if cfg["gleam_edge"] is None or x is None or view.coarse or not view.yellow:
             return False
         if min(abs(x - edge) for edge in view.yellow) > cfg["gleam_edge"]:
             return False
+        if clock is not None:
+            return abs(x - clock) > cfg["clock_off"]
         if aim is not None:
             return abs(x - aim) > cfg["gleam_off"] or (self.glint is not None and abs(x - self.glint) < 1.0)
         if before is not None and abs(x - before) < 1.0:
@@ -1609,6 +1682,40 @@ class Round:
         if self.blind is not None or guess is None:
             return before is None or abs(x - before) > cfg["gleam_jump"]
         return abs(x - guess) > cfg["gleam_off"]
+
+    def _ends(self, view):
+        """蓝区左右两头是不是真看得清：离贝壳、墨、不明的列太近的不算——它们的边上有两三列认不出来，蓝区会在那儿断掉。"""
+        if not view.blue:
+            return False, False
+        near = self.cfg["edge_yellow"]
+        return tuple(ok and not any(a - near <= edge <= b + near for a, b in _covers(view)) for ok, edge in zip(view.blue_clear, view.blue))
+
+    def by_blue(self, view, t):
+        """按蓝区还剩多宽算游标在哪（整屏 x）；算不了、信不过是 None。说明在 blue_clock 旁。每一帧都要问：它靠上一次信得过的宽度把关。"""
+        cfg, brim, ends = self.cfg, self.carry.brim(), self._ends(view)
+        if brim is None or not any(ends):
+            return None
+        if all(ends):
+            wide = float(view.blue[1] - view.blue[0])
+        elif len(self.cores) >= 3:       # 只看得清一头（另一头在黄区、贝壳底下）：正中不动，按它折算
+            wide = 2.0 * abs(float(np.median(self.cores)) - view.blue[0 if ends[0] else 1])
+        else:
+            return None
+        x = float(self.lo + _fold(max(0.0, brim - wide) / self.carry.ratio, self.span))
+        if self.gauge is None and self.origin is not None:
+            self.gauge = (self.origin[0], brim)
+        if self.gauge is None:           # 这一回合几时开始的不知道，没东西可比：蓝区几乎还是满的（回合刚开始），或者和读到的游标对得上，才从这儿起信它
+            if abs(wide - brim) > cfg["clock_slack"] and (view.cursor is None or abs(view.cursor - x) > cfg["clock_off"]):
+                return None
+        else:
+            since, was = self.gauge
+            least = was - cfg["blue_clock"] * self.span * max(0.0, t - since)
+            if not least - cfg["clock_slack"] <= wide <= was + cfg["clock_slack"]:
+                return None
+        self.gauge = (t, wide)
+        if all(ends):
+            self.cores.append((view.blue[0] + view.blue[1]) / 2.0)
+        return x
 
     def pin(self):
         """游标被钉在原地了（冰冻）：之前的读数、估的起点都不算数——模型还当它一直在走。解开后重新看到它再量；速度留着。"""
@@ -1815,14 +1922,47 @@ class Round:
             return None
         return now + max(0.0, width) / closing + self.cfg["fail_lag"]
 
-    def restarted(self, view, stop_x):
+    def restarted(self, view, stop_x, then=None):
         """命中后的停顿里：这一帧是不是新回合已经开始了。只认两样——色区换了位置，或者游标回到了出发点一带
         （比停住的位置靠左、离左端不远）。「游标离开了停住的位置」不算：停着的游标偶尔会被读偏（特效、牙口的白牙），
-        12-09 两次因此把停顿当成结束、按旧回合的色区出了手。"""
+        12-09 两次因此把停顿当成结束、按旧回合的色区出了手。
+        then：刚停住那一帧。游标没停在原处可看（隐形、被贝壳盖着）时另拿它比画面，见 shifted。"""
         if self.changed(view, cursor=False):
             return True
-        return (view.cursor is not None and view.cursor < stop_x - 6.0
-                and view.cursor - self.lo <= self.cfg["jump_back"])
+        x, edge = view.cursor, self.cfg["gleam_edge"]
+        if x is not None and edge is not None and view.yellow and min(abs(x - side) for side in view.yellow) <= edge:
+            x = None                     # 贴着黄区边的可能是反光（见 gleam_edge）：说明不了它还停着，也说明不了它回到了出发点
+        if x is not None and abs(x - stop_x) <= 6.0:
+            return False                 # 还停在原处
+        if then is not None and self.shifted(view, then):
+            return True
+        return x is not None and x < stop_x - 6.0 and x - self.lo <= self.cfg["jump_back"]
+
+    def shifted(self, view, then):
+        """停顿里画面是定格的：和刚停住那一帧（then）比，色区变了样就是换了回合。四样有一样就算——
+        看得清的蓝区边挪了 edge_yellow 像素以上；黄区只有一块，现在在别处看见它；当时看得见、又不是蓝的地方，现在有 30 像素以上是蓝的
+        （停顿收尾有一块 17–32 像素宽的蓝光，不算）；黄区不在原处了，那儿又没东西挡着。
+        2026-12-26 五轮 8 条睡鲨，隐形又带贝壳，游标看不见、色区的边也被盖着，6 次没认出换了回合，每次白等 0.6–2.6 秒。
+        两端 3567 次停顿核过：3502 次和看游标认的同一帧，16 次更早，没有误喊。"""
+        near = self.cfg["edge_yellow"]
+        if then.blue and view.blue and any(a and b and abs(x - y) > near for a, b, x, y in zip(self._ends(then), self._ends(view), then.blue, view.blue)):
+            return True
+        yellow, now = self.yellow if self.yellow_sure else then.yellow or self.yellow, view.yellow
+        if yellow and now and (now[0] - near > yellow[1] or yellow[0] > now[1] + near):
+            return True
+        spot = [] if then.cursor is None else [(then.cursor - 14.0, then.cursor + 14.0)]         # 停着的游标连同它的光晕
+        if view.blue and _rest(view.blue, [span for span in (then.blue, yellow) if span] + _covers(then) + spot, near) >= 30:
+            return True
+        return bool(yellow and not now and _rest(yellow, _covers(view) + spot, near) >= yellow[1] - yellow[0])
+
+    def resting(self, view, stop_x, then):
+        """停顿里的这一帧是不是真看见还没换回合：游标停在原处，或者蓝区两头都在原处，或者黄区在原处。
+        只有一头在原处的不算（新回合的边收着收着会路过那儿）；隐形又被贝壳盖着时常常什么都看不清，也不算。"""
+        if view.cursor is not None and abs(view.cursor - stop_x) <= 6.0 and not (view.yellow and min(abs(view.cursor - side) for side in view.yellow) <= 2.5):
+            return True
+        if all(self._ends(then)) and all(self._ends(view)) and max(abs(x - y) for x, y in zip(then.blue, view.blue)) <= 3:
+            return True
+        return bool(view.yellow and self.yellow_sure and max(abs(x - y) for x, y in zip(view.yellow, self.yellow)) <= 3)
 
     def changed(self, view, t=None, cursor=True):
         """不靠判定字的兜底：这一帧是不是已经换了回合（色区换了位置，或游标跳回了出发点）。
@@ -2011,6 +2151,9 @@ class Operator:
             self.carry.known, self.carry.sure = (self.nominal(fish.speed), 0.01 * self.nominal(fish.speed)), True
         else:                            # 还没认出来、认不出：照这片海域的普通鱼算，可能差多少按这片海域最快最慢的鱼留
             self.carry.known, self.carry.sure = usual and (self.nominal(usual[0]), 0.5 * self.nominal(usual[1])), False
+        clock = self.cfg["blue_clock"]
+        usable = clock and fish is not None and fish.speed and "blind" in fish.skills and fish.skills <= COVERS
+        self.carry.ratio = clock / (self.cfg["speed_unit"] * fish.speed) if usable else None
         for unit in self.units:
             if hasattr(unit, "expect"):
                 unit.expect = fish is not None and unit.name in fish.skills
@@ -2097,6 +2240,7 @@ class Operator:
             self.carry.widths = []       # 蓝区起始多宽是这条鱼自己的，换了鱼重新量
             self.carry.yellows = []      # 黄区多宽也是
             self.carry.fish = []         # 各回合量到的速度也是
+            self.carry.pairs = []        # 蓝区宽度与游标路程也是
             for unit in self.units:
                 unit.reset()
             self.yellow_misses = self.yellow_drop = 0
@@ -2106,7 +2250,7 @@ class Operator:
                  "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0, "squeezed": 0, "squeezed_ok": 0,
                  "yel": 0, "yel_crit": 0,           # 瞄黄区出了几击、其中出 CRITICAL 的几击
                  "unit_taps": 0,                    # 技能单元接管时自己点的（解冻），不算在 taps 里：它们不出判定字
-                 "blind": 0}                        # 盲推着出的手（隐形指针），算在 taps 里
+                 "blind": 0}                        # 看不见游标时出的手（隐形指针：照蓝区算的，或盲推的），算在 taps 里
         tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
         rnd = click = pause = shown = last_text = ring_lost_at = prev_t = None
         ring_seen, ring_gone = False, 0
@@ -2115,6 +2259,7 @@ class Operator:
         if self.book is None or resumed or not hasattr(io, "read_hp"):
             opening = False
         read = None                                  # 这一帧读到的游标（没核过是不是反光）
+        clock = None                                 # 这一帧照蓝区算的游标在哪（会隐形的鱼才算）
         last_image = begin
         sampled = {}
         queue = []                                   # 这一帧里攒下的留痕，跟在帧记录后面一起写
@@ -2160,7 +2305,8 @@ class Operator:
                 one["shot"] = None
 
         def new_round(origin=None):
-            nonlocal rnd, hitches
+            nonlocal rnd, hitches, clock
+            clock = None                             # 照旧回合算出来的，不带进新回合
             if rnd is not None:
                 self.carry.keep(rnd)
                 hitches += rnd.hitches
@@ -2175,8 +2321,19 @@ class Operator:
 
         def check_gleam(aim=None):
             """这一帧的游标其实是黄区边上的反光：当没读到，留痕里记下它在哪。"""
-            if rnd.gleam(view, t, before, aim):
+            nonlocal clock
+            clock = None if self.carry.ratio is None else rnd.by_blue(view, t)
+            if rnd.gleam(view, t, before, aim, clock):
                 line["gleam"], rnd.glint, view.cursor = _r(view.cursor, 1), view.cursor, None
+
+        def by_clock():
+            """会隐形的鱼，照蓝区算得出游标在哪：读到的离它太远就不是游标（误读、点在贝壳上留的影子）；没读到（隐形、正在淡掉、被盖着）就拿它当读到的用。"""
+            if clock is None:
+                return
+            if view.cursor is not None and abs(view.cursor - clock) > cfg["clock_off"]:
+                line["gleam"], view.cursor = _r(view.cursor, 1), None
+            if view.cursor is None:
+                view.cursor, view.coarse, line["clock"] = clock, True, _r(clock, 1)
 
         def between(t):
             """新回合是在上一帧和这一帧之间开始的：取正中，可能差半个帧间隔。上一帧隔得太久（中间睡过）就不估。"""
@@ -2258,7 +2415,9 @@ class Operator:
                 stop_kind = None
                 if click and rnd is not None:
                     check_gleam(click["x"])
-                if click and rnd is not None and rnd.rested(view, t) >= cfg["stop_time"]:
+                # 停在贝壳、牙口里面的不算：点在它们上面出的是 BLOCK，游标的影子会在那儿留 0.1 秒多，真游标接着走
+                # （2026-12-26 五轮这样误当成打中 3 次，之后最多干等 2.6 秒；真打中的 80 次没有一次在里面）
+                if click and rnd is not None and rnd.rested(view, t) >= cfg["stop_time"] and not any(a + 4 < view.cursor < b - 4 for a, b in click["barred"]):
                     halo = cfg["yellow_halo"]
                     stop_kind = "crit" if rnd.yellow and rnd.yellow[0] - halo <= view.cursor <= rnd.yellow[1] + halo else "hit"
                 if event in ("fail", "miss") and (pause or stop_kind):
@@ -2323,15 +2482,19 @@ class Operator:
                 fed = False
                 if pause:
                     # 停顿里只有两样算新回合开始了：游标回到了出发点一带，或者色区换了位置。判定字和模型都不看
-                    if not rnd.restarted(view, pause["x"]) and t - pause["t"] < 3.0:
+                    # 圆圈没了是钓上了、判定条正在收场：一片蓝色水花会盖过来，不拿它比画面
+                    if not rnd.restarted(view, pause["x"], pause["view"] if view.ring else None) and t - pause["t"] < cfg["pause_max"]:
+                        if rnd.resting(view, pause["x"], pause["view"]):
+                            pause["sure"] = t
                         line["wait"] = "pause"
                         continue
-                    stop_t, pause = pause["t"], None
-                    # 新回合几时开始：上一击停住的时刻加这次任务里量到的停顿（没量过用起步值），不晚于这一帧、不早于上一帧。等到超时的不估
-                    began = stop_t + (float(np.median(self.pauses)) if self.pauses else cfg["hit_pause"])
-                    began = min(t, began if prev_t is None else max(prev_t, began))
-                    new_round((began, cfg["blind_start_err"]) if t - stop_t < 3.0 else None)
+                    stop_t, sure, pause = pause["t"], pause["sure"], None
+                    # 新回合几时开始：上一击停住的时刻加这次任务里量到的停顿（没量过用起步值），不晚于这一帧、不早于最后一次真看见还停着的那一帧
+                    # （平常就是上一帧；游标隐形、色区又被贝壳盖着时，换了回合要过一阵才看得出来，或者等满 pause_max 也没看出来）
+                    began = min(t, max(sure, stop_t + (float(np.median(self.pauses)) if self.pauses else cfg["hit_pause"])))
+                    new_round((began, cfg["blind_start_err"]))
                     check_gleam()
+                    by_clock()
                     rnd.add(view, t)
                     fed = True
                     begun = rnd.start_time()
@@ -2371,7 +2534,7 @@ class Operator:
                         queue.append({"k": "res", "got": line["got"], "text": event, "zone": click["zone"],
                                       "verdict": verdict, "x": _r(x, 1), "aim_x": _r(click["x"], 1),
                                       "delay": _r(measured, 4), "used": trusted, **({"by": "stop"} if by_stop else {})})
-                        click, pause = None, {"t": stop_t, "x": x}
+                        click, pause = None, {"t": stop_t, "x": x, "view": view, "sure": stop_t}
                         line["wait"] = "pause"
                         io.sleep_until(stop_t + self.pause() - cfg["frame_at"] * grab_cost)   # 下一帧的画面正好落在新回合开头
                         continue
@@ -2392,6 +2555,7 @@ class Operator:
                         barred = [s for name in ("teeth", "shell") for s in view.units.get(name, [])] + list(view.unknown)
                         near = cfg["block_near"]
                         on_bar = any(a - near <= click["x"] <= b + near for a, b in barred)   # 落点挨着牙口、贝壳：点在它上面了，出的也是 BLOCK
+                        on_bar = on_bar or doubt is not None and any(a + 4 < doubt[1] < b - 4 for a, b in click["barred"])       # 影子留在贝壳里的也是
                         said, verdict = ("block", None) if on_bar or (click["zone"] == "blue" and "lock" in view.units) else ("miss", "bad")
                         stats[said] += 1
                         if verdict:
@@ -2417,6 +2581,7 @@ class Operator:
                         # 还没见分晓：不出第二击，但这一帧没出字、游标还在走，照常拿来修模型——
                         # 落点时刻要靠离它最近的几帧来定，才不受出手前速度估得准不准的影响
                         if not fed:
+                            by_clock()               # 只拿来修模型，不拿来判「停住了没有」：真打中了游标会露面，算出来的停住也可能是游戏卡了一下
                             rnd.add(view, t)
                         line["wait"] = "text"
                         continue
@@ -2426,6 +2591,7 @@ class Operator:
                 self.carry.reach = self.delay.value() + lead + grab_cost + cfg["commit_slack"] + cfg["act_lead"]
                 if not fed and not click:
                     check_gleam()
+                    by_clock()
                 if not fed and rnd.add(view, t) == "still":
                     line["wait"] = "still"
                     continue
@@ -2492,7 +2658,7 @@ class Operator:
                               "m_blue": _r(pick.margin_blue, 1), "m_yel": _r(pick.margin_yellow, 1),
                               "w_blue": _r(pick.width_blue, 1), "w_yel": _r(pick.width_yellow, 1),
                               "cycle": _r(pick.cycle), "k_cycles": pick.k, "left": _r(pick.left), "cold": pick.cold,
-                              **({"blind": True} if rnd.blind is not None else {}),
+                              **({"blind": True} if rnd.blind is not None else {"clock": True} if "clock" in line else {}),
                               "delay": _r(delay, 4), "spread": _r(spread, 4), "blocked": limits.blocked or None,
                               **({"lead": _r(lead, 4)} if lead else {}),
                               **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
@@ -2521,7 +2687,7 @@ class Operator:
                     self.press_costs = (self.press_costs + [t_held - t_down])[-cfg["delay_keep"]:]
                     pressed = {"down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4), "want": _r(submit - begin, 4)}
                 stats["taps"] += 1
-                stats["blind"] += rnd.blind is not None
+                stats["blind"] += rnd.blind is not None or "clock" in line
                 rnd.tapped = True
                 if pick.zone == "yellow":
                     tiers.add(pick.tier or "backed")
@@ -2534,6 +2700,7 @@ class Operator:
                     for unit in self.units:
                         unit.struck(t_submit, view.cursor, pick.x)
                     click = {"submit": t_submit, "aim": aim, "zone": pick.zone, "x": pick.x, "loose": loose, "shot": shot,
+                             "barred": [span for name in ("shell", "teeth") for span in view.units.get(name, [])],
                              "squeezed": pick.squeezed and pick.zone == "yellow",
                              "until": aim + cfg["text_wait"] * spread + cfg["text_for"] + grab_cost}
                     # 判定字只停留一小会儿：让下一帧正好在它停留的正中间返回，别让两帧一前一后把它夹过去。

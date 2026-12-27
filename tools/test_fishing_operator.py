@@ -1983,6 +1983,44 @@ class KnowTheFish(unittest.TestCase):
         self.assertIn("1740CM", on["told"][0])
         self.assertEqual(on["blind"], 0)                         # 它没有隐形：游标看不见也不盲推
 
+    def test_ice_half_hidden_by_a_shell_is_thawed_too(self):
+        """冰贴着贝壳边、被盖住半截：尖顶、旋臂都不成样子，只露着数字，按数字也找得到（2026-12-26 安卓第五轮两条弗罗斯特这样漏掉，
+        剩着「1」没人点，各白冻四秒多直到鱼跑）。这几局是从四百多局里挑的：不按数字找，那一条就一直冻到它自己解开。"""
+        from fishing.fishing_species import Book
+        art = shell_art()
+
+        def thaw(seed, count, **cfg):
+            """打 count 条鱼，返回最后一条头一次冰冻冻了几秒。"""
+            rng, book = np.random.default_rng(seed), Book(here=3)
+            book.look = lambda hp, now=None, look=book.look: look(hp, self.DAY)                  # 弗罗斯特只在白天
+            op = Operator({"press_hold": 0.05, "margin_yellow": 1.2, "shell_art": art, **cfg}, book=book)
+            for _ in range(count):
+                game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=9, rounds=None, shells=art, freeze=(4.6, 3, 5.0), fish_hp=1740, speed=table_speed(1740))
+                op.play(sim.SimIO(game, rng, **PROFILES["pc_1212"]))
+            since = next(t for t, what in game.log if what == "frozen")
+            return next(t for t, what in game.log if what == "melted" and t > since) - since
+
+        for seed, count in ((402, 1), (710, 1), (905, 2)):
+            self.assertGreater(thaw(seed, count, freeze_figure=0), 4.0, seed)
+            self.assertLess(thaw(seed, count), 1.5, seed)
+
+    def test_it_does_not_let_go_before_enough_taps(self):
+        """停住就接手，点了两下之后冰一直认不出（被贝壳盖着）：没点够三下不放手，不然剩着「1」没人点；点够了还认不出就放。"""
+        io = FakeTaps()
+        units = [u() for u in UNITS]
+        ice = next(u for u in units if u.name == "freeze")
+        ice.expect, ice.born, held = True, -6.0, []
+        for i in range(45):
+            io.t = 1.0 + 0.03 * i
+            seen = dict(cursor=600.0) if i < 4 else dict(cursor=600.0, ghost=True)                # 停住 0.1 秒，之后什么都看不见
+            view = read_frame(scene(blue=(640, 760), yellow=(770, 786), **seen), DEFAULTS, units, at=io.t)
+            if "freeze" in view.units:
+                held.append(io.t)
+                ice.act(view.units["freeze"], io)
+        self.assertEqual(len(io.taps), 3)
+        self.assertGreaterEqual(io.taps[2] - io.taps[1], DEFAULTS["freeze_wait"])
+        self.assertLess(held[-1], io.taps[2] + 0.1)
+
     def test_fish_without_skills_are_played_as_before(self):
         total = self.play(fish_hp=580, seed=3)
         self.assertEqual((total["thaw"], total["blind"], total["results"]), ([], 0, {"ended"}))
@@ -2108,7 +2146,7 @@ class InvisibleCursor(unittest.TestCase):
         on = self.play("adb", rounds=None, yellow=(7.0, 8.5))
         taps = self.blind_taps(on)
         self.assertGreaterEqual(len(taps), 12)
-        self.assertGreater(sum(zone == "blue" for zone, _, _ in taps), 0.6 * len(taps))
+        self.assertGreater(sum(zone == "blue" for zone, _, _ in taps), 0.4 * len(taps))
         lone = [one for one in taps if one[0] == "yellow" and not one[2].get("backed") and one[2].get("tier") != "wide"]
         self.assertFalse(lone)
         self.assertLessEqual(sum(text not in ("hit", "crit") for _, text, _ in taps), 0.1 * len(taps))
@@ -2129,6 +2167,245 @@ class InvisibleCursor(unittest.TestCase):
             total = play_many("pc_aug", 20, seed=20261216, **game)
             blind = [line for line in total["lines"] if line["k"] == "pick" and line.get("blind") and line["then"] == "tap"]
             self.assertLessEqual(len(blind), 0.03 * max(1, total["taps"]), game)
+
+
+class BlueClock(unittest.TestCase):
+    """会隐形的鱼（裸海蝶、格陵兰睡鲨）：看不见游标时拿蓝区当钟，照它还剩多宽算游标在哪（blue_clock）。"""
+
+    SPEED, WIDE, MID = 0.95, 150.0, 650.0                        # 裸海蝶；它的蓝区起始宽、正中
+    SPAN = DEFAULTS["turn"][1] - DEFAULTS["turn"][0]
+    V = SPEED * DEFAULTS["speed_unit"] * SPAN
+
+    def view(self, age, seen=True, clear=(True, True), cut=0.0, **more):
+        """回合开始 age 秒（游戏自己的钟，卡住时不走）的一帧：读数都取整。cut：蓝区右头被遮掉多少像素。"""
+        half = (self.WIDE - DEFAULTS["blue_clock"] * self.SPAN * age) / 2.0
+        return View(ring=True, cursor=float(round(self.where(age))) if seen else None, blue=(round(self.MID - half), round(self.MID + half - cut)), blue_clear=clear, **more)
+
+    def where(self, age):
+        s = self.V * age % (2 * self.SPAN)
+        return DEFAULTS["turn"][0] + (s if s <= self.SPAN else 2 * self.SPAN - s)
+
+    def carry(self, ratio=None):
+        """一条看得见游标打过一个回合的鱼。"""
+        carry = Carry(dict(DEFAULTS, speed_blend=True))
+        carry.ratio = DEFAULTS["blue_clock"] / (DEFAULTS["speed_unit"] * self.SPEED)
+        carry.known, carry.sure = (self.V, 2.0), True
+        rnd = Round(carry.cfg, carry, Delay(carry.cfg))
+        for i in range(30):
+            rnd.add(self.view(0.03 * i), 0.03 * i)
+        return carry
+
+    def unseen(self, carry, origin=(10.0, 0.015)):
+        rnd = Round(carry.cfg, carry, Delay(carry.cfg))
+        rnd.origin = origin
+        return rnd
+
+    def test_the_blue_zone_tells_where_an_unseen_cursor_is(self):
+        """一眼没见过游标的回合：头一帧起就算得出它在哪，折返之后也对；游戏卡住时两样一起停，照样对——按时间盲推会差出几十像素。"""
+        carry = self.carry()
+        self.assertAlmostEqual(carry.brim(), self.WIDE, delta=1.0)
+        rnd = self.unseen(carry)
+        for i in range(55):
+            t, age = 10.0 + 0.03 * i, 0.03 * i - (0.15 if i >= 20 else 0.0)                  # 第 20 帧起，游戏卡了 0.15 秒
+            if 0.45 <= age < 0.6:
+                continue
+            x = rnd.by_blue(self.view(age, seen=False), t)
+            self.assertAlmostEqual(x, self.where(age), delta=4.0, msg=i)
+        self.assertGreater(abs(rnd.expect(t) - self.where(age)), 25.0)
+
+    def test_one_clear_end_is_enough_once_the_middle_is_known(self):
+        """右头钻到贝壳底下：断口就在贝壳边上，读着像蓝区真的边（安卓、PC 都有）。挨着贝壳的边不算看得清，按正中折算；正中没看全过就不算。"""
+        shell = {"shell": [(self.MID + 40, self.MID + 82)]}
+        rnd = self.unseen(self.carry())
+        self.assertIsNone(rnd.by_blue(self.view(0.05, seen=False, cut=33.0, units=shell), 10.05))
+        rnd = self.unseen(self.carry())
+        for i in range(3):
+            rnd.by_blue(self.view(0.03 * i, seen=False), 10.0 + 0.03 * i)
+        for i in range(3, 8):
+            age = 0.03 * i
+            x = rnd.by_blue(self.view(age, seen=False, cut=self.WIDE / 2 - 37.0 - DEFAULTS["blue_clock"] * self.SPAN * age / 2, units=shell), 10.0 + age)
+            self.assertAlmostEqual(x, self.where(age), delta=6.0)
+
+    def test_a_zone_that_shrinks_faster_than_time_is_not_trusted(self):
+        """被刚冒出来的贝壳遮掉一截、还没认出是贝壳：蓝区凭空窄了几十像素。收得比时间还快就是假的，那几帧不用；散开了接着用。"""
+        rnd = self.unseen(self.carry())
+        self.assertIsNotNone(rnd.by_blue(self.view(0.03, seen=False), 10.03))
+        for age in (0.06, 0.09, 0.12):
+            self.assertIsNone(rnd.by_blue(self.view(age, seen=False, cut=30.0), 10.0 + age))
+        self.assertAlmostEqual(rnd.by_blue(self.view(0.15, seen=False), 10.15), self.where(0.15), delta=4.0)
+        self.assertIsNone(rnd.by_blue(self.view(0.0, seen=False), 10.2))                      # 又变宽了：换了回合还没认出来
+
+    def test_without_a_start_it_must_agree_with_a_sighting_first(self):
+        rnd = self.unseen(self.carry(), origin=None)
+        self.assertIsNone(rnd.by_blue(self.view(0.5, seen=False), 10.5))
+        self.assertIsNotNone(rnd.by_blue(self.view(0.53), 10.53))
+        self.assertAlmostEqual(rnd.by_blue(self.view(0.56, seen=False), 10.56), self.where(0.56), delta=4.0)
+        rnd = self.unseen(self.carry(), origin=None)                                          # 蓝区几乎是满的：回合刚开始，不用等
+        self.assertAlmostEqual(rnd.by_blue(self.view(0.04, seen=False), 10.04), self.where(0.04), delta=4.0)
+
+    def test_only_fish_that_hide_and_do_nothing_worse_use_it(self):
+        """冰冻、锁定、变速会让游标和蓝区走岔：会这些的不用。表不对、鱼认错了，各帧对不拢，也不用。"""
+        from fishing.fishing_species import Book
+        op, day, night = Operator({"speed_blend": True}), 3600.0 * 9 + 600, 3600.0 * 9 + 2400
+        for hp, now, use in ((1180, day, True), (1180, night, False), (1180, 3600.0 * 9 + 1790, False), (1980, night, True), (580, day, False), (1740, day, False), (1500, night, False)):
+            op.know(Book(here=3).look(hp, now))
+            self.assertEqual(op.carry.ratio is not None, use, (hp, now))
+        op.know(None)
+        self.assertIsNone(op.carry.ratio)
+        off = Operator({"speed_blend": True, "blue_clock": None})
+        off.know(Book(here=3).look(1180, day))
+        self.assertIsNone(off.carry.ratio)
+        carry = self.carry()
+        carry.pairs = [(wide, path * 1.4) for wide, path in carry.pairs]
+        self.assertIsNone(carry.brim())
+
+    def test_a_reading_at_the_yellow_edge_is_checked_against_it(self):
+        """知道游标该在哪，黄区边上的反光一比就知道；真游标路过那儿照认。"""
+        rnd = self.unseen(self.carry())
+        zones = dict(yellow=(700.0, 708.0), yellow_clear=True)
+        self.assertTrue(rnd.gleam(self.view(0.3, seen=False, **zones).__class__(cursor=708.0, **zones), 10.3, 700.0, clock=612.0))
+        self.assertFalse(rnd.gleam(View(cursor=708.0, **zones), 10.3, None, clock=705.0))
+        self.assertTrue(rnd.gleam(View(cursor=708.0, **zones), 10.3, None, aim=704.0, clock=640.0))      # 刚瞄着黄区出完手：也不会被当成停在那儿
+
+    def play(self, hp=1180, count=14, seed=20261229, **more):
+        from fishing.fishing_species import Book
+        cfg = {"margin_yellow": 1.2, "yellow_squeeze": 0.6, "yellow_min": 2, "yellow_halo": 4.5, "press_hold": 0.05, "frame_at": 0.5, "fit_frames": 24, "speed_blend": True,
+               "squeeze_wait": True, "shell_art": shell_art(), **more.pop("cfg", {})}
+        rng, book = np.random.default_rng(seed), Book(here=3)
+        book.look = lambda hp, now=None, look=book.look: look(hp, 3600.0 * 9 + (2400 if hp == 1980 else 600))
+        op, total = Operator(cfg, book=book), dict(caught=0, fail=0, unseen=[], lines=[], results=set(), hidden=dict(crit=0, hit=0, miss=0))
+        for _ in range(count):
+            game = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=16, rounds=None, yellow=(5.0, 7.0), halo=5.0, ghost=(3.0, 3.0, 6.0), gleam=True, fish_hp=hp,
+                            speed=table_speed(hp), shells=shell_art() if hp == 1980 else None)
+            io = sim.SimIO(game, rng, **PROFILES["pc_1212"], **more)
+            total["results"].add(op.play(io)["result"])
+            total["caught"] += game.result == "caught"
+            total["fail"] += sum(what == "fail" for _, what in game.log)
+            ghosts = [t for t, what in game.log if what == "ghost"]
+            for t, what in game.log:
+                if what in total["hidden"] and any(g <= t <= g + 3.0 for g in ghosts):
+                    total["hidden"][what] += 1
+            pick = None
+            for line in io.lines:
+                if line["k"] == "pick" and line["then"] == "tap":
+                    pick = line
+                elif line["k"] == "res" and pick:
+                    if pick.get("clock") or pick.get("blind"):
+                        total["unseen"].append((pick["zone"], line["text"], bool(pick.get("clock"))))
+                    pick = None
+            total["lines"] += io.lines
+        return total
+
+    def test_hidden_rounds_are_played_as_if_seen(self):
+        """裸海蝶整局：照蓝区算着打，隐形时也多半瞄黄区、一下不点空；关掉它（照旧盲推）黄区打得少。"""
+        on, off = self.play(seed=52), self.play(seed=52, cfg={"blue_clock": None})
+        self.assertEqual(on["results"], {"ended"})
+        self.assertEqual(on["caught"], 14)
+        self.assertEqual(on["fail"], 0)
+        clocked = [one for one in on["unseen"] if one[2]]
+        self.assertGreaterEqual(len(clocked), 20)
+        self.assertFalse([one for one in clocked if one[1] == "miss"])
+        share = [one["hidden"]["crit"] / (one["hidden"]["crit"] + one["hidden"]["hit"]) for one in (on, off)]
+        self.assertGreater(share[0], share[1] + 0.1)                                          # 四十多条鱼合起来是 0.50 对 0.31
+        self.assertLessEqual(on["hidden"]["miss"], off["hidden"]["miss"])
+        self.assertFalse(any("clock" in line for line in off["lines"]))
+        ends = [line for line in on["lines"] if line["k"] == "end"]
+        self.assertEqual(sum(line["blind"] for line in ends), sum(1 for line in on["lines"] if line["k"] == "pick" and line["then"] == "tap" and (line.get("blind") or line.get("clock"))))
+
+    def test_hidden_rounds_with_shells(self):
+        """格陵兰睡鲨：隐形又带贝壳。看得见一头就算得出；打中之后认得出换了回合，不干等。"""
+        on, off = self.play(1980, count=12), self.play(1980, count=12, cfg={"blue_clock": None})
+        self.assertEqual(on["results"], {"ended"})
+        self.assertLessEqual(on["fail"], off["fail"])
+        self.assertLessEqual(sum(text == "miss" for _, text, _ in on["unseen"]), 0.08 * len(on["unseen"]))
+        self.assertLess(max(self.waits(on)), DEFAULTS["pause_max"] + 0.2)
+        self.assertLess(np.percentile(self.waits(on), 90), 0.7)                               # 改之前九成要 1.3 秒、最长 2.9 秒
+
+    def waits(self, total):
+        """每次打中之后，过了多久认出新回合（秒）。"""
+        out, since = [], None
+        for line in total["lines"]:
+            if line["k"] == "res" and line["text"] in ("hit", "crit"):
+                since = line["got"]
+            elif line["k"] in ("f", "end") and since is not None and ("rnd" in line or line["k"] == "end"):
+                if line["k"] == "f":
+                    out.append(line["got"] - since)
+                since = None
+        return out
+
+
+class PauseAfterHit(unittest.TestCase):
+    """打中后的停顿里认新回合：画面是定格的，色区变了样就是换了。数字都是 2026-12-26 安卓五轮实机的。"""
+
+    CFG = dict(DEFAULTS, turn=[482, 856])
+
+    def view(self, blue, clear, yellow=None, shells=(), cursor=None, unknown=()):
+        return View(ring=True, cursor=cursor, blue=blue, blue_clear=clear, yellow=yellow, yellow_clear=yellow is not None, units={"shell": list(shells)} if shells else {}, unknown=list(unknown))
+
+    def round(self, yellow=None):
+        rnd = Round(self.CFG, Carry(self.CFG), Delay(self.CFG))
+        rnd.yellow, rnd.yellow_sure = yellow, yellow is not None
+        return rnd
+
+    def test_a_new_round_is_noticed_without_the_cursor(self):
+        """睡鲨隐形、色区的边又被贝壳盖着：原先这几次都没认出来，白等 0.6–2.6 秒。"""
+        cases = (  # 停住那一帧：蓝、清不清楚、贝壳、游标；这回合的黄区 → 换了回合的头一帧
+            (((743, 777), (False, True), None, [(526, 576), (693, 743)], 758.5), None, ((577, 678), (False, True), (776, 780), [(526, 578), (692, 742)])),
+            (((543, 613), (True, False), (800, 803), [(613, 665), (677, 728)], 566.0), (800, 803), ((577, 676), (True, False), None, [(613, 665), (675, 728)])),
+            (((656, 732), (True, False), None, [(490, 541), (732, 782)], 700.0), None, ((569, 678), (False, True), (744, 747), [(518, 568)])),
+            (((657, 693), (True, False), (761, 764), [(505, 556), (693, 745)], 681.5), (761, 764), ((745, 840), (False, True), None, [(505, 556), (695, 745)])),
+            (((554, 663), (True, True), (806, 809), [], 573.5), (806, 809), ((541, 658), (False, True), None, [(490, 541), (585, 637), (696, 746)])))
+        for before, yellow, after in cases:
+            then, now = self.view(*before), self.view(*after)
+            rnd = self.round(yellow)
+            self.assertFalse(rnd.restarted(now, then.cursor), after)                         # 光看游标与「往外挪」：认不出
+            self.assertTrue(rnd.restarted(now, then.cursor, then), after)
+            still = self.view(*before[:4])                                                   # 画面没动、只是游标看不见了
+            self.assertFalse(rnd.restarted(still, then.cursor, then), before)
+
+    def test_what_is_not_a_new_round(self):
+        then = self.view((601, 667), (True, True), (720, 727), cursor=640.0)
+        rnd = self.round((720, 727))
+        for now in (self.view((601, 667), (True, True), (720, 727), cursor=640.0), self.view((602, 666), (True, True), (720, 727)),
+                    self.view((601, 667), (True, True), None, shells=[(700, 750)]),          # 黄区不见了，是被贝壳盖着
+                    self.view((802, 819), (True, True), (720, 727), cursor=640.0),           # 停顿收尾那块蓝光：游标还停在原处
+                    self.view((802, 819), (False, False), (720, 727))):
+            self.assertFalse(rnd.restarted(now, 640.0, then), now)
+        near = self.view((601, 667), (True, True), (532, 537), cursor=537.0)                 # 黄区挪了窝：换了回合；光看左边那根反光不算
+        self.assertTrue(rnd.restarted(near, 640.0, then))
+        glint = self.round((532, 537))
+        self.assertFalse(glint.restarted(near, 640.0, self.view((601, 667), (True, True), (532, 537), cursor=640.0)))
+
+    def test_only_a_frame_that_shows_the_pause_counts_as_still_paused(self):
+        then = self.view((601, 667), (True, True), (720, 727), cursor=640.0)
+        rnd = self.round((720, 727))
+        self.assertTrue(rnd.resting(self.view((900, 901), (False, False), None, cursor=640.0), 640.0, then))
+        self.assertTrue(rnd.resting(self.view((601, 667), (True, True)), 640.0, then))
+        self.assertTrue(rnd.resting(self.view((640, 667), (False, False), (720, 727)), 640.0, then))
+        self.assertFalse(rnd.resting(self.view((540, 667), (False, True), None, shells=[(490, 540)]), 640.0, then))      # 只有一头在原处：新回合的边收着收着会路过那儿
+        self.assertFalse(rnd.resting(self.view((640, 660), (False, False), None, shells=[(600, 640), (660, 700)]), 640.0, then))
+
+    def test_a_stop_on_a_shell_is_not_a_hit(self):
+        """点在贝壳上：贝壳正中闪一道不动的白线，比真游标还宽。不当成「游标停住了＝打中」，真游标接着走、接着打（安卓五轮误当成打中 3 次）。"""
+        class Missed(sim.Game):
+            def _click(self, t):
+                shells = self.covered(t)
+                if shells and t - self.t_bar > 4.5 and not any(what == "block" for _, what in self.log):     # 贝壳出来 0.4 秒之后的头一下，落在了贝壳上
+                    self.ref = (t, shells[1] + 20.0 - sim.LO)
+                super()._click(t)
+        art, blocks = shell_art(), 0
+        for seed in range(5):
+            rng = np.random.default_rng(seed)
+            game = Missed(rng, t_bar=1.0, hp=10, rounds=None, shells=art, speed=209.0)
+            io = sim.SimIO(game, rng, **PROFILES["pc_1212"])
+            zero = io.t
+            self.assertEqual(Operator({"press_hold": 0.05, "margin_yellow": 1.2, "shell_art": art}).play(io)["result"], "ended")
+            first = next((t - zero for t, what in game.log if what == "block"), None)
+            if first is not None:
+                blocks += 1
+                told = [line["text"] for line in io.lines if line["k"] == "res" and first < line["got"] < first + 0.45]
+                self.assertEqual(told, ["block"], seed)
+        self.assertGreaterEqual(blocks, 3)
 
 
 @NEEDS_ROUNDS
