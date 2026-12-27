@@ -172,6 +172,7 @@ DEFAULTS = {
     # 那是打中后的停顿。205 条不会冰冻的鱼，露着的游标一次都没这样停过（最长 0.064 秒）；停住后 0.01–0.2 秒点下去的 5 击都算数（12-26）
     # 停顿完了、换了回合，游标却还在上一击停的地方（新回合都从左端出发），就是一开始就冻住了，不用等满 freeze_quiet：不会冰冻的鱼换了 3256 次回合，
     # 没有一次是这样。2026-12-27 一条弗罗斯特冻在贝壳边上，转圈被遮了一半没认出来，等满 0.85 秒才动手，最后一击就差这点时间没算数
+    # freeze_quiet 是游戏跑满时的数，跑得慢时停顿跟着变长，照 Carry.pace() 放长（见 Freeze.settling）。别图省事写成 1.2：真冻住的有几次就靠它在出手后 0.9 秒接手
     "freeze_rest": 0.08,
     "freeze_quiet": 0.85,
     "freeze_gone": 0.1,              # 停在贝壳最边上那几列时既不露着、也透不出来：在贝壳边上不见了这么久就当冻住（正常穿过那几列只要两帧）
@@ -590,6 +591,7 @@ class Unit:
     """一种技能。主循环只在这几个挂钩上问它，不认识具体技能。"""
 
     name = ""
+    game_pace = 1.0                      # 这会儿游戏跑得有多快（1 是跑满，见 Carry.pace）：主循环每开一个回合填一次
 
     def sense(self, look):
         """认：这一帧自己在不在场。在就返回状态，不在返回 None。可以往 look.hidden / look.claimed 里登记列。"""
@@ -986,12 +988,18 @@ class Freeze(Unit):
         return (self.cfg["freeze_gap"] <= since <= self.cfg["freeze_struck"] and self.fired - self.deep[1] < 0.3
                 and any(a <= self.deep[0] - look.x0 <= b for a, b in look.covers))
 
+    def settling(self, look):
+        """刚出过手：这会儿停着的多半是打中后的停顿，不是冻住。游戏跑得慢时停顿也长，按它跑多快折算——
+        2026-12-27 PC 一条弗罗斯特，游戏只跑到六成多，停顿拖过了 0.85 秒，被当成冻住点了一下空的。
+        近五轮 2986 次停顿里，已知跑不到八成的 79 次，超过 0.85 秒的有 21 次，折算之后一次都没有。"""
+        return self.fired is not None and look.at - self.fired < self.cfg["freeze_quiet"] / min(1.0, self.game_pace)
+
     def vanished(self, look):
         """在贝壳边上不见了：说明在 freeze_gone 旁。刚出过手的不算。"""
         cfg = self.cfg
         if not self.expect or self.sight is None or look.at is None or self.sight[1] is None:
             return False
-        if self.fired is not None and look.at - self.fired < cfg["freeze_quiet"]:
+        if self.settling(look):
             return False
         at = self.sight[0] - look.x0
         return cfg["freeze_gone"] <= look.at - self.sight[1] <= 0.6 and any(min(abs(at - a), abs(at - b)) <= cfg["freeze_near"] for a, b in look.covers)
@@ -1017,7 +1025,7 @@ class Freeze(Unit):
         if not self.expect or self.rest is None or look.at is None or self.rest[1] is None or look.at - self.rest[1] < cfg["freeze_rest"]:
             return False
         stuck = self.parked is not None and abs(self.rest[0] - self.parked) <= cfg["freeze_still"]
-        if not stuck and self.fired is not None and look.at - self.fired < cfg["freeze_quiet"]:
+        if not stuck and self.settling(look):
             return False
         return cfg["turn"][0] + 10 <= self.rest[0] <= cfg["turn"][1] - 10
 
@@ -2344,6 +2352,8 @@ class Operator:
             rnd = Round(cfg, self.carry, self.delay)
             rnd.origin = origin
             rnd.steady = self.steady(t, bar_from)
+            for unit in self.units:
+                unit.game_pace = self.carry.pace()
             stats["rounds"] += 1
 
         def check_gleam(aim=None):

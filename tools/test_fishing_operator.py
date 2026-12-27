@@ -1929,6 +1929,20 @@ class KnowTheFish(unittest.TestCase):
             ice.struck(0.9, 600.0, 600.0)                        # 刚出过手：是打中后的停顿
             self.assertFalse(any("freeze" in read_frame(scene(cursor=600.0, blue=(640, 760), yellow=(770, 786)), DEFAULTS, units, at=1.0 + 0.03 * i).units for i in range(20)))
 
+    def test_a_long_pause_in_a_slow_game_is_not_a_freeze(self):
+        """游戏跑得慢，打中后的停顿也拖长：照它跑多快放长门槛（2026-12-27 PC 弗罗斯特，出手后 0.93 秒还在停顿里，被当成冻住点了一下空的）。"""
+        def first(pace):
+            units = [u() for u in UNITS]
+            ice = next(u for u in units if u.name == "freeze")
+            ice.expect, ice.born, ice.game_pace = True, -4.0, pace
+            ice.struck(0.9, 592.0, 600.0)
+            for i in range(60):
+                if "freeze" in read_frame(scene(cursor=600.0, blue=(640, 760), yellow=(770, 786)), DEFAULTS, units, at=1.0 + 0.03 * i).units:
+                    return 1.0 + 0.03 * i - 0.9                                              # 出手后多久当成冻住
+        self.assertAlmostEqual(first(1.0), 0.85, delta=0.031)
+        self.assertAlmostEqual(first(1.02), 0.85, delta=0.031)                               # 量出来比跑满还快一点的，照跑满算
+        self.assertAlmostEqual(first(0.63), 0.85 / 0.63, delta=0.031)
+
     def test_a_cursor_left_where_it_was_hit_is_frozen(self):
         """换了回合游标还停在上一击停的地方：一开始就冻住了，不等满 freeze_quiet（2026-12-27 弗罗斯特冻在贝壳边上，晚了 0.6 秒，
         最后一击因此落在倒计时归零的当口，没算数）。"""
@@ -2698,6 +2712,13 @@ class Hitch(unittest.TestCase):
         stuck.leg = [(0.1 * i, 2.0 * i) for i in range(10)]                                        # 20 px/s：被什么东西停住过
         carry.keep(stuck)
         self.assertEqual(carry.paces, paces)
+
+    def test_every_unit_is_told_the_pace_of_the_game(self):
+        op = Operator({**self.NEW, "cursor_noise": 1.0})
+        op.carry.paces = [0.7] * 6
+        op.play(sim.SimIO(sim.Game(np.random.default_rng(1), hp=3), np.random.default_rng(2), **PROFILES["fast"]))
+        self.assertEqual({unit.game_pace for unit in op.units}, {op.carry.pace()})
+        self.assertLess(op.carry.pace(), 1.0)
 
     def test_when_the_cursor_can_change_speed(self):
         from fishing.fishing_species import Book
