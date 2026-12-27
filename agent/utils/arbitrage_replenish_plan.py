@@ -35,8 +35,9 @@ def _market_prices(market):
     prices, conflicts = {}, set()
     observations = {}
     for item in market.get("items", []):
-        # 未确认名称的行可能是读歪的别的商品，不能拿它的价格算补买
-        if item.get("name_confirmed") is False:
+        # 名称没确认的行可能是读歪的别的商品，金额没确认的价格信不过，都不拿来算补买
+        if (item.get("name_confirmed") is False
+                or item.get("price_read_basis") in ("unconfirmed_price", "observation_conflict")):
             continue
         name = _name(item.get("name"))
         price = item.get("peak_price")

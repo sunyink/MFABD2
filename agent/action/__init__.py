@@ -31,6 +31,8 @@ from .clear_node_hit_count import *
 from .arbitrage_flow import *
 from .inventory_archive import *
 from .arbitrage_replenish import *
+# 套利的新代码单独在 agent/arbitrage/ 里（见那里的 __init__.py）；注册的入口照旧列在这里。
+from arbitrage.arbitrage_stage_act import *
 from .loot_feed import *
 from .startup_prepare import *
 from .equip_powder import *

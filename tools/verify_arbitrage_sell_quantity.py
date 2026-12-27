@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 from action import arbitrage_sell_batch as dispatch
 from action import arbitrage_sell_quantity as quantity
 from action import arbitrage_buy_precise as buy
+from arbitrage import arbitrage_catalog as shop_catalog
 from utils.arbitrage_quote import parse_quote
 
 
@@ -87,8 +88,9 @@ class StackQuantityTests(unittest.TestCase):
         if pc_path.exists():
             overlays.append(json.loads(pc_path.read_text(encoding="utf-8")))
         shops = json.loads((ROOT / "agent/data/arbitrage_replenish.json").read_text(encoding="utf-8"))["shops"]
-        catalog = buy.load_purchase_catalog()
+        catalog = shop_catalog.load_purchase_catalog()
         selectors = {key.split(":", 1)[1]: value["selector"] for key, value in catalog.items()}
+        titles = {key.split(":", 1)[1]: shop_catalog.card_title(key) for key in catalog}
         for overlay in overlays:
             for shop in shops:
                 selector = selectors[shop]
@@ -100,13 +102,15 @@ class StackQuantityTests(unittest.TestCase):
                     get_node_object=lambda name: SimpleNamespace(attach=base[name].get("attach", {})))
                 with self.subTest(shop=shop, pc=bool(overlay)):
                     override = buy.buy_overrides(context, {"item_name": "蘑菇", "shop_name": shop})
-                    self.assertEqual(override["Arbitrage_Sell_PackShopSwich"]["expected"], node["expected"])
+                    # 标题在前、卡名在后；卡名原样取自当前资源包的选卡节点
+                    self.assertEqual(override["Arbitrage_Sell_PackShopSwich"]["expected"],
+                                     shop_catalog.cartridge_expected(titles[shop]) + node["expected"])
 
     def test_purchase_shop_patterns_preserve_runtime_regex_and_partial_names(self):
         expected = ["国同盟", "國同盟", "[魯鲁]的迷[宮宫]", "新资源名称"]
         context = SimpleNamespace(get_node_data=lambda name: {
             "recognition": {"type": "OCR", "param": {"expected": expected}}})
-        actual = buy._shop_expected(context, "三国同盟")
+        actual = shop_catalog.card_names(context, "S16:三国同盟")
         for text in ("三国同盟", "三國同盟", "魯的迷宮", "新资源名称"):
             self.assertTrue(any(re.search(pattern, text) for pattern in actual))
         self.assertEqual(actual, expected)
@@ -119,9 +123,9 @@ class StackQuantityTests(unittest.TestCase):
             with self.subTest(node=node):
                 context = SimpleNamespace(get_node_data=lambda name: node)
                 with self.assertRaises(ValueError):
-                    buy._shop_expected(context, "血骑士")
+                    shop_catalog.words_for_shop(context, "血骑士")
         with self.assertRaises(ValueError):
-            buy._shop_expected(context, "未收录柜台")
+            shop_catalog.words_for_shop(context, "未收录柜台")
 
     def test_purchase_recognition_uses_resources_without_overwriting_sale_quote(self):
         pipeline = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))

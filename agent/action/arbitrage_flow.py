@@ -13,6 +13,7 @@ from .bag_scan import run_bag_scan, unknown_text
 from .bag_stock import bag_catalog, bag_summary, forget_bag_run, pending_materials, register_bag_run
 from .cooking_stock import get_cooking_scan_start
 from .cartridge_lib import MarkCompleteAction
+from arbitrage import arbitrage_round
 from utils import arbitrage_store as store, mfaalog
 from utils.account_sync import sync_from_context
 from utils.arbitrage_purchase_lists import node_enabled
@@ -85,6 +86,11 @@ class ArbitrageCookingFinish(CustomAction):
         return MarkCompleteAction().run(context, argv)
 
 
+def forget_cooking_done(task_id):
+    """补买补做没做完时撤回「常规制作走完了」：收尾就不会把本周③记成完成，下次照跑。"""
+    _NORMAL_COMPLETED.pop(task_id, None)
+
+
 def _patch(context, nodes):
     if not context.override_pipeline(nodes):
         raise RuntimeError("阶段路线设置失败")
@@ -117,6 +123,7 @@ def replenish_profit_surrender(context):
 class ArbitrageStagePrepare(CustomAction):
     def run(self, context, argv):
         try:
+            arbitrage_round.begin(argv.task_detail.task_id)
             active = [index for index, name in enumerate(STAGES, 1) if node_enabled(context, name)]
             route = context.get_node_object("Agt_Arbitrage_StageConfig").attach["start_next"]
             _patch(context, {"Arbitrage_StagePrepare": {"next": ["[JumpBack]Arbitrage_Archive_Begin", *route] if active else []}})
@@ -218,6 +225,10 @@ class ArbitrageMarketEnsure(CustomAction):
             if store.get_market_snapshot(day) is not None:
                 mfaalog.info(f"[行情] 复用今日完整行情（价目表日 {day}）")
                 return True
+            # 每个阶段开头都会来问一次行情。失败不再停掉整轮，得有个头，免得四个阶段各白扫一遍。
+            if arbitrage_round.market_exhausted():
+                mfaalog.warning("[行情] 这一轮价目表已经两次没读成，不再重扫")
+                return False
             # Pipeline负责全盘页面准备和计数清理；扫描退出后下一阶段自行恢复商店。
             local = context.clone()
             if not local.set_anchor("Replenish_ShopEntry", "Arbitrage_Merchant_NoDiscount_Entry"):
@@ -239,5 +250,6 @@ class ArbitrageMarketEnsure(CustomAction):
                 raise RuntimeError("今日完整行情未取得")
             return True
         except Exception as exc:
+            arbitrage_round.market_failed()
             mfaalog.error(f"[行情] 准备失败：{exc}")
             return False

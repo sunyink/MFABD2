@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 
 import action.arbitrage_flow as flow
 import action.arbitrage_result as ar
+from arbitrage import arbitrage_round
 from utils import name_i18n
 
 
@@ -188,10 +189,12 @@ class ArbitragePreviewTests(unittest.TestCase):
         completed, execute, _ = self.presell({"complete": True, "items": [item("蜂蜜")]}, {})
         self.assertTrue(completed)
         execute.assert_not_called()
-        # 没有今日完整行情：① 不猜，返回失败交给节点默认退栈（跳过 ①，后续阶段照常）。
+        # 没有今日完整行情：① 不猜、不卖，记进本轮小结；仍返回成功，让节点照常退店，后续阶段照跑。
+        arbitrage_round.begin(object())
         completed, execute, _ = self.presell(None, {})
-        self.assertFalse(completed)
+        self.assertTrue(completed)
         execute.assert_not_called()
+        self.assertEqual(arbitrage_round.notes(), ["①开局变现｜没有今天的行情，没有出售"])
 
     def test_recipe_names_have_one_reader_and_a_failed_read_is_not_remembered(self):
         """料理名录只有 arbitrage_recipe_catalog 一份；读不到时出售拿到空集（①④ 不卖），读不成不记住、下次再读。"""
@@ -373,6 +376,7 @@ class MarketEnsureDayTests(unittest.TestCase):
         self.scan = SimpleNamespace(status=SimpleNamespace(succeeded=True),
                                     nodes=[SimpleNamespace(name="Arbitrage_PriceList_Egress")])
         self.overrides = []
+        arbitrage_round.begin(object())
         param = PIPELINE["Arbitrage_GlobalMarket_Scan"]["custom_action_param"]
         node = SimpleNamespace(action=SimpleNamespace(param=SimpleNamespace(custom_action_param=param)))
         local = SimpleNamespace(set_anchor=lambda *a: True, get_node_object=lambda name: node,
@@ -413,6 +417,16 @@ class MarketEnsureDayTests(unittest.TestCase):
             self.assertFalse(flow.ArbitrageMarketEnsure().run(self.context, None))
         self.assertIn("进店途中", flow.mfaalog.error.call_args.args[0])
         self.assertEqual(self.overrides, [])
+
+    def test_third_attempt_in_one_round_is_refused(self):
+        # 失败不再停掉整轮，每个阶段开头都会来问一次行情：连着两次没读成就不再重扫，免得白扫四遍
+        self.scan.nodes = []
+        with patch.object(flow.store, "market_day", return_value="2026-11-08"), \
+                patch.object(flow.store, "get_market_snapshot", return_value=None), \
+                patch.object(flow.mfaalog, "warning"):
+            for _ in range(4):
+                self.assertFalse(flow.ArbitrageMarketEnsure().run(self.context, None))
+        self.assertEqual(len(self.overrides), arbitrage_round.MARKET_TRIES)
 
 
 if __name__ == "__main__":

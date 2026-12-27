@@ -10,8 +10,10 @@ from maa.custom_action import CustomAction
 from .arbitrage_buy_precise import parse_money
 from .arbitrage_replenish_buy import ensure_shop, execute_replenish_purchases
 from .arbitrage_replenish_cook import execute_replenish_cooking
-from .arbitrage_flow import cooking_stage_active, replenish_budget, replenish_profit_surrender, replenishment_entries
+from .arbitrage_flow import (cooking_stage_active, forget_cooking_done, replenish_budget, replenish_profit_surrender,
+                             replenishment_entries)
 from .bag_stock import get_bag_scan_run
+from arbitrage import arbitrage_round
 from utils import arbitrage_store as store, mfaalog
 from utils.account_sync import sync_from_context
 from utils.arbitrage_replenish_data import discounted_purchase_price, load_replenish_data
@@ -103,7 +105,7 @@ def _gold(context):
 
 
 def run_replenishment(context, task_id, config):
-    """return_ok供外层Custom决定是否进入专用StopTask；内部不调用自身。"""
+    """return_ok 为假表示半路停下：外层据此不记本周③完成，后面的阶段照跑；内部不调用自身。"""
     report = {"status": "skipped", "return_ok": True, "task_id": task_id}
     if not isinstance(config, dict):
         raise ValueError("补充主控参数必须为对象")
@@ -217,4 +219,8 @@ class ArbitrageReplenishController(CustomAction):
             _RESULTS.popitem(last=False)
         text = _summary(report)
         (mfaalog.info if report["return_ok"] else mfaalog.warning)(text)
+        if not report["return_ok"]:
+            forget_cooking_done(task_id)
+            if not context.tasker.stopping:
+                arbitrage_round.note("③料理", f"缺料补买补做没做完：{report.get('reason') or '原因不明'}")
         return report["return_ok"]

@@ -115,12 +115,15 @@ class ArbitrageStoreTests(unittest.TestCase):
             MemorySharedStore.data["arbitrage"]["market"]["days"]["today"]["parser_version"] = version
             self.assertIsNone(store.get_market_snapshot("today"))
 
-    def test_unconfirmed_prices_are_saved_but_not_reused_as_complete_market(self):
+    def test_unconfirmed_prices_keep_the_market_usable_and_stay_listed(self):
+        # 一行金额没读准只跳过那一行，不作废整天的行情（原先整份不能用，5 分钟白扫）
         scan = self.scan()
-        scan["prices_complete"] = False
+        scan["items"].append({"name": "小麦", "peak_price": 18, "price_read_basis": "unconfirmed_price"})
+        scan.update(prices_complete=False, unconfirmed_prices=["小麦"])
         self.assertTrue(store.save_market_snapshot(scan, "today"))
-        self.assertTrue(MemorySharedStore.data["arbitrage"]["market"]["days"]["today"]["complete"])
-        self.assertIsNone(store.get_market_snapshot("today"))
+        snapshot = store.get_market_snapshot("today")
+        self.assertEqual((snapshot["prices_complete"], snapshot["unconfirmed_prices"]), (False, ["小麦"]))
+        self.assertNotIn("小麦", _market_prices(snapshot))
 
     def test_unconfirmed_names_keep_the_market_usable_and_stay_listed(self):
         scan = self.scan()

@@ -149,6 +149,7 @@ class RoutingTests(unittest.TestCase):
             "Arbitrage_Sell_Item_ListReset_Sell_Chg": "sell_label",
             "Arbitrage_Sell_Type_Clr": "sell_ready",
             "Arbitrage_PackList_ResetEnter": "always",
+            "Arbitrage_PackList_ResetLoose": "always",
             "Arbitrage_Sell_PackShopSwich": "always",
             "Arbitrage_Sell_PackShopSwich_Clr": "always",
             "Arbitrage_Sell_Item_ListReset_PostOcr": "top",

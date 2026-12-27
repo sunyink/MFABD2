@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 
 LOCKED_REASON = "目标卡带尚未解锁"
+MISSING_REASON = "卡带列表里没找到目标卡带"
 
 
 def integer(value, label):

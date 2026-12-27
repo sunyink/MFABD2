@@ -10,7 +10,7 @@ from maa.custom_action import CustomAction
 from utils import mfaalog, arbitrage_store as store
 from utils.account_sync import sync_from_context
 from utils.persistent_store import PersistentStore
-from utils.arbitrage_sale_state import SaleBatch, get_batch, put_batch, take_batch
+from utils.arbitrage_sale_state import MISSING_REASON, SaleBatch, get_batch, put_batch, take_batch
 from utils.ocr_item_name import has_unconfirmed_item_name
 from . import gold_verify, arbitrage_sell_quantity as quantity
 
@@ -21,6 +21,7 @@ _EXIT = "Arbitrage_Sell_Item_BatchExit"
 _END = "Arbitrage_Sell_Item_BatchEnd"
 _FAILED = "Arbitrage_Sell_Item_BatchExitFailed"
 _LOCKED = "Arbitrage_Sell_PackShopSwich_Locked"
+_MISSING = "Arbitrage_Sell_Pack_Missing"
 
 
 def check_scope(context, batch):
@@ -151,12 +152,18 @@ def _overrides(base, request):
 
 
 def execute_sale_item(context, item_name, base_override, *, reserve=0, target=None):
-    """执行同一物品的有限计划；每批一次补试由 Pipeline 旁路承担。"""
+    """执行同一物品的有限计划；每批一次补试由 Pipeline 旁路承担。
+
+    返回 status：confirmed 卖完；skipped 没得卖或未解锁；rejected 没卖成但确定没点过出售，可以再试；
+    unknown 点过出售、成交没核上，不能重来。page_ok 说人是不是还在出售页；
+    account_ok 只在存档号认不出或中途变了时为假，调用方必须停止交易。
+    """
     quantity.plan_quantity(0, reserve, target)
     if reserve == -1 or target == 0:
         return {"status": "skipped", "actual_quantity": 0, "batches": [], "page_ok": True}
     if not sync_from_context(context, where="execute_sale_item"):
-        raise RuntimeError("出售账号不可确认")
+        return {"status": "rejected", "actual_quantity": 0, "batches": [], "page_ok": True, "account_ok": False,
+                "reason": "存档号认不出"}
     account_id, day = PersistentStore._current_account_id, store.market_day()
     local = context.clone()
     remaining = target
@@ -179,9 +186,11 @@ def execute_sale_item(context, item_name, base_override, *, reserve=0, target=No
                     raise RuntimeError(f"无法重置出售节点计数：{name}")
             gold_verify.clear_verdict()
             detail = local.run_task(entry, pipeline_override=_overrides(base_override, request))
-            if (batch.status == "new" and detail is not None
-                    and any(node.name == _LOCKED and node.completed for node in detail.nodes)):
+            passed = {node.name for node in detail.nodes if node.completed} if detail is not None else set()
+            if batch.status == "new" and _LOCKED in passed:
                 batch.locked()
+            elif batch.status == "new" and _MISSING in passed:
+                batch.fail(MISSING_REASON)
             if batch.status not in ("confirmed", "skipped", "rejected", "unknown"):
                 batch.fail("出售链未取得本批确认结果")
         except Exception as exc:
@@ -199,7 +208,8 @@ def execute_sale_item(context, item_name, base_override, *, reserve=0, target=No
         total += row["actual_quantity"]
         # 交易记录属于原账号；账号变化时停止，不能把它写进新账号。
         if not sync_from_context(context, where="sale_result") or PersistentStore._current_account_id != account_id:
-            return {"status": "unknown", "actual_quantity": total, "batches": rows, "page_ok": False}
+            return {"status": "unknown", "actual_quantity": total, "batches": rows, "page_ok": page_ok,
+                    "account_ok": False, "reason": "出售途中存档号变了"}
         try:
             if row["uncertain"]:
                 saved = store.invalidate_inventory_quantities([item_name], "sale_unconfirmed", reference=row)
@@ -216,8 +226,9 @@ def execute_sale_item(context, item_name, base_override, *, reserve=0, target=No
                     mfaalog.error(f"[Arbitrage] [{item_name}] 旧库存也未能作废，需重新仓检")
             except Exception as invalidate_exc:
                 mfaalog.error(f"[Arbitrage] [{item_name}] 旧库存作废异常：{invalidate_exc}")
-            mfaalog.error(f"[Arbitrage] [{item_name}] {exc}，停止出售")
-            return {"status": "unknown", "actual_quantity": total, "batches": rows, "page_ok": False}
+            row["reason"] = f"{row['reason']}；{exc}" if row["reason"] else str(exc)
+            mfaalog.error(f"[Arbitrage] [{item_name}] {exc}，这一样不再卖")
+            return {"status": "unknown", "actual_quantity": total, "batches": rows, "page_ok": page_ok}
         if not page_ok or row["status"] != "confirmed":
             return {"status": row["status"], "actual_quantity": total, "batches": rows, "page_ok": page_ok}
         if row["actual_quantity"] <= 0 or row["inventory_after"] is None:

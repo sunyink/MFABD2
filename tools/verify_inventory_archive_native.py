@@ -136,6 +136,8 @@ class NativeTests(ActionFixture):
             "Global_ToSandBox": {"recognition": "DirectHit", "inverse": False, "action": "DoNothing",
                                   "next": [], "max_hit": 1, "pre_delay": 0, "post_delay": 0},
             "Arbitrage_Archive_End": {"timeout": 1, "rate_limit": 0},
+            # 收尾之后会回主页补领红点；空白画面上永远到不了主页，公共复位要转上几十分钟，这里不测它
+            "Global_ToHomePage": {"enabled": False},
         })
         if sandbox:
             overrides["Global_ToSandBox_Enter"] = {"recognition": "DirectHit", "inverse": False}

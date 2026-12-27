@@ -14,7 +14,7 @@
         "action": "Custom",
         "custom_action": "ArbitrageStagePrepare",
         "post_delay": 0,
-        "timeout": 2000,
+        "timeout": 10000,
         "next": [
             "Arbitrage_Merchant_Ico",
             "[JumpBack]Arbitrage_HomePageOldCardMenu_Goin",
@@ -60,10 +60,46 @@
         },
         "post_delay": 0,
         "next": [
+            "[JumpBack]Arbitrage_RunSummary",
             "[JumpBack]Ledger_End_Shop",
             "Arbitrage_ClaimRed_Start",
             "[JumpBack]Global_ToHomePage"
         ]
+    },
+    "Arbitrage_RunSummary": {
+        "desc": "套利收尾时把各阶段没做成的事一起说一遍（哪样没卖、为什么）。只打日志，不动游戏。py 里没做成的事当场就记了账；pipeline 自己走掉的出口在 attach 说明：reached 走到过该节点＝没做成，must_reach 进过入口却没到过收尾＝半路退栈。",
+        "max_hit": 1,
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ArbitrageRunSummary",
+        "post_delay": 0,
+        "attach": {
+            "reached": {
+                "Arbitrage_Buy_FullPrice_Skip": [
+                    "②采购",
+                    "重新砍价后仍不见折扣，没有一键购买"
+                ],
+                "Arbitrage_ShopBuy_Abort": [
+                    "②采购",
+                    "收藏没核实，按设置跳过了一键购买"
+                ],
+                "Arbitrage_Favorit_Buy_Cancel_End": [
+                    "②采购",
+                    "一键购买的金额超过 300 万或读不到，已取消"
+                ],
+                "Arbitrage_Favorit_Buy_WRN": [
+                    "②采购",
+                    "点了一键购买，扣款没核上"
+                ]
+            },
+            "must_reach": {
+                "Arbitrage_BuyItem": [
+                    "Arbitrage_Buy_Cleanup",
+                    "②采购",
+                    "没走到购买收尾，半路退出了"
+                ]
+            }
+        }
     },
     "Arbitrage_ClaimRed_Start": {
         "desc": "卖完东西后在主页补领任务、活动红点，各最多两轮，没有红点就直接结束。领取类任务排在代币商店、套利前面，兑换、买货、料理又把任务推进出新奖励，之后没人再领（12-14 PC 实跑）。 | 确认在主页才开工。next 是两个补领入口加末位收尾：每领完一边回到这里从头再看，领活动奖励又推进出的任务红点也能接住。补领不留记账标记、不盘仓库（用户 12-14 认可的例外，见 Arbitrage_Archive_End）。",
@@ -126,6 +162,13 @@
             "Rec_HomePage_GA_Ocr",
             "Sub_HomePage_GA_Bright_Clr"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Card5#_Goin"
+            ]
+        },
         "anchor": {
             "BackToPack": "Arbitrage_Card5#_Goin"
         },
@@ -137,6 +180,7 @@
     },
     "Arbitrage_Card5#_Goin": {
         "desc": "点击PVE本子5 | 12-05 起传统卡带的剧情行不必在页顶（Tp2 改认剧情行标题），roi 纵向放宽到标题从页顶位置往上约 245 都盖得住；不借 Tp2 的框，因为本节点还在 HomePageOldCardMenu_Goin 里当「菜单已开」的门卫，那时 Tp2 可能没认过。",
+        "max_hit": 10,
         "recognition": "TemplateMatch",
         "roi": [
             1005,
@@ -197,7 +241,11 @@
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
-            "node_name": "Arbitrage_NviGuide_Butt"
+            "node_name": [
+                "Arbitrage_NviGuide_Butt",
+                "Arbitrage_NviGuide_Merchant_Ocr",
+                "Arbitrage_NviGuide_CKMsgBox_Ocr"
+            ]
         },
         "next": [
             "Arbitrage_NviGuide_Butt"
@@ -231,6 +279,7 @@
         "focus": "点击小地图导航按钮"
     },
     "Arbitrage_NviGuide_Merchant_Ocr": {
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             256,
@@ -252,6 +301,7 @@
         "focus": "点击商店"
     },
     "Arbitrage_NviGuide_CKMsgBox_Ocr": {
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             690,
@@ -367,6 +417,7 @@
     },
     "Arbitrage_Merchant_Entry": {
         "desc": "点商人交互图标打开砍价页。正常点后 2.0–2.2 秒必见砍价页；若 5 秒内既无砍价页、图标也不在（角色被带离商人，2026-11-04 PC 实录一次），走寻路列表回到商人，退栈回来由自引用再点。寻路按钮次数用尽则静默退栈。",
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Ico"
@@ -388,6 +439,7 @@
         "focus": "打开折扣商店..."
     },
     "Arbitrage_Merchant_NoDiscount_Entry": {
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Ico"
@@ -422,6 +474,7 @@
         ]
     },
     "Arbitrage_Merchant_NoSkill": {
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Dialog"
@@ -441,6 +494,7 @@
     },
     "Arbitrage_Bargaining_SkillList": {
         "desc": "砍价.商店列表",
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             108,
@@ -462,6 +516,7 @@
         ]
     },
     "Arbitrage_Bargaining_Msgbox_Ck": {
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             648,
@@ -592,6 +647,21 @@
         "desc": "② 购入用的是 09:00 KST 刷新的限购，进购入之前过一次库存记账的换日切点（Ledger_Cutoff_Shop）：上一次记账盘点之后跨过了游戏日才全盘，没跨日什么都不做（U82）。max_hit 限一次，退栈回 Arbitrage_BuyItem 后让位给 Arbitrage_Buy_ListPrepare。盘点从店里出发会经 Arbitrage_ShopOut 退到箱庭、盘完回箱庭，人仍在商人旁边，由 Arbitrage_Buy_Open 重新进店。",
         "max_hit": 1,
         "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Sale_Shop_Navigate",
+                "Arbitrage_PackList_ResetSwip",
+                "Arbitrage_Merchant_Entry",
+                "Arbitrage_Bargaining_SkillList",
+                "Arbitrage_Bargaining_Msgbox_Ck",
+                "Arbitrage_Merchant_BuyMsg",
+                "Arbitrage_Merchant_BuyMsg_Button",
+                "Arbitrage_Merchant_NoDiscount_Entry",
+                "Arbitrage_Merchant_NoSkill"
+            ]
+        },
         "post_delay": 0,
         "next": [
             "Ledger_Cutoff_Shop"
@@ -722,13 +792,41 @@
         "max_hit": 1,
         "recognition": "Custom",
         "custom_recognition": "ArbitrageBuyNeedsScan",
+        "anchor": {
+            "PackSelect_Missing": ""
+        },
         "next": [
             "Arbitrage_PackList_ResetEnter",
-            "[JumpBack]Arbitrage_PackList_ResetSwip"
+            "[JumpBack]Arbitrage_PackList_ResetSwip",
+            "Arbitrage_PackList_ResetLoose"
         ],
         "focus": "② 更新购买收藏"
     },
     "Arbitrage_PackList_ResetEnter": {
+        "desc": "卡带列表真到顶：第一张卡的标题「剧情游戏卡1」「故事遊戲卡带1」连编号都读得出来。识别框上沿与选卡节点 Arbitrage_Sell_PackShopSwich 相同，这里读得到，选卡就读得到。读不出时由 Arbitrage_PackList_ResetLoose 兜底。 | 旧判据只认「血骑士」落在一条横带里，列表差二三十像素没到顶也算：12-24、12-25 两端 13 次回顶有 4 次没到顶，12-25 因此找不到剧情游戏卡1、整轮停止。离线量过的容限：安卓约 20 像素，PC 约 6 像素，再多就会接着滑。",
+        "recognition": "OCR",
+        "roi": [
+            236,
+            90,
+            142,
+            38
+        ],
+        "expected": [
+            "^[剧劇]情[游遊][戏戲]卡[带帶]?1$",
+            "^故事[游遊][戏戲]卡[带帶]?1$"
+        ],
+        "replace": [
+            [
+                " ",
+                ""
+            ]
+        ],
+        "next": [
+            "Arbitrage_Buy_Select_Str"
+        ]
+    },
+    "Arbitrage_PackList_ResetLoose": {
+        "desc": "回顶的宽松判据：第一张卡「血骑士」露在列表上部，不保证它的标题没被切掉。回顶滑动的次数用完、标题仍读不出时才轮到，免得卡在回顶；只要「列表在上部」就够的收尾节点也借它。",
         "recognition": "OCR",
         "roi": [
             236,
@@ -825,7 +923,10 @@
             "[JumpBack]Arbitrage_Buy_FullPrice_Leave",
             "Arbitrage_Buy_FullPrice_Skip",
             "[JumpBack]Arbitrage_Buy_Button_Chg",
-            "[JumpBack]Arbitrage_Merchant_Entry"
+            "[JumpBack]Arbitrage_Merchant_Entry",
+            "[JumpBack]Arbitrage_Sale_Shop_Navigate",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Global_BackPageHub_Once"
         ],
         "on_error": [
             "Arbitrage_Buy_Cleanup"
@@ -2234,7 +2335,7 @@
         "desc": "购买已进行,卡带已复位",
         "recognition": "Or",
         "any_of": [
-            "Arbitrage_PackList_ResetEnter"
+            "Arbitrage_PackList_ResetLoose"
         ],
         "next": [
             "Arbitrage_ShopOut"
@@ -2487,7 +2588,7 @@
         ]
     },
     "Arbitrage_Select_Swip": {
-        "desc": "商店卡带列表滑动.使用特殊的anchor来实现同层级类JumpBack复用,因为smartswip的跳出是节点链级,Jb会+1级导致失效、循环",
+        "desc": "商店卡带列表滑动.使用特殊的anchor来实现同层级类JumpBack复用,因为smartswip的跳出是节点链级,Jb会+1级导致失效、循环 滑到底仍没找到时按锚点 PackSelect_Missing 退出：出售、补买各有出口，② 扫收藏不设锚点，照旧退栈。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Egress"
@@ -2535,9 +2636,14 @@
             "[Anchor]PackSwip_End",
             "[Anchor]PackSwip_Str"
         ],
+        "on_error": [
+            "[Anchor]PackSelect_Missing",
+            "Global_Null"
+        ],
         "focus": "滑动商店卡带表"
     },
     "Arbitrage_Merchant_BuyMsg": {
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             563,
@@ -2576,6 +2682,7 @@
         ]
     },
     "Arbitrage_Merchant_BuyMsg_Button": {
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             884,
@@ -2623,9 +2730,6 @@
             "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_ShopSell_Active"
         ],
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "④ 收尾出售料理"
     },
     "Arbitrage_PreSell_Entry": {
@@ -2644,6 +2748,7 @@
     },
     "Arbitrage_Sell_Type_Ocr": {
         "desc": "类型确认为-出售",
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Sell_Item_ListReset_Sell_Chg"
@@ -2683,6 +2788,7 @@
     },
     "Arbitrage_PriceList_Open_Entry": {
         "desc": "点击价目表按钮",
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             863,
@@ -2786,6 +2892,7 @@
         ]
     },
     "Arbitrage_PriceList_Sort_Select": {
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             693,
@@ -2861,7 +2968,7 @@
         ]
     },
     "Arbitrage_ShopSell_Active": {
-        "desc": "执行④收尾料理出售。由Arbitrage_SellItem调用；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及recipes范围，复用今日行情计算可售料理，并调用出售管路核价及成交，结束后退出商店。",
+        "desc": "执行④收尾料理出售。由Arbitrage_SellItem调用；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及recipes范围，复用今日行情计算可售料理，并调用出售管路核价及成交，结束后退出商店；人不在店里就直接回总调度。",
         "action": "Custom",
         "custom_action": "ArbitrageSellController",
         "custom_action_param": {
@@ -2872,9 +2979,6 @@
         "timeout": 3000,
         "next": [
             "Arbitrage_ShopOut"
-        ],
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
         ],
         "focus": "出售模块启动"
     },
@@ -2887,7 +2991,10 @@
             "node_name": [
                 "Arbitrage_PriceList_Owned_Disable",
                 "Arbitrage_PriceList_Calibrate",
-                "Arbitrage_PriceList_Sort_Entry"
+                "Arbitrage_PriceList_Sort_Entry",
+                "Arbitrage_Sell_Type_Ocr",
+                "Arbitrage_PriceList_Open_Entry",
+                "Arbitrage_PriceList_Sort_Select"
             ]
         },
         "post_delay": 0,
@@ -2919,7 +3026,7 @@
         "focus": "Arb.M.观察今日共享行情"
     },
     "Arbitrage_PreSell_Run": {
-        "desc": "执行①开局料理出售。由Arbitrage_PreSell_GlobalMarket_Reset进入；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及recipes范围，与④同一套逻辑：按今日行情挑峰值料理，本轮库存记录为0的不去柜台，其余到柜台核价成交，结束后退出商店。失败走默认退栈，跳过①继续后续阶段。",
+        "desc": "执行①开局料理出售。由Arbitrage_PreSell_GlobalMarket_Reset进入；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及recipes范围，与④同一套逻辑：按今日行情挑峰值料理，本轮库存记录为0的不去柜台，其余到柜台核价成交，结束后退出商店；人不在店里就直接回总调度。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSellController",
@@ -2929,6 +3036,7 @@
             "stage": "①开局变现"
         },
         "post_delay": 0,
+        "timeout": 3000,
         "next": [
             "Arbitrage_ShopOut"
         ],
@@ -3251,16 +3359,30 @@
     "5#复用出售动作链(必须调用才能正常运行)": {},
     "Arbitrage_Sell_HUB": {
         "desc": "单件出售选卡入口：设置选卡后进入出售列表等待；恢复与失败去向固定在出售侧，不影响补买。",
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Sell_Button_Ocr",
+                "Arbitrage_PackList_ResetSwip",
+                "Arbitrage_Sell_Item_Selling",
+                "Arbitrage_ItemList_Sorting_Type_Not",
+                "Arbitrage_ItemList_Sorting_Type_Not_Change"
+            ]
+        },
         "anchor": {
             "PackSelect_Next": "Arbitrage_Sell_PackShopSwich_Wait",
-            "PackSelect_Locked": "Arbitrage_Sell_Item_BatchExit"
+            "PackSelect_Locked": "Arbitrage_Sell_Item_BatchExit",
+            "PackSelect_Missing": "Arbitrage_Sell_Pack_Missing"
         },
+        "timeout": 5000,
         "next": [
             "Arbitrage_Sell_Button_Ocr"
         ]
     },
     "Arbitrage_Sell_Button_Ocr": {
         "desc": "类型确认为-出售",
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Sell_Type_Ocr"
@@ -3273,20 +3395,36 @@
         ]
     },
     "Arbitrage_Sell_Button_Clr": {
-        "desc": "寻找匹配卡带,如果匹配不到超时跳出。",
+        "desc": "出售页签已选中：先把卡带列表滑回顶部，再找目标卡带；滑够次数仍读不出首卡标题就按宽松判据往下走。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Sell_Type_Clr"
         ],
         "next": [
             "Arbitrage_Sell_ResetPack_Enter",
-            "[JumpBack]Arbitrage_PackList_ResetSwip"
+            "[JumpBack]Arbitrage_PackList_ResetSwip",
+            "Arbitrage_Sell_ResetPack_Loose"
         ]
     },
     "Arbitrage_Sell_ResetPack_Enter": {
+        "desc": "列表已到顶，设好翻页的来回锚点，开始找卡。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_PackList_ResetEnter"
+        ],
+        "anchor": {
+            "PackSwip_Str": "Arbitrage_Sell_PackList",
+            "PackSwip_End": "Arbitrage_Sell_PackShopSwich"
+        },
+        "next": [
+            "Arbitrage_Sell_PackList"
+        ]
+    },
+    "Arbitrage_Sell_ResetPack_Loose": {
+        "desc": "同 Arbitrage_Sell_ResetPack_Enter，用宽松判据；只在回顶滑动次数用完后轮到。",
+        "recognition": "Or",
+        "any_of": [
+            "Arbitrage_PackList_ResetLoose"
         ],
         "anchor": {
             "PackSwip_Str": "Arbitrage_Sell_PackList",
@@ -3317,7 +3455,7 @@
         ]
     },
     "Arbitrage_Sell_PackShopSwich": {
-        "desc": "需要[custom]传入正确的名称.出售卡带选择,空格删去匹配cus源,保留默认。点击后先认选中高亮，再认本行缩略图上的锁或「尚未解锁，无法使用商店功能」提示，交给 _Locked 按入口锚点退出。自循环 max_hit 5，每轮找卡由 Arbitrage_Sell_PackList 清零；用完走默认 on_error（Global_Null）结束本批，不再静默连点（2026-10-20 实测对剧情游戏卡18连点 456 次）：出售侧未到 BatchEnd，主控停止后续派发；补买侧判未正常退出。",
+        "desc": "选目标卡带。expected 由 Python 传入，标题（剧情游戏卡1）和卡名（血骑士）两行都给，读到哪行都行；空格删去。点击后先认选中高亮，再认本行缩略图上的锁或「尚未解锁，无法使用商店功能」提示，交给 _Locked 按入口锚点退出。 | 自循环 max_hit 5，每轮找卡由 Arbitrage_Sell_PackList 清零（2026-10-20 实测对剧情游戏卡18 连点 456 次）；用完仍没选中就按锚点 PackSelect_Missing 退出，当作没找到。",
         "max_hit": 5,
         "recognition": "OCR",
         "roi": [
@@ -3335,12 +3473,18 @@
                 ""
             ]
         ],
+        "order_by": "Vertical",
         "action": "Click",
         "post_delay": 2000,
+        "timeout": 5000,
         "next": [
             "Arbitrage_Sell_PackShopSwich_Clr",
             "Arbitrage_Sell_PackShopSwich_Locked",
             "Arbitrage_Sell_PackShopSwich"
+        ],
+        "on_error": [
+            "[Anchor]PackSelect_Missing",
+            "Global_Null"
         ]
     },
     "Arbitrage_Sell_PackShopSwich_Clr": {
@@ -3412,6 +3556,15 @@
         ],
         "focus": "[WRN]目标卡带尚未解锁，跳过本项"
     },
+    "Arbitrage_Sell_Pack_Missing": {
+        "desc": "出售侧「没找到目标卡带」的出口：列表滑到底没见着，或见着了却点不中。人还在出售页，直接走本批收尾，主控据此跳过这一样、接着卖下一样，最后再回头试一次。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "Arbitrage_Sell_Item_BatchExit"
+        ],
+        "focus": "[WRN]卡带列表里没找到目标卡带，先跳过这一样"
+    },
     "Arbitrage_Sell_PackShopSwich_Wait": {
         "desc": "出售侧等待列表顶部；超时回跳尝试一次柜台复位，再检查PostOcr，恢复耗尽则报告失败。补买不经过此节点。",
         "pre_delay": 0,
@@ -3479,6 +3632,7 @@
     },
     "Arbitrage_ItemList_Sorting_Type_Not": {
         "desc": "商店内,排序类型错误,切换(删除价格排序图像,因为除了价格图标,%图标但升序也是不对的)",
+        "max_hit": 10,
         "action": "Click",
         "target": [
             1152,
@@ -3494,6 +3648,7 @@
     },
     "Arbitrage_ItemList_Sorting_Type_Not_Change": {
         "desc": "识别下拉菜单已打开",
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             901,
@@ -4009,6 +4164,7 @@
     },
     "Arbitrage_Sell_Item_Selling": {
         "desc": "只点击本批出售；窗口状态监测可接在本节点之后，金额确认和一次补试由后继链处理。",
+        "max_hit": 3,
         "recognition": "OCR",
         "roi": [
             810,
@@ -4034,6 +4190,9 @@
         "next": [
             "Arbitrage_Sell_Item_Sold",
             "Arbitrage_Sell_Item_Selling"
+        ],
+        "on_error": [
+            "Arbitrage_Sell_Item_BatchExit"
         ]
     },
     "Arbitrage_Sell_Item_Sold": {
@@ -4114,7 +4273,7 @@
         "desc": "出售循环内已进行,卡带已复位",
         "recognition": "Or",
         "any_of": [
-            "Arbitrage_PackList_ResetEnter"
+            "Arbitrage_PackList_ResetLoose"
         ],
         "pre_delay": 0,
         "action": "Custom",
@@ -4124,13 +4283,15 @@
         },
         "anchor": {
             "PackSelect_Next": "",
-            "PackSelect_Locked": ""
+            "PackSelect_Locked": "",
+            "PackSelect_Missing": ""
         },
         "post_delay": 0,
         "focus": "Arb.B.出售一轮循环结束"
     },
     "Arbitrage_PackList_ResetSwip": {
-        "desc": "商店卡带列表滑动",
+        "desc": "卡带列表往回滑一段。每样东西选卡前、② 更新收藏前清次数，最多滑 8 次。",
+        "max_hit": 8,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Merchant_Egress"
@@ -4342,9 +4503,6 @@
             "[JumpBack]Arbitrage_Cooking_Replenish",
             "Arbitrage_Cooking_Complete"
         ],
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "③ 料理制作"
     },
     "Arbitrage_Cooking_MenuPatch": {
@@ -4368,6 +4526,7 @@
     },
     "Arbitrage_Cooking_SetupToSkill": {
         "desc": "技能菜单出口",
+        "max_hit": 10,
         "recognition": "OCR",
         "roi": [
             110,
@@ -5096,6 +5255,13 @@
             "Rec_SandBox_Pin_Tpl",
             "Rec_SandBox_Run_Tpl"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Cooking_Return"
+            ]
+        },
         "anchor": {
             "SetSkill": "Arbitrage_Cooking_Return",
             "SkillList_ReLift": "",
@@ -5108,6 +5274,7 @@
         ]
     },
     "Arbitrage_Cooking_Return": {
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Cooking_SetupToSkill"
@@ -5825,6 +5992,11 @@
             "立即恢[复復]",
             "[个個]食物"
         ],
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Arbitrage_Cooking_Doing_Starus"
+        },
         "next": [
             "Arbitrage_Cooking_MaterialInsufficient",
             "Arbitrage_Cooking_NubMenu_Max"
@@ -5883,7 +6055,8 @@
         ]
     },
     "Arbitrage_Cooking_Doing_Starus": {
-        "desc": "按钮之前存在,现在不存在,是在动画",
+        "desc": "按钮之前存在,现在不存在,是在动画 | 做菜动画期间点空白处催进度，直到子菜单回来。上限 20 次（一分多钟）：人被踢出料理页时子菜单永远回不来，不封顶就一直点下去。每次制作前由 Arbitrage_Cooking_SubMenu、Arbitrage_Cooking_ExMax 清零。",
+        "max_hit": 20,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_Cooking_SubMenu"
@@ -5958,6 +6131,11 @@
             255
         ],
         "count": 20,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Arbitrage_Cooking_Doing_Starus"
+        },
         "next": [
             "Arbitrage_Cooking_NubMenu_Max"
         ]
@@ -6328,9 +6506,6 @@
             "Cooking_Exit": ""
         },
         "timeout": 2000,
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "③ 常规料理检查结束"
     },
     "Arbitrage_ShopBuy_Data_Csm": {
@@ -6814,9 +6989,6 @@
         "custom_action": "ArbitrageBagScan",
         "post_delay": 0,
         "timeout": 4000,
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "③ 按需补查库存"
     },
     "Agt_Cooking_Commit_Click": {
@@ -6847,11 +7019,22 @@
     "Arbitrage_PreciseBuy_PackEntry": {
         "desc": "补买单批选卡入口：复用选卡动作，选中后直接查找商品；不进入出售顶部检查及柜台恢复。",
         "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Sell_Button_Ocr",
+                "Arbitrage_PackList_ResetSwip",
+                "Arbitrage_Sell_Item_Selling"
+            ]
+        },
         "anchor": {
             "PackSelect_Next": "Arbitrage_PreciseBuy_Search",
-            "PackSelect_Locked": "Arbitrage_PreciseBuy_NotFound"
+            "PackSelect_Locked": "Arbitrage_PreciseBuy_NotFound",
+            "PackSelect_Missing": "Arbitrage_PreciseBuy_NotFound"
         },
         "post_delay": 0,
+        "timeout": 5000,
         "next": [
             "Arbitrage_Sell_Button_Ocr"
         ]
@@ -6967,6 +7150,19 @@
         "desc": "补买及行情准备的商店恢复入口：调用方先设置Replenish_ShopEntry，子流程沿用且不清理该锚点，允许JumpBack或Python再次调用；整轮出售正常结束才清锚。通过JumpBack进店、主页寻路或回主页，以ShopReady确认出口，不经过Arbitrage_Start或总调度。",
         "enabled": true,
         "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Merchant_NoDiscount_Entry",
+                "Arbitrage_Merchant_NoSkill",
+                "Arbitrage_Merchant_Entry",
+                "Arbitrage_Bargaining_SkillList",
+                "Arbitrage_Bargaining_Msgbox_Ck",
+                "Arbitrage_Merchant_BuyMsg",
+                "Arbitrage_Merchant_BuyMsg_Button"
+            ]
+        },
         "anchor": {
             "PractiseBargaining_Per": ""
         },
@@ -7033,9 +7229,6 @@
         },
         "post_delay": 0,
         "timeout": 4000,
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "③ 缺料补买并补做",
         "attach": {
             "limit_budget": false,
@@ -7044,11 +7237,11 @@
         }
     },
     "Arbitrage_Replenish_Stop": {
-        "desc": "交易或页面恢复未确认时停止当前套利任务，避免默认退栈后继续出售；不清空其他待执行任务。",
+        "desc": "阶段开关读不到，不知道该跑什么，停止当前套利任务；不影响队列里的其他任务。别处失败不走这里：一样东西失败跳过它，一个阶段失败接着跑下一阶段。",
         "pre_delay": 0,
         "action": "StopTask",
         "post_delay": 0,
-        "focus": "Arb.补充阶段或出售准备未确认，本次套利停止"
+        "focus": "Arb.阶段设置读不到，本次套利停止"
     },
     "Arbitrage_Sell_Item_AfterClick": {
         "desc": "出售点击后的检测入口；金额命中正常放行，否则进入一次柜台内补试。",
@@ -7149,6 +7342,13 @@
             "Agt_SellList_Ready"
         ],
         "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Sell_Item_Selling"
+            ]
+        },
         "anchor": {
             "SellList_Return": ""
         },
@@ -7314,7 +7514,8 @@
         "anchor": {
             "PackSelect_Next": "",
             "SellList_Return": "",
-            "PackSelect_Locked": ""
+            "PackSelect_Locked": "",
+            "PackSelect_Missing": ""
         },
         "post_delay": 0
     },
@@ -8080,9 +8281,6 @@
         "custom_action": "ArbitrageMarketEnsure",
         "post_delay": 0,
         "timeout": 4000,
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "套利准备：检查今日行情"
     },
     "Arbitrage_GlobalMarket_Entry": {
@@ -8125,13 +8323,10 @@
             "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_ShopSell_Materials"
         ],
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "⑤ 出售多余材料"
     },
     "Arbitrage_ShopSell_Materials": {
-        "desc": "执行⑤多余材料出售。由Arbitrage_SellMaterials调用；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及materials范围，计算料理材料预留后出售可售余量，结束后退出商店。",
+        "desc": "执行⑤多余材料出售。由Arbitrage_SellMaterials调用；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及materials范围，计算料理材料预留后出售可售余量，结束后退出商店；人不在店里就直接回总调度。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSellController",
@@ -8144,9 +8339,6 @@
         "timeout": 3000,
         "next": [
             "Arbitrage_ShopOut"
-        ],
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
         ]
     },
     "Arbitrage_Cooking_Run": {
@@ -8192,19 +8384,24 @@
         },
         "post_delay": 0,
         "timeout": 2000,
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
-        ],
         "focus": "③ 料理阶段结束"
     },
     "Arbitrage_Buy_Open": {
-        "desc": "打开常规采购的购买页，只在砍过价的购买页往下走。由Arbitrage_Buy_ListPrepare进入：砍过价 → Arbitrage_Buy_Discounted；停在没折扣的购买页 → 退店重新砍价一次，还不行就跳过本轮；在出售页先切购买页签；不在店里就找商人砍价进店。",
+        "desc": "打开常规采购的购买页，只在砍过价的购买页往下走。由Arbitrage_Buy_ListPrepare进入：砍过价 → Arbitrage_Buy_Discounted；停在没折扣的购买页 → 退店重新砍价一次，还不行就跳过本轮；在出售页先切购买页签；不在店里就找商人砍价进店；前一阶段把人留在别处时，从主页、箱庭走回商人，认不出的页面先退出去。",
+        "timeout": 8000,
         "next": [
             "Arbitrage_Buy_Discounted",
             "[JumpBack]Arbitrage_Buy_FullPrice_Leave",
             "Arbitrage_Buy_FullPrice_Skip",
             "[JumpBack]Arbitrage_Buy_Button_Chg",
-            "[JumpBack]Arbitrage_Merchant_Entry"
+            "[JumpBack]Arbitrage_Merchant_Entry",
+            "[JumpBack]Arbitrage_Sale_Shop_Navigate",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]Global_BackPageHub_Once"
+        ],
+        "on_error": [
+            "[JumpBack]Global_ToSandBox",
+            "Global_Null"
         ]
     },
     "Arbitrage_Buy_Discounted": {
@@ -8278,7 +8475,7 @@
         }
     },
     "Arbitrage_Sale_EnsureShop": {
-        "desc": "为①④料理出售和⑤材料出售准备出售页及卡带列表顶部。由阶段入口JumpBack调用；仅使用ClearNodeHitCount清本次局部计数，按next顺序修复页面，成功出口退栈后继续各自出售；恢复失败停止当前套利任务。max_hit:1由总调度及④⑤入口清理，内部回跳不重做本入口动作。",
+        "desc": "①④⑤ 出售前打开出售页；卖到一半页面乱了，出售主控也调它恢复。在哪都行：出售页直接确认，购买页切页签，子窗口关掉，箱庭、主页走去商人，都认不出就先回箱庭再来。只管进到出售页，卡带列表回顶由每样东西选卡前自己做。实在打不开就退栈，由主控记下、跳过本阶段。 max_hit:1 由总调度、④⑤ 入口与主控清理。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
@@ -8286,9 +8483,15 @@
         "custom_action_param": {
             "node_name": [
                 "Arbitrage_Sale_Shop_Switch",
-                "Arbitrage_Sale_Shop_Reset",
                 "Arbitrage_Sale_Shop_Navigate",
-                "Arbitrage_Sale_SubMenu_Close"
+                "Arbitrage_Sale_SubMenu_Close",
+                "Arbitrage_Merchant_NoDiscount_Entry",
+                "Arbitrage_Merchant_NoSkill",
+                "Arbitrage_Merchant_Entry",
+                "Arbitrage_Bargaining_SkillList",
+                "Arbitrage_Bargaining_Msgbox_Ck",
+                "Arbitrage_Merchant_BuyMsg",
+                "Arbitrage_Merchant_BuyMsg_Button"
             ]
         },
         "anchor": {
@@ -8299,7 +8502,6 @@
         "next": [
             "Arbitrage_Sale_Shop_Egress",
             "[JumpBack]Arbitrage_Sale_Shop_Switch",
-            "[JumpBack]Arbitrage_Sale_Shop_Reset",
             "[JumpBack]Arbitrage_Merchant_NoDiscount_Entry",
             "[JumpBack]Arbitrage_Sale_Shop_Navigate",
             "[JumpBack]Global_WaitingForLoading",
@@ -8307,15 +8509,15 @@
             "[JumpBack]Global_BackPageHub_Once"
         ],
         "on_error": [
-            "Arbitrage_Replenish_Stop"
+            "[JumpBack]Global_ToSandBox",
+            "Global_Null"
         ]
     },
     "Arbitrage_Sale_Shop_Egress": {
-        "desc": "①④⑤出售准备确认：出售页签亮色且卡带列表顶部出现血骑士。仅确认卡带列表回顶，不代表选中卡带1；继续等待商品列表加载后退回阶段入口。",
-        "recognition": "And",
-        "all_of": [
-            "Arbitrage_Sell_Type_Clr",
-            "Arbitrage_PackList_ResetEnter"
+        "desc": "①④⑤ 出售准备确认：商店开着且出售页签已选中，继续等商品列表加载。",
+        "recognition": "Or",
+        "any_of": [
+            "Agt_SellList_Ready"
         ],
         "pre_delay": 0,
         "post_delay": 0,
@@ -8354,38 +8556,9 @@
         "action": "Click",
         "post_delay": 2000
     },
-    "Arbitrage_Sale_Shop_Reset": {
-        "desc": "①④⑤出售准备按需回顶：确认出售页签亮色后滑动卡带列表；成功出口优先确认血骑士已在顶部。每次准备最多8次，入口清计数，空next返回。",
-        "max_hit": 8,
-        "recognition": "And",
-        "all_of": [
-            "Arbitrage_Sell_Type_Clr",
-            "Arbitrage_Merchant_Egress"
-        ],
-        "action": "Swipe",
-        "begin": [
-            285,
-            135
-        ],
-        "end": [
-            285,
-            660
-        ],
-        "end_hold": 500,
-        "duration": 300,
-        "post_wait_freezes": {
-            "time": 500,
-            "target": [
-                195,
-                107,
-                128,
-                41
-            ]
-        }
-    },
     "Arbitrage_Sale_Shop_Navigate": {
-        "desc": "①④⑤出售准备的寻路入口：主页或箱庭可识别时借用对应导航链，到Arbitrage_Merchant_Locate_Egress退回准备入口。每次准备最多进入1次，入口清计数；不调用Arbitrage_Start及总调度。",
-        "max_hit": 1,
+        "desc": "①②④⑤ 开店时的寻路：在主页或箱庭就借对应导航链走到商人身边，到 Arbitrage_Merchant_Locate_Egress 退回调用方。每次开店最多进两次（第二次留给回箱庭重来），由各开店入口清次数。",
+        "max_hit": 2,
         "recognition": "Or",
         "any_of": [
             "Arbitrage_HomePageOldCardMenu_Goin",
@@ -8397,9 +8570,6 @@
         "next": [
             "Arbitrage_HomePageOldCardMenu_Goin",
             "Arbitrage_OperationsMain_Sandplay"
-        ],
-        "on_error": [
-            "Arbitrage_Replenish_Stop"
         ]
     },
     "Arbitrage_Sale_SubMenu_Close": {
