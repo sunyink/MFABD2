@@ -8,7 +8,6 @@ import copy
 import threading
 from datetime import datetime, timezone
 
-from . import mfaalog
 from .inventory_archive import commit_inventory, inventory_facts
 from .name_i18n import canon
 from .persistent_store import PersistentStore
@@ -294,58 +293,6 @@ def invalidate_inventory_quantities(names: list[str], reason: str,
             event["reference"] = copy.deepcopy(reference)
         inventory["events"].append(event)
         return _save_inventory(data, normalized)
-
-
-def apply_inventory_delta(changes: dict[str, int], reason: str, reference: dict | None = None) -> dict:
-    """为购买、制作、出售预留的统一库存更新入口；未知基数只记事件，不猜当前量。"""
-    observed_at = utc_now()
-    result = {"applied": {}, "unknown": [], "conflicts": []}
-    normalized_changes = {}
-    for raw_name, delta in changes.items():
-        name = canon(str(raw_name).strip())
-        if not name or not isinstance(delta, int) or isinstance(delta, bool) or delta == 0:
-            continue
-        normalized_changes[name] = normalized_changes.get(name, 0) + delta
-
-    with _LOCK:
-        data = PersistentStore.load()
-        inventory = _inventory(data)
-        current = inventory["items"]
-        for name, delta in normalized_changes.items():
-            fact = dict_child(current, name)
-            quantity = fact.get("quantity")
-            if (not isinstance(quantity, int) or isinstance(quantity, bool)
-                    or fact.get("quantity_status") != "known"):
-                fact["quantity_status"] = "unknown"
-                result["unknown"].append(name)
-                continue
-            new_quantity = quantity + delta
-            if new_quantity < 0:
-                fact.pop("quantity", None)
-                fact["quantity_status"] = "unknown"
-                result["conflicts"].append(name)
-                continue
-            fact.update({
-                "quantity": new_quantity,
-                "quantity_status": "known",
-                "quantity_observed_at": observed_at,
-                "quantity_source": f"delta:{reason}",
-                "present": new_quantity > 0,
-            })
-            result["applied"][name] = new_quantity
-        event = {
-            "kind": "inventory_delta",
-            "observed_at": observed_at,
-            "reason": reason,
-            "changes": normalized_changes,
-            "result": copy.deepcopy(result),
-        }
-        if reference:
-            event["reference"] = copy.deepcopy(reference)
-        inventory["events"].append(event)
-        if not _save_inventory(data, normalized_changes):
-            mfaalog.error("[ArbitrageStore] 库存变化写入失败")
-    return result
 
 
 _RECORD_FIELDS = (

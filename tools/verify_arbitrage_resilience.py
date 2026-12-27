@@ -42,7 +42,7 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"):
     from action.clear_node_hit_count import ClearNodeHitCountAction
     from action.smart_action import SmartAction
-    from arbitrage import arbitrage_catalog as catalog, arbitrage_round, arbitrage_sale_act as controller, arbitrage_stage_act
+    from arbitrage import arbitrage_catalog as catalog, arbitrage_common as common, arbitrage_round, arbitrage_sale_act as controller, arbitrage_stage_act
 
 sale = controller
 
@@ -311,8 +311,7 @@ class ResilienceTests(unittest.TestCase):
         swipe["settle_delay"] = 0
         swipe["proxy_override"].update(duration=1, end_hold=0, post_wait_freezes=0, pre_delay=0, post_delay=0)
         nodes["Arbitrage_Select_Swip"]["custom_action_param"] = swipe
-        for name in ("Arbitrage_PackList_ResetSwip", "Arbitrage_Sell_Item_Exit_ResetSwip"):
-            nodes[name].update(duration=1, end_hold=0)
+        nodes["Arbitrage_PackList_ResetSwip"].update(duration=1, end_hold=0)
         nodes["Arbitrage_Sell_Gold_Snapshot"]["action"] = "DoNothing"
         nodes["Arbitrage_Sell_Item_Quantity"].update(custom_action="test_quantity")
         nodes["Arbitrage_Sell_Item_AmountConfirmed"].update(custom_recognition="test_see")
@@ -651,6 +650,43 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual((arbitrage_round.notes(), arbitrage_round.market_exhausted()), ([], False))
 
 
+class CommonTests(unittest.TestCase):
+    def test_recent_keeps_the_last_sixteen_tasks(self):
+        kept = common.Recent()
+        for task in range(20):
+            kept[task] = str(task)
+        self.assertEqual(list(kept), list(range(4, 20)))
+        kept[4] = "又来"                                   # 重新写入的算最新，不会先被挤掉
+        kept[20] = "20"
+        self.assertEqual((4 in kept, 5 in kept, kept[4]), (True, False, "又来"))
+
+    def test_whole_refuses_anything_but_real_integers(self):
+        self.assertEqual(common.whole(3, "数量"), 3)
+        for value in (True, "3", 3.0, None, -1):
+            with self.assertRaisesRegex(ValueError, "数量必须是不小于0的整数"):
+                common.whole(value, "数量")
+
+    def test_settled_needs_two_equal_looks_in_a_row(self):
+        def looks(*values):
+            seen = iter(values)
+
+            def look():
+                value = next(seen)
+                if isinstance(value, Exception):
+                    raise value
+                return value
+            return look
+
+        self.assertEqual(common.settled(looks(1, 2, 2), 3, 0, "还在变"), 2)
+        self.assertEqual(common.settled(looks(1, ValueError("没读清"), 1, 1), 4, 0, "还在变"), 1)
+        with self.assertRaisesRegex(RuntimeError, "还在变"):
+            common.settled(looks(1, 2, 3), 3, 0, "还在变")
+        with self.assertRaisesRegex(RuntimeError, "没读清"):
+            common.settled(looks(1, 2, ValueError("没读清")), 3, 0, "还在变")
+        with self.assertRaisesRegex(RuntimeError, "截图失败"):
+            common.settled(looks(RuntimeError("截图失败")), 3, 0, "还在变")
+
+
 class CatalogTests(unittest.TestCase):
     """选卡认两行字：标题和卡名。"""
 
@@ -718,8 +754,7 @@ class PipelineShapeTests(unittest.TestCase):
         loops = {name for name, node in PIPE.items()
                  if node.get("action") == "Click" and name in (node.get("next") or [])}
         unbounded = {name for name in loops if "max_hit" not in PIPE[name]}
-        # SellB 是没人调用的旧节点
-        self.assertEqual({name for name in unbounded if not name.startswith("Arbitrage_SellB_")}, set())
+        self.assertEqual(unbounded, set())
         cleared = set()
         for path in (ROOT / "assets/resource/base/pipeline").glob("*.json"):
             for node in json.loads(path.read_text(encoding="utf-8")).values():

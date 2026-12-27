@@ -1,12 +1,12 @@
 """② 的采购名单：默认表与每卡带自选表的合成、本轮核实到哪、账号存档里已成功应用的收藏名单。"""
 
-from collections import OrderedDict
 import copy
 import re
 
 from utils.inventory_store import _LOCK, arbitrage_root, dict_child
 from utils.name_i18n import canon
 from utils.persistent_store import PersistentStore
+from .arbitrage_common import Recent
 
 
 DATA_NODE = "Arbitrage_ShopBuy_Data_Csm"
@@ -15,7 +15,7 @@ PREPARE_NODE = "Arbitrage_Buy_ListPrepare"
 FORCED_UNFAVORITES = frozenset({"天赋神药"})
 # Earlier records could certify favorites without correcting OCR item names.
 PURCHASE_NAME_VERSION = 1
-_RUNS = OrderedDict()
+_RUNS = Recent()
 
 
 def parse_items(raw):
@@ -73,9 +73,6 @@ def put_purchase_run(task_id, table, pending, failed_cards=None):
     _RUNS[task_id] = {"account_id": PersistentStore._current_account_id,
                       "table": table, "pending": set(pending), "failed_cards": dict(failed_cards or {}),
                       "scan_error": ""}
-    _RUNS.move_to_end(task_id)
-    while len(_RUNS) > 16:
-        _RUNS.popitem(last=False)
     return _RUNS[task_id]
 
 

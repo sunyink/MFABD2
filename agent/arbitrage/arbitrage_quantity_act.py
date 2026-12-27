@@ -13,6 +13,7 @@ from utils.name_i18n import canon
 from utils.ocr_item_name import resolve_item_ocr
 from utils.ocr_read import GROUPED, clean as _clean, grouped_int
 from . import arbitrage_round
+from .arbitrage_common import settled, whole
 from .arbitrage_sale_state import get_batch
 
 
@@ -48,18 +49,12 @@ _RESULTS: dict[str, dict] = {}
 _RATE = re.compile(r"(120|1[01]\d|[89]\d)%")
 
 
-def _integer(value, label, minimum=0):
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{label} 必须是大于等于 {minimum} 的整数")
-    return value
-
-
 def plan_quantity(inventory, reserve, target=None):
     """计算计划上限；实际单批还须受当前打开堆叠的MAX读数限制。"""
-    _integer(inventory, "库存")
-    _integer(reserve, "保留量", -1)
+    whole(inventory, "库存")
+    whole(reserve, "保留量", -1)
     if target is not None:
-        _integer(target, "剩余待售量")
+        whole(target, "剩余待售量")
     if reserve == -1:
         return 0
     available = max(inventory - reserve, 0)
@@ -104,11 +99,11 @@ class QuantityAdjuster:
         if "reserve" not in request:
             raise ValueError("未指定保留量")
         plan_quantity(0, request["reserve"], request.get("target"))
-        self.timeout = _integer(config["timeout_seconds"], "调数时限", 1)
+        self.timeout = whole(config["timeout_seconds"], "调数时限", 1)
         self.deadline = time.monotonic() + self.timeout
-        self.max_adjustments = _integer(config["max_adjustments"], "调数次数上限", 1)
-        self.read_attempts = _integer(config["read_attempts"], "读数次数", 2)
-        self.read_interval = _integer(config.get("read_interval_ms", 150), "复读间隔") / 1000
+        self.max_adjustments = whole(config["max_adjustments"], "调数次数上限", 1)
+        self.read_attempts = whole(config["read_attempts"], "读数次数", 2)
+        self.read_interval = whole(config.get("read_interval_ms", 150), "复读间隔") / 1000
         self.adjustments = 0
         self.rate_ok = False        # 倍率和行情对上过
         self.shown_rate = None      # 对不上时柜台上读到的倍率
@@ -177,24 +172,13 @@ class QuantityAdjuster:
 
     def read(self, full=False):
         """两次连续截图读数一致才接受，短暂空读/跳数不能成为最后的出售依据。"""
-        previous = None
-        reason = "出售数量未稳定"
-        for attempt in range(self.read_attempts):
-            if attempt:
-                time.sleep(self.read_interval)
+        def look():
             image = self.capture()
-            try:
-                if full:
-                    value = (self.state(image), parse_quantity(self.texts("selected_node", image)))
-                else:
-                    value = self.read_selected(image)
-                if value == previous:
-                    return value
-                previous = value
-            except ValueError as exc:
-                reason = str(exc)
-                previous = None
-        raise RuntimeError(reason)
+            if full:
+                return self.state(image), parse_quantity(self.texts("selected_node", image))
+            return self.read_selected(image)
+
+        return settled(look, self.read_attempts, self.read_interval, "出售数量未稳定")
 
     def action(self, key, x=None):
         self.check_running()
@@ -330,9 +314,9 @@ class SaleQuantityAdjuster(QuantityAdjuster):
     """出售专用的最终整行报价及回读；购买继续使用基础数量控件。"""
 
     def _adjust_step(self, key, before):
-        attempts = _integer(self.config.get("unchanged_attempts", 3), "无变化点击次数", 1)
-        wait = _integer(self.config.get("unchanged_wait_ms", 2000), "无变化观察时长", 1) / 1000
-        interval = _integer(self.config.get("unchanged_interval_ms", 400), "无变化复读间隔", 1) / 1000
+        attempts = whole(self.config.get("unchanged_attempts", 3), "无变化点击次数", 1)
+        wait = whole(self.config.get("unchanged_wait_ms", 2000), "无变化观察时长", 1) / 1000
+        interval = whole(self.config.get("unchanged_interval_ms", 400), "无变化复读间隔", 1) / 1000
         for attempt in range(attempts):
             self.action(key)
             until = min(time.monotonic() + wait, self.deadline)
@@ -355,21 +339,12 @@ class SaleQuantityAdjuster(QuantityAdjuster):
         raise RuntimeError(f"数量按钮连续{attempts}次未生效，待售数量仍为{before}")
 
     def observe_sale(self, inventory_only=False):
-        previous = None
-        reason = "出售库存或整行报价不稳定"
-        for attempt in range(self.read_attempts):
-            if attempt:
-                time.sleep(self.read_interval)
+        def look():
             image = self.capture()
-            try:
-                value = self.inventory_state(image) if inventory_only else (
-                    self.state(image), *parse_quote(self.texts("quote_node", image)))
-                if value == previous:
-                    return value
-                previous = value
-            except ValueError as exc:
-                reason, previous = str(exc), None
-        raise RuntimeError(reason)
+            return self.inventory_state(image) if inventory_only else (
+                self.state(image), *parse_quote(self.texts("quote_node", image)))
+
+        return settled(look, self.read_attempts, self.read_interval, "出售库存或整行报价不稳定")
 
     def prepare(self):
         batch = get_batch(self.request.get("request_id")) if self.request.get("managed_sale") else None
@@ -427,8 +402,8 @@ class ArbitrageSellQuantity(CustomAction):
             result = adjuster.prepare()
             if result["status"] == "ready":
                 if batch is not None:
-                    from . import arbitrage_gold_act as gold_verify
-                    if gold_verify.get_baseline() is None:
+                    from . import arbitrage_gold_act as gold
+                    if gold.get_baseline() is None:
                         raise RuntimeError("本批售前金币不可读，不放行出售")
                     if not context.override_pipeline({"Arbitrage_Sell_Item_AmountConfirmed": {
                         "custom_recognition_param": {"direction": "increase",

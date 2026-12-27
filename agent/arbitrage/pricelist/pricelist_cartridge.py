@@ -8,7 +8,8 @@ import math
 import re
 
 from utils import mfaalog
-from ..arbitrage_catalog import CARD_RULES, _clean, valid_number
+from ..arbitrage_catalog import CARD_RULES, valid_number
+from ..arbitrage_common import bare
 from .pricelist_geometry import analyze_number_region, build_number_crops
 
 
@@ -93,7 +94,7 @@ def load_config(context):
 
 def classify_type(text):
     """Return a family and whether its distinctive prefix is complete."""
-    text = _clean(text)
+    text = bare(text)
     matches = {kind for kind, aliases in _TYPE_ALIASES.items() if any(text.startswith(a) for a in aliases)}
     if len(matches) == 1:
         kind = next(iter(matches))
@@ -157,7 +158,7 @@ class _Reader:
             x, y, w, h = box
             score = float(getattr(result, "score", 0))
             score = score if math.isfinite(score) and 0 <= score <= 1 else 0.0
-            out.append({"text": _clean(getattr(result, "text", "")), "score": score,
+            out.append({"text": bare(getattr(result, "text", "")), "score": score,
                         "x": x, "y": y, "w": w, "h": h, "cx": x + w / 2, "cy": y + h / 2})
         self.cache[key] = out
         self.attempts.append({"roi": clipped, "only_rec": only_rec,
@@ -244,7 +245,7 @@ def read_current(dets, context, screenshot, cfg, bounds, label):
     if getattr(getattr(context, "tasker", None), "stopping", False):
         meta["decision_reason"] = "stopped"
         return "", 0.0, "unconfirmed_current_number", meta
-    numbers = [d for d in dets if re.fullmatch(r"[0-9]+", _clean(d["text"]))]
+    numbers = [d for d in dets if re.fullmatch(r"[0-9]+", bare(d["text"]))]
     known = [(d, *classify_type(d["text"])) for d in typed]
     families = {kind for _, kind, _ in known if kind}
     kind = next(iter(families)) if len(families) == 1 else ""
@@ -299,7 +300,7 @@ def read_current(dets, context, screenshot, cfg, bounds, label):
         meta["decision_reason"] = reader.error
         return body, type_score, "unconfirmed_current_number", meta
     # Inline numbers may belong to an otherwise correctly detected type line.
-    inline = [re.search(r"([0-9]+)$", _clean(d["text"])) for d in typed]
+    inline = [re.search(r"([0-9]+)$", bare(d["text"])) for d in typed]
     originals = [m.group(1) for m in inline if m] + [d["text"] for d in numbers]
     originals = list(dict.fromkeys(originals))
     original = originals[0] if len(originals) == 1 else ""

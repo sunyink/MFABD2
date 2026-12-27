@@ -1,6 +1,5 @@
 """五阶段的显式入口：开关与路线、③ 的准备与收尾、按需仓检、本轮小结。"""
 
-from collections import OrderedDict
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +16,7 @@ from utils.inventory_store import moment_of
 from utils.persistent_store import PersistentStore
 from . import arbitrage_round
 from .arbitrage_catalog import discover_recipe_entries
-from .arbitrage_common import node_enabled
+from .arbitrage_common import Recent, node_enabled
 from .arbitrage_cooking_act import get_cooking_scan_start
 from .arbitrage_replenish_plan import DEFAULT_PROFIT_SURRENDER_PERCENT, load_replenish_data, validate_profit_surrender_percent
 from .arbitrage_sale_plan import trust_since
@@ -31,7 +30,7 @@ STAGES = ("Arbitrage_PreSell_Entry", "Arbitrage_BuyItem", "Arbitrage_Cooking",
 # —— ③ 的仓检适配：缺读数的食材交给通用背包仓检，再按旧形状写本轮汇总 latest.bag ——
 
 
-_BAG_RUNS = OrderedDict()
+_BAG_RUNS = Recent()
 
 
 def get_bag_scan_run(task_id):
@@ -45,9 +44,6 @@ def forget_bag_run(task_id):
 
 def register_bag_run(task_id, run_id):
     _BAG_RUNS[task_id] = run_id
-    _BAG_RUNS.move_to_end(task_id)
-    while len(_BAG_RUNS) > 16:
-        _BAG_RUNS.popitem(last=False)
 
 
 def bag_catalog(context) -> dict[str, str]:
@@ -94,8 +90,8 @@ def bag_summary(task_id, run_id, observed_at, required, pending, catalog, scan):
     }
 
 
-_COOKING_RUNS = OrderedDict()
-_NORMAL_COMPLETED = OrderedDict()
+_COOKING_RUNS = Recent()
+_NORMAL_COMPLETED = Recent()
 
 
 def cooking_stage_active(task_id):
@@ -143,8 +139,6 @@ class ArbitrageCookingFinish(CustomAction):
                        if node.name.startswith("Arbitrage_Cooking_") and node.name.endswith("_Entry")}
             _NORMAL_COMPLETED[task_id] = {"account_id": PersistentStore._current_account_id,
                                         "visited_entries": visited}
-            while len(_NORMAL_COMPLETED) > 16:
-                _NORMAL_COMPLETED.popitem(last=False)
             return True
         if (_NORMAL_COMPLETED.get(task_id, {}).get("account_id") != PersistentStore._current_account_id
                 or task_id not in _NORMAL_COMPLETED):
@@ -238,9 +232,6 @@ class ArbitrageCookingPrepare(CustomAction):
                 mfaalog.info("[③料理] 制作名单为空，跳过制作、仓检和补买补做")
                 return True
             _COOKING_RUNS[argv.task_detail.task_id] = PersistentStore._current_account_id
-            _COOKING_RUNS.move_to_end(argv.task_detail.task_id)
-            while len(_COOKING_RUNS) > 16:
-                _COOKING_RUNS.popitem(last=False)
             replenish = node_enabled(context, "Arbitrage_Cooking_Replenish")
             need_inventory = replenish and replenish_budget(context) != 0
             _patch(context, {"Arbitrage_BagStockScan": {"enabled": need_inventory}})

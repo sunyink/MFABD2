@@ -219,20 +219,6 @@ class ArbitrageStoreTests(unittest.TestCase):
         self.assertEqual(latest["last_complete_at"], first_at)
         self.assertFalse(latest["complete"])
 
-    def test_delta_updates_known_quantity_and_leaves_unknown_unknown(self):
-        MemoryAccountStore.data = {"arbitrage": {"inventory": {"items": {
-            "盐": {"quantity": 5, "quantity_status": "known"},
-        }}}}
-        result = store.apply_inventory_delta({"盐": 2, "胡椒": 3}, "purchase")
-        self.assertEqual(result["applied"], {"盐": 7})
-        self.assertEqual(result["unknown"], ["胡椒"])
-        items = MemoryAccountStore.data["arbitrage"]["inventory"]["items"]
-        self.assertEqual(items["盐"]["quantity"], 7)
-        self.assertNotIn("quantity", items["胡椒"])
-        conflict = store.apply_inventory_delta({"盐": -9}, "craft")
-        self.assertEqual(conflict["conflicts"], ["盐"])
-        self.assertNotIn("quantity", MemoryAccountStore.data["arbitrage"]["inventory"]["items"]["盐"])
-
     def test_confirmed_absolute_quantity_replaces_unknown(self):
         MemoryAccountStore.data = {"arbitrage": {"inventory": {"items": {
             "烤蜂蜜苹果": {"present": True, "quantity_status": "unknown"},

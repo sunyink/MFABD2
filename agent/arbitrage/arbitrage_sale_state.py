@@ -2,16 +2,12 @@
 
 from dataclasses import dataclass, field
 
+from .arbitrage_common import whole
+
 
 LOCKED_REASON = "目标卡带尚未解锁"
 MISSING_REASON = "卡带列表里没找到目标卡带"
 UNSEEN_REASON = "柜台首屏没看到"
-
-
-def integer(value, label):
-    if type(value) is not int or value < 0:
-        raise ValueError(f"{label}必须是非负整数")
-    return value
 
 
 @dataclass
@@ -33,9 +29,9 @@ class SaleBatch:
     def arm(self, ready):
         if self.status not in ("new", "reconciled"):
             raise ValueError("本批不是可准备出售的状态")
-        inventory = integer(ready["inventory"], "售前库存")
-        selected = integer(ready["selected"], "本批选量")
-        quoted = integer(ready["quoted_total"], "本批报价")
+        inventory = whole(ready["inventory"], "售前库存")
+        selected = whole(ready["selected"], "本批选量")
+        quoted = whole(ready["quoted_total"], "本批报价")
         if not 0 < selected <= inventory or quoted <= 0:
             raise ValueError("本批库存、选量或报价无效")
         self.ready = dict(ready)
@@ -46,8 +42,8 @@ class SaleBatch:
     def confirm(self, proof):
         if self.status != "ready" or self.ready is None:
             raise ValueError("没有待确认的出售批次")
-        before = integer(proof["before"], "售前金币")
-        after = integer(proof["after"], "售后金币")
+        before = whole(proof["before"], "售前金币")
+        after = whole(proof["after"], "售后金币")
         expected = self.ready["quoted_total"]
         if after - before != expected or proof.get("delta") != expected:
             raise ValueError("金币差额与本批报价不符")
@@ -68,7 +64,7 @@ class SaleBatch:
     def reconcile(self, inventory):
         if self.status != "rechecking" or self.pending is None:
             raise ValueError("没有待回读的上一笔")
-        inventory = integer(inventory, "回读库存")
+        inventory = whole(inventory, "回读库存")
         sold = self.pending["inventory"] - inventory
         if not 0 <= sold <= self.pending["selected"]:
             raise ValueError("库存变化与上一笔选量矛盾")

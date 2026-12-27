@@ -13,10 +13,10 @@ from functools import lru_cache
 import json
 from pathlib import Path, PurePosixPath
 import re
-import unicodedata
 
 from utils import mfaalog
 from utils.name_i18n import canon
+from .arbitrage_common import bare
 
 
 CATALOG_FILE = Path(__file__).resolve().parents[1] / "data" / "arbitrage_shop_catalog.json"
@@ -41,10 +41,6 @@ CARD_RULES = {
 }
 
 
-def _clean(text):
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text or ""))
-
-
 def valid_number(number, kind, cfg):
     if not re.fullmatch(r"[1-9][0-9]?", number or ""):
         return False
@@ -56,7 +52,7 @@ def valid_number(number, kind, cfg):
 def cartridge_identity(raw, cfg=None):
     """Resolve a complete display label to its language-independent type and number."""
     cfg = cfg if cfg is not None else CARD_RULES
-    text = _clean(raw)
+    text = bare(raw)
     identities = set()
     for kind, patterns in cfg["type_patterns"].items():
         for pattern in patterns:

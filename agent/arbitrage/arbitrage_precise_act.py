@@ -11,8 +11,9 @@ from maa.custom_action import CustomAction
 from utils import mfaalog
 from utils.ocr_read import GROUPED, clean, grouped_int
 from .arbitrage_catalog import words_for_label, words_for_shop
+from .arbitrage_common import whole
 from .arbitrage_gold_act import clear_verdict, get_baseline
-from .arbitrage_quantity_act import QuantityAdjuster, _integer, parse_money, parse_quantity, parse_quote as parse_cost
+from .arbitrage_quantity_act import QuantityAdjuster, parse_money, parse_quantity, parse_quote as parse_cost
 
 
 _QUANTITY = "Arbitrage_Sell_Item_Quantity"
@@ -41,8 +42,8 @@ def parse_available(texts):
 def purchase_limit(target, available, unit_price, gold, budget, max_unit_price):
     for label, value in (("目标量", target), ("商店余量", available), ("金币", gold),
                          ("预算", budget), ("单价上限", max_unit_price)):
-        _integer(value, label)
-    _integer(unit_price, "实际单价", 1)
+        whole(value, label)
+    whole(unit_price, "实际单价", 1)
     if unit_price > max_unit_price:
         return 0
     return min(target, available, 99999, gold // unit_price, budget // unit_price)
@@ -52,9 +53,9 @@ class BuyQuantityAdjuster(QuantityAdjuster):
     def __init__(self, context, config, request):
         super().__init__(context, config, {**request, "reserve": 0})
         for key in ("target", "max_unit_price", "budget"):
-            _integer(request.get(key), key)
+            whole(request.get(key), key)
         if "expected_owned" in request:
-            _integer(request["expected_owned"], "计划时库存")
+            whole(request["expected_owned"], "计划时库存")
 
     def state(self, image):
         owned = super().state(image)
@@ -227,7 +228,7 @@ def buy_overrides(context, request):
                     "attach": config, "next": [_EXIT] if request.get("dry_run")
                     else ["Arbitrage_Sell_Item_Selling"]},
     })
-    for node in ("Arbitrage_ItemList_Swip", "Arbitrage_ItemList_Sorting_Entry", "Arbitrage_Sell_TypeB"):
+    for node in ("Arbitrage_ItemList_Swip", "Arbitrage_ItemList_Sorting_Entry"):
         patch[node] = {"enabled": False}
     return patch
 
@@ -236,8 +237,7 @@ def run_batch(context, request):
     # 调用局部上下文：购买词、色核、旁支和数量动作不会改写后续出售流程。
     local = context.clone()
     batch = {**request, "request_id": uuid4().hex}
-    for node in ("Arbitrage_Sell_Item_Cancel", "Arbitrage_Sell_Item_Exit_ResetSwip",
-                 "Arbitrage_Sell_Item_ListTraverse"):
+    for node in ("Arbitrage_Sell_Item_Cancel", "Arbitrage_Sell_Item_ListTraverse"):
         if not local.clear_hit_count(node):
             return {"status": "skipped", "return_ok": False, "reason": f"无法清除本批计数: {node}"}, False
     error = None
@@ -327,7 +327,7 @@ def execute_buy(context, request):
     elif not isinstance(request.get("cartridge"), str) or not re.search(r"\d+$", request["cartridge"].strip()):
         raise ValueError("补买缺少完整柜台名或有效卡带尾号")
     for field in ("target", "max_unit_price", "budget"):
-        _integer(request.get(field), field)
+        whole(request.get(field), field)
     dry_run = request.get("dry_run", True)
     if type(dry_run) is not bool:
         raise ValueError("dry_run必须为布尔值")

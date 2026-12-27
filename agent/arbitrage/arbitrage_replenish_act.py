@@ -1,7 +1,7 @@
 """③ 仓检之后的补买补做：按计划去柜台补买、必要时补做；最终出售仍由总调度派发。"""
 
 import json
-from collections import Counter, OrderedDict
+from collections import Counter
 from copy import deepcopy
 
 from maa.agent.agent_server import AgentServer
@@ -13,6 +13,7 @@ from utils.name_i18n import canon
 from . import arbitrage_market, arbitrage_round
 from .arbitrage_calendar import market_day
 from .arbitrage_catalog import REPLENISH_END, build_replenish_selection, discover_recipe_entries
+from .arbitrage_common import is_active, node_enabled, whole
 from .arbitrage_cooking_act import get_cooking_stock
 from .arbitrage_precise_act import execute_buy, parse_money
 from .arbitrage_purchase_list import completed_purchase_items
@@ -25,22 +26,16 @@ from .arbitrage_stage_act import (
 )
 
 
-def _integer(value, label, minimum=0):
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{label}必须为大于等于{minimum}的整数")
-    return value
-
-
 def _requests(plan):
     if not isinstance(plan, dict) or plan.get("status") != "planned" or plan.get("day") != market_day():
         raise ValueError("补买计划不是当前日的有效计划")
-    _integer(plan.get("budget"), "本轮预算")
+    whole(plan.get("budget"), "本轮预算")
     if not isinstance(plan.get("requests"), list) or not isinstance(plan.get("input_quantities"), dict):
         raise ValueError("补买计划缺少请求或输入库存")
     for name, value in plan["input_quantities"].items():
         if not isinstance(name, str) or not name.strip():
             raise ValueError("计划库存名称无效")
-        _integer(value, "计划库存")
+        whole(value, "计划库存")
     merged = {}
     for row in plan["requests"]:
         if not isinstance(row, dict):
@@ -50,9 +45,9 @@ def _requests(plan):
                 raise ValueError(f"补买请求缺少{field}")
         name = canon(row["item_name"].strip())
         shop = row["shop_name"].strip()
-        target = _integer(row.get("target"), "目标量")
-        budget = _integer(row.get("budget"), "请求预算")
-        price = _integer(row.get("max_unit_price"), "单价上限", 1)
+        target = whole(row.get("target"), "目标量")
+        budget = whole(row.get("budget"), "请求预算")
+        price = whole(row.get("max_unit_price"), "单价上限", 1)
         if name not in plan["input_quantities"]:
             raise ValueError(f"补买材料没有已确认的计划库存: {name}")
         if not target or not budget:
@@ -74,7 +69,7 @@ def _requests(plan):
         for use in uses:
             if not isinstance(use, dict) or not isinstance(use.get("recipe"), str) or not use["recipe"]:
                 raise ValueError("补买用途缺少菜谱")
-            _integer(use.get("quantity"), "用途数量", 1)
+            whole(use.get("quantity"), "用途数量", 1)
         if uses and sum(use["quantity"] for use in uses) != target:
             raise ValueError("补买用途合计与目标量不同")
         current["uses"].extend(deepcopy(uses))
@@ -109,17 +104,17 @@ def ensure_shop(context):
 
 def _receipt(result, request):
     """金币确认本批选量；库存与店余为购前实读量加减成交量，非购后实读。"""
-    amount = _integer(result.get("actual_quantity"), "实买量", 1)
-    spent = _integer(result.get("actual_spent"), "实付金额", 1)
-    before = _integer(result.get("owned"), "购前拥有量")
-    after = _integer(result.get("owned_after"), "购后拥有量")
-    unit = _integer(result.get("unit_price"), "实际单价", 1)
-    available = _integer(result.get("available"), "购前店余")
-    remaining = _integer(result.get("remaining_stock"), "购后店余")
-    gold_before = _integer(result.get("gold"), "购前金币")
-    gold_after = _integer(result.get("gold_after"), "购后金币")
-    selected = _integer(result.get("selected"), "本批选量", 1)
-    quoted = _integer(result.get("quoted_total"), "本批报价", 1)
+    amount = whole(result.get("actual_quantity"), "实买量", 1)
+    spent = whole(result.get("actual_spent"), "实付金额", 1)
+    before = whole(result.get("owned"), "购前拥有量")
+    after = whole(result.get("owned_after"), "购后拥有量")
+    unit = whole(result.get("unit_price"), "实际单价", 1)
+    available = whole(result.get("available"), "购前店余")
+    remaining = whole(result.get("remaining_stock"), "购后店余")
+    gold_before = whole(result.get("gold"), "购前金币")
+    gold_after = whole(result.get("gold_after"), "购后金币")
+    selected = whole(result.get("selected"), "本批选量", 1)
+    quoted = whole(result.get("quoted_total"), "本批报价", 1)
     if (amount > request["target"] or spent > request["budget"] or unit > request["max_unit_price"]
             or ("expected_owned" in request and before != request["expected_owned"])
             or after - before != amount or available - remaining != amount
@@ -397,10 +392,6 @@ def select_cooking_targets(entries, planned_names):
     return result
 
 
-def _active(node):
-    return node.get("enabled", True) and node.get("max_hit", _UNLIMITED) != 0
-
-
 def execute_replenish_cooking(context, planned_names, *, day, bag_run_id, callback_task_id):
     """P5入口。started=True且returned=False时，调用者不得盲目回Hub继续出售。
 
@@ -428,7 +419,7 @@ def execute_replenish_cooking(context, planned_names, *, day, bag_run_id, callba
         if not selection.recipes:
             return report
         start = context.get_node_data(_START)
-        if not isinstance(start, dict) or not _active(start):
+        if not isinstance(start, dict) or not is_active(start):
             return {**report, "status": "skipped", "reason": "cooking_entry_disabled"}
         local = context.clone()
         overrides = dict(selection.pipeline_override)
@@ -437,7 +428,7 @@ def execute_replenish_cooking(context, planned_names, *, day, bag_run_id, callba
         # clone隔离节点覆盖但共享命中计数，只在启动前清理一次。
         for node_name in (_START,):
             node = context.get_node_data(node_name)
-            if isinstance(node, dict) and _active(node) and 0 < node.get("max_hit", _UNLIMITED) < _UNLIMITED:
+            if isinstance(node, dict) and is_active(node) and 0 < node.get("max_hit", _UNLIMITED) < _UNLIMITED:
                 resets.append(node_name)
         for node in dict.fromkeys(resets):
             if not local.clear_hit_count(node):
@@ -480,9 +471,6 @@ def execute_replenish_cooking(context, planned_names, *, day, bag_run_id, callba
     except Exception as exc:
         report["reason"] = str(exc)
     return report
-
-
-_RESULTS = OrderedDict()
 
 
 def _log_profit_decisions(plan):
@@ -532,18 +520,6 @@ def _summary(report):
     return "；".join(parts)
 
 
-def get_replenish_result(task_id):
-    """只返回本进程最近任务的回报副本，不从旧存档恢复交易指令。"""
-    return deepcopy(_RESULTS.get(task_id))
-
-
-def _enabled(context, name):
-    node = context.get_node_data(name)
-    if not isinstance(node, dict):
-        raise ValueError(f"补充阶段所需节点不可读: {name}")
-    return node.get("enabled", True) and node.get("max_hit", 2 ** 32 - 1) != 0
-
-
 def _gold(context):
     """已确认商店列表后连续两帧核对金币；不使用旧存档金币或倍率。"""
     values = []
@@ -580,7 +556,7 @@ def run_replenishment(context, task_id, config):
         return {**report, "status": "stopped", "return_ok": False, "reason": "task_stopping"}
     if not sync_from_context(context, where="ArbitrageReplenishController"):
         return {**report, "status": "stopped", "return_ok": False, "reason": "账号同步失败"}
-    if not cooking_stage_active(task_id) or not _enabled(context, "Arbitrage_Cooking_Replenish"):
+    if not cooking_stage_active(task_id) or not node_enabled(context, "Arbitrage_Cooking_Replenish"):
         return {**report, "reason": "本轮料理阶段未执行或补买关闭"}
     if budget == 0:
         return {**report, "reason": "补买预算为0"}
@@ -674,10 +650,6 @@ class ArbitrageReplenishController(CustomAction):
             report = run_replenishment(context, task_id, config)
         except Exception as exc:
             report = {"status": "stopped", "return_ok": False, "reason": str(exc), "task_id": task_id}
-        _RESULTS[task_id] = report
-        _RESULTS.move_to_end(task_id)
-        while len(_RESULTS) > 16:
-            _RESULTS.popitem(last=False)
         text = _summary(report)
         (mfaalog.info if report["return_ok"] else mfaalog.warning)(text)
         if not report["return_ok"]:

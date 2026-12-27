@@ -77,8 +77,6 @@ UI_CASES = {
     "Arbitrage_ItemList_Sorting_Type_Not_Change": ["溢价率", "加價率"],
     "Rec_<Arbitrage_Sell_Item_SellMenu>_Ocr_01": ["出售", "販售"],
     "Arbitrage_Sell_Item_Selling": ["出售", "販售"],
-    "Arbitrage_SellB_Button": ["一键出售", "一鍵販售"],
-    "Arbitrage_SellB_SubMenu": ["溢价率", "加價率"],
     "Arbitrage_Cooking_Menu_Reset_SubOut": ["所需材料", "需要的材料"],
     "Arbitrage_Cooking_Menu_ReBack": ["所需材料", "需要的材料"],
     "Arbitrage_Cooking_SubMenu": ["拥有", "擁有", "持有", "立刻恢复", "立即恢复", "立即恢復", "1個食物"],

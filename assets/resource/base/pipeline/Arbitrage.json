@@ -4232,14 +4232,19 @@
         ]
     },
     "Arbitrage_Sell_Item_Exit": {
-        "desc": "本批统一出口：先关闭残留出售子页，再复位卡带表；关闭最多3次、滑动最多8次，主控每次派发前清计数。",
+        "desc": "补买一批的统一出口：先关闭残留子页，再把卡带表滑回顶上；关闭最多3次、滑动最多8次，次数在进来时重新算。",
         "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Arbitrage_PackList_ResetSwip"
+        },
         "post_delay": 0,
         "timeout": 4000,
         "next": [
             "[JumpBack]Arbitrage_Sell_Item_Cancel",
             "Arbitrage_Sell_End",
-            "[JumpBack]Arbitrage_Sell_Item_Exit_ResetSwip"
+            "[JumpBack]Arbitrage_PackList_ResetSwip"
         ],
         "on_error": [
             "Arbitrage_Sell_Item_Exit_Failed"
@@ -4260,30 +4265,6 @@
         ],
         "post_delay": 800,
         "focus": "Arb.B.关闭出售子页，本批不再重试出售"
-    },
-    "Arbitrage_Sell_Item_Exit_ResetSwip": {
-        "desc": "本批出口复用卡带表复位滑动参数，最多8次；失败仅结束本批，不再进入出售链。",
-        "max_hit": 8,
-        "action": "Swipe",
-        "begin": [
-            285,
-            135
-        ],
-        "end": [
-            285,
-            660
-        ],
-        "end_hold": 500,
-        "duration": 300,
-        "post_wait_freezes": {
-            "time": 500,
-            "target": [
-                195,
-                107,
-                128,
-                41
-            ]
-        }
     },
     "Arbitrage_Sell_Item_Exit_Failed": {
         "desc": "统一出口未能确认卡带表复位，明确结束本批；不能把正常退栈视为已成交。",
@@ -4312,7 +4293,7 @@
         "focus": "Arb.B.出售一轮循环结束"
     },
     "Arbitrage_PackList_ResetSwip": {
-        "desc": "卡带列表往回滑一段。每样东西选卡前、② 更新收藏前清次数，最多滑 8 次。",
+        "desc": "卡带列表往回滑一段。每样东西选卡前、② 更新收藏前、补买一批退出时清次数，最多滑 8 次。",
         "max_hit": 8,
         "recognition": "Or",
         "any_of": [
@@ -4354,155 +4335,6 @@
                 "[,，.．。、·]",
                 ""
             ]
-        ]
-    },
-    "Arbitrage_Sell_TypeB": {
-        "desc": "使用右下按钮盲卖",
-        "next": [
-            "Arbitrage_SellB_Button"
-        ]
-    },
-    "Arbitrage_SellB_Button": {
-        "recognition": "OCR",
-        "roi": [
-            1027,
-            642,
-            113,
-            39
-        ],
-        "expected": [
-            "[键鍵]出售",
-            "[键鍵][贩販]售"
-        ],
-        "action": "Click",
-        "post_delay": 800,
-        "next": [
-            "Arbitrage_SellB_More",
-            "Arbitrage_SellB_Button"
-        ]
-    },
-    "Arbitrage_SellB_More": {
-        "recognition": "Or",
-        "any_of": [
-            "Equip_EquipUp"
-        ],
-        "action": "Click",
-        "post_delay": 1500,
-        "next": [
-            "Arbitrage_SellB_SubMenu",
-            "Arbitrage_SellB_More"
-        ]
-    },
-    "Arbitrage_SellB_SubMenu": {
-        "desc": "右下盲售子菜单",
-        "recognition": "OCR",
-        "roi": [
-            669,
-            524,
-            94,
-            43
-        ],
-        "expected": [
-            "溢[价價]率",
-            "加[价價]率"
-        ],
-        "next": [
-            "Arbitrage_SellB_SubMenu_Rate",
-            "[JumpBack]Arbitrage_SellB_SubMenu_Rate_ChgMax"
-        ],
-        "focus": "一键售卖-子菜单"
-    },
-    "Arbitrage_SellB_SubMenu_Rate": {
-        "recognition": "OCR",
-        "roi": [
-            663,
-            565,
-            95,
-            44
-        ],
-        "expected": [
-            "120"
-        ],
-        "next": [
-            "[JumpBack]Arbitrage_SellB_SubMenu_SetFood",
-            "Arbitrage_SellB_SubMenu_Send"
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_Rate_ChgMax": {
-        "desc": "点了溢价率会+1|后期考虑直接硬编码拖拽条",
-        "max_hit": 50,
-        "recognition": "TemplateMatch",
-        "roi": [
-            1093,
-            561,
-            87,
-            55
-        ],
-        "template": "SubBattle_+1.png",
-        "action": "Click",
-        "post_delay": 500
-    },
-    "Arbitrage_SellB_SubMenu_SetFood": {
-        "recognition": "And",
-        "all_of": [
-            {
-                "sub_name": "Clr",
-                "recognition": "ColorMatch",
-                "roi": [
-                    1004,
-                    472,
-                    16,
-                    16
-                ],
-                "lower": [
-                    0,
-                    0,
-                    0
-                ],
-                "upper": [
-                    255,
-                    255,
-                    255
-                ]
-            },
-            "Rec_SliderSwitch_GryOff_Clr"
-        ],
-        "action": "Click",
-        "post_delay": 1500,
-        "focus": "[Set.食物]"
-    },
-    "Arbitrage_SellB_SubMenu_Send": {
-        "desc": "点击对号",
-        "recognition": "ColorMatch",
-        "roi": [
-            1155,
-            651,
-            22,
-            17
-        ],
-        "method": 40,
-        "lower": [
-            40,
-            50,
-            50
-        ],
-        "upper": [
-            90,
-            255,
-            210
-        ],
-        "count": 8,
-        "action": "Click",
-        "post_delay": 1500,
-        "next": [
-            "Arbitrage_SellB_End",
-            "Arbitrage_SellB_SubMenu_Send"
-        ]
-    },
-    "Arbitrage_SellB_End": {
-        "recognition": "Or",
-        "any_of": [
-            "Arbitrage_Sell_TypeB"
         ]
     },
     "6#料理制作": {},

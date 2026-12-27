@@ -1214,28 +1214,6 @@
             ]
         }
     },
-    "Arbitrage_Sell_Item_Exit_ResetSwip": {
-        "begin": [
-            200,
-            135,
-            1,
-            1
-        ],
-        "end": [
-            200,
-            660,
-            1,
-            1
-        ],
-        "post_wait_freezes": {
-            "target": [
-                157,
-                81,
-                129,
-                42
-            ]
-        }
-    },
     "Arbitrage_PackList_ResetSwip": {
         "desc": "卡带列表复位下滑。|[PC覆盖·2026-07-14实录] base x285在PC落商品格区滑错面板;移侧栏x200(同Select_Swip)。",
         "begin": [
@@ -1266,75 +1244,6 @@
             20,
             177,
             32
-        ]
-    },
-    "Arbitrage_SellB_Button": {
-        "roi": [
-            1062,
-            650,
-            114,
-            40
-        ]
-    },
-    "Arbitrage_SellB_SubMenu": {
-        "roi": [
-            761,
-            555,
-            98,
-            42
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_Rate": {
-        "roi": [
-            760,
-            587,
-            96,
-            45
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_Rate_ChgMax": {
-        "roi": [
-            1125,
-            579,
-            69,
-            53
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_SetFood": {
-        "all_of": [
-            {
-                "sub_name": "Clr",
-                "recognition": "ColorMatch",
-                "roi": [
-                    1048,
-                    511,
-                    17,
-                    17
-                ],
-                "lower": [
-                    [
-                        0,
-                        0,
-                        0
-                    ]
-                ],
-                "upper": [
-                    [
-                        255,
-                        255,
-                        255
-                    ]
-                ]
-            },
-            "Rec_SliderSwitch_GryOff_Clr"
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_Send": {
-        "roi": [
-            1166,
-            662,
-            23,
-            18
         ]
     },
     "Arbitrage_Cooking_SetupToSkill": {

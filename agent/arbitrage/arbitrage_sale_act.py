@@ -14,7 +14,7 @@ from utils.inventory_store import get_inventory_items
 from utils.name_i18n import canon
 from utils.ocr_item_name import has_unconfirmed_item_name
 from utils.persistent_store import PersistentStore
-from . import arbitrage_gold_act as gold_verify, arbitrage_quantity_act as quantity, arbitrage_round
+from . import arbitrage_gold_act as gold, arbitrage_quantity_act as quantity, arbitrage_round
 from .arbitrage_calendar import PEAK_PERCENT, market_day
 from .arbitrage_catalog import (
     card_index, card_key, card_title, cartridge_identity as _cart_identity, recipe_item_names, words_for_label,
@@ -491,7 +491,7 @@ class ArbitrageSaleMismatch(CustomAction):
                                 "成交数量未知，停止该物品")
                 return False
             # 回读原库存不再依赖旧金币基准；如需补卖，开窗前会记录新基准。
-            gold_verify.clear_verdict()
+            gold.clear_verdict()
             quantity.take_result(batch.request["request_id"])
             mfaalog.warning(f"[Arbitrage] [{batch.request['item_name']}] 金币差额与报价未核对，"
                             "切购买→出售回顶，只核对并补试一次")
@@ -591,10 +591,9 @@ def execute_sale_item(context, item_name, base_override, *, reserve=0, target=No
         detail = None
         try:
             check_scope(local, batch)
-            for name in ("Arbitrage_Sell_Item_Cancel", "Arbitrage_Sell_Item_Exit_ResetSwip"):
-                if not local.clear_hit_count(name):
-                    raise RuntimeError(f"无法重置出售节点计数：{name}")
-            gold_verify.clear_verdict()
+            if not local.clear_hit_count("Arbitrage_Sell_Item_Cancel"):
+                raise RuntimeError("无法重置出售子页关闭计数")
+            gold.clear_verdict()
             detail = local.run_task(entry, pipeline_override=_overrides(base_override, request))
             passed = {node.name for node in detail.nodes if node.completed} if detail is not None else set()
             if batch.status == "new" and _LOCKED in passed:
@@ -609,7 +608,7 @@ def execute_sale_item(context, item_name, base_override, *, reserve=0, target=No
         finally:
             quantity.take_result(request["request_id"])
             take_batch(request["request_id"])
-            gold_verify.clear_verdict()
+            gold.clear_verdict()
         page_ok = detail is not None and detail.status.succeeded and any(
             node.name == _END and node.completed for node in detail.nodes
         ) and not any(node.name == _FAILED for node in detail.nodes)

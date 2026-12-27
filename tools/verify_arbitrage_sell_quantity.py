@@ -412,7 +412,7 @@ class MarketCheckTests(unittest.TestCase):
         context = SimpleNamespace(tasker=SimpleNamespace(stopping=False), override_pipeline=lambda nodes: True,
                                   get_node_object=lambda name: SimpleNamespace(attach={}))
         with patch.object(quantity, "SaleQuantityAdjuster", side_effect=lambda c, config, r: UI(100, 100, request=r)), \
-             patch.object(dispatch, "check_scope"), patch.object(dispatch.gold_verify, "get_baseline", return_value=1):
+             patch.object(dispatch, "check_scope"), patch.object(dispatch.gold, "get_baseline", return_value=1):
             sold = quantity.ArbitrageSellQuantity().run(context, SimpleNamespace(
                 node_name="Arbitrage_Sell_Item_Quantity", custom_action_param=json.dumps(request)))
         take_batch("核对")
@@ -575,7 +575,7 @@ class StackDispatchTests(unittest.TestCase):
             dispatch.store, "set_inventory_quantities", return_value=True))
         self.invalidated = self.mocks.enter_context(patch.object(
             dispatch.store, "invalidate_inventory_quantities", return_value=True))
-        self.mocks.enter_context(patch.object(dispatch.gold_verify, "clear_verdict"))
+        self.mocks.enter_context(patch.object(dispatch.gold, "clear_verdict"))
 
     def test_large_stack_sale_completes_in_one_batch(self):
         for reserve, target, expected in [(11410, None, 89170), (0, None, 100580),

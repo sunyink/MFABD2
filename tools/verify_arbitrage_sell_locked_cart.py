@@ -387,7 +387,7 @@ class SellLockedCartTests(unittest.TestCase):
                 dispatch.store, "set_inventory_quantities", return_value=True))
             invalidated = mocks.enter_context(patch.object(
                 dispatch.store, "invalidate_inventory_quantities", return_value=True))
-            mocks.enter_context(patch.object(dispatch.gold_verify, "clear_verdict"))
+            mocks.enter_context(patch.object(dispatch.gold, "clear_verdict"))
             mocks.enter_context(patch.object(result_controller, "market_day", return_value="2026-10-21"))
             mocks.enter_context(patch.object(result_controller, "today_market", return_value=market))
             mocks.enter_context(patch.object(result_controller.ArbitrageSellController, "_open_shop", return_value=True))

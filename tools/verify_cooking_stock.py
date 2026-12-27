@@ -72,13 +72,13 @@ class CookingStockTests(unittest.TestCase):
         boundary = stock.CookingInventoryBoundary()
         argv = SimpleNamespace(custom_action_param={"mode": "begin"},
                                task_detail=SimpleNamespace(task_id=101))
-        with patch.object(stock, "utc_now", side_effect=["01", "02", "03"]):
+        with patch.object(stock, "utc_now", side_effect=["01", "02"]):
             self.assertTrue(boundary.run(None, argv))
             self.assertTrue(boundary.run(None, argv))
             self.assertEqual(stock.get_cooking_scan_start(101), "01")
             argv.task_detail.task_id = 102
             self.assertTrue(boundary.run(None, argv))
-            self.assertEqual(stock.get_cooking_scan_start(102), "03")
+            self.assertEqual(stock.get_cooking_scan_start(102), "02")
 
     def test_recipe_materials_require_every_occupied_slot_and_clear_matches(self):
         context = FakeContext({PARAMS["page_node"]: ["拥有"]})

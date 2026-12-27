@@ -119,23 +119,22 @@ class InventoryArchiveTests(ArchiveFixture):
         self.marker("middle", "last", "snapshot", seconds=2, series="gather")
         self.assertEqual(set(self.state()["positions"]["gather"]), {"before", "middle"})
 
-    def test_confirmed_delta_unknown_and_stale_observation_stay_distinct(self):
+    def test_confirmed_change_unknown_and_stale_observation_stay_distinct(self):
         old_time = self.timestamp(1, (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat())
         with patch.object(store, "utc_now", return_value=old_time):
             store.set_inventory_quantities({"蜂蜜": 10}, "bag_detail")
         self.marker()
         fact = self.state()["positions"]["arbitrage"]["A"]["items"]["蜂蜜"]
         self.assertEqual(fact["quantity_observed_at"], old_time)
-        store.apply_inventory_delta({"蜂蜜": 2, "未知材料": 3}, "confirmed_purchase")
+        store.set_inventory_quantities({"蜂蜜": 12}, "confirmed_purchase")
         store.invalidate_inventory_quantities(["蜂蜜"], "cooking_attempt")
         self.marker("B", "last", "end", seconds=2)
         fact = self.state()["positions"]["arbitrage"]["B"]["items"]["蜂蜜"]
         self.assertNotIn("quantity", fact)
         self.assertEqual(fact["quantity_status"], "unknown")
-        delta = next(row for row in self.rows() if row["kind"] == "inventory_delta")
-        self.assertEqual(delta["changes"]["蜂蜜"], 2)
-        self.assertEqual(delta["item_facts"]["蜂蜜"]["quantity"], 12)
-        self.assertNotIn("quantity", delta["item_facts"]["未知材料"])
+        change = next(row for row in self.rows() if row.get("reason") == "confirmed_purchase")
+        self.assertEqual(change["quantities"], {"蜂蜜": 12})
+        self.assertEqual(change["item_facts"]["蜂蜜"]["quantity"], 12)
 
     def test_cooking_records_actual_quantities_and_unreadable_names(self):
         store.save_cooking_stock_observation({"recipe": "菜", "complete": False,

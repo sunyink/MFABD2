@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from utils.name_i18n import canon
+from .arbitrage_common import whole
 
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "arbitrage_replenish.json"
@@ -14,14 +15,9 @@ PURCHASE_DISCOUNT_PERCENT = 60
 TONIC_BOTTLES_BY_LEVEL = {1: 1, 2: 2, 3: 5, 4: 7, 5: 10}
 
 
-def _positive(value, label):
-    if type(value) is not int or value <= 0:
-        raise ValueError(f"{label}必须是正整数")
-
-
 def discounted_purchase_price(original_price):
     """普通商品按约定砍价60%，先将单价向下取整，再乘购买数量。"""
-    _positive(original_price, "商品原价")
+    whole(original_price, "商品原价", 1)
     return original_price * (100 - PURCHASE_DISCOUNT_PERCENT) // 100
 
 
@@ -30,7 +26,7 @@ def load_replenish_data(path=DATA_FILE):
         data = json.load(stream)
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise ValueError("补买资料版本不支持")
-    _positive(data.get("tonic_unit_price"), "神药参考单价")
+    whole(data.get("tonic_unit_price"), "神药参考单价", 1)
     for key in ("recipes", "materials", "shops"):
         values = data.get(key)
         if not isinstance(values, dict) or not values or any(
@@ -39,17 +35,17 @@ def load_replenish_data(path=DATA_FILE):
         ):
             raise ValueError(f"补买资料{key}格式错误")
     for name, recipe in data["recipes"].items():
-        _positive(recipe.get("level"), f"{name}星级")
+        whole(recipe.get("level"), f"{name}星级", 1)
         if recipe["level"] > 5:
             raise ValueError(f"{name}星级超出范围")
-        _positive(recipe.get("peak_reference"), f"{name}峰值参考")
+        whole(recipe.get("peak_reference"), f"{name}峰值参考", 1)
         ingredients = recipe.get("ingredients")
         if not isinstance(ingredients, dict) or not ingredients or not ingredients.keys() <= data["materials"].keys():
             raise ValueError(f"{name}配方不完整")
         for material, count in ingredients.items():
-            _positive(count, f"{name}/{material}用量")
+            whole(count, f"{name}/{material}用量", 1)
     for name, material in data["materials"].items():
-        _positive(material.get("peak_reference"), f"{name}峰值参考")
+        whole(material.get("peak_reference"), f"{name}峰值参考", 1)
     for name, shop in data["shops"].items():
         items = shop.get("items")
         if not isinstance(items, dict) or not items:
@@ -57,8 +53,8 @@ def load_replenish_data(path=DATA_FILE):
         for material, item in items.items():
             if material not in data["materials"] or not isinstance(item, dict):
                 raise ValueError(f"{name}包含未知材料")
-            _positive(item.get("price_reference"), f"{name}/{material}参考价格")
-            _positive(item.get("daily_limit_reference"), f"{name}/{material}参考供给")
+            whole(item.get("price_reference"), f"{name}/{material}参考价格", 1)
+            whole(item.get("daily_limit_reference"), f"{name}/{material}参考供给", 1)
     return data
 
 
@@ -197,12 +193,6 @@ def revalidate_requests(plan, requests, confirmed, blocked, remaining_budget, *,
 _BATCH_LIMIT = 99999
 
 
-def _integer(value, label, minimum=0):
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{label}必须是大于等于{minimum}的整数")
-    return value
-
-
 def _name(value):
     if not isinstance(value, str) or not value.strip():
         raise ValueError("物品或柜台名称无效")
@@ -319,7 +309,7 @@ def build_replenish_plan(entries, quantities, market, data, *, day, budget, sell
     采购结束按顺序尝试，缺料由制作链跳过。
     """
     date.fromisoformat(day)
-    _integer(budget, "补买预算")
+    whole(budget, "补买预算")
     validate_profit_surrender_percent(profit_surrender_percent)
     if isinstance(sell_names, (str, bytes)):
         raise ValueError("待售菜谱必须为名称集合")
@@ -327,7 +317,7 @@ def build_replenish_plan(entries, quantities, market, data, *, day, budget, sell
     available = {}
     for raw_name, value in quantities.items():
         name = _name(raw_name)
-        _integer(value, f"{name}库存")
+        whole(value, f"{name}库存")
         if name in available:
             raise ValueError(f"库存别名重复: {name}")
         available[name] = value
@@ -342,7 +332,7 @@ def build_replenish_plan(entries, quantities, market, data, *, day, budget, sell
     offers, result["offer_issues"] = _offers(data, shop_observations, day, set(purchased_items))
     # 保留分配前的合规供给，售罄后可在原料理目标内补位；不得从默认目录恢复已排除供给。
     result["purchase_offers"] = deepcopy(list(offers.values()))
-    tonic_price = _integer(data["tonic_unit_price"], "神药参考单价", 1)
+    tonic_price = whole(data["tonic_unit_price"], "神药参考单价", 1)
     requests = {}
     seen = set()
     for entry in entries:
