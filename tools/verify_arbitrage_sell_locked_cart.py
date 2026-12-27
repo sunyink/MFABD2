@@ -64,6 +64,7 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
     from action import arbitrage_sell_batch as dispatch
     from action.clear_node_hit_count import ClearNodeHitCountAction
 
+from arbitrage import arbitrage_round
 from utils.arbitrage_cartridge import cartridge_expected
 from utils.arbitrage_sale_state import LOCKED_REASON
 
@@ -136,6 +137,9 @@ class ShopListController(CustomController):
 
 
 class SellLockedCartTests(unittest.TestCase):
+    def setUp(self):
+        arbitrage_round.begin(object())         # 没解锁的卡带按一轮记着，每条用例从空账开始
+
     @unittest.skipUnless(HAS_OCR, "源码仓库没有 OCR 模型")
     def test_locked_cart_exits_after_one_click(self):
         # 单独验证锁图，避免截图中残留的未解锁提示掩盖锁图识别失败。
@@ -386,7 +390,8 @@ class SellLockedCartTests(unittest.TestCase):
                 dispatch.store, "invalidate_inventory_quantities", return_value=True))
             mocks.enter_context(patch.object(dispatch.gold_verify, "clear_verdict"))
             mocks.enter_context(patch.object(result_controller, "market_day", return_value="2026-10-21"))
-            mocks.enter_context(patch.object(result_controller, "get_market_snapshot", return_value=market))
+            mocks.enter_context(patch.object(result_controller, "today_market", return_value=market))
+            mocks.enter_context(patch.object(result_controller.ArbitrageSellController, "_open_shop", return_value=True))
             mocks.enter_context(patch.object(result_controller, "_load_recipe_names", return_value={"草药三明治"}))
             mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
             result = dispatch.execute_sale_item(ui, "草药三明治", {}, reserve=0)
@@ -452,12 +457,13 @@ class SellLockedCartTests(unittest.TestCase):
         logs = []
         with ExitStack() as mocks:
             mocks.enter_context(patch.object(result_controller, "market_day", return_value="2026-10-21"))
-            mocks.enter_context(patch.object(result_controller, "get_market_snapshot", return_value=market))
+            mocks.enter_context(patch.object(result_controller, "today_market", return_value=market))
+            mocks.enter_context(patch.object(result_controller.ArbitrageSellController, "_open_shop", return_value=True))
             mocks.enter_context(patch.object(
                 result_controller, "_load_recipe_names", return_value={"烤蜂蜜苹果", "草药三明治"}))
             mocks.enter_context(patch.object(
                 result_controller, "execute_sale_item",
-                side_effect=lambda ctx, name, cfg, reserve=0: outcomes[name]))
+                side_effect=lambda ctx, name, cfg, **options: outcomes[name]))
             mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
             self.assertTrue(result_controller.ArbitrageSellController()._run(ui, {"mode": "sell"}))
         summary = logs[-1]
@@ -481,11 +487,13 @@ class SellLockedCartTests(unittest.TestCase):
                                ("", "1项无可卖数量")):
             with self.subTest(reason=reason), ExitStack() as mocks:
                 logs = []
+                arbitrage_round.begin(object())
                 outcome = {"status": "skipped", "actual_quantity": 10, "page_ok": True,
                            "batches": [{"status": "confirmed", "actual_quantity": 10},
                                        {"status": "skipped", "actual_quantity": 0, "reason": reason}]}
                 mocks.enter_context(patch.object(result_controller, "market_day", return_value="2026-10-21"))
-                mocks.enter_context(patch.object(result_controller, "get_market_snapshot", return_value=market))
+                mocks.enter_context(patch.object(result_controller, "today_market", return_value=market))
+                mocks.enter_context(patch.object(result_controller.ArbitrageSellController, "_open_shop", return_value=True))
                 mocks.enter_context(patch.object(result_controller, "_load_recipe_names", return_value={"草药三明治"}))
                 mocks.enter_context(patch.object(result_controller, "execute_sale_item", return_value=outcome))
                 mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))

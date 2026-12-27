@@ -285,8 +285,9 @@ class PurchaseSupplyTests(unittest.TestCase):
         rows = salt_plan(lists.completed_purchase_items(99, DAY), observed)["requests"]
         self.assertEqual(next(row["target"] for row in rows if row["shop_name"] == "三国同盟"), 50)
 
-    def check_controller_exclusions(self, unavailable=False):
+    def check_controller_exclusions(self, unavailable=False, scanning=False):
         self.prepare()
+        self.context.nodes["Arbitrage_GlobalMarket_Ensure"]["enabled"] = scanning
         purchased = lists.completed_purchase_items(99, DAY)
         plan = salt_plan(purchased)
         ran = []
@@ -304,8 +305,8 @@ class PurchaseSupplyTests(unittest.TestCase):
              patch.object(replenish, "execute_replenish_purchases", return_value={"status": "prepared"}):
             result = replenish.run_replenishment(self.context, 99, {"dry_run": True})
         self.assertEqual(result["status"], "prepared")
-        # 确有要买的、进店之前过一次换日切点（U82-2）
-        self.assertEqual(ran, ["Arbitrage_GlobalMarket_Ensure", "Ledger_Cutoff_Shop"])
+        # 默认查日期表，不开价目表；确有要买的、进店之前过一次换日切点（U82-2）
+        self.assertEqual(ran, ["Arbitrage_GlobalMarket_Ensure"] * scanning + ["Ledger_Cutoff_Shop"])
         self.assertEqual(self.context.get_anchor("Replenish_ShopEntry"), "Arbitrage_Merchant_Entry")
         self.assertEqual(build.call_count, 2)
         ceiling = sum(discounted_purchase_price(item["price_reference"]) * min(item["daily_limit_reference"], 99999)
@@ -317,6 +318,9 @@ class PurchaseSupplyTests(unittest.TestCase):
 
     def test_controller_supplies_same_exclusions_to_both_planning_passes(self):
         self.check_controller_exclusions()
+
+    def test_controller_scans_the_price_list_only_when_switched_on(self):
+        self.check_controller_exclusions(scanning=True)
 
     def test_unavailable_purchase_evidence_does_not_stop_replenishment(self):
         self.check_controller_exclusions(unavailable=True)

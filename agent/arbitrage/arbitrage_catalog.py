@@ -5,12 +5,28 @@
 卡名在 ② 的选卡节点（Arbitrage_Buy_Select_*）的 expected。
 """
 
+from functools import lru_cache
+
 from utils import mfaalog
 from utils.arbitrage_cartridge import DEFAULT_CONFIG, cartridge_expected, cartridge_identity
 from utils.arbitrage_purchase_lists import load_purchase_catalog
 
 # 2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17；目录仍按 E1～E5 记。
 _MERGED_EVENTS = ("1", "2", "3", "5", "7")
+
+
+@lru_cache(maxsize=1)
+def card_keys() -> tuple:
+    """目录里的全部卡带，顺序就是柜台列表从上到下的顺序：剧情 1～19、角色 1～7、角色 13～17（E1～E5）。"""
+    return tuple(load_purchase_catalog())
+
+
+def card_index(title) -> int:
+    """标题对应的卡带在柜台列表里排第几；认不出的排到最后。"""
+    identity = cartridge_identity(title)
+    key = card_key(*identity) if identity else None
+    keys = card_keys()
+    return keys.index(key) if key else len(keys)
 
 
 def card_key(kind, number):
@@ -23,7 +39,7 @@ def card_key(kind, number):
         short = f"E{int(number) - 12}" if int(number) > 12 else f"R{number}"
     elif kind == "event" and number in _MERGED_EVENTS:
         short = f"E{_MERGED_EVENTS.index(number) + 1}"
-    return next((key for key in load_purchase_catalog() if key.partition(":")[0] == short), None)
+    return next((key for key in card_keys() if key.partition(":")[0] == short), None)
 
 
 def card_title(key, cfg=None):
@@ -64,7 +80,7 @@ def words_for_label(context, label, cfg=None):
 
 def words_for_shop(context, shop_name, cfg=None):
     """按柜台卡名（「血骑士」）取选卡用词；目录里没有唯一对应的卡带、卡名节点无效时抛 ValueError。"""
-    keys = [key for key in load_purchase_catalog() if key.partition(":")[2] == shop_name.strip()]
+    keys = [key for key in card_keys() if key.partition(":")[2] == shop_name.strip()]
     if len(keys) != 1:
         raise ValueError(f"柜台没有唯一对应的卡带: {shop_name}")
     names = card_names(context, keys[0])

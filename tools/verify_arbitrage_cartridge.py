@@ -334,14 +334,11 @@ class CartridgeRescueTests(unittest.TestCase):
             self.assertEqual(data["untouched"], original["untouched"])
             save.assert_called_once()
 
-    def test_serialized_number_evidence_keeps_low_score_rival_and_no_image(self):
-        import json
-        evidence = {"geometry_version": 1, "number_candidates": ["3", "5"],
-                    "crops": [{"roi": [965, 320, 18, 14], "admitted": True,
-                               "reads": [{"raw_text": "3", "number": "3", "score": .2, "supporting": False}]}]}
+    def test_number_evidence_stays_out_of_the_saved_market(self):
+        # 明细只在扫描当时用来判冲突；进存档会攒成几十兆（12-27 起不存），结论照存
         items = store._normalized_market_items([{"name": "咖啡豆", "cart_conflict": True,
-                                                 "cartridge_evidence": evidence}])
-        self.assertEqual(json.loads(json.dumps(items))[0]["cartridge_evidence"], evidence)
+                                                 "cartridge_evidence": {"number_candidates": ["3", "5"]}}])
+        self.assertEqual(items, [{"name": "咖啡豆", "is_max_price": False, "cart_conflict": True}])
 
 
 if __name__ == "__main__":

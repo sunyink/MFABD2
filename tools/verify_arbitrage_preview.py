@@ -154,7 +154,8 @@ class ArbitragePreviewTests(unittest.TestCase):
         controller._parse_current_page = lambda ctx: self.fail("① 不再扫描价目表")
         params = json.dumps(PIPELINE["Arbitrage_PreSell_Run"]["custom_action_param"], ensure_ascii=False)
         since = SINCE if trusted else None
-        with patch.object(ar, "get_market_snapshot", return_value=market), \
+        with patch.object(ar, "today_market", return_value=market), \
+                patch.object(controller, "_open_shop", return_value=True), \
                 patch.object(ar, "trust_since", return_value=since), \
                 patch.object(ar, "get_inventory_items", return_value=inventory), \
                 patch.object(ar, "execute_sale_item", return_value={
@@ -176,7 +177,8 @@ class ArbitragePreviewTests(unittest.TestCase):
         self.assertEqual(execute.call_args.args[:2], (context, "烤蜂蜜苹果"))
         override = execute.call_args.args[2]
         self.assertEqual(override["Arbitrage_Sell_Item_Price_MaxCheck"]["expected"], "118%")
-        self.assertEqual(execute.call_args.kwargs, {"reserve": 0})
+        self.assertEqual(execute.call_args.kwargs, {"reserve": 0, "onward": False, "from_calendar": False,
+                                                    "unit_price": None})
         self.assertEqual(context.anchors["Replenish_ShopEntry"], "")
 
     def test_presell_visits_every_peak_recipe_when_no_record_is_trusted(self):
@@ -263,12 +265,12 @@ class ArbitragePreviewTests(unittest.TestCase):
         self.assertEqual(presell["next"], final["next"])
         self.assertNotIn("on_error", presell)
         self.assertEqual(PIPELINE["Arbitrage_PreSell_Entry"]["anchor"], PIPELINE["Arbitrage_SellItem"]["anchor"])
-        # 行情与出售页都准备好之后才清行情计数，③ 补买计划还要再调一次行情确认。
+        # 扫价目表那步默认关着；要不要进店由出售主控决定。③ 补买计划还要再调一次行情确认，所以先清计数。
         self.assertEqual(PIPELINE["Arbitrage_PreSell_Entry"]["next"], [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
-            "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_PreSell_GlobalMarket_Reset",
         ])
+        self.assertFalse(PIPELINE["Arbitrage_GlobalMarket_Ensure"]["enabled"])
         reset = PIPELINE["Arbitrage_PreSell_GlobalMarket_Reset"]
         self.assertEqual(reset["custom_action_param"]["node_name"], "Arbitrage_GlobalMarket_Ensure")
         self.assertEqual(reset["next"], ["Arbitrage_PreSell_Run"])

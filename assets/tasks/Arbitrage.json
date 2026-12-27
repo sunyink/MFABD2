@@ -5778,6 +5778,30 @@
                     }
                 }
             ]
+        },
+        "实扫价目表": {
+            "label": "实扫价目表",
+            "type": "switch",
+            "default_case": "No",
+            "description": "关闭（默认）：今天什么能卖到最高价、去哪张卡带，直接查内置日期表，不打开价目表。<br>开启：每天先把整张价目表扫一遍再卖，约 5 分钟，同一天只扫一次。<br>只在日志提示“日期表和柜台对不上”时才需要打开。不管开不开，卖之前都会核对柜台当时的倍率，对不上就不卖。",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Arbitrage_GlobalMarket_Ensure": {
+                            "enabled": true
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "Arbitrage_GlobalMarket_Ensure": {
+                            "enabled": false
+                        }
+                    }
+                }
+            ]
         }
     }
 }

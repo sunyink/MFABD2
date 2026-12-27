@@ -380,6 +380,74 @@ def pc_slider(x, stack):
     return round((x - 377.66) * stack / 220.0)
 
 
+class MarketCheckTests(unittest.TestCase):
+    """柜台和日期表核对：倍率对不上、或倍率对得上但单价不是最高价，都不卖，并且说得出是哪一种。"""
+
+    def sell(self, *, shown="118%", expected="118%", unit_price=None):
+        from arbitrage import arbitrage_round
+        from utils.arbitrage_sale_state import SaleBatch, put_batch, take_batch
+
+        class UI(QuantityUI):
+            def state(ui, image):
+                return quantity.QuantityAdjuster.state(ui, image)
+
+            def inventory_state(ui, image):
+                return ui.inventory
+
+            def recognize(ui, key, image):
+                return SimpleNamespace(hit=shown == expected, all_results=[SimpleNamespace(text=f"溢价率 {shown}")])
+
+            def read(ui, full=False):
+                if full:
+                    try:
+                        return ui.state(None), ui.selected
+                    except ValueError as exc:
+                        raise RuntimeError(str(exc)) from None
+                return ui.selected
+
+        arbitrage_round.begin(object())
+        request = {"request_id": "核对", "item_name": "小麦", "reserve": 0, "managed_sale": True, "from_calendar": True,
+                   "unit_price": unit_price}
+        batch = SaleBatch(request, "test", "2026-12-27")
+        put_batch(batch)
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False), override_pipeline=lambda nodes: True,
+                                  get_node_object=lambda name: SimpleNamespace(attach={}))
+        with patch.object(quantity, "SaleQuantityAdjuster", side_effect=lambda c, config, r: UI(100, 100, request=r)), \
+             patch.object(dispatch, "check_scope"), patch.object(dispatch.gold_verify, "get_baseline", return_value=1):
+            sold = quantity.ArbitrageSellQuantity().run(context, SimpleNamespace(
+                node_name="Arbitrage_Sell_Item_Quantity", custom_action_param=json.dumps(request)))
+        take_batch("核对")
+        return sold, batch, arbitrage_round
+
+    def test_matching_rate_proves_the_calendar(self):
+        sold, batch, state = self.sell(unit_price=33)                       # 替身窗口每个报价 33
+        self.assertTrue(sold)
+        self.assertEqual((batch.status, batch.mismatch, state.calendar_proven()), ("ready", False, True))
+
+    def test_other_rate_is_a_mismatch_with_the_number_seen(self):
+        sold, batch, state = self.sell(shown="103%")
+        self.assertFalse(sold)
+        self.assertEqual((batch.status, batch.mismatch, state.calendar_proven()), ("rejected", True, False))
+        self.assertIn("103%", batch.reason)
+
+    def test_rate_glued_to_the_amount_is_still_read(self):
+        # 真实读数里总额和倍率常粘成一串
+        for text, rate in (("19402.328120%+", 120), ("67118%", 118), ("33204,38895%", 95), ("8843001,061,160  100% +", 100)):
+            self.assertEqual([int(value) for value in quantity._RATE.findall(quantity._clean(text))], [rate], text)
+
+    def test_unreadable_rate_is_not_held_against_the_calendar(self):
+        sold, batch, state = self.sell(shown="")
+        self.assertFalse(sold)
+        self.assertEqual((batch.mismatch, state.calendar_proven(), state.calendar_refuted()), (False, False, False))
+        self.assertIn("未通过本轮行情核对", batch.reason)
+
+    def test_low_rate_sale_requires_the_best_unit_price(self):
+        sold, batch, state = self.sell(unit_price=34)
+        self.assertFalse(sold)
+        self.assertEqual((batch.status, batch.mismatch, state.calendar_proven()), ("rejected", True, False))
+        self.assertIn("柜台单价是 33，不是表里的最高价 34", batch.reason)
+
+
 class SliderTests(unittest.TestCase):
     def test_pc_slider_reaches_the_tail_in_a_few_probes(self):
         # 原先从中点二分，这两批各点了 10 下滑块，加上逐格微调超过 90 秒时限。

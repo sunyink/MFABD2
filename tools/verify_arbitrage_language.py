@@ -313,7 +313,8 @@ class LanguageTests(unittest.TestCase):
             row = {**item("烤蜂蜜苹果", cart=source), "alt_cartridge": alternate, "cart_conflict": conflict}
             scan = {"items": [row], "peak_items": [row], "complete": True}
             with patch.object(ar, "sync_from_context", return_value=True), \
-                 patch.object(ar, "get_market_snapshot", return_value=scan), \
+                 patch.object(ar, "today_market", return_value=scan), \
+                 patch.object(controller, "_open_shop", return_value=True), \
                  patch.object(ar, "trust_since", return_value=None), \
                  patch.object(ar, "execute_sale_item", return_value={
                      "status": "skipped", "actual_quantity": 0, "page_ok": True}) as execute:

@@ -13,7 +13,7 @@ from .arbitrage_replenish_cook import execute_replenish_cooking
 from .arbitrage_flow import (cooking_stage_active, forget_cooking_done, replenish_budget, replenish_profit_surrender,
                              replenishment_entries)
 from .bag_stock import get_bag_scan_run
-from arbitrage import arbitrage_round
+from arbitrage import arbitrage_market, arbitrage_round
 from utils import arbitrage_store as store, mfaalog
 from utils.account_sync import sync_from_context
 from utils.arbitrage_replenish_data import discounted_purchase_price, load_replenish_data
@@ -134,11 +134,12 @@ def run_replenishment(context, task_id, config):
     sell_names = {entry.name for entry in entries if entry.enabled and entry.name}
     if not sell_names:
         return {**report, "reason": "没有可补做料理"}
-    prepared = context.run_task("Arbitrage_GlobalMarket_Ensure")
-    if prepared is None or not prepared.status.succeeded:
-        return {**report, "status": "stopped", "return_ok": False, "reason": "补买行情准备失败"}
+    if arbitrage_market.scanning(context):
+        prepared = context.run_task(arbitrage_market.SCAN_NODE)
+        if prepared is None or not prepared.status.succeeded:
+            return {**report, "status": "stopped", "return_ok": False, "reason": "补买行情准备失败"}
     day = store.market_day()
-    market = store.get_market_snapshot(day)
+    market = arbitrage_market.today(context, day)
     if market is None:
         return {**report, "reason": "今日完整行情不可用"}
     supply = load_replenish_data()

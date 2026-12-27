@@ -394,14 +394,11 @@
     },
     "#2商人交互与分支总枢纽": {},
     "Arbitrage_Action_Hub": {
-        "desc": "按①开局出售、②常规采购、③料理制作、④收尾出售、⑤材料出售调度，再关闭商店并返回箱庭确认后记录库存位置B。进店时清除两个Ensure计数；阶段JumpBack返回不重复清计数。",
+        "desc": "按①开局出售、②常规采购、③料理制作、④收尾出售、⑤材料出售调度，再关闭商店并返回箱庭确认后记录库存位置B。进来时清除扫价目表那步的计数；阶段JumpBack返回不重复清计数。",
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
-            "node_name": [
-                "Arbitrage_GlobalMarket_Ensure",
-                "Arbitrage_Sale_EnsureShop"
-            ]
+            "node_name": "Arbitrage_GlobalMarket_Ensure"
         },
         "next": [
             "[JumpBack]Arbitrage_PreSell_Entry",
@@ -2710,16 +2707,13 @@
     },
     "#4出售侦察与调度": {},
     "Arbitrage_SellItem": {
-        "desc": "④收尾出售料理的阶段入口。由Arbitrage_Action_Hub调用；先清除两个Ensure计数，再依次准备行情、恢复商店并出售料理。Ensure的max_hit:1阻止本阶段回跳后重复准备，回跳不重做本入口的清计数动作。",
+        "desc": "④收尾出售料理的阶段入口。由Arbitrage_Action_Hub调用；清除扫价目表那步的计数（max_hit:1阻止本阶段回跳后重复准备），再交给出售主控：今天没有要卖的不进店。",
         "enabled": true,
         "max_hit": 1,
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
-            "node_name": [
-                "Arbitrage_GlobalMarket_Ensure",
-                "Arbitrage_Sale_EnsureShop"
-            ]
+            "node_name": "Arbitrage_GlobalMarket_Ensure"
         },
         "anchor": {
             "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
@@ -2727,13 +2721,12 @@
         "timeout": 4000,
         "next": [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
-            "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_ShopSell_Active"
         ],
         "focus": "④ 收尾出售料理"
     },
     "Arbitrage_PreSell_Entry": {
-        "desc": "①开局出售料理以回笼金币。由Arbitrage_Action_Hub调用；与④走同一条出售路：先确保今日完整行情、恢复出售页，再经Arbitrage_PreSell_GlobalMarket_Reset清计数后按今日行情与库存记录出售。",
+        "desc": "①开局出售料理以回笼金币。由Arbitrage_Action_Hub调用；与④走同一条出售路。默认查内置日期表，不开价目表；打开「实扫价目表」时先确保今日行情。要不要进店由出售主控按行情与库存记录决定。",
         "enabled": true,
         "max_hit": 1,
         "anchor": {
@@ -2741,7 +2734,6 @@
         },
         "next": [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
-            "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_PreSell_GlobalMarket_Reset"
         ],
         "focus": "① 开局出售料理，回笼金币"
@@ -2978,7 +2970,8 @@
         },
         "timeout": 3000,
         "next": [
-            "Arbitrage_ShopOut"
+            "Arbitrage_ShopOut",
+            "Global_ToSandBox_Enter"
         ],
         "focus": "出售模块启动"
     },
@@ -3038,7 +3031,8 @@
         "post_delay": 0,
         "timeout": 3000,
         "next": [
-            "Arbitrage_ShopOut"
+            "Arbitrage_ShopOut",
+            "Global_ToSandBox_Enter"
         ],
         "focus": "Arb.M.启动变现:仅出售料理"
     },
@@ -3358,7 +3352,7 @@
     },
     "5#复用出售动作链(必须调用才能正常运行)": {},
     "Arbitrage_Sell_HUB": {
-        "desc": "单件出售选卡入口：设置选卡后进入出售列表等待；恢复与失败去向固定在出售侧，不影响补买。",
+        "desc": "单件出售选卡入口：先把卡带列表滑回顶上，再往下找目标卡带；恢复与失败去向固定在出售侧，不影响补买。同一趟里往下走的用 Arbitrage_Sell_HUB_Onward。",
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
@@ -3378,6 +3372,37 @@
         "timeout": 5000,
         "next": [
             "Arbitrage_Sell_Button_Ocr"
+        ]
+    },
+    "Arbitrage_Sell_HUB_Onward": {
+        "desc": "同 Arbitrage_Sell_HUB，但从列表当前位置接着往下找，不滑回顶上：出售主控按列表从上到下排好了顺序，刚卖完的那张就在画面里，下一张只会是它自己或在它下面。找不到时主控最后会从顶上重找一遍。",
+        "recognition": "Or",
+        "any_of": [
+            "Agt_SellList_Ready"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Sell_Button_Ocr",
+                "Arbitrage_PackList_ResetSwip",
+                "Arbitrage_Sell_Item_Selling",
+                "Arbitrage_ItemList_Sorting_Type_Not",
+                "Arbitrage_ItemList_Sorting_Type_Not_Change"
+            ]
+        },
+        "anchor": {
+            "PackSelect_Next": "Arbitrage_Sell_PackShopSwich_Wait",
+            "PackSelect_Locked": "Arbitrage_Sell_Item_BatchExit",
+            "PackSelect_Missing": "Arbitrage_Sell_Pack_Missing",
+            "PackSwip_Str": "Arbitrage_Sell_PackList",
+            "PackSwip_End": "Arbitrage_Sell_PackShopSwich"
+        },
+        "post_delay": 0,
+        "timeout": 5000,
+        "next": [
+            "Arbitrage_Sell_PackList"
         ]
     },
     "Arbitrage_Sell_Button_Ocr": {
@@ -8274,7 +8299,8 @@
         }
     },
     "Arbitrage_GlobalMarket_Ensure": {
-        "desc": "确保存在今日完整公共行情，已有记录时直接复用。供①④⑤管路及arbitrage_replenish.py补买计划调用；arbitrage_flow.py的ArbitrageMarketEnsure负责必要时补扫。max_hit:1防同阶段回跳重入；总调度、①后续Arbitrage_PreSell_GlobalMarket_Reset和④⑤入口按调用边界清除计数。",
+        "desc": "【界面开关·实扫价目表】默认关：行情查内置日期表 agent/data/arbitrage_calendar.json，不开价目表，这一步被跳过，Python 也看本节点的 enabled 决定行情从哪来（agent/arbitrage/arbitrage_market.py）。打开后：今天还没有完整行情就进店扫一遍整张价目表，约 5 分钟，同一天复用。供①④⑤管路及补买计划调用；max_hit:1防同阶段回跳重入，由总调度、①的 Arbitrage_PreSell_GlobalMarket_Reset 和④⑤入口清除。",
+        "enabled": false,
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
@@ -8290,7 +8316,7 @@
         ]
     },
     "Arbitrage_PreSell_GlobalMarket_Reset": {
-        "desc": "①行情与出售页准备好后清除Arbitrage_GlobalMarket_Ensure计数，供③补买计划等后续阶段复用。由Arbitrage_PreSell_Entry普通next进入，再普通next进入Arbitrage_PreSell_Run。",
+        "desc": "①行情准备好后清除Arbitrage_GlobalMarket_Ensure计数，供③补买计划等后续阶段复用。由Arbitrage_PreSell_Entry普通next进入，再普通next进入Arbitrage_PreSell_Run。",
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
@@ -8301,17 +8327,14 @@
         ]
     },
     "Arbitrage_SellMaterials": {
-        "desc": "⑤出售多余材料的阶段入口，默认开启。由Arbitrage_Action_Hub调用；先清除两个Ensure计数，确保④退出商店后可重新准备行情和进店。Ensure的max_hit:1防本阶段回跳重入；材料预留与出售数量由Python计算。",
+        "desc": "⑤出售多余材料的阶段入口，默认开启。由Arbitrage_Action_Hub调用；清除扫价目表那步的计数，再交给出售主控：今天没有要卖的不进店；材料预留与出售数量由Python计算。",
         "enabled": true,
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",
         "custom_action_param": {
-            "node_name": [
-                "Arbitrage_GlobalMarket_Ensure",
-                "Arbitrage_Sale_EnsureShop"
-            ]
+            "node_name": "Arbitrage_GlobalMarket_Ensure"
         },
         "anchor": {
             "Replenish_ShopEntry": "Arbitrage_Merchant_NoDiscount_Entry"
@@ -8320,7 +8343,6 @@
         "timeout": 4000,
         "next": [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
-            "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_ShopSell_Materials"
         ],
         "focus": "⑤ 出售多余材料"
@@ -8338,7 +8360,8 @@
         "post_delay": 0,
         "timeout": 3000,
         "next": [
-            "Arbitrage_ShopOut"
+            "Arbitrage_ShopOut",
+            "Global_ToSandBox_Enter"
         ]
     },
     "Arbitrage_Cooking_Run": {
@@ -8475,8 +8498,7 @@
         }
     },
     "Arbitrage_Sale_EnsureShop": {
-        "desc": "①④⑤ 出售前打开出售页；卖到一半页面乱了，出售主控也调它恢复。在哪都行：出售页直接确认，购买页切页签，子窗口关掉，箱庭、主页走去商人，都认不出就先回箱庭再来。只管进到出售页，卡带列表回顶由每样东西选卡前自己做。实在打不开就退栈，由主控记下、跳过本阶段。 max_hit:1 由总调度、④⑤ 入口与主控清理。",
-        "max_hit": 1,
+        "desc": "打开出售页，由 ①④⑤ 的出售主控调用：有东西要卖才进店，卖到一半页面乱了也用它回去。在哪都行：出售页直接确认，购买页切页签，子窗口关掉，箱庭、主页走去商人，都认不出就先回箱庭再来。只管进到出售页，卡带列表回顶由选卡前自己做。实在打不开就结束，由主控记下、跳过本阶段。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ClearNodeHitCount",

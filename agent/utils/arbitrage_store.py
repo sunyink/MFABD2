@@ -115,9 +115,7 @@ def _normalized_market_items(items: list[dict]) -> list[dict]:
     optional = (
         "base_price",
         "name_confirmed",
-        "name_evidence",
         "price_read_basis",
-        "price_evidence",
         "current_price",
         "peak_price",
         "current_rate",
@@ -131,7 +129,6 @@ def _normalized_market_items(items: list[dict]) -> list[dict]:
         "current_cartridge_raw",
         "monthly_cartridge",
         "cartridge_read_basis",
-        "cartridge_evidence",
     )
     for item in items:
         if not isinstance(item, dict):
@@ -165,6 +162,23 @@ def get_market_snapshot(day: str | None = None) -> dict | None:
                 or snapshot.get("parser_version") != MARKET_PARSER_VERSION):
             return None
         return copy.deepcopy(snapshot)
+
+
+def slim_market_history() -> bool:
+    """去掉旧存档里每行行情带着的识别明细，只留结果；确实去掉了东西才返回 True。
+
+    明细是当年排查识别用的，攒两个月有三十多兆，每次读写存档都要多花几秒。现在的存档不再写它，去过一次就没有了。
+    """
+    evidence = {"name_evidence", "price_evidence", "cartridge_evidence"}
+    with _LOCK:
+        data = SharedStore.load()
+        days = _dict_child(_dict_child(_root(data), "market"), "days")
+        heavy = [item for snapshot in days.values() if isinstance(snapshot, dict)
+                 for item in snapshot.get("items") or [] if isinstance(item, dict) and evidence & item.keys()]
+        for item in heavy:
+            for key in evidence & item.keys():
+                del item[key]
+        return bool(heavy) and bool(SharedStore.save(data))
 
 
 def save_market_snapshot(scan: dict, day: str | None = None) -> bool:

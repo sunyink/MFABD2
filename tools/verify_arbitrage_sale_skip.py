@@ -26,6 +26,7 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"):
     from action import arbitrage_result as controller
 
+from arbitrage import arbitrage_round
 from utils import arbitrage_sale_skip as skip
 
 T0 = datetime(2026, 11, 15, 10, 0, tzinfo=timezone.utc)
@@ -125,9 +126,11 @@ class SellDispatchTests(unittest.TestCase):
         ui = SimpleNamespace(tasker=SimpleNamespace(stopping=False),
                              get_node_object=lambda name: SimpleNamespace(attach={}))
         logs, sent = [], []
+        arbitrage_round.begin(object())
         with ExitStack() as mocks:
             mocks.enter_context(patch.object(controller, "market_day", return_value="2026-11-15"))
-            mocks.enter_context(patch.object(controller, "get_market_snapshot", return_value=MARKET))
+            mocks.enter_context(patch.object(controller, "today_market", return_value=MARKET))
+            mocks.enter_context(patch.object(controller.ArbitrageSellController, "_open_shop", return_value=True))
             mocks.enter_context(patch.object(controller, "_load_recipe_names", return_value={"鸡肉卷", "蘑菇汤"}))
             mocks.enter_context(patch.object(controller, "get_inventory_items", return_value=items))
             if isinstance(since, Exception):
@@ -136,7 +139,7 @@ class SellDispatchTests(unittest.TestCase):
                 mocks.enter_context(patch.object(controller, "trust_since", return_value=since))
             mocks.enter_context(patch.object(
                 controller, "execute_sale_item",
-                side_effect=lambda ctx, name, cfg, reserve=0: sent.append(name) or SOLD))
+                side_effect=lambda ctx, name, cfg, **options: sent.append(name) or SOLD))
             mocks.enter_context(patch.object(controller.mfaalog, "info", side_effect=logs.append))
             mocks.enter_context(patch.object(controller.mfaalog, "warning", side_effect=logs.append))
             for patcher in extra:
@@ -164,7 +167,7 @@ class SellDispatchTests(unittest.TestCase):
             with self.subTest(since=since):
                 ok, sent, logs = self.run_sell({"鸡肉卷": zero(1), "蘑菇汤": zero(2)}, since=since)
                 self.assertTrue(ok)
-                self.assertEqual(sent, ["鸡肉卷", "蘑菇汤"])
+                self.assertEqual(sent, ["蘑菇汤", "鸡肉卷"])        # 按柜台列表从上到下：卡5 在卡6 前面
                 self.assertFalse(any("没去柜台" in line for line in logs))
         self.assertIn("[Arbitrage] 库存记录读不到(存档坏了)，照旧逐家柜台核对", logs)
 

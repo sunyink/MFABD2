@@ -3,6 +3,7 @@
 from collections import OrderedDict
 from dataclasses import replace
 import json
+from pathlib import Path
 from uuid import uuid4
 
 from maa.agent.agent_server import AgentServer
@@ -119,11 +120,33 @@ def replenish_profit_surrender(context):
     return validate_profit_surrender_percent(value)
 
 
+_TIDIED = False
+
+
+def _tidy_old_records():
+    """旧版留下的两样大东西，每个进程清一次：存档里每行行情的识别明细，和 debug 里那份整个存档的拷贝。
+
+    那份拷贝三十多兆，每段出售前后重写一遍，还会跟着日志包一起打走；现在行情查日期表，不用再收集。
+    """
+    global _TIDIED
+    if _TIDIED:
+        return
+    _TIDIED = True
+    try:
+        if store.slim_market_history():
+            mfaalog.info("[行情] 旧行情存档里的识别明细已清掉，存档会小很多")
+        copied = Path(__file__).resolve().parents[2] / "debug" / "custom.log.arbitrage_market.json.log"
+        copied.unlink(missing_ok=True)
+    except Exception as exc:
+        mfaalog.debug(f"[行情] 旧行情记录没能清理：{exc}")
+
+
 @AgentServer.custom_action("ArbitrageStagePrepare")
 class ArbitrageStagePrepare(CustomAction):
     def run(self, context, argv):
         try:
             arbitrage_round.begin(argv.task_detail.task_id)
+            _tidy_old_records()
             active = [index for index, name in enumerate(STAGES, 1) if node_enabled(context, name)]
             route = context.get_node_object("Agt_Arbitrage_StageConfig").attach["start_next"]
             _patch(context, {"Arbitrage_StagePrepare": {"next": ["[JumpBack]Arbitrage_Archive_Begin", *route] if active else []}})
@@ -217,6 +240,8 @@ class ArbitrageBagScan(CustomAction):
 
 @AgentServer.custom_action("ArbitrageMarketEnsure")
 class ArbitrageMarketEnsure(CustomAction):
+    """打开「实扫价目表」时才跑到：今天还没有完整行情就进店扫一遍整张价目表。默认查内置日期表，不经过这里。"""
+
     def run(self, context, argv):
         try:
             if not sync_from_context(context, where="ArbitrageMarketEnsure"):

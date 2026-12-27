@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 LOCKED_REASON = "目标卡带尚未解锁"
 MISSING_REASON = "卡带列表里没找到目标卡带"
+UNSEEN_REASON = "柜台首屏没看到"
 
 
 def integer(value, label):
@@ -24,6 +25,7 @@ class SaleBatch:
     pending: dict | None = None
     retry_used: bool = False
     uncertain: bool = False
+    mismatch: bool = False      # 柜台今天的倍率和行情对不上：不是手滑，再试也一样
     actual_quantity: int = 0
     inventory_after: int | None = None
     proofs: list = field(default_factory=list)
@@ -83,9 +85,12 @@ class SaleBatch:
         self.uncertain = False
         return remaining
 
-    def absent(self):
+    def absent(self, certain=True):
+        """柜台首屏没有这样东西。certain 为假：连行情本身都还没核实过，不能据此说没货。"""
         if self.status == "rechecking":
             self.reconcile(0)
+        elif self.status == "new" and not certain:
+            self.status, self.reason = "skipped", UNSEEN_REASON
         elif self.status == "new":
             self.status, self.inventory_after = "skipped", 0
             self.reason = "柜台列表首屏没有，确认物品为0"
@@ -105,7 +110,7 @@ class SaleBatch:
     def result(self):
         return {"status": self.status, "reason": self.reason, "actual_quantity": self.actual_quantity,
                 "inventory_after": None if self.uncertain else self.inventory_after,
-                "uncertain": self.uncertain, "retry_used": self.retry_used,
+                "uncertain": self.uncertain, "mismatch": self.mismatch, "retry_used": self.retry_used,
                 "proofs": list(self.proofs)}
 
 

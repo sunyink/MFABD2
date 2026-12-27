@@ -66,6 +66,8 @@ class Shop(CustomController):
         self.stuck = False              # 怎么都回不到箱庭
         self.no_merchant = False        # 箱庭里找不到商人
         self.locked = set()
+        self.wrong_rate = set()         # 柜台倍率和行情对不上的商品
+        self.swipes_up = 0              # 往回滑了几次
         self.target, self.item, self.tapped = "", "", ""
         self.resets, self.sold, self.enters = 0, [], 0
 
@@ -96,6 +98,7 @@ class Shop(CustomController):
 
     def swipe(self, x1, y1, x2, y2, duration):
         if self.in_shop and x1 < 380:
+            self.swipes_up += y2 > y1
             moved = min(max(self.offset - (y2 - y1), 0), ROW * len(CARDS) - (VIEW_BOTTOM - VIEW_TOP))
             if moved == 0 and self.offset > 24 and self.short_stops:
                 self.short_stops -= 1
@@ -200,17 +203,24 @@ QUIET = {"pre_delay": 0, "post_delay": 0, "rate_limit": 0, "timeout": 300,
 
 def peak(name, card, **more):
     return {"name": name, "is_max_price": True, "target_cartridge": card, "cart_score": 1.0, "cart_conflict": False,
-            "current_rate": 120, "cartridge_read_basis": "direct", **more}
+            "current_rate": 120, "peak_price": 10, "cartridge_read_basis": "direct", **more}
 
 
 class ResilienceTests(unittest.TestCase):
     RECIPES = ("鸡肉卷", "蘑菇汤", "草药三明治")
 
-    def start(self, stock, *, market=True, extra_rows=()):
-        """开店：stock 是 {商品: (卡带, 数量)}，全部是今天的最高价商品。"""
+    def start(self, stock, *, market=True, extra_rows=(), counters=None):
+        """开店：stock 是 {商品: (卡带, 数量)}，全部是今天的最高价商品。
+
+        counters 给了就当行情来自日期表：{商品: [可去的卡带, …]}，没列的商品去它自己那张。
+        """
         self.shop = Shop(stock)
         rows = [peak(name, card) for name, (card, _) in stock.items()] + list(extra_rows)
         self.market = {"complete": True, "items": rows} if market else None
+        if counters is not None:
+            self.market["source"] = "calendar"
+            for row in rows:
+                row["counters"] = [(card, 120) for card in counters.get(row["name"], [row["target_cartridge"]])]
         self.temp = tempfile.TemporaryDirectory(prefix="mfabd2-arb-resilience-", ignore_cleanup_errors=True)
         self.addCleanup(self.temp.cleanup)
         self.assertTrue(Toolkit.init_option(self.temp.name, {"logging": False}))
@@ -246,6 +256,12 @@ class ResilienceTests(unittest.TestCase):
             def run(self, context, argv):
                 request = json.loads(argv.custom_action_param)
                 batch = sale.get_batch(request["request_id"])
+                if request["from_calendar"]:
+                    arbitrage_round.rate_checked(request["item_name"] not in shop.wrong_rate)
+                if request["item_name"] in shop.wrong_rate:
+                    batch.fail("柜台今天的倍率是 103%，和行情对不上")
+                    batch.mismatch = True
+                    return False
                 count = shop.stock[request["item_name"]][1]
                 if batch.status == "rechecking" and not batch.reconcile(count):
                     return False
@@ -324,7 +340,7 @@ class ResilienceTests(unittest.TestCase):
         policy = NS(sale_eligible={"小麦", "米", "香草"}, reserve_for=lambda name: 0, describe=lambda: "测试保留")
         for target, name, value in (
             (controller, "sync_from_context", True), (controller, "market_day", DAY),
-            (controller, "export_market_log", None), (controller, "trust_since", None),
+            (controller, "trust_since", None),
             (controller, "_load_recipe_names", frozenset(self.RECIPES)),
             (controller, "read_material_reserve_policy", policy),
             (sale, "sync_from_context", True), (sale, "check_scope", None),
@@ -333,7 +349,7 @@ class ResilienceTests(unittest.TestCase):
             mocks.enter_context(patch.object(target, name, return_value=value))
         self.invalidated = mocks.enter_context(
             patch.object(sale.store, "invalidate_inventory_quantities", return_value=True))
-        mocks.enter_context(patch.object(controller, "get_market_snapshot", side_effect=lambda day=None: self.market))
+        mocks.enter_context(patch.object(controller, "today_market", side_effect=lambda context, day: self.market))
         mocks.enter_context(patch.object(controller, "words_for_label", side_effect=aim_card))
         mocks.enter_context(patch.object(controller, "_sell_item_override", side_effect=aim_item))
         mocks.enter_context(patch.object(sale.PersistentStore, "_current_account_id", "test"))
@@ -361,7 +377,7 @@ class ResilienceTests(unittest.TestCase):
         self.start({"鸡肉卷": ("剧情游戏卡6", 5), "蘑菇汤": ("剧情游戏卡1", 7)})
         self.shop.short_stops = 3
         self.run_stage()
-        self.assertEqual(self.shop.sold, ["鸡肉卷", "蘑菇汤"])
+        self.assertEqual(self.shop.sold, ["蘑菇汤", "鸡肉卷"])              # 按列表从上到下走
         self.assertEqual(arbitrage_round.notes(), [])
 
     def test_card_far_down_the_list_is_reached(self):
@@ -373,7 +389,7 @@ class ResilienceTests(unittest.TestCase):
         # 角色游戏卡 9 编号合法、列表里没有
         self.start({"鸡肉卷": ("角色游戏卡9", 5), "蘑菇汤": ("剧情游戏卡12", 7), "草药三明治": ("剧情游戏卡3", 1)})
         names = self.run_stage()
-        self.assertEqual(self.shop.sold, ["蘑菇汤", "草药三明治"])
+        self.assertEqual(self.shop.sold, ["草药三明治", "蘑菇汤"])
         self.assertEqual(arbitrage_round.notes(), ["①开局变现｜鸡肉卷：卡带列表里没找到目标卡带（试了两次）"])
         self.assertIn("Arbitrage_ShopOut", names)                       # 照常退店
         self.assertEqual(self.shop.page, "sandbox")
@@ -424,8 +440,8 @@ class ResilienceTests(unittest.TestCase):
         with patch.object(sale, "sync_from_context", return_value=False):
             names = self.run_stage()
         self.assertEqual(self.shop.sold, [])
-        self.assertEqual(arbitrage_round.notes(), ["①开局变现｜鸡肉卷：存档号认不出",
-                                                   "①开局变现｜存档号认不出或中途变了，停止出售，剩下的没卖：蘑菇汤"])
+        self.assertEqual(arbitrage_round.notes(), ["①开局变现｜蘑菇汤：存档号认不出",
+                                                   "①开局变现｜存档号认不出或中途变了，停止出售，剩下的没卖：鸡肉卷"])
         self.assertIn("Arbitrage_ShopOut", names)
 
     def test_repairs_are_bounded(self):
@@ -436,12 +452,99 @@ class ResilienceTests(unittest.TestCase):
         self.assertTrue(any("回不到出售页，剩下的没卖" in line for line in arbitrage_round.notes()))
 
     def test_market_day_change_ends_the_stage_only(self):
+        # 实扫的行情只有那一天的：剩下的不卖了，交给后面的阶段重扫
         self.start({"鸡肉卷": ("剧情游戏卡4", 5), "蘑菇汤": ("剧情游戏卡2", 7)})
         with patch.object(controller, "market_day", side_effect=[DAY, DAY, "2026-12-26"]):
             names = self.run_stage()
-        self.assertEqual(self.shop.sold, ["鸡肉卷"])
-        self.assertIn("价目表换日了", arbitrage_round.notes()[0])
+        self.assertEqual(self.shop.sold, ["蘑菇汤"])
+        self.assertEqual(arbitrage_round.notes(), ["①开局变现｜价目表换日了（韩国时间 0 点），剩下的没卖：鸡肉卷"])
         self.assertIn("Arbitrage_ShopOut", names)
+
+    # —— 按日期表走 ——
+
+    def test_one_trip_down_the_list_without_going_back_to_the_top(self):
+        self.start({"鸡肉卷": ("角色游戏卡17", 5), "蘑菇汤": ("剧情游戏卡2", 7), "草药三明治": ("剧情游戏卡18", 1)}, counters={})
+        self.run_stage()
+        self.assertEqual(self.shop.sold, ["蘑菇汤", "草药三明治", "鸡肉卷"])
+        self.assertEqual(self.shop.swipes_up, 1)                        # 只在开头滑回顶上一次
+        self.assertTrue(arbitrage_round.calendar_proven())
+
+    def test_nothing_to_sell_does_not_enter_the_shop(self):
+        self.start({"海带": ("剧情游戏卡2", 7)}, counters={})               # 今天到价的不归 ①④⑤ 卖
+        detail, names = self.run_round()
+        self.assertTrue(detail.status.succeeded)
+        self.assertEqual(self.shop.enters, 0)
+        self.assertEqual(self.visited, ["Arbitrage_BuyItem", "Arbitrage_Cooking", "Arbitrage_Archive_End"])
+        self.assertEqual(arbitrage_round.notes(), [])
+
+    def test_items_share_a_card_when_they_can(self):
+        self.start({"鸡肉卷": ("剧情游戏卡9", 5), "蘑菇汤": ("剧情游戏卡9", 7)},
+                   counters={"鸡肉卷": ["剧情游戏卡3", "剧情游戏卡9"], "蘑菇汤": ["剧情游戏卡9"]})
+        self.run_stage()
+        self.assertEqual(sorted(self.shop.sold), sorted(["鸡肉卷", "蘑菇汤"]))
+        self.assertFalse(any("前往 [剧情游戏卡3]" in line for line in self.logs))
+
+    def test_locked_card_switches_to_another_and_is_remembered(self):
+        self.start({"鸡肉卷": ("角色游戏卡2", 5), "蘑菇汤": ("剧情游戏卡17", 7)},
+                   counters={"鸡肉卷": ["剧情游戏卡17", "角色游戏卡2"], "蘑菇汤": ["剧情游戏卡17"]})
+        self.shop.locked = {"剧情游戏卡17"}
+        self.run_stage()
+        self.assertEqual(self.shop.sold, ["鸡肉卷"])
+        self.assertEqual(sum("前往 [剧情游戏卡17]" in line for line in self.logs), 1)
+        self.assertIn("[Arbitrage] [蘑菇汤] 目标卡带尚未解锁，已跳过", self.logs)
+        self.assertEqual(arbitrage_round.locked_cards(), {"剧情游戏卡17"})
+        self.assertEqual(arbitrage_round.notes(), [])
+
+    def test_absence_is_not_zero_until_the_calendar_is_proven(self):
+        # 表要是过期了，那样东西其实排在首屏下面；没核实过之前不能记成库存 0
+        self.start({"鸡肉卷": ("剧情游戏卡2", 0), "蘑菇汤": ("剧情游戏卡4", 7), "草药三明治": ("剧情游戏卡6", 0)}, counters={})
+        self.run_stage()
+        self.assertEqual(self.shop.sold, ["蘑菇汤"])
+        zeros = [call.args[0] for call in sale.store.set_inventory_quantities.call_args_list]
+        self.assertNotIn({"鸡肉卷": 0}, zeros)                             # 在核实之前看的
+        self.assertIn({"草药三明治": 0}, zeros)                            # 蘑菇汤的倍率对上之后看的
+        self.assertTrue(any("柜台首屏没看到" in line for line in self.logs))
+
+    def test_expired_calendar_stops_selling_by_the_table(self):
+        self.start({name: (f"剧情游戏卡{2 * n + 2}", 5) for n, name in enumerate(self.RECIPES)} | {"小麦": ("剧情游戏卡1", 9)},
+                   counters={})
+        self.shop.wrong_rate = {*self.RECIPES, "小麦"}
+        detail, names = self.run_round()
+        self.assertTrue(detail.status.succeeded)
+        self.assertEqual(self.shop.sold, [])
+        self.assertEqual(self.visited, ["Arbitrage_BuyItem", "Arbitrage_Cooking", "Arbitrage_Archive_End"])
+        self.assertEqual(sum("前往 [" in line for line in self.logs), arbitrage_round.CALENDAR_STRIKES)
+        self.assertIn("可以打开「实扫价目表」", "".join(arbitrage_round.notes()))
+        self.assertTrue(arbitrage_round.notes()[-1].startswith("⑤材料出售｜日期表这一轮已经和柜台对不上"))
+
+    def test_one_odd_rate_only_skips_that_item(self):
+        self.start({"鸡肉卷": ("剧情游戏卡2", 5), "蘑菇汤": ("剧情游戏卡4", 7)}, counters={})
+        self.shop.wrong_rate = {"蘑菇汤"}
+        self.run_stage()
+        self.assertEqual(self.shop.sold, ["鸡肉卷"])
+        self.assertEqual(arbitrage_round.notes(), ["①开局变现｜蘑菇汤：柜台今天的倍率是 103%，和行情对不上"])   # 不重试
+
+    def test_only_everyday_rates_must_match_the_table_price(self):
+        self.start({"鸡肉卷": ("剧情游戏卡2", 5), "蘑菇汤": ("剧情游戏卡4", 7)}, counters={})
+        for row, rate, price in zip(self.market["items"], (118, 120), (10, 99)):
+            row.update(counters=[(row["target_cartridge"], rate)], peak_price=price)
+        with patch.object(controller, "execute_sale_item", side_effect=sale.execute_sale_item) as execute:
+            self.run_stage()
+        self.assertEqual([call.kwargs["unit_price"] for call in execute.call_args_list], [10, None])
+        self.assertEqual(self.shop.sold, ["鸡肉卷", "蘑菇汤"])
+        # 120% 那天单价和表里不同也照卖（店里每个 10），但要提醒表该更新了
+        self.assertTrue(any("[蘑菇汤] 柜台单价 10，日期表里的最高价是 99" in line for line in self.logs))
+
+    def test_new_day_is_planned_again_from_the_calendar(self):
+        self.start({"鸡肉卷": ("剧情游戏卡4", 5), "蘑菇汤": ("剧情游戏卡2", 7), "草药三明治": ("剧情游戏卡6", 3)}, counters={})
+        first = {**self.market, "items": self.market["items"][:2]}
+        second = {**self.market, "items": self.market["items"][2:]}
+        days = iter([DAY, DAY])                                         # 开工时、卖头一样时还是旧的一天，之后过了 0 点
+        with patch.object(controller, "market_day", side_effect=lambda: next(days, "2026-12-26")), \
+             patch.object(controller, "today_market", side_effect=lambda context, day: first if day == DAY else second):
+            self.run_stage()
+        self.assertEqual(self.shop.sold, ["蘑菇汤", "草药三明治"])
+        self.assertEqual(arbitrage_round.notes(), [])
 
     # —— 一个阶段的失败 ——
 
@@ -473,6 +576,13 @@ class ResilienceTests(unittest.TestCase):
         self.assertEqual(self.visited, ["Arbitrage_BuyItem", "Arbitrage_Cooking", "Arbitrage_Archive_End"])
         self.assertEqual(self.shop.sold, ["鸡肉卷", "小麦"])
         self.assertEqual(arbitrage_round.notes(), ["①开局变现｜回不到出售页，剩下的没卖：鸡肉卷"])
+
+    def test_shop_that_never_opens_is_reported(self):
+        self.start({"鸡肉卷": ("剧情游戏卡4", 5)})
+        self.shop.page, self.shop.no_merchant = "sandbox", True
+        names = self.run_stage()
+        self.assertEqual(arbitrage_round.notes(), ["①开局变现｜打不开出售页，没有出售：鸡肉卷"])
+        self.assertIn("Global_ToSandBox_Enter", names)
 
     def test_unreachable_sandbox_ends_the_task(self):
         # 箱庭怎么都回不去：由公共复位自己停任务（Global_ToSandBox_Stuck），后面的阶段本来也走不了

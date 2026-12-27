@@ -8,6 +8,7 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
+from arbitrage import arbitrage_round
 from utils import mfaalog
 from utils.name_i18n import canon
 from utils.ocr_item_name import resolve_item_ocr
@@ -17,6 +18,8 @@ from utils.arbitrage_sale_state import get_batch
 
 
 _RESULTS: dict[str, dict] = {}
+# 收购倍率只会是 80～120；识别常把它和前面的总额粘成一串（「19402.328120%」「5695%」），从右边认。
+_RATE = re.compile(r"(120|1[01]\d|[89]\d)%")
 
 
 def _integer(value, label, minimum=0):
@@ -81,6 +84,9 @@ class QuantityAdjuster:
         self.read_attempts = _integer(config["read_attempts"], "读数次数", 2)
         self.read_interval = _integer(config.get("read_interval_ms", 150), "复读间隔") / 1000
         self.adjustments = 0
+        self.rate_ok = False        # 倍率和行情对上过
+        self.shown_rate = None      # 对不上时柜台上读到的倍率
+        self.price_off = False      # 倍率对得上，单价却不是最高价
 
     def check_running(self):
         if self.context.tasker.stopping:
@@ -122,8 +128,15 @@ class QuantityAdjuster:
 
     def state(self, image):
         inventory = self.inventory_state(image)
-        if not self.recognize("price_node", image).hit:
+        price = self.recognize("price_node", image)
+        if not price.hit:
+            shown = {int(rate) for item in (getattr(price, "all_results", None) or [])
+                     for rate in _RATE.findall(_clean(getattr(item, "text", "") or ""))}
+            if len(shown) == 1:
+                self.shown_rate = shown.pop()
+                raise ValueError(f"柜台今天的倍率是 {self.shown_rate}%，和行情对不上")
             raise ValueError("出售价格未通过本轮行情核对")
+        self.rate_ok = True
         return inventory
 
     def read_selected(self, image):
@@ -351,6 +364,10 @@ class SaleQuantityAdjuster(QuantityAdjuster):
         inventory, selected, total = self.observe_sale()
         if inventory != result["inventory"] or selected != result["selected"] or total <= 0:
             raise RuntimeError("整行报价的库存、选量或总额与本批不一致")
+        best = self.request.get("unit_price")
+        if best is not None and total != selected * best:
+            self.price_off = True
+            raise RuntimeError(f"柜台单价是 {total / selected:g}，不是表里的最高价 {best}，游戏可能调过价")
         if batch is not None and batch.status == "new" and "expected_inventory" in self.request:
             if inventory != self.request["expected_inventory"]:
                 batch.uncertain = True
@@ -365,6 +382,7 @@ class ArbitrageSellQuantity(CustomAction):
         request_id = None
         result = None
         batch = None
+        request, adjuster = {}, None
         try:
             raw = argv.custom_action_param
             request = raw if isinstance(raw, dict) else json.loads(str(raw))
@@ -379,7 +397,8 @@ class ArbitrageSellQuantity(CustomAction):
                 batch = get_batch(request_id)
                 check_scope(context, batch)
             config = context.get_node_object(argv.node_name).attach
-            result = SaleQuantityAdjuster(context, config, dict(request)).prepare()
+            adjuster = SaleQuantityAdjuster(context, config, dict(request))
+            result = adjuster.prepare()
             if result["status"] == "ready":
                 if batch is not None:
                     from . import gold_verify
@@ -403,8 +422,13 @@ class ArbitrageSellQuantity(CustomAction):
             result = {"status": "rejected", "reason": str(exc)}
             if batch is not None:
                 batch.fail(exc)
+                batch.mismatch = adjuster is not None and (
+                    adjuster.price_off or (not adjuster.rate_ok and adjuster.shown_rate is not None))
             mfaalog.warning(f"[SellQuantity] 取消本批: {exc}")
             return False
         finally:
+            if adjuster is not None and isinstance(request, dict) and request.get("from_calendar") \
+                    and (adjuster.rate_ok or adjuster.shown_rate is not None):
+                arbitrage_round.rate_checked(adjuster.rate_ok and not adjuster.price_off)
             if request_id is not None and result is not None:
                 _RESULTS[request_id] = result

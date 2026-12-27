@@ -7,6 +7,7 @@ from uuid import uuid4
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
+from arbitrage import arbitrage_round
 from utils import mfaalog, arbitrage_store as store
 from utils.account_sync import sync_from_context
 from utils.persistent_store import PersistentStore
@@ -104,7 +105,7 @@ class ArbitrageSaleMismatch(CustomAction):
 
 @AgentServer.custom_action("ArbitrageSaleSearch")
 class ArbitrageSaleSearch(CustomAction):
-    """只查已确认回顶的首屏：列表按溢价率从高到低，拥有 0 的物品不显示，首屏没有即判 0。"""
+    """只查已确认回顶的首屏：列表按溢价率从高到低，拥有 0 的物品不显示，首屏没有即判 0（倍率得是核实过的）。"""
 
     def run(self, context, argv):
         batch = None
@@ -124,8 +125,12 @@ class ArbitrageSaleSearch(CustomAction):
                 return True
             if has_unconfirmed_item_name(found.raw_detail):
                 raise RuntimeError("首屏仍有商品名称未确认，不能判零")
-            batch.absent()
-            mfaalog.info(f"[Arbitrage] [{batch.request['item_name']}] 柜台首屏没有，库存为0")
+            # 按日期表来的，要等表这一轮对上过一次，「首屏没有」才等于没货；表要是过期了，它其实排在下面。
+            certain = (not batch.request.get("from_calendar") or arbitrage_round.calendar_proven()
+                       or batch.status == "rechecking")
+            batch.absent(certain)
+            mfaalog.info(f"[Arbitrage] [{batch.request['item_name']}] 柜台首屏没有，"
+                         + ("库存为0" if certain else "日期表今天还没核实过，不记成库存0"))
             return False
         except Exception as exc:
             if batch is not None:
@@ -151,8 +156,12 @@ def _overrides(base, request):
     return result
 
 
-def execute_sale_item(context, item_name, base_override, *, reserve=0, target=None):
+def execute_sale_item(context, item_name, base_override, *, reserve=0, target=None, onward=False,
+                      from_calendar=False, unit_price=None):
     """执行同一物品的有限计划；每批一次补试由 Pipeline 旁路承担。
+
+    onward：目标卡带就在列表当前位置或更下面，不先滑回顶上。from_calendar：倍率来自日期表，要在柜台核实。
+    unit_price：给了就要求柜台单价正好是它，不是就不卖。
 
     返回 status：confirmed 卖完；skipped 没得卖或未解锁；rejected 没卖成但确定没点过出售，可以再试；
     unknown 点过出售、成交没核上，不能重来。page_ok 说人是不是还在出售页；
@@ -170,10 +179,11 @@ def execute_sale_item(context, item_name, base_override, *, reserve=0, target=No
     expected_inventory = None
     total = 0
     rows = []
-    entry = "Arbitrage_Sell_HUB"
+    entry = "Arbitrage_Sell_HUB_Onward" if onward else "Arbitrage_Sell_HUB"
     while remaining is None or remaining > 0:
         request = {"request_id": uuid4().hex, "item_name": item_name,
-                   "reserve": reserve, "target": remaining, "managed_sale": True}
+                   "reserve": reserve, "target": remaining, "managed_sale": True, "from_calendar": from_calendar,
+                   "unit_price": unit_price}
         if expected_inventory is not None:
             request["expected_inventory"] = expected_inventory
         batch = SaleBatch(request, account_id, day)
