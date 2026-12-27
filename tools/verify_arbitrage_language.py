@@ -66,6 +66,7 @@ UI_CASES = {
     "Arbitrage_PackList_ResetEnter": ["血骑士", "血騎士"],
     "Arbitrage_Favorit_Buy_SubMenu": ["购买全部收藏", "購買全部收藏"],
     "Arbitrage_Favorit_Buy_SubMenu_BuyAction": ["确认", "確認"],
+    "Arbitrage_Favorit_Buy_Cancel": ["取消"],
     "Arbitrage_Favorit_Buy_Empty": ["没有可以购买的商品", "沒有可以購買的商品"],
     "Arbitrage_Merchant_BuyMsg_Button": ["购买", "購買"],
     "Arbitrage_PriceList_Open_Entry": ["价目表", "價目表", "贩售行情表", "販售行情表"],

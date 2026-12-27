@@ -542,9 +542,28 @@
                     "[键鍵][购購][买買]全部收藏"
                 ]
             },
-            "Sub_Ocr_Enable_Clr"
+            "Sub_Ocr_Enable_Clr",
+            "Arbitrage_Buy_Discounted"
         ],
         "focus": "Arb.PC.执行一键购买全部收藏"
+    },
+    "Arbitrage_Buy_Discounted": {
+        "desc": "砍过价的购买页。|PC 覆盖：PC 右上折扣标比 ADB 高约 10 像素（12-16 PC 实帧 x1080-1137、y52-70），折扣标 OCR 的 roi 上移；其余同 base。",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    1000,
+                    46,
+                    220,
+                    32
+                ],
+                "expected": [
+                    "\\d{1,2}\\s*%"
+                ]
+            },
+            "Arbitrage_Buy_Button"
+        ]
     },
     "Arbitrage_Favorit_Buy_Empty": {
         "roi": [

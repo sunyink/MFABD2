@@ -542,8 +542,47 @@ class ReportTests(unittest.TestCase):
                          (-5, -25, 20, 0))
         self.assertEqual(model["shop"]["gold"], {"net": 187_600, "sales": 190_000, "replenish": -1700, "residual": -700,
                                                  "unconfirmed_sales": 0, "carried": 0, "unknown_sales": [],
-                                                 "regular": True})
+                                                 "tonic": None, "regular": True})   # 配方表没给瓶数：神药不核
         self.assertEqual(model["shop"]["mismatch"], [])
+
+    def test_shop_tonic_beyond_cooking_and_bargaining_is_not_regular_purchase(self):
+        """12-17：无折扣店一键购买连带买进两格天赋神药。神药在商店里只会被做菜、砍价用掉，扣掉做菜用量还多出来，
+        金币余额项里就混着买它的钱：不叫常规采购，C3 标红。平时只剩砍价那 10 瓶，照旧叫常规采购。"""
+        def run(potions=0, potion_gold=0, bottles=None):
+            story = Story()
+            story.task("Arbitrage_Start").at("begin", "shop", FULL)
+            story.work(10, tonic=-10)                                    # 砍价花掉 10 瓶
+            story.cook("包饭", 20).work(10, tonic=-100)                  # 20 份 × 5 瓶
+            story.work(10, gold=-1_048_600 - potion_gold, tonic=potions)   # ② 一键购买全部收藏
+            story.at("end", "shop", ("A",))
+            ledger = story.end().ledger()
+            cookbook = {**COOKBOOK, "tonic": bottles or {"包饭": 5}}
+            return build_report(ledger, game_day="2026-11-14", as_of=iso(story.now), cookbook=cookbook)
+
+        model = run()
+        money = model["shop"]["gold"]
+        self.assertEqual(money["tonic"], {"net": -110, "used": 100, "rest": -10, "missing": []})
+        self.assertTrue(money["regular"])
+        self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
+
+        model = run(potions=199_998, potion_gold=9_999_900)
+        money = model["shop"]["gold"]
+        self.assertEqual((money["tonic"]["rest"], money["residual"], money["regular"]), (199_988, -11_048_500, False))
+        check = next(check for check in model["checks"] if check["name"].startswith("C3"))
+        self.assertFalse(check["ok"])
+        self.assertIn("天赋神药扣掉做菜用量还多了 199,988 瓶", check["detail"])
+        labels = [row["label"] for row in model["statement"]["rows"]]
+        self.assertIn("未分清的金币（余额项）", labels)
+        self.assertNotIn("常规采购支出", labels)
+        page = render_day_html(model)
+        self.assertIn("多了 199,988 瓶", page)
+        self.assertIn("天赋神药多出 199,988 瓶", page)
+
+        model = run(potions=199_998, potion_gold=9_999_900, bottles={"别的菜": 5})   # 有菜查不到星级：算不全就不判
+        money = model["shop"]["gold"]
+        self.assertEqual((money["tonic"]["rest"], money["tonic"]["missing"]), (None, ["包饭"]))
+        self.assertTrue(money["regular"])
+        self.assertIn("查不到星级", render_day_html(model))
 
     def test_sale_confirmed_by_stock_takes_the_quote_or_stays_unknown(self):
         """11-16 试跑7：金币没核上、回读库存确认卖光——按开窗时核对过的报价记；少的不是选量那么多、或没有报价，记未知（用户 11-16）。"""

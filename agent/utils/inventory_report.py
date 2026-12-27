@@ -242,6 +242,19 @@ def _merge_books(day_intervals, kind="shop"):
     return book, stray
 
 
+def _shop_tonic(item, book, cookbook):
+    """商店的天赋神药：盘点净额 + 做菜用量（份数 × 星级瓶数）= 余额项，平时只剩砍价花掉的几瓶（不为正）。
+
+    配方表没给瓶数（cookbook 无 tonic）或本段没有神药读数时不核，返回 None；有菜查不到瓶数时 rest 为 None、列出菜名。"""
+    bottles = (cookbook or {}).get("tonic")
+    net = (item or {}).get("deltas", {}).get("shop")
+    if not bottles or net is None:
+        return None
+    missing = sorted(dish for dish in book["cooked"] if dish not in bottles)
+    used = sum(bottles[dish] * row["made"] for dish, row in book["cooked"].items() if dish in bottles)
+    return {"net": net, "used": used, "rest": None if missing else net + used, "missing": missing}
+
+
 def _shop(items, book, cookbook):
     """商店账实核对：盘点净额 − 已记账（补买、出售）− 推算（制作）= 余额项（常规采购）。"""
     recipes = (cookbook or {}).get("recipes") or {}
@@ -295,12 +308,16 @@ def _shop(items, book, cookbook):
     spent = sum(row["spent"] for row in book["replenish"].values())
     residual = None if net is None else net - sales + spent
     unknown = sorted(name for name, row in book["sales"].items() if row.get("unknown"))
+    tonic = _shop_tonic(by_name.get(TONIC), book, cookbook)
     # 余额项只该是常规采购：它只花钱，不会为正；有出售没核到金币时，余额项里混着那几笔收入，也不能叫常规采购。
+    # 天赋神药在商店里只会被做菜、砍价用掉；扣掉做菜用量还多出来，说明有别的进账（12-17：无折扣店一键购买连带买了神药），
+    # 余额项里混着买它的钱，同样不能叫常规采购。
+    extra = tonic is not None and tonic["rest"] is not None and tonic["rest"] > 0
     return {"gold": {"net": net, "sales": sales, "replenish": -spent, "residual": residual,
                      "unconfirmed_sales": book["unconfirmed"],
                      "carried": sum(row.get("carried", 0) for row in book["sales"].values()),
-                     "unknown_sales": unknown,
-                     "regular": residual is not None and residual <= 0 and not unknown},
+                     "unknown_sales": unknown, "tonic": tonic,
+                     "regular": residual is not None and residual <= 0 and not unknown and not extra},
             "rows": rows, "cooked": [{"recipe": dish, **row} for dish, row in sorted(book["cooked"].items())],
             "mismatch": [row["name"] for row in rows if row["mismatch"]]}
 
@@ -618,7 +635,11 @@ def _checks(items, statement, shop, day_intervals, stray, valuation):
             problems.append(f"{'、'.join(money['unknown_sales'])} 的出售没核到金币")
         if money["residual"] > 0:
             problems.append(f"余额项 {money['residual']:+,} 为正，不是常规采购")
-        checks.append({"name": "C3 商店余额项只能是常规采购（不为正、出售都核到了金币）", "ok": not problems,
+        tonic = money.get("tonic") or {}
+        if (tonic.get("rest") or 0) > 0:
+            problems.append(f"天赋神药扣掉做菜用量还多了 {tonic['rest']:,} 瓶（做菜、砍价只会让它减少），"
+                            "余额项里混着买它或别的进出")
+        checks.append({"name": "C3 商店余额项只能是常规采购（不为正、出售都核到了金币、天赋神药没多出来）", "ok": not problems,
                        "detail": "；".join(problems) if problems else f"余额项 {money['residual']:+,}，即常规采购（推算）"})
     chained = all(left["to"] == right["from"] for left, right in zip(day_intervals, day_intervals[1:]))
     checks.append({"name": "C4 区间首尾相接", "ok": chained, "detail": f"{len(day_intervals)} 段"})

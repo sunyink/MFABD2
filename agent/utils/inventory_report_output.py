@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 
 from . import item_family
+from .arbitrage_replenish_data import TONIC_BOTTLES_BY_LEVEL
 from .inventory_ledger import build_ledger, ts
 from .inventory_report import VALUED, build_report
 from .inventory_report_render import clock, render_day_html, render_entry_html, render_index_html
@@ -79,13 +80,15 @@ def _voucher_names(vouchers) -> set:
 
 
 def load_cookbook(agent_dir) -> dict:
-    """配方、能在商店买到的材料、静态参考价。"""
+    """配方、能在商店买到的材料、静态参考价、每道菜做一份用几瓶天赋神药（按星级查表）。"""
     data = _read_json(Path(agent_dir) / "data" / "arbitrage_replenish.json") or {}
     recipes = {dish: dict(row.get("ingredients") or {}) for dish, row in (data.get("recipes") or {}).items()}
     reference = {name: row.get("peak_reference") for section in ("recipes", "materials")
                  for name, row in (data.get(section) or {}).items() if type(row.get("peak_reference")) is int}
     purchasable = {name for shop in (data.get("shops") or {}).values() for name in shop.get("items") or ()}
-    return {"recipes": recipes, "purchasable": purchasable, "reference": reference}
+    tonic = {dish: TONIC_BOTTLES_BY_LEVEL[row["level"]] for dish, row in (data.get("recipes") or {}).items()
+             if row.get("level") in TONIC_BOTTLES_BY_LEVEL}
+    return {"recipes": recipes, "purchasable": purchasable, "reference": reference, "tonic": tonic}
 
 
 def load_labels(agent_dir) -> dict:
