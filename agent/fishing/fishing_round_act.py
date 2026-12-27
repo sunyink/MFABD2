@@ -74,6 +74,7 @@ ROUND_DEFAULTS = {
     "hook_max": 2,                           # 提竿之后判定条没出来（没提上，线还在水里）：最多再等这么多回咬钩
     "escape_window": 1.0,                    # 判定条没了之后这么久以内自己回到待机：鱼跑了。过了这么久才开始点屏幕，点回待机的算钓上
     "dismiss_gap": 0.4,                      # 收场时每隔这么久点一下
+    "dismiss_max": 12,                       # ……最多点这么多下，之后只看不点。钓上的 628 竿里 619 竿点 2–4 下、最多 8 下；认不出的画面不一定是游戏的，别一直点
     "settle_max": 20.0,                      # 收场最多这么久，还回不到待机就算认不出画面
     "sell_back": 4.0,                        # 卖完鱼之后等这么久回到待机
     "stuck_after": 3,                        # 连着这么多竿没走完（没抛出去、没咬钩、认不出画面、出错）就报 stuck，别再试了
@@ -415,7 +416,8 @@ class Round:
                         return "bite"
             if now - begin >= limit:
                 return "lost"
-            if tapping_from is not None and now - begin >= tapping_from and (last_tap is None or now - last_tap >= cfg["dismiss_gap"]):
+            due = last_tap is None or now - last_tap >= cfg["dismiss_gap"]
+            if tapping_from is not None and now - begin >= tapping_from and due and self.taps < cfg["dismiss_max"]:
                 self.tap(cfg["dismiss"])
                 self.taps += 1
                 last_tap = time.perf_counter()

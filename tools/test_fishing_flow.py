@@ -529,6 +529,14 @@ class RoundTests(FlowCase):
         self.assertEqual(self.account().last, "lost")
         self.assertTrue(list(self.io.KEEP_DIR.glob("*_lost.png")))
 
+    def test_a_strange_screen_is_not_tapped_forever(self):
+        """认不出的画面不一定是游戏的（2026-12-27 弹出来的是账号的登录确认页）：点满 dismiss_max 下就只看不点。"""
+        self.attach = {"Agt_FishRound_Cfg": {"settle_max": 12}}
+        context, boat = self.world(start="popup", popup_taps=10 ** 6)
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.account().last, "lost")
+        self.assertEqual(boat.clicks.count(CENTER), 12)
+
     def test_stop_returns_false_and_records_nothing(self):
         context, boat = self.world()
         context.tasker.stopping = True

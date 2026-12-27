@@ -38,11 +38,13 @@ FULL = 180.0                       # 回合开始时蓝区的宽（PC；安卓 2
 BG = (104, 96, 57)
 BLUE, BLUE_DARK = (255, 176, 50), (255, 150, 20)
 YELLOW, WHITE, HALO, INK = (100, 215, 255), (255, 255, 255), (150, 180, 190), (20, 20, 20)
+DIMMED = (130, 217, 239)                           # 打中黄区后，停顿里它暗成这样，读不出是黄区（51 段安卓录像：亮度 255 → 239 上下）
 GRAY, GRAY_DARK, TEETH, ODD = (150, 150, 150), (120, 120, 120), (40, 30, 220), (200, 60, 200)
 ICE, ICE_DIGIT = (255, 222, 155), (40, 30, 230)    # 冰晶：亮的青蓝（色相 100）；上面数字的红边
 ICE_BODY, ICE_TIP = (17, 12), (8, 9)               # 冰晶在色区带里左右各多宽；伸到条槽上方的尖顶左右各多宽（照 PC 样本）
 ICE_SMALL, ICE_LINGER = 7, 0.3                     # 只剩「1」时的小冰晶左右各多宽；解开后它连同「0」再留几秒
 PEEK = 0.35                                        # 隐形时出了手，中没中游标都会露面这么久（安卓 2026-12-26 五轮）
+SHOW = 0.09                                        # ……是慢慢显出来的，头这么久还读不到（结果那一帧常赶上这时候）
 GLARE = 0.3                                        # 点在贝壳上：那个贝壳闪没了这么久，正中亮起一道 6 px 宽的白线（真游标两三 px）
 ICE_COOLDOWN, ICE_PALE = 0.15, 0.135               # 认了一下之后这么久以内再点不算；新数字先发白这么久
 # 冻住后没人点的话，原位先后是什么样子、各到第几秒为止；之后是大冰晶
@@ -93,7 +95,8 @@ class Game:
         self.ghost = ghost
         self.ghost_at = None if ghost is None else t_bar + ghost[0]
         self.ghost_from = self.ghost_until = None      # 游标从几时到几时看不见
-        self.peek = t_bar          # 隐形时出过手，游标露面到几时
+        self.peek = (t_bar, t_bar)                     # 隐形时出过手，游标从几时到几时露面
+        self.dimmed = False        # 上一击打中的是黄区：停顿里它是暗的
         self.glare = None          # 刚点中的贝壳：(它的左沿, 闪到几时)
         self.freeze_at = None if freeze is None else t_bar + freeze[0]
         self.ice = None            # 冻着时：[游标钉在哪, 它的路程, 还要点几下, 几时自己解开]
@@ -314,7 +317,7 @@ class Game:
                 self._melt(t)
             return
         x, blue = self.cursor(t), self.blue(t)
-        self.peek = t + PEEK
+        self.peek = (t + SHOW, t + PEEK)
         hit = next((a for a in self.covered(t) if a <= x <= a + 40), None)
         if hit is not None:                              # 点在贝壳上：无效，游标照走；字是白的「BLOCK」，和 MISS 一样没有光晕
             self.log.append((t, "block"))
@@ -338,6 +341,7 @@ class Game:
             self.text = (t + self.late_text[1], self.late_text[0])
         self.bite = None
         self.hp -= self.crit_power if crit else 1
+        self.dimmed = crit
         pause = 0.75 if self.ink_span and self.ink_span[2] <= t <= self.ink_span[3] else 0.5
         self.frozen = (x, blue, t + pause)
         if self.hp <= 0:
@@ -353,12 +357,12 @@ class Game:
                  "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
                  "ice": self._ice_look(t), "gleam": self.gleam, "shells": self.covered(t), "art": self.shells,
-                 "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until and t >= self.peek),
+                 "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until and not self.peek[0] <= t < self.peek[1]),
                  "gray": self.is_locked(t)}
         if self.glare and t < self.glare[1]:
             scene.update(shells=[a for a in scene["shells"] if a != self.glare[0]], glare=self.glare[0] + 20.0)
         if self.frozen:
-            scene.update(cursor=self.frozen[0], blue=self.frozen[1])
+            scene.update(cursor=self.frozen[0], blue=self.frozen[1], dimmed=self.dimmed)
         else:
             scene.update(cursor=self.cursor(t), blue=self.blue(t))
             if self.ink_span and self.ink_span[2] <= t <= self.ink_span[3]:
@@ -426,7 +430,7 @@ def paint(frame, scene, decor=True):
             stripe = (((cols + rows) % 8) < 3)[..., None]
             band[:, a:b] = np.where(stripe, GRAY_DARK, GRAY) if scene["gray"] else np.where(stripe, BLUE_DARK, BLUE)
     a, b = span(*scene["yellow"])
-    band[:, a:b] = YELLOW
+    band[:, a:b] = DIMMED if scene.get("dimmed") else YELLOW
     if scene.get("gleam"):
         band[:, b:b + 1] = WHITE
     if decor:

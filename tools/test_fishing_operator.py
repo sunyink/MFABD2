@@ -193,6 +193,26 @@ class ReadFrame(unittest.TestCase):
         self.assertGreaterEqual(view.text_share["wing"], DEFAULTS["text_wing"])
         self.assertEqual(view.text, "crit")
 
+    def test_critical_mostly_hidden_by_the_badge_is_not_fail(self):
+        """警示牌压住 CRITICAL 的大半，两翼只剩一两个字母：不够宽、也不够白，认不成 CRITICAL，可也不是 FAIL——FAIL 的四个字母伸不到两翼。
+        当成没有光晕的白字，交给游标去核（2026-12-27 安卓、12-16 PC 各这样错过；数字照安卓那一帧：白 0.070、两翼 0.0145、红 0.0097）。"""
+        x, y, w, h = DEFAULTS["text"]
+        area = w * h
+
+        def look(wing):
+            image = scene()
+            side = int(round(w * (1.0 - DEFAULTS["text_core"]) / 2.0))
+            image[y + 4:y + 24, x + side + 4:x + side + 4 + int(round((0.070 - wing) * area / 20))] = (255, 255, 255)      # 正中的白字
+            image[y + 4:y + 24, x + 10:x + 10 + int(round(wing * area / 20))] = (255, 255, 255)                            # 左翼露出来的
+            image[y + 25:y + 28, x + side + 4:x + side + 4 + int(round(0.0097 * area / 3))] = sim.GLOW["fail"]
+            return read(image)
+        half = look(0.0145)
+        self.assertAlmostEqual(half.text_share["wing"], 0.0145, delta=0.005)
+        self.assertLess(half.text_share["white"], DEFAULTS["text_short"])
+        self.assertGreaterEqual(half.text_share["red"], DEFAULTS["text_fail_glow"])
+        self.assertEqual(half.text, "miss")
+        self.assertEqual(look(0.0).text, "fail")                                         # 同样多的白、同样的红，只在正中：是 FAIL
+
     def test_a_speck_of_red_and_white_is_not_a_text(self):
         x, y, w, h = DEFAULTS["text"]
         image = scene()
@@ -1909,6 +1929,29 @@ class KnowTheFish(unittest.TestCase):
             ice.struck(0.9, 600.0, 600.0)                        # 刚出过手：是打中后的停顿
             self.assertFalse(any("freeze" in read_frame(scene(cursor=600.0, blue=(640, 760), yellow=(770, 786)), DEFAULTS, units, at=1.0 + 0.03 * i).units for i in range(20)))
 
+    def test_a_cursor_left_where_it_was_hit_is_frozen(self):
+        """换了回合游标还停在上一击停的地方：一开始就冻住了，不等满 freeze_quiet（2026-12-27 弗罗斯特冻在贝壳边上，晚了 0.6 秒，
+        最后一击因此落在倒计时归零的当口，没算数）。"""
+        def first(renewed, xs, again=None):
+            """上一击 0.9 秒出手、停在 600；1.45 秒换了回合。返回头一次当成冻住是第几帧，没有是 None。"""
+            units = [u() for u in UNITS]
+            ice = next(u for u in units if u.name == "freeze")
+            ice.expect, ice.born = True, -4.0
+            ice.struck(0.9, 592.0, 600.0)
+            for i in range(15):                                                              # 停顿
+                self.assertNotIn("freeze", read_frame(scene(cursor=600.0, blue=(640, 760), yellow=(770, 786)), DEFAULTS, units, at=1.0 + 0.03 * i).units)
+            if renewed is not None:
+                ice.renewed(renewed)
+            if again is not None:
+                ice.struck(again, 592.0, 600.0)
+            for i, x in enumerate(xs):
+                if "freeze" in read_frame(scene(cursor=x, blue=(560, 740), yellow=(770, 786)), DEFAULTS, units, at=1.45 + 0.03 * i).units:
+                    return i
+        self.assertEqual(first(600.0, [600.0] * 20), 0)
+        self.assertGreaterEqual(first(None, [600.0] * 20), 10)                               # 不知道换了回合：等满 freeze_quiet
+        self.assertIsNone(first(600.0, [514.0 + 7 * i for i in range(20)]))                  # 游标从左端走起来了
+        self.assertIsNone(first(600.0, [600.0] * 20, again=1.44))                            # 又打中在同一个地方：是这一击的停顿
+
     def test_it_is_not_guessed_frozen_before_the_next_freeze_is_due(self):
         """冰冻是解开后歇 5 秒再来：判定条刚出来、刚解开的时候游标停住了，是游戏卡了一下，不去点（2026-12-26 安卓一条鱼多点了两下空的）。"""
         clock = types.SimpleNamespace(t=0.0, taps=0)
@@ -1968,8 +2011,8 @@ class KnowTheFish(unittest.TestCase):
 
     def test_ice_under_a_shell_is_thawed_at_once(self):
         """贝壳在场时冻住（弗罗斯特就是这样）：看穿贝壳、又知道它会冰冻，停住就点；看不穿就要等贝壳散开。"""
-        game = dict(freeze=(4.6, 3, 5.0), fish_hp=1740)
-        on, off = self.play(**game), self.play(through=False, fish_hp=None, freeze=(4.6, 3, 5.0))
+        game = dict(freeze=(4.6, 3, 5.0), seed=7002)             # 这个种子冻在贝壳底下的次数够多；换几个种子，除了次数别的条件也都成立
+        on, off = self.play(fish_hp=1740, **game), self.play(through=False, **game)
         self.assertGreaterEqual(len(on["thaw"]), 15)
         self.assertLess(np.median(on["thaw"]), 0.75)
         self.assertLess(np.percentile(on["thaw"], 90), 1.1)
@@ -2375,6 +2418,36 @@ class PauseAfterHit(unittest.TestCase):
         self.assertTrue(rnd.restarted(near, 640.0, then))
         glint = self.round((532, 537))
         self.assertFalse(glint.restarted(near, 640.0, self.view((601, 667), (True, True), (532, 537), cursor=640.0)))
+
+    def test_a_yellow_zone_that_was_just_hit_goes_dark(self):
+        """打中的黄区会暗下去，整段停顿都读不到：不是换了回合（2026-12-27 裸海蝶，隐形的游标在结果那一帧还没显出来，切早了 0.1 秒，照旧色区出手点空）。"""
+        rnd = self.round((624, 631))
+        then = self.view((677, 777), (True, True), unknown=[(621, 637)])                     # 结果那一帧：没读到游标，黄区已经暗了
+        for now in (self.view((677, 777), (True, True), cursor=635.0, unknown=[(867, 876)]), self.view((677, 777), (True, True))):
+            self.assertFalse(rnd.restarted(now, 628.2, then, True), now)
+            self.assertFalse(rnd.restarted(now, 590.0, then, True), now)                     # 瞄的地方离黄区远也一样
+            self.assertTrue(rnd.restarted(now, 590.0, then), now)                            # 打中的不是黄区：它没了就是换了回合
+        moved = self.view((654, 785), (True, True), (658, 666))
+        self.assertTrue(rnd.restarted(moved, 628.2, then, True))                             # 别处冒出黄区：换了回合
+
+    def test_a_shell_that_leaves_does_not_make_a_new_round(self):
+        """蓝区的一头断在贝壳边上、却标着看得清：停顿里贝壳散了，蓝区「变宽」，不是换了回合（数字是 PC 2026-12-16 那一次的）。"""
+        rnd = self.round((751, 754))
+        then = self.view((657, 670), (True, True), shells=[(571, 610), (672, 713)], cursor=752.0)
+        rnd._zones(then, 12.16)
+        self.assertFalse(rnd.restarted(self.view((657, 685), (True, True), cursor=752.0), 752.0, then, True))
+        self.assertTrue(rnd.restarted(self.view((601, 719), (True, True), (644, 648), cursor=513.0), 752.0, then, True))
+
+    def test_a_stop_that_was_not_seen_is_only_where_it_was_aimed(self):
+        """结果那一帧没读到游标，记的停点是瞄的位置，和真停的地方差得多些（实测最大 23 px）：露面之后别当成它挪了窝。"""
+        rnd = self.round((720, 727))
+        zones = ((640, 700), (True, True), (720, 727))
+        unseen, seen = self.view(*zones), self.view(*zones, cursor=530.0)
+        late = self.view(*zones, cursor=510.0)                                               # 离左端不远：按 6 px 算就成了「回到出发点」
+        self.assertFalse(rnd.restarted(late, 530.0, unseen))
+        self.assertTrue(rnd.resting(late, 530.0, unseen))
+        self.assertTrue(rnd.restarted(late, 530.0, seen))
+        self.assertTrue(rnd.restarted(self.view(*zones, cursor=490.0), 640.0, unseen))       # 真回到了出发点
 
     def test_only_a_frame_that_shows_the_pause_counts_as_still_paused(self):
         then = self.view((601, 667), (True, True), (720, 727), cursor=640.0)
