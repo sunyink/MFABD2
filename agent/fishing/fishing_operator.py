@@ -1834,11 +1834,20 @@ class Round:
                 if not self.sized and self.whole and rate is not None and begun is not None and self.speed()[0] is not None:
                     self.sized = True    # 折回回合开始那一刻有多宽：留给这条鱼后面的回合用
                     self.carry.widths.append((view.blue[1] - view.blue[0]) + 2.0 * rate * max(0.0, t - begun))
-        if view.yellow and view.yellow_clear:
+        if view.yellow and view.yellow_clear and not self.covered(view.yellow):
             self.yellow, self.yellow_sure, self.yellow_filled = view.yellow, True, False
             self.carry.yellows = (self.carry.yellows + [view.yellow[1] - view.yellow[0]])[-60:]
         elif view.yellow and not self.yellow_sure:
             self.yellow, self.yellow_filled = self._whole_yellow(view)
+
+    def inside(self, yellow):
+        """读到的黄区是不是这回合看全过的那一块（或它的一截）。"""
+        return yellow[0] >= self.yellow[0] - 8 and yellow[1] <= self.yellow[1] + 8
+
+    def covered(self, yellow):
+        """读到的是不是这一块被盖住之后露着的一截。黄区一个回合里不挪也不变窄（两端 2072 个回合，最多差 2 列），窄了 3 列以上只能是盖住了：
+        PC 上 580、640CM 的鱼黄区宽 13 px，游标停在它一头，就只剩另一头三四列露着。"""
+        return self.yellow_sure and self.inside(yellow) and (self.yellow[1] - self.yellow[0]) - (yellow[1] - yellow[0]) > 3
 
     def _whole_yellow(self, view):
         """黄区只读到一截（另一截被墨、牙口盖着）。盖着不等于点不到：这条鱼的黄区多宽是知道的，
@@ -1987,9 +1996,8 @@ class Round:
         """不靠判定字的兜底：这一帧是不是已经换了回合（色区换了位置，或游标跳回了出发点）。
         cursor=False 时不看游标——命中后的停顿里游标是停着的，只看色区。
         t：这一帧的时刻。游标被挡住一阵再出现时，这段时间里它本来就在走，要从「往回跳了多少」里扣掉。"""
-        if view.yellow and view.yellow_clear and self.yellow_sure:
-            if abs(view.yellow[0] - self.yellow[0]) > 8 or abs(view.yellow[1] - self.yellow[1]) > 8:
-                return True
+        if view.yellow and view.yellow_clear and self.yellow_sure and not self.inside(view.yellow):
+            return True                  # 只剩一截的不算：打中宽黄区时游标盖着它一头，当成换了回合会把 CRITICAL 记成偏了（2026-12-27 PC）
         if view.blue and self.blue:      # 一个回合里蓝区边缘只会往里走
             _, left, right, clear = self.blue
             if clear[0] and view.blue_clear[0] and view.blue[0] < left - 8:

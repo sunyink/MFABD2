@@ -2430,6 +2430,20 @@ class PauseAfterHit(unittest.TestCase):
         moved = self.view((654, 785), (True, True), (658, 666))
         self.assertTrue(rnd.restarted(moved, 628.2, then, True))                             # 别处冒出黄区：换了回合
 
+    def test_a_wide_yellow_zone_half_under_the_cursor_is_the_same_zone(self):
+        """宽黄区打中后游标停在它一头，只剩另一头几列露着：不是换了回合（PC 2026-12-27，640CM 的鱼，CRITICAL 因此记成了偏）。"""
+        rnd = self.round((589, 602))
+        blue = ((567, 682), (True, True))
+        for now in (self.view(*blue, (598, 602), cursor=588.5), self.view(*blue, (598, 602)), self.view(*blue, (589, 593), cursor=602.5), self.view(*blue, (597, 602), cursor=588.0)):
+            self.assertFalse(rnd.changed(now), now)
+            self.assertFalse(rnd.restarted(now, 588.5), now)
+            rnd._zones(now, 1.0)
+            self.assertEqual(rnd.yellow, (589, 602))                                         # 记着的还是看全过的那一块
+        rnd._zones(self.view(*blue, (590, 602)), 1.1)
+        self.assertEqual(rnd.yellow, (590, 602))                                             # 差一两列的照常更新
+        for there in ((690, 703), (598, 611), (580, 593), (575, 602)):
+            self.assertTrue(rnd.changed(self.view(*blue, there)), there)                     # 有一头伸到外面去了：是另一块
+
     def test_a_shell_that_leaves_does_not_make_a_new_round(self):
         """蓝区的一头断在贝壳边上、却标着看得清：停顿里贝壳散了，蓝区「变宽」，不是换了回合（数字是 PC 2026-12-16 那一次的）。"""
         rnd = self.round((751, 754))
