@@ -13,7 +13,7 @@ resource/ 根，都不在任何白名单目录内，将来 resource/ 下新增�
 
 ⚠️ Python 里没有 // 注释——那是整除运算符（len(xs) // 2）。本脚本只按
 tokenize 给出的 COMMENT token 下刀，绝不对 .py 做 // 文本匹配，否则
-arbitrage_result.py 里的整除会被截断成语法错误。仓库里那些 // 出现在
+套利代码里的整除会被截断成语法错误。仓库里那些 // 出现在
 cartridge_lib.py / ocr_decision.py 的 # 注释内部（是贴在注释里的 JSON 用法
 示例），会随所在的 # 注释一并消失。
 

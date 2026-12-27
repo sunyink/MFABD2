@@ -17,8 +17,9 @@ from maa.agent.agent_server import AgentServer
 with patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
     from verify_arbitrage_purchase_cycle import OfflineController, PatchPipeline
-from action import arbitrage_replenish_cook as cook
-from utils.arbitrage_recipe_catalog import (
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage import arbitrage_replenish_act as cook
+from arbitrage.arbitrage_catalog import (
     COOKING_EXIT_ANCHOR, discover_recipe_entries, build_replenish_selection,
 )
 
@@ -72,7 +73,7 @@ class Runner(CustomAction):
                 check.assertFalse(context.get_anchor(COOKING_EXIT_ANCHOR))
                 before_events = list(self.events)
                 with patch.object(cook, "sync_from_context", return_value=True), \
-                     patch.object(cook.store, "market_day", return_value=DAY), \
+                     patch.object(cook, "market_day", return_value=DAY), \
                      patch.object(cook.store, "get_replenish_inventory", return_value={}), \
                      patch.object(cook, "get_cooking_stock", return_value=[]):
                     result = cook.execute_replenish_cooking(context, self.targets, day=DAY,

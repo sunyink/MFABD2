@@ -14,8 +14,8 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
-from .arbitrage_buy_precise import parse_available
-from .arbitrage_sell_quantity import QuantityAdjuster
+from arbitrage.arbitrage_precise_act import parse_available
+from arbitrage.arbitrage_quantity_act import QuantityAdjuster
 from recognition.counter import TAG_STORE
 from utils import ledger_config, mfaalog, task_journal
 from utils.account_sync import current_session, sync_from_context

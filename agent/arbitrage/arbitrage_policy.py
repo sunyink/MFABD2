@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from .name_i18n import canon
+from utils.name_i18n import canon
 
 
 KEEP_ALL = -1

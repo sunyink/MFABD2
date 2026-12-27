@@ -1,4 +1,4 @@
-"""采购名单与扫描数据准备；扫描周期检查和打标由 Pipeline 负责。"""
+"""② 采购名单与扫描数据准备；扫描周期检查和打标由 Pipeline 负责。"""
 
 import json
 
@@ -6,13 +6,17 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
-from utils import arbitrage_store as store, mfaalog
+from utils import inventory_store as store, mfaalog
 from utils.account_sync import sync_from_context
-from utils.arbitrage_purchase_lists import (
-    DATA_NODE, PREPARE_NODE, load_purchase_catalog, resolve_purchase_table,
-    changed_cartridges, put_purchase_run, get_purchase_run, clear_purchase_run, node_enabled,
-)
 from utils.name_i18n import canon
+from . import arbitrage_purchase_list as alignments
+from .arbitrage_calendar import market_day
+from .arbitrage_catalog import load_purchase_catalog
+from .arbitrage_common import node_enabled
+from .arbitrage_purchase_list import (
+    DATA_NODE, PREPARE_NODE, resolve_purchase_table,
+    changed_cartridges, put_purchase_run, get_purchase_run, clear_purchase_run,
+)
 
 
 def _record_run(context, task_id, where):
@@ -52,7 +56,7 @@ class ArbitrageBuyListPrepare(CustomAction):
                 mfaalog.warning(f"[②采购] {cartridge}名单不可用：{reason}；保留当前收藏")
             if not table:
                 raise ValueError("没有可用的卡带采购名单")
-            pending = changed_cartridges(table, store.get_purchase_alignments())
+            pending = changed_cartridges(table, alignments.get_purchase_alignments())
             put_purchase_run(argv.task_detail.task_id, table, pending, errors)
             # 仅改变卡带派发开关，完整保留原卡带查找、滑动和成功后的回跳链。
             patch = {definition["selector"]: {"enabled": cartridge in pending}
@@ -81,7 +85,7 @@ class ArbitrageBuyScanPrepare(CustomAction):
             catalog = load_purchase_catalog()
             run["pending"] = set(run["table"])
             # 整轮周标记只代表扫描尝试已结束；未找到的卡带也必须失去旧成功清单。
-            if not store.invalidate_purchase_alignments(run["table"]):
+            if not alignments.invalidate_purchase_alignments(run["table"]):
                 raise RuntimeError("全扫前撤销旧收藏记录失败")
             patch = {definition["selector"]: {"enabled": cartridge in run["pending"]}
                      for cartridge, definition in catalog.items()}
@@ -215,7 +219,7 @@ class ArbitrageBuyComplete(CustomAction):
             try:
                 if run is None:
                     raise ValueError("常规采购完成时缺少本轮最终名单")
-                run["completed_day"] = store.market_day()
+                run["completed_day"] = market_day()
             except Exception as exc:
                 mfaalog.warning(f"[②采购] 成交依据未保存：{exc}；继续收尾")
         return True

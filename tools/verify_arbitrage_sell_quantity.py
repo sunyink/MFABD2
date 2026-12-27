@@ -17,11 +17,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 
-from action import arbitrage_sell_batch as dispatch
-from action import arbitrage_sell_quantity as quantity
-from action import arbitrage_buy_precise as buy
-from arbitrage import arbitrage_catalog as shop_catalog
-from utils.arbitrage_quote import parse_quote
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage import arbitrage_catalog as shop_catalog, arbitrage_precise_act as buy, arbitrage_quantity_act as quantity
+from arbitrage import arbitrage_sale_act as dispatch
+from arbitrage.arbitrage_quantity_act import parse_quote
 
 
 class QuantityUI(quantity.SaleQuantityAdjuster):
@@ -385,7 +384,7 @@ class MarketCheckTests(unittest.TestCase):
 
     def sell(self, *, shown="118%", expected="118%", unit_price=None):
         from arbitrage import arbitrage_round
-        from utils.arbitrage_sale_state import SaleBatch, put_batch, take_batch
+        from arbitrage.arbitrage_sale_state import SaleBatch, put_batch, take_batch
 
         class UI(QuantityUI):
             def state(ui, image):
@@ -571,7 +570,7 @@ class StackDispatchTests(unittest.TestCase):
         for name, value in [("sync_from_context", True), ("check_scope", None)]:
             self.mocks.enter_context(patch.object(dispatch, name, return_value=value))
         self.mocks.enter_context(patch.object(dispatch.PersistentStore, "_current_account_id", "test"))
-        self.mocks.enter_context(patch.object(dispatch.store, "market_day", return_value="2026-09-12"))
+        self.mocks.enter_context(patch.object(dispatch, "market_day", return_value="2026-09-12"))
         self.saved = self.mocks.enter_context(patch.object(
             dispatch.store, "set_inventory_quantities", return_value=True))
         self.invalidated = self.mocks.enter_context(patch.object(
@@ -629,7 +628,7 @@ class SaleBatchProofTests(unittest.TestCase):
     """金币没核上、回读库存确认的那一段，凭证要带上这一批的选量与报价，做账才能按报价记金币（U64，11-16 试跑7）。"""
 
     def test_stock_recheck_keeps_the_quote_of_that_batch(self):
-        from utils.arbitrage_sale_state import SaleBatch
+        from arbitrage.arbitrage_sale_state import SaleBatch
         batch = SaleBatch({"request_id": "r", "item_name": "甜辣鲜虾"}, "10", "2026-11-16")
         batch.arm({"inventory": 1960, "selected": 1960, "quoted_total": 1_540_560})
         self.assertTrue(batch.retry())
@@ -640,7 +639,7 @@ class SaleBatchProofTests(unittest.TestCase):
                                              "selected": 1960, "quoted_total": 1_540_560}])
 
     def test_partial_recheck_keeps_the_quote_for_the_whole_selection(self):
-        from utils.arbitrage_sale_state import SaleBatch
+        from arbitrage.arbitrage_sale_state import SaleBatch
         batch = SaleBatch({"request_id": "r", "item_name": "包饭"}, "10", "2026-11-16")
         batch.arm({"inventory": 40, "selected": 10, "quoted_total": 70_000})
         batch.retry()

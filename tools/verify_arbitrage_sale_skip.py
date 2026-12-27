@@ -24,10 +24,10 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"):
-    from action import arbitrage_result as controller
+    from arbitrage import arbitrage_sale_act as controller
 
 from arbitrage import arbitrage_round
-from utils import arbitrage_sale_skip as skip
+from arbitrage import arbitrage_sale_plan as skip
 
 T0 = datetime(2026, 11, 15, 10, 0, tzinfo=timezone.utc)
 
@@ -144,7 +144,7 @@ class SellDispatchTests(unittest.TestCase):
             mocks.enter_context(patch.object(controller.mfaalog, "warning", side_effect=logs.append))
             for patcher in extra:
                 mocks.enter_context(patcher)
-            ok = controller.ArbitrageSellController()._run(ui, params or {"mode": "sell"})
+            ok = controller.ArbitrageSellController()._sell(ui, params or {})
         return ok, sent, logs
 
     def test_known_zero_dish_is_not_visited(self):
@@ -174,7 +174,7 @@ class SellDispatchTests(unittest.TestCase):
     def run_materials(self, items, reserves):
         policy = SimpleNamespace(sale_eligible=set(reserves), reserve_for=reserves.get, describe=lambda: "测试保留")
         return self.run_sell(
-            items, params={"mode": "sell", "sale_scope": "materials"},
+            items, params={"sale_scope": "materials"},
             extra=[patch.object(controller, "read_material_reserve_policy", return_value=policy),
                    patch.object(controller, "_load_recipe_names", return_value=set())])
 

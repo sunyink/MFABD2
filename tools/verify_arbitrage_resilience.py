@@ -11,6 +11,7 @@
 
 from contextlib import ExitStack
 from copy import deepcopy
+from itertools import chain, repeat
 import json
 from pathlib import Path
 import re
@@ -39,10 +40,11 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"):
-    from action import arbitrage_result as controller, arbitrage_sell_batch as sale
     from action.clear_node_hit_count import ClearNodeHitCountAction
     from action.smart_action import SmartAction
-    from arbitrage import arbitrage_catalog as catalog, arbitrage_round, arbitrage_stage_act
+    from arbitrage import arbitrage_catalog as catalog, arbitrage_round, arbitrage_sale_act as controller, arbitrage_stage_act
+
+sale = controller
 
 PIPE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
 DAY = "2026-12-25"
@@ -344,7 +346,7 @@ class ResilienceTests(unittest.TestCase):
             (controller, "_load_recipe_names", frozenset(self.RECIPES)),
             (controller, "read_material_reserve_policy", policy),
             (sale, "sync_from_context", True), (sale, "check_scope", None),
-            (sale.store, "market_day", DAY), (sale.store, "set_inventory_quantities", True),
+            (sale.store, "set_inventory_quantities", True),
         ):
             mocks.enter_context(patch.object(target, name, return_value=value))
         self.invalidated = mocks.enter_context(
@@ -437,7 +439,8 @@ class ResilienceTests(unittest.TestCase):
 
     def test_unknown_account_stops_trading_without_leaving_the_shop_open(self):
         self.start({"鸡肉卷": ("剧情游戏卡4", 5), "蘑菇汤": ("剧情游戏卡2", 7)})
-        with patch.object(sale, "sync_from_context", return_value=False):
+        # 主控开工时还认得，去卖头一样时认不出了
+        with patch.object(sale, "sync_from_context", side_effect=chain([True], repeat(False))):
             names = self.run_stage()
         self.assertEqual(self.shop.sold, [])
         self.assertEqual(arbitrage_round.notes(), ["①开局变现｜蘑菇汤：存档号认不出",
@@ -454,7 +457,7 @@ class ResilienceTests(unittest.TestCase):
     def test_market_day_change_ends_the_stage_only(self):
         # 实扫的行情只有那一天的：剩下的不卖了，交给后面的阶段重扫
         self.start({"鸡肉卷": ("剧情游戏卡4", 5), "蘑菇汤": ("剧情游戏卡2", 7)})
-        with patch.object(controller, "market_day", side_effect=[DAY, DAY, "2026-12-26"]):
+        with patch.object(controller, "market_day", side_effect=[DAY, DAY, DAY, "2026-12-26"]):
             names = self.run_stage()
         self.assertEqual(self.shop.sold, ["蘑菇汤"])
         self.assertEqual(arbitrage_round.notes(), ["①开局变现｜价目表换日了（韩国时间 0 点），剩下的没卖：鸡肉卷"])
@@ -539,7 +542,7 @@ class ResilienceTests(unittest.TestCase):
         self.start({"鸡肉卷": ("剧情游戏卡4", 5), "蘑菇汤": ("剧情游戏卡2", 7), "草药三明治": ("剧情游戏卡6", 3)}, counters={})
         first = {**self.market, "items": self.market["items"][:2]}
         second = {**self.market, "items": self.market["items"][2:]}
-        days = iter([DAY, DAY])                                         # 开工时、卖头一样时还是旧的一天，之后过了 0 点
+        days = iter([DAY] * 3)                                         # 开工时、卖头一样时还是旧的一天，之后过了 0 点
         with patch.object(controller, "market_day", side_effect=lambda: next(days, "2026-12-26")), \
              patch.object(controller, "today_market", side_effect=lambda context, day: first if day == DAY else second):
             self.run_stage()

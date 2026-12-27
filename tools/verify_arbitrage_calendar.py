@@ -90,7 +90,7 @@ class CalendarTests(unittest.TestCase):
         def context(enabled):
             return NS(get_node_data=lambda name: {"enabled": enabled, "max_hit": 1})
 
-        with patch.object(market.store, "get_market_snapshot", return_value=None) as saved:
+        with patch.object(market, "get_market_snapshot", return_value=None) as saved:
             self.assertEqual(market.today(context(False), "2026-12-27")["source"], "calendar")
             saved.assert_not_called()
             self.assertIsNone(market.today(context(True), "2026-12-27"))

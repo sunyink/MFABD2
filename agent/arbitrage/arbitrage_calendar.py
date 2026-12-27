@@ -5,11 +5,25 @@
 表按韩国时间的日期查（收购价 0 点换日），没有年份。表不准也不会卖错价：到柜台仍按这里给的倍率核对，对不上就不卖。
 """
 
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import json
 from pathlib import Path
 
-from .arbitrage_catalog import card_title, card_keys
+from .arbitrage_catalog import card_keys, card_title
+
+
+_KST = timezone(timedelta(hours=9))
+
+
+def market_day(at: str | None = None) -> str:
+    """价目表日：收购价 00:00 KST 换日（游戏日是 09:00 KST，即 UTC 日期）；交易仍须子页核价。
+
+    给 at（ISO 时刻）时取该时刻所在的价目表日，供扫描按开始读价的时刻归日。
+    """
+    moment = datetime.fromisoformat(at) if at else datetime.now(timezone.utc)
+    return moment.astimezone(_KST).date().isoformat()
+
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "arbitrage_calendar.json"
 PEAK_PERCENT = 120          # 全月最高价日的倍率，119 样都一样

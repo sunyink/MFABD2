@@ -14,9 +14,11 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
-from action import arbitrage_result as ar
-from utils import arbitrage_store as store
-from utils import arbitrage_cartridge as cart
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage.pricelist import pricelist_act as ar
+from arbitrage import arbitrage_catalog as catalog
+from arbitrage.pricelist import pricelist_store as store
+from arbitrage.pricelist import pricelist_cartridge as cart
 from verify_arbitrage_number_geometry import row_image
 
 
@@ -45,7 +47,7 @@ class Reader:
         return NS(recognition=NS(param=NS(roi=[960, 209, 102, 344])))
 
     def run_recognition(self, node, image, pipeline_override=None):
-        if node == ar._RESCUE_NODE:
+        if node == cart.RESCUE_NODE:
             self.rois.append(pipeline_override[node]["roi"])
             result = NS(text=self.number, score=.99, box=pipeline_override[node]["roi"])
             return NS(all_results=[result], filtered_results=[result])
@@ -110,7 +112,7 @@ class CartridgeGeometryTests(unittest.TestCase):
         typed = det("剧情游戏卡", 982, 297, 67, 18)
         number = det("11", 1030, 314, 17, 14)
         reader = Reader(number="11", image=row_image(typed, "11"))
-        result = ar._rescue_tail_num(reader, reader.image, [typed], ar._RESCUE_CFG,
+        result = cart.rescue_tail_num(reader, reader.image, [typed], ar._RESCUE_CFG,
                                      (960, 280, 1062, 346), [number])
         self.assertEqual(result[0], "11")
         self.assertGreaterEqual(len(reader.rois), 2)
@@ -124,7 +126,7 @@ class CartridgeGeometryTests(unittest.TestCase):
         typed = det("剧情游戏卡", 980, 300, 70, 17)
         reader = Reader(image=row_image(typed, "14"))
         number = det("19", 1030, 337, 20, 24)
-        ar._rescue_tail_num(reader, reader.image, [typed],
+        cart.rescue_tail_num(reader, reader.image, [typed],
                            ar._RESCUE_CFG, (960, 280, 1062, 333), [number])
         self.assertTrue(reader.rois)
         self.assertTrue(all(y + h <= 333 for x, y, w, h in reader.rois))
@@ -146,7 +148,7 @@ class CartridgeGeometryTests(unittest.TestCase):
                 if not with_base:
                     source[ar._COL_NAME] = source[ar._COL_NAME][:1]
                 reader = Reader(source)
-                rows = ar.ArbitrageSellController()._parse_current_page(reader)
+                rows = ar.ArbitragePriceListScan()._parse_current_page(reader)
                 self.assertEqual(len(rows), 1)
                 self.assertEqual(rows[0]["target_cartridge"], "剧情游戏卡14")
                 self.assertEqual(rows[0]["monthly_cartridge"], "角色游戏卡4")
@@ -210,12 +212,12 @@ class CartridgeRescueTests(unittest.TestCase):
             with self.subTest(number=number):
                 self.assertTrue(cart.valid_number(number, "character", cart.DEFAULT_CONFIG))
                 for raw in (f"角色游戏卡{number}", f"角色遊戲卡帶{number}"):
-                    self.assertEqual(cart.cartridge_identity(raw), ("character", number))
-                patterns = cart.cartridge_expected(f"角色游戏卡{number}")
+                    self.assertEqual(catalog.cartridge_identity(raw), ("character", number))
+                patterns = catalog.cartridge_expected(f"角色游戏卡{number}")
                 for shown in (f"角色游戏卡{number}", f"角色遊戲卡帶{number}"):
                     self.assertTrue(any(re.search(p, shown) for p in patterns), shown)
         # 柜台列表里同屏有 1 和 13：两边不能互相冒认
-        one, thirteen = cart.cartridge_expected("角色游戏卡1"), cart.cartridge_expected("角色游戏卡13")
+        one, thirteen = catalog.cartridge_expected("角色游戏卡1"), catalog.cartridge_expected("角色游戏卡13")
         self.assertFalse(any(re.search(p, "角色游戏卡13") for p in one))
         self.assertFalse(any(re.search(p, "角色游戏卡1") for p in thirteen))
         # 节点 attach 与 py 默认值一致，免得 attach 把范围又收回去
@@ -292,7 +294,7 @@ class CartridgeRescueTests(unittest.TestCase):
         item = {"name": "马铃薯", "target_cartridge": "剧情游戏卡", "current_rate": 100,
                 "current_price": 5, "is_max_price": False}
         fresh = {**item, "target_cartridge": "剧情游戏卡2", "current_cartridge": "剧情游戏卡2"}
-        controller = ar.ArbitrageSellController()
+        controller = ar.ArbitragePriceListScan()
         ctx = NS(tasker=NS(stopping=False), run_task=lambda _: NS(status=NS(succeeded=True)))
         with patch.object(controller, "_parse_current_page", side_effect=[[item], [fresh]]):
             scan = controller._scan_price_list(ctx, 3, False)

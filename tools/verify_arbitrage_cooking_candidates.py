@@ -21,8 +21,9 @@ Library.version()
 from maa.agent.agent_server import AgentServer
 with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "custom_recognition", return_value=lambda cls: cls):
-    from action import arbitrage_flow as flow
-from utils.arbitrage_recipe_catalog import RecipeEntry
+    import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+    from arbitrage import arbitrage_stage_act as flow
+from arbitrage.arbitrage_catalog import RecipeEntry
 from utils.persistent_store import PersistentStore
 from verify_arbitrage_purchase_cycle import OfflineController
 
@@ -126,7 +127,7 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(summary["unknown_item_names"], ["胡椒", "黄油"])
         self.assertEqual(summary["errors"], {"黄油": "template_missing", "胡椒": "detail_unreadable"})
         self.assertFalse(summary["complete"])
-        from action.bag_stock import get_bag_scan_run
+        from arbitrage.arbitrage_stage_act import get_bag_scan_run
         self.assertEqual(get_bag_scan_run(99), summary["run_id"])
         self.assertIn("配方需要5项", log.call_args_list[0].args[0])
 

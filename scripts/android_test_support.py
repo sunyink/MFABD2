@@ -226,7 +226,7 @@ def expected_registrations():
     """Read declared decorators independently of the runtime registration code."""
     expected = {"custom_action": {}, "custom_recognition": {}, "context_sink": {}, "tasker_sink": {}}
     paths = [ROOT / "agent/fishing_agent.py"]
-    for directory in ("action", "recognition", "startup", "arbitrage"):
+    for directory in ("action", "recognition", "startup", "arbitrage", "arbitrage/pricelist"):
         paths.extend((ROOT / "agent" / directory).glob("*.py"))
     for path in paths:
         if path.name.startswith("test_"):

@@ -1,4 +1,4 @@
-"""出售子页单批选量：核对条件、操作数量控件，确认后才放行原有出售节点。"""
+"""买卖子页的选量与整行报价：核对条件、操作数量控件，确认后才放行原有的出售或购买节点。"""
 
 import json
 import re
@@ -8,13 +8,39 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
-from arbitrage import arbitrage_round
 from utils import mfaalog
 from utils.name_i18n import canon
 from utils.ocr_item_name import resolve_item_ocr
 from utils.ocr_read import GROUPED, clean as _clean, grouped_int
-from utils.arbitrage_quote import parse_quote
-from utils.arbitrage_sale_state import get_batch
+from . import arbitrage_round
+from .arbitrage_sale_state import get_batch
+
+
+def parse_money(texts, cost=False):
+    values = set()
+    for raw in texts:
+        text = _clean(raw)
+        if cost:
+            text = re.sub(r"^(?:" + GROUPED + r")?[个個]", "", text)
+        if re.fullmatch(GROUPED, text):
+            values.add(grouped_int(text))
+    if len(values) != 1:
+        raise ValueError(f"金额没有唯一完整读数: {texts!r}")
+    return values.pop()
+
+
+def parse_quote(items):
+    texts = [item if isinstance(item, str) else item.get("text", "")
+             if isinstance(item, dict) else getattr(item, "text", "") for item in items]
+    if len(texts) != 1:
+        raise ValueError(f"报价应为单条整行识别结果: {texts!r}")
+    match = re.fullmatch(r"(" + GROUPED + r")[个個](" + GROUPED + r")\+?", _clean(texts[0]))
+    if match is None:
+        raise ValueError(f"报价整行格式不符（数量+个+金额）: {texts!r}")
+    quantity = grouped_int(match[1])
+    if quantity < 1:
+        raise ValueError("选量必须大于0")
+    return quantity, parse_money([match[2]])
 
 
 _RESULTS: dict[str, dict] = {}
@@ -393,7 +419,7 @@ class ArbitrageSellQuantity(CustomAction):
                 request_id = None
                 raise ValueError("请求编号无效")
             if request.get("managed_sale"):
-                from .arbitrage_sell_batch import check_scope
+                from .arbitrage_sale_act import check_scope
                 batch = get_batch(request_id)
                 check_scope(context, batch)
             config = context.get_node_object(argv.node_name).attach
@@ -401,7 +427,7 @@ class ArbitrageSellQuantity(CustomAction):
             result = adjuster.prepare()
             if result["status"] == "ready":
                 if batch is not None:
-                    from . import gold_verify
+                    from . import arbitrage_gold_act as gold_verify
                     if gold_verify.get_baseline() is None:
                         raise RuntimeError("本批售前金币不可读，不放行出售")
                     if not context.override_pipeline({"Arbitrage_Sell_Item_AmountConfirmed": {

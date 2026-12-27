@@ -1,14 +1,9 @@
-"""Price-list cells drawn from the 当前 labels; base and PC share the logic.
-
-Each 当前 starts one item. The single label box after it, whatever it reads,
-is that item's 每月. Lines run through the middle of the gap between two boxes
-(upper box bottom, lower box top), so no pixel tolerance is configured.
-"""
+"""按标签列的「当前」把价目表一页切成一格一格。"""
 
 import re
 import unicodedata
 
-from . import mfaalog
+from utils import mfaalog
 
 
 LABEL_NODE = "Arbitrage_Sell_Col_Label"

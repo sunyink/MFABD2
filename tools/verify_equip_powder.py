@@ -29,7 +29,7 @@ with patch.object(AgentServer, "custom_action", _keep), patch.object(AgentServer
         patch.object(AgentServer, "tasker_sink", _keep), patch.object(AgentServer, "context_sink", _keep), \
         patch.object(AgentServer, "_set_api_properties", lambda *args, **kwargs: None):
     from action import equip_powder as powder  # noqa: E402
-from utils import arbitrage_store as store  # noqa: E402
+from utils import inventory_store as store  # noqa: E402
 from utils import inventory_report_output as output  # noqa: E402
 from utils import equip_history, inventory_store, task_journal  # noqa: E402
 from utils.equip_data import GOLD_BY_LEVEL, POWDER_BY_LEVEL  # noqa: E402

@@ -40,11 +40,10 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
-    from action import shop_buy_fav_controller as favorites
-    from action import arbitrage_sell_batch as sale
-    from action.arbitrage_sell_quantity import QuantityAdjuster
-    from action.arbitrage_buy_precise import BuyQuantityAdjuster, buy_overrides
-    from action.arbitrage_result import _sell_item_override
+    from arbitrage import arbitrage_favorite_act as favorites, arbitrage_sale_act as sale
+    from arbitrage.arbitrage_precise_act import BuyQuantityAdjuster, buy_overrides
+    from arbitrage.arbitrage_quantity_act import QuantityAdjuster
+    from arbitrage.arbitrage_sale_act import _sell_item_override
     from recognition.ocr_score import OCRItemName
 from utils import ocr_item_name as names
 from utils.sale_name_slots import slot_config

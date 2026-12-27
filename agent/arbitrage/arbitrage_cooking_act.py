@@ -21,15 +21,15 @@ from maa.custom_recognition import CustomRecognition
 
 from utils import mfaalog
 from utils.account_sync import sync_from_context
-from utils.arbitrage_store import (
+from utils.inventory_store import (
     save_cooking_stock_observation, save_cooking_made, get_inventory_items,
     invalidate_inventory_quantities, utc_now,
 )
-from utils.arbitrage_recipe_catalog import recipe_item_names
 from utils.name_i18n import canon
 from utils.ocr_item_name import item_aliases, resolve_ocr_name
 from utils.ocr_read import NUMBER as _NUMBER, clean as _clean
 from utils.ocr_read import read_texts as _read_texts, unique_parsed as _unique_parsed
+from .arbitrage_catalog import recipe_item_names
 
 
 _OBSERVATIONS = OrderedDict()
@@ -429,6 +429,7 @@ def collect_cooking_stock(context: Context, params: dict, image) -> dict:
         record["errors"].append("duplicate_material")
     record["complete"] = not record["errors"]
     return record
+
 
 @AgentServer.custom_recognition("CookingStockSummary")
 class CookingStockSummary(CustomRecognition):

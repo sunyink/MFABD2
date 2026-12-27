@@ -8,12 +8,11 @@ from uuid import uuid4
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-from .arbitrage_sell_quantity import QuantityAdjuster, parse_quantity, _integer
-from .gold_verify import clear_verdict, get_baseline
 from utils import mfaalog
-from utils.arbitrage_quote import parse_money, parse_quote as parse_cost
 from utils.ocr_read import GROUPED, clean, grouped_int
-from arbitrage.arbitrage_catalog import words_for_label, words_for_shop
+from .arbitrage_catalog import words_for_label, words_for_shop
+from .arbitrage_gold_act import clear_verdict, get_baseline
+from .arbitrage_quantity_act import QuantityAdjuster, _integer, parse_money, parse_quantity, parse_quote as parse_cost
 
 
 _QUANTITY = "Arbitrage_Sell_Item_Quantity"
@@ -204,16 +203,15 @@ class ArbitrageBuyConfirm(CustomAction):
 
 
 def buy_overrides(context, request):
-    from .arbitrage_result import _sell_item_override
-    from utils.arbitrage_cartridge import load_config
+    from .arbitrage_sale_act import _sell_item_override
     patch = _sell_item_override(context, request["item_name"], name_slots=False)
     patch["Arbitrage_Sell_Item_ListTraverse"]["max_hit"] = 2
     config = dict(context.get_node_object(_QUANTITY).attach)
     config.update(price_node=_BUY_BUTTON_NODE, available_node="Agt_BuyQuantity_Available_Ocr",
                   gold_node="Agt_BuyQuantity_Gold_Ocr",
                   cost_node="Agt_BuyQuantity_Cost_Ocr")
-    shop_expected = (words_for_shop(context, request["shop_name"], load_config(context))
-                     if request.get("shop_name") else words_for_label(context, request["cartridge"], load_config(context)))
+    shop_expected = (words_for_shop(context, request["shop_name"])
+                     if request.get("shop_name") else words_for_label(context, request["cartridge"]))
     patch.update({
         "Arbitrage_Sell_Type_Ocr": {"any_of": ["Arbitrage_Buy_Button_Chg"]},
         "Arbitrage_Sell_Type_Clr": {"recognition": "Or", "any_of": ["Agt_SellList_BuyReady"]},

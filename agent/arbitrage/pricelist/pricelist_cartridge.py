@@ -1,17 +1,15 @@
-"""Current-row cartridge reading shared by all resource packs.
+"""价目表当前行的卡带：类型文字、行位置、编号三样证据分开读。
 
-Type text, line geometry and the numeric suffix are separate evidence. All
-fallback OCR stays within the caller's current-row bounds; no monthly value is
-used to fill a current cartridge.
+补读只在调用方给的本行范围内进行；从不拿月度那一行的值来填当前卡带。
 """
 
 from copy import deepcopy
 import math
 import re
-import unicodedata
 
-from . import mfaalog
-from .arbitrage_number_geometry import analyze_number_region, build_number_crops
+from utils import mfaalog
+from ..arbitrage_catalog import CARD_RULES, _clean, valid_number
+from .pricelist_geometry import analyze_number_region, build_number_crops
 
 
 RESCUE_NODE = "Arbitrage_Sell_Cart_RescueNum"
@@ -28,18 +26,7 @@ DEFAULT_CONFIG = {
     "number_right_pad": 10,
     "scan_step": 3,
     "max_scan_windows": 24,
-    # 2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17，价目表与柜台都按新编号写；
-    # 只认一对上下限，8～12 也算合法（价目表里未见过），靠四个裁剪位一致才采信。
-    # 「活动游戏卡」类保留给更新前留下的行情缓存。
-    "number_ranges": {"story": [1, 19], "character": [1, 17], "event": [1, 7], "manager": []},
-    "type_labels": {"story": "剧情游戏卡", "character": "角色游戏卡",
-                    "event": "活动游戏卡", "manager": "店长游戏卡"},
-    "type_patterns": {
-        "story": [r"[剧劇]情[游遊][戏戲]卡(?:[带帶])?", r"故事[游遊][戏戲]卡(?:[带帶])?"],
-        "character": [r"角色[游遊][戏戲]卡(?:[带帶])?"],
-        "event": [r"活[动動][游遊][戏戲]卡(?:[带帶])?"],
-        "manager": [r"店[长長][游遊][戏戲]卡(?:[带帶])?"],
-    },
+    **CARD_RULES,           # 编号范围与标题写法和选卡共用一份；8～12 这类没见过的编号，靠四个裁剪位一致才采信
 }
 _TYPE_ALIASES = {"story": ("剧情", "劇情", "故事"), "character": ("角色",),
                  "event": ("活动", "活動"), "manager": ("店长", "店長")}
@@ -104,10 +91,6 @@ def load_config(context):
     return cfg
 
 
-def _clean(text):
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text or ""))
-
-
 def classify_type(text):
     """Return a family and whether its distinctive prefix is complete."""
     text = _clean(text)
@@ -124,40 +107,6 @@ def classify_type(text):
     candidates = {kind for kind, aliases in _TYPE_ALIASES.items()
                   if any(len(prefix) == 1 and prefix in alias for alias in aliases)}
     return (next(iter(candidates)), False) if len(candidates) == 1 else ("", False)
-
-
-def valid_number(number, kind, cfg):
-    if not re.fullmatch(r"[1-9][0-9]?", number or ""):
-        return False
-    ranges = cfg["number_ranges"]
-    choices = [ranges.get(kind, [])] if kind else list(ranges.values())
-    return any(pair and pair[0] <= int(number) <= pair[1] for pair in choices)
-
-
-def cartridge_identity(raw, cfg=None):
-    """Resolve a complete display label to its language-independent type and number."""
-    cfg = cfg if cfg is not None else DEFAULT_CONFIG
-    text = _clean(raw)
-    identities = set()
-    for kind, patterns in cfg["type_patterns"].items():
-        for pattern in patterns:
-            match = re.fullmatch(r"(?:" + pattern + r")(?P<cartridge_number>[0-9]+)", text)
-            if match and valid_number(match["cartridge_number"], kind, cfg):
-                identities.add((kind, match["cartridge_number"]))
-    return next(iter(identities)) if len(identities) == 1 else None
-
-
-def cartridge_expected(raw, cfg=None):
-    """Return all supported display rules; never dispatch an unknown or invalid cartridge."""
-    cfg = cfg if cfg is not None else DEFAULT_CONFIG
-    identity = cartridge_identity(raw, cfg)
-    if identity is None:
-        raise ValueError(f"卡带类型或编号未确认: {raw}")
-    kind, number = identity
-    return list(dict.fromkeys(
-        r"(?:" + pattern + r")(?<!\d)" + number + r"(?!\d)"
-        for pattern in cfg["type_patterns"][kind]
-    ))
 
 
 def _clip(roi, bounds):

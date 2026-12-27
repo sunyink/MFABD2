@@ -2960,11 +2960,10 @@
         ]
     },
     "Arbitrage_ShopSell_Active": {
-        "desc": "执行④收尾料理出售。由Arbitrage_SellItem调用；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及recipes范围，复用今日行情计算可售料理，并调用出售管路核价及成交，结束后退出商店；人不在店里就直接回总调度。",
+        "desc": "执行④收尾料理出售。由Arbitrage_SellItem调用；agent/arbitrage/arbitrage_sale_act.py的ArbitrageSellController按recipes范围，复用今日行情计算可售料理，并调用出售管路核价及成交，结束后退出商店；人不在店里就直接回总调度。",
         "action": "Custom",
         "custom_action": "ArbitrageSellController",
         "custom_action_param": {
-            "mode": "sell",
             "sale_scope": "recipes",
             "stage": "④收尾出售"
         },
@@ -3002,15 +3001,14 @@
         ]
     },
     "Arbitrage_GlobalMarket_Scan": {
-        "desc": "确认价目表已打开后，扫描全商品价目表并保存公共行情，不执行交易。由Arbitrage_GlobalMarket_Prepare调用；agent/action/arbitrage_result.py的ArbitrageSellController使用preview_all模式，完成后进入Arbitrage_PriceList_Egress。",
+        "desc": "确认价目表已打开后，从头翻到底读一遍并保存今日公共行情，不执行交易。由Arbitrage_GlobalMarket_Prepare调用；agent/arbitrage/pricelist/pricelist_act.py的ArbitragePriceListScan，完成后进入Arbitrage_PriceList_Egress。",
         "recognition": "Or",
         "any_of": [
             "Arbitrage_PriceList_Open_Egress"
         ],
         "action": "Custom",
-        "custom_action": "ArbitrageSellController",
+        "custom_action": "ArbitragePriceListScan",
         "custom_action_param": {
-            "mode": "preview_all",
             "max_scan_pages": 80
         },
         "next": [
@@ -3019,12 +3017,11 @@
         "focus": "Arb.M.观察今日共享行情"
     },
     "Arbitrage_PreSell_Run": {
-        "desc": "执行①开局料理出售。由Arbitrage_PreSell_GlobalMarket_Reset进入；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及recipes范围，与④同一套逻辑：按今日行情挑峰值料理，本轮库存记录为0的不去柜台，其余到柜台核价成交，结束后退出商店；人不在店里就直接回总调度。",
+        "desc": "执行①开局料理出售。由Arbitrage_PreSell_GlobalMarket_Reset进入；agent/arbitrage/arbitrage_sale_act.py的ArbitrageSellController按recipes范围，与④同一套逻辑：按今日行情挑峰值料理，本轮库存记录为0的不去柜台，其余到柜台核价成交，结束后退出商店；人不在店里就直接回总调度。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSellController",
         "custom_action_param": {
-            "mode": "sell",
             "sale_scope": "recipes",
             "stage": "①开局变现"
         },
@@ -3138,7 +3135,7 @@
         ]
     },
     "Arbitrage_Sell_Cart_RescueNum": {
-        "desc": "价目表卡带救援：类型与编号分开判断；共用简繁匹配规则及规范名称，平台仅覆盖裁剪几何。编号超出 number_ranges 的读数一律不采信（该行不派发）；2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17，角色上限随之由 7 改为 17（与 agent/utils/arbitrage_cartridge.py 默认值同步）。",
+        "desc": "价目表卡带救援：类型与编号分开判断；共用简繁匹配规则及规范名称，平台仅覆盖裁剪几何。编号超出 number_ranges 的读数一律不采信（该行不派发）；2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17，角色上限随之由 7 改为 17（与 agent/arbitrage/arbitrage_catalog.py 默认值同步）。",
         "recognition": "OCR",
         "roi": [
             960,
@@ -4510,7 +4507,7 @@
     },
     "6#料理制作": {},
     "Arbitrage_Cooking": {
-        "desc": "③制作、仓检及缺料补买补做的阶段入口。由Arbitrage_Action_Hub调用；interface每周选项直接覆盖本节点识别方式。agent/action/arbitrage_flow.py的ArbitrageCookingPrepare检查料理名单，空名单清空next，否则按补买开关和预算设置仓检enabled。",
+        "desc": "③制作、仓检及缺料补买补做的阶段入口。由Arbitrage_Action_Hub调用；interface每周选项直接覆盖本节点识别方式。agent/arbitrage/arbitrage_stage_act.py的ArbitrageCookingPrepare检查料理名单，空名单清空next，否则按补买开关和预算设置仓检enabled。",
         "enabled": true,
         "max_hit": 1,
         "recognition": "DirectHit",
@@ -6626,7 +6623,7 @@
         }
     },
     "Arbitrage_ShopBuy_Pack_S1": {
-        "desc": "核对并调整S1:血骑士的采购收藏。由Arbitrage_Buy_Select_QC1_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S1:血骑士的采购收藏。由Arbitrage_Buy_Select_QC1_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6638,7 +6635,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S2": {
-        "desc": "核对并调整S2:苍蓝魔女的采购收藏。由Arbitrage_Buy_Select_QC2_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S2:苍蓝魔女的采购收藏。由Arbitrage_Buy_Select_QC2_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6650,7 +6647,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S3": {
-        "desc": "核对并调整S3:迷雾神射手的采购收藏。由Arbitrage_Buy_Select_QC3_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S3:迷雾神射手的采购收藏。由Arbitrage_Buy_Select_QC3_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6662,7 +6659,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S4": {
-        "desc": "核对并调整S4:眼镜与猫的采购收藏。由Arbitrage_Buy_Select_QC4_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S4:眼镜与猫的采购收藏。由Arbitrage_Buy_Select_QC4_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6674,7 +6671,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S5": {
-        "desc": "核对并调整S5:沙漠之花的采购收藏。由Arbitrage_Buy_Select_QC5_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S5:沙漠之花的采购收藏。由Arbitrage_Buy_Select_QC5_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6686,7 +6683,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S6": {
-        "desc": "核对并调整S6:异教塔的采购收藏。由Arbitrage_Buy_Select_QC6_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S6:异教塔的采购收藏。由Arbitrage_Buy_Select_QC6_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6698,7 +6695,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S7": {
-        "desc": "核对并调整S7:愤怒天使的采购收藏。由Arbitrage_Buy_Select_QC7_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S7:愤怒天使的采购收藏。由Arbitrage_Buy_Select_QC7_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6710,7 +6707,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S8": {
-        "desc": "核对并调整S8:血之狂想曲的采购收藏。由Arbitrage_Buy_Select_QC8_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S8:血之狂想曲的采购收藏。由Arbitrage_Buy_Select_QC8_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6722,7 +6719,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S9": {
-        "desc": "核对并调整S9:铁假面的采购收藏。由Arbitrage_Buy_Select_QC9_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S9:铁假面的采购收藏。由Arbitrage_Buy_Select_QC9_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6734,7 +6731,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S10": {
-        "desc": "核对并调整S10:霍尔蒙克斯的采购收藏。由Arbitrage_Buy_Select_QC10_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S10:霍尔蒙克斯的采购收藏。由Arbitrage_Buy_Select_QC10_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6746,7 +6743,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S11": {
-        "desc": "核对并调整S11:虚假游戏的采购收藏。由Arbitrage_Buy_Select_QC11_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S11:虚假游戏的采购收藏。由Arbitrage_Buy_Select_QC11_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6758,7 +6755,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S12": {
-        "desc": "核对并调整S12:黑羽毛的采购收藏。由Arbitrage_Buy_Select_QC12_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S12:黑羽毛的采购收藏。由Arbitrage_Buy_Select_QC12_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6770,7 +6767,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S13": {
-        "desc": "核对并调整S13:雪之歌的采购收藏。由Arbitrage_Buy_Select_QC13_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S13:雪之歌的采购收藏。由Arbitrage_Buy_Select_QC13_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6782,7 +6779,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S14": {
-        "desc": "核对并调整S14:神圣审判的采购收藏。由Arbitrage_Buy_Select_QC14_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S14:神圣审判的采购收藏。由Arbitrage_Buy_Select_QC14_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6794,7 +6791,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S15": {
-        "desc": "核对并调整S15:复仇的誓言的采购收藏。由Arbitrage_Buy_Select_QC15_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S15:复仇的誓言的采购收藏。由Arbitrage_Buy_Select_QC15_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6806,7 +6803,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S16": {
-        "desc": "核对并调整S16:三国同盟的采购收藏。由Arbitrage_Buy_Select_QC16_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S16:三国同盟的采购收藏。由Arbitrage_Buy_Select_QC16_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6818,7 +6815,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S17": {
-        "desc": "核对并调整S17:试炼之路的采购收藏。由Arbitrage_Buy_Select_QC17_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S17:试炼之路的采购收藏。由Arbitrage_Buy_Select_QC17_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6830,7 +6827,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S18": {
-        "desc": "核对并调整S18:救赎的采购收藏。由Arbitrage_Buy_Select_QC18_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S18:救赎的采购收藏。由Arbitrage_Buy_Select_QC18_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6842,7 +6839,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_S19": {
-        "desc": "核对并调整S19:被遗忘的战争的采购收藏。由Arbitrage_Buy_Select_QC19_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整S19:被遗忘的战争的采购收藏。由Arbitrage_Buy_Select_QC19_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6854,7 +6851,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_R1": {
-        "desc": "核对并调整R1:杰登之门的采购收藏。由Arbitrage_Buy_Select_QR1_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整R1:杰登之门的采购收藏。由Arbitrage_Buy_Select_QR1_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6866,7 +6863,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_R2": {
-        "desc": "核对并调整R2:火晶片的采购收藏。由Arbitrage_Buy_Select_QR2_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整R2:火晶片的采购收藏。由Arbitrage_Buy_Select_QR2_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6878,7 +6875,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_R3": {
-        "desc": "核对并调整R3:美丽无望的采购收藏。由Arbitrage_Buy_Select_QR3_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整R3:美丽无望的采购收藏。由Arbitrage_Buy_Select_QR3_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6890,7 +6887,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_R4": {
-        "desc": "核对并调整R4:大逃脱的采购收藏。由Arbitrage_Buy_Select_QR4_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整R4:大逃脱的采购收藏。由Arbitrage_Buy_Select_QR4_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6902,7 +6899,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_R5": {
-        "desc": "核对并调整R5:鲁的迷宫的采购收藏。由Arbitrage_Buy_Select_QR5_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整R5:鲁的迷宫的采购收藏。由Arbitrage_Buy_Select_QR5_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6914,7 +6911,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_R6": {
-        "desc": "核对并调整R6:御剑传的采购收藏。由Arbitrage_Buy_Select_QR6_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整R6:御剑传的采购收藏。由Arbitrage_Buy_Select_QR6_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6926,7 +6923,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_R7": {
-        "desc": "核对并调整R7:合约之战的采购收藏。由Arbitrage_Buy_Select_QR7_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整R7:合约之战的采购收藏。由Arbitrage_Buy_Select_QR7_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6938,7 +6935,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_E1": {
-        "desc": "核对并调整E1:夏日骑士的采购收藏。由Arbitrage_Buy_Select_QE1_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整E1:夏日骑士的采购收藏。由Arbitrage_Buy_Select_QE1_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6950,7 +6947,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_E2": {
-        "desc": "核对并调整E2:恶梦之冬的采购收藏。由Arbitrage_Buy_Select_QE2_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整E2:恶梦之冬的采购收藏。由Arbitrage_Buy_Select_QE2_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6962,7 +6959,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_E3": {
-        "desc": "核对并调整E3:海滨天使的采购收藏。由Arbitrage_Buy_Select_QE3_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整E3:海滨天使的采购收藏。由Arbitrage_Buy_Select_QE3_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6974,7 +6971,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_E4": {
-        "desc": "核对并调整E4:记忆边缘的采购收藏。由Arbitrage_Buy_Select_QE4_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整E4:记忆边缘的采购收藏。由Arbitrage_Buy_Select_QE4_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -6986,7 +6983,7 @@
         ]
     },
     "Arbitrage_ShopBuy_Pack_E5": {
-        "desc": "核对并调整E5:戏水女王的采购收藏。由Arbitrage_Buy_Select_QE5_Clr通过JumpBack调用；agent/action/shop_buy_fav_controller.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
+        "desc": "核对并调整E5:戏水女王的采购收藏。由Arbitrage_Buy_Select_QE5_Clr通过JumpBack调用；agent/arbitrage/arbitrage_favorite_act.py的ShopBuyFavController读取本轮实际清单，核实后返回卡带流程，本节点不执行一键购买。 失败仅进入单卡出口，随后由Arbitrage_Buy_SharedEnd关闭当前入口并继续选卡。",
         "max_hit": 1,
         "recognition": "DirectHit",
         "action": "Custom",
@@ -7007,7 +7004,7 @@
         "focus": "② 收藏未核实，按设置跳过本轮常规购买并继续后续阶段"
     },
     "Arbitrage_BagStockScan": {
-        "desc": "③按需补查库存。由Arbitrage_Cooking通过JumpBack调用；agent/action/arbitrage_flow.py的ArbitrageBagScan按本轮实际检查过的料理算出仍缺有效读数的食材，经通用背包仓检（BagScan.json）读取后写回本轮汇总；无需补查时不进背包。",
+        "desc": "③按需补查库存。由Arbitrage_Cooking通过JumpBack调用；agent/arbitrage/arbitrage_stage_act.py的ArbitrageBagScan按本轮实际检查过的料理算出仍缺有效读数的食材，经通用背包仓检（BagScan.json）读取后写回本轮汇总；无需补查时不进背包。",
         "max_hit": 1,
         "pre_delay": 0,
         "action": "Custom",
@@ -8310,7 +8307,7 @@
         "focus": "套利准备：检查今日行情"
     },
     "Arbitrage_GlobalMarket_Entry": {
-        "desc": "公共行情扫描入口。由agent/action/arbitrage_flow.py的ArbitrageMarketEnsure在缺少今日完整行情时通过run_task调用，普通next进入全盘准备；纯扫描并退出商店后返回Python。",
+        "desc": "公共行情扫描入口。由agent/arbitrage/pricelist/pricelist_act.py的ArbitrageMarketEnsure在缺少今日完整行情时通过run_task调用，普通next进入全盘准备；纯扫描并退出商店后返回Python。",
         "next": [
             "Arbitrage_GlobalMarket_Prepare"
         ]
@@ -8348,12 +8345,11 @@
         "focus": "⑤ 出售多余材料"
     },
     "Arbitrage_ShopSell_Materials": {
-        "desc": "执行⑤多余材料出售。由Arbitrage_SellMaterials调用；agent/action/arbitrage_result.py的ArbitrageSellController使用sell模式及materials范围，计算料理材料预留后出售可售余量，结束后退出商店；人不在店里就直接回总调度。",
+        "desc": "执行⑤多余材料出售。由Arbitrage_SellMaterials调用；agent/arbitrage/arbitrage_sale_act.py的ArbitrageSellController按materials范围，计算料理材料预留后出售可售余量，结束后退出商店；人不在店里就直接回总调度。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageSellController",
         "custom_action_param": {
-            "mode": "sell",
             "sale_scope": "materials",
             "stage": "⑤材料出售"
         },
@@ -8397,7 +8393,7 @@
         "focus": "③ 补做：沿料理队列检查计划目标"
     },
     "Arbitrage_Cooking_Complete": {
-        "desc": "确认常规制作到达出口后，记录整个③阶段本周已完成。由Arbitrage_Cooking在制作、仓检及补买补做返回后调用；agent/action/arbitrage_flow.py的ArbitrageCookingFinish检查阶段记录，再委托MarkComplete写周标记。",
+        "desc": "确认常规制作到达出口后，记录整个③阶段本周已完成。由Arbitrage_Cooking在制作、仓检及补买补做返回后调用；agent/arbitrage/arbitrage_stage_act.py的ArbitrageCookingFinish检查阶段记录，再委托MarkComplete写周标记。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "ArbitrageCookingFinish",

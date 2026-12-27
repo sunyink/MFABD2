@@ -11,9 +11,8 @@ from unittest.mock import patch
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
-from action import arbitrage_result as ar
-from utils import arbitrage_price_grid as grid
-from utils import arbitrage_pricelist as pricelist
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage.pricelist import pricelist_act as ar, pricelist_grid as grid, pricelist_read as pricelist
 from verify_arbitrage_cartridge import Reader, det
 
 PATTERNS = {key: re.compile(value) for key, value in grid.DEFAULT_PATTERNS.items()}
@@ -101,7 +100,7 @@ def page(names, rows=None, label_boxes=None):
 
 
 def parse(columns, name_reads=()):
-    return ar.ArbitrageSellController()._parse_current_page(PriceReader(columns, name_reads))
+    return ar.ArbitragePriceListScan()._parse_current_page(PriceReader(columns, name_reads))
 
 
 class ParserTests(unittest.TestCase):
@@ -169,7 +168,7 @@ class ParserTests(unittest.TestCase):
         labels = [label("当前", 240), label("每月6日", 280), label("当前", 416), label("每月9日", 456)]
         self.assertEqual(grid.draw_rows(labels, 209, 553, PATTERNS), ([], "uneven_cells:1"))
         # 表头下的第一件：格高差不足一倍，由同一格里的两排倍率查出
-        controller = ar.ArbitrageSellController()
+        controller = ar.ArbitragePriceListScan()
         columns = page([det("大蒜", 478, 236, 44, 23), det("兽肉", 478, 324, 40, 23)],
                        rows=[(240, 280), (328, 368)],
                        label_boxes=[label("最高价", 210, 21), label("当前", 328), label("每月9日", 368)])
@@ -184,7 +183,7 @@ def row(name, confirmed=True, price=5):
 
 
 def scan(pages, tasks=None):
-    controller = ar.ArbitrageSellController()
+    controller = ar.ArbitragePriceListScan()
     tasks = [] if tasks is None else tasks
     ctx = NS(tasker=NS(stopping=False),
              run_task=lambda node: tasks.append(node) or NS(status=NS(succeeded=True)))

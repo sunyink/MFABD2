@@ -60,13 +60,13 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"):
-    from action import arbitrage_result as result_controller
-    from action import arbitrage_sell_batch as dispatch
     from action.clear_node_hit_count import ClearNodeHitCountAction
+    from arbitrage import arbitrage_sale_act as result_controller
+    from arbitrage import arbitrage_sale_act as dispatch
 
 from arbitrage import arbitrage_round
-from utils.arbitrage_cartridge import cartridge_expected
-from utils.arbitrage_sale_state import LOCKED_REASON
+from arbitrage.arbitrage_catalog import cartridge_expected
+from arbitrage.arbitrage_sale_state import LOCKED_REASON
 
 BASE = ROOT / "assets/resource/base"
 PC = ROOT / "assets/resource/pc"
@@ -383,7 +383,6 @@ class SellLockedCartTests(unittest.TestCase):
             for name, value in (("sync_from_context", True), ("check_scope", None)):
                 mocks.enter_context(patch.object(dispatch, name, return_value=value))
             mocks.enter_context(patch.object(dispatch.PersistentStore, "_current_account_id", "test"))
-            mocks.enter_context(patch.object(dispatch.store, "market_day", return_value="2026-10-21"))
             saved = mocks.enter_context(patch.object(
                 dispatch.store, "set_inventory_quantities", return_value=True))
             invalidated = mocks.enter_context(patch.object(
@@ -395,7 +394,7 @@ class SellLockedCartTests(unittest.TestCase):
             mocks.enter_context(patch.object(result_controller, "_load_recipe_names", return_value={"草药三明治"}))
             mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
             result = dispatch.execute_sale_item(ui, "草药三明治", {}, reserve=0)
-            self.assertTrue(result_controller.ArbitrageSellController()._run(ui, {"mode": "sell"}))
+            self.assertTrue(result_controller.ArbitrageSellController()._sell(ui, {}))
         self.assertEqual(result["status"], "skipped")
         self.assertTrue(result["page_ok"])
         self.assertEqual(result["actual_quantity"], 0)
@@ -465,7 +464,7 @@ class SellLockedCartTests(unittest.TestCase):
                 result_controller, "execute_sale_item",
                 side_effect=lambda ctx, name, cfg, **options: outcomes[name]))
             mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
-            self.assertTrue(result_controller.ArbitrageSellController()._run(ui, {"mode": "sell"}))
+            self.assertTrue(result_controller.ArbitrageSellController()._sell(ui, {}))
         summary = logs[-1]
         self.assertEqual(
             summary,
@@ -497,7 +496,7 @@ class SellLockedCartTests(unittest.TestCase):
                 mocks.enter_context(patch.object(result_controller, "_load_recipe_names", return_value={"草药三明治"}))
                 mocks.enter_context(patch.object(result_controller, "execute_sale_item", return_value=outcome))
                 mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
-                self.assertTrue(result_controller.ArbitrageSellController()._run(ui, {"mode": "sell"}))
+                self.assertTrue(result_controller.ArbitrageSellController()._sell(ui, {}))
                 self.assertEqual(logs[-1], f"[Arbitrage] 本轮实际售出 1 项：草药三明治，{ending}")
 
     def test_pipeline_shape(self):

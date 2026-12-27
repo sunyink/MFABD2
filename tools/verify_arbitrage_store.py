@@ -11,8 +11,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 
-from utils import arbitrage_store as store
-from utils.arbitrage_replenish_plan import _market_prices
+from arbitrage.arbitrage_calendar import market_day
+from arbitrage.arbitrage_replenish_plan import _market_prices
+from arbitrage.pricelist import pricelist_store as prices
+from utils import inventory_store as store
 from utils.persistent_store import PersistentStore as RealAccountStore
 from utils.persistent_store import SharedStore as RealSharedStore
 
@@ -39,7 +41,7 @@ class ArbitrageStoreTests(unittest.TestCase):
         MemoryAccountStore.data = {}
         MemorySharedStore.data = {}
         self.account_patch = patch.object(store, "PersistentStore", MemoryAccountStore)
-        self.shared_patch = patch.object(store, "SharedStore", MemorySharedStore)
+        self.shared_patch = patch.object(prices, "SharedStore", MemorySharedStore)
         self.account_patch.start()
         self.shared_patch.start()
 
@@ -64,73 +66,73 @@ class ArbitrageStoreTests(unittest.TestCase):
 
     def test_market_cache_only_accepts_complete_and_is_not_downgraded(self):
         day = "2026-09-08"
-        self.assertTrue(store.save_market_snapshot(self.scan(False), day))
-        self.assertIsNone(store.get_market_snapshot(day))
-        self.assertTrue(store.save_market_snapshot(self.scan(True), day))
-        complete = store.get_market_snapshot(day)
+        self.assertTrue(prices.save_market_snapshot(self.scan(False), day))
+        self.assertIsNone(prices.get_market_snapshot(day))
+        self.assertTrue(prices.save_market_snapshot(self.scan(True), day))
+        complete = prices.get_market_snapshot(day)
         self.assertTrue(complete["complete"])
         self.assertEqual(complete["items"][0]["name"], "烤蜂蜜苹果")
-        self.assertTrue(store.save_market_snapshot(self.scan(False, "蜂蜜"), day))
-        self.assertEqual(store.get_market_snapshot(day)["items"][0]["name"], "烤蜂蜜苹果")
+        self.assertTrue(prices.save_market_snapshot(self.scan(False, "蜂蜜"), day))
+        self.assertEqual(prices.get_market_snapshot(day)["items"][0]["name"], "烤蜂蜜苹果")
 
     def test_market_day_turns_at_kst_midnight_not_game_day(self):
         # 价目表 00:00 KST（UTC 15:00）换日；09:00 KST（UTC 0 点）的游戏日刷新不换价目表日。
-        self.assertEqual(store.market_day("2026-11-07T14:59:59+00:00"), "2026-11-07")
-        self.assertEqual(store.market_day("2026-11-07T15:00:00+00:00"), "2026-11-08")
-        self.assertEqual(store.market_day("2026-11-07T23:59:59+00:00"), "2026-11-08")
-        self.assertEqual(store.market_day("2026-11-08T00:00:01+00:00"), "2026-11-08")
+        self.assertEqual(market_day("2026-11-07T14:59:59+00:00"), "2026-11-07")
+        self.assertEqual(market_day("2026-11-07T15:00:00+00:00"), "2026-11-08")
+        self.assertEqual(market_day("2026-11-07T23:59:59+00:00"), "2026-11-08")
+        self.assertEqual(market_day("2026-11-08T00:00:01+00:00"), "2026-11-08")
 
     def test_snapshot_before_kst_midnight_is_not_reused_after(self):
         before = self.scan()
         before["observed_at"] = "2026-11-07T14:00:00+00:00"
-        self.assertTrue(store.save_market_snapshot(before))
-        self.assertIsNotNone(store.get_market_snapshot("2026-11-07"))
-        self.assertIsNone(store.get_market_snapshot(store.market_day("2026-11-07T15:30:00+00:00")))
+        self.assertTrue(prices.save_market_snapshot(before))
+        self.assertIsNotNone(prices.get_market_snapshot("2026-11-07"))
+        self.assertIsNone(prices.get_market_snapshot(market_day("2026-11-07T15:30:00+00:00")))
         # 0 点前开扫、0 点后才存：混有换价前后的价格，按开扫时刻归前一天。
         crossing = self.scan(name="蜂蜜")
         crossing["observed_at"] = "2026-11-07T14:59:00+00:00"
-        self.assertTrue(store.save_market_snapshot(crossing))
-        self.assertEqual(store.get_market_snapshot("2026-11-07")["items"][0]["name"], "蜂蜜")
-        self.assertIsNone(store.get_market_snapshot("2026-11-08"))
+        self.assertTrue(prices.save_market_snapshot(crossing))
+        self.assertEqual(prices.get_market_snapshot("2026-11-07")["items"][0]["name"], "蜂蜜")
+        self.assertIsNone(prices.get_market_snapshot("2026-11-08"))
 
     def test_market_keeps_coverage_separate_from_cartridge_quality(self):
         scan = self.scan()
         scan.update(cartridges_complete=False, unconfirmed_cartridges=["烤蜂蜜苹果"])
         scan["items"][0].update(target_cartridge="剧情游戏卡",
                                cartridge_evidence={"type_basis": "known_prefix", "number_basis": "number_conflict"})
-        self.assertTrue(store.save_market_snapshot(scan, "today"))
-        snapshot = store.get_market_snapshot("today")
+        self.assertTrue(prices.save_market_snapshot(scan, "today"))
+        snapshot = prices.get_market_snapshot("today")
         self.assertTrue(snapshot["complete"])
         self.assertFalse(snapshot["cartridges_complete"])
         self.assertEqual(snapshot["unconfirmed_cartridges"], ["烤蜂蜜苹果"])
         self.assertNotIn("cartridge_evidence", snapshot["items"][0])        # 识别明细不再进存档
 
     def test_old_recognition_evidence_is_stripped_once(self):
-        self.assertTrue(store.save_market_snapshot(self.scan(), "2026-12-01"))
-        self.assertFalse(store.slim_market_history())                       # 没有可去的就不重写存档
+        self.assertTrue(prices.save_market_snapshot(self.scan(), "2026-12-01"))
+        self.assertFalse(prices.slim_market_history())                       # 没有可去的就不重写存档
         row = MemorySharedStore.data["arbitrage"]["market"]["days"]["2026-12-01"]["items"][0]
         kept = copy.deepcopy(row)
         row.update(name_evidence={"basis": "x"}, price_evidence={"attempts": [1]}, cartridge_evidence={"crops": []})
-        self.assertTrue(store.slim_market_history())
+        self.assertTrue(prices.slim_market_history())
         self.assertEqual(MemorySharedStore.data["arbitrage"]["market"]["days"]["2026-12-01"]["items"][0], kept)
-        self.assertFalse(store.slim_market_history())
+        self.assertFalse(prices.slim_market_history())
 
     def test_previous_cartridge_parser_cache_requires_new_scan(self):
         scan = self.scan()
-        self.assertTrue(store.save_market_snapshot(scan, "today"))
+        self.assertTrue(prices.save_market_snapshot(scan, "today"))
         # v7 may contain unknown names from before the supplementary catalog was
         # completed; do not newly admit that cached scan when relaxing name gates.
         for version in (3, 4, 6, 7):
             MemorySharedStore.data["arbitrage"]["market"]["days"]["today"]["parser_version"] = version
-            self.assertIsNone(store.get_market_snapshot("today"))
+            self.assertIsNone(prices.get_market_snapshot("today"))
 
     def test_unconfirmed_prices_keep_the_market_usable_and_stay_listed(self):
         # 一行金额没读准只跳过那一行，不作废整天的行情（原先整份不能用，5 分钟白扫）
         scan = self.scan()
         scan["items"].append({"name": "小麦", "peak_price": 18, "price_read_basis": "unconfirmed_price"})
         scan.update(prices_complete=False, unconfirmed_prices=["小麦"])
-        self.assertTrue(store.save_market_snapshot(scan, "today"))
-        snapshot = store.get_market_snapshot("today")
+        self.assertTrue(prices.save_market_snapshot(scan, "today"))
+        snapshot = prices.get_market_snapshot("today")
         self.assertEqual((snapshot["prices_complete"], snapshot["unconfirmed_prices"]), (False, ["小麦"]))
         self.assertNotIn("小麦", _market_prices(snapshot))
 
@@ -138,13 +140,13 @@ class ArbitrageStoreTests(unittest.TestCase):
         scan = self.scan()
         scan["items"].append({"name": "高级招募契约", "name_confirmed": False, "peak_price": 999})
         scan.update(names_complete=False, unconfirmed_names=["高级招募契约"])
-        self.assertTrue(store.save_market_snapshot(scan, "today"))
-        snapshot = store.get_market_snapshot("today")
+        self.assertTrue(prices.save_market_snapshot(scan, "today"))
+        snapshot = prices.get_market_snapshot("today")
         self.assertIsNotNone(snapshot)
         self.assertEqual(snapshot["unconfirmed_names"], ["高级招募契约"])
         # 价格完整的新扫描照常覆盖；名字是否完整不再决定谁覆盖谁
-        self.assertTrue(store.save_market_snapshot(self.scan(name="蜂蜜"), "today"))
-        self.assertEqual(store.get_market_snapshot("today")["items"][0]["name"], "蜂蜜")
+        self.assertTrue(prices.save_market_snapshot(self.scan(name="蜂蜜"), "today"))
+        self.assertEqual(prices.get_market_snapshot("today")["items"][0]["name"], "蜂蜜")
 
     def test_replenish_prices_skip_rows_whose_name_is_unconfirmed(self):
         # 低分读出的「兽肉」重读失败仍记未确认，名字却是真商品；它的价格不能进补买计算
@@ -157,8 +159,8 @@ class ArbitrageStoreTests(unittest.TestCase):
         scan = self.scan(name="萝卜缨")
         scan["items"][0].update(raw_name="蘿萄嬰", name_confirmed=True,
                                 name_evidence={"basis": "one_character"})
-        store.save_market_snapshot(scan, "today")
-        row = store.get_market_snapshot("today")["items"][0]
+        prices.save_market_snapshot(scan, "today")
+        row = prices.get_market_snapshot("today")["items"][0]
         self.assertEqual(row["name"], "萝卜缨")
         self.assertEqual(row["raw_name"], "蘿萄嬰")
 

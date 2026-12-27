@@ -7,7 +7,7 @@ from uuid import uuid4
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-from utils import arbitrage_store as store, inventory_archive as history, mfaalog
+from utils import inventory_archive as history, inventory_store as store, mfaalog
 from utils.account_sync import sync_from_context
 from utils.persistent_store import PersistentStore
 

@@ -14,7 +14,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
-from utils import inventory_archive as archive, arbitrage_store as store
+from utils import inventory_archive as archive, inventory_store as store
 from utils.persistent_store import PersistentStore
 
 

@@ -1,4 +1,4 @@
-"""Per-row price consistency and bounded local OCR shared by base and PC."""
+"""价目表一行里的名称与金额：先读整列，读不准的只在本行范围内补读。"""
 
 from copy import deepcopy
 import math
@@ -7,8 +7,8 @@ import unicodedata
 
 import numpy as np
 
-from . import mfaalog
-from .ocr_item_name import resolve_ocr_name
+from utils import mfaalog
+from utils.ocr_item_name import resolve_ocr_name
 
 
 NAME_NODE = "Arbitrage_Sell_Name_Rescue"

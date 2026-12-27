@@ -10,9 +10,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
 from utils import ocr_item_name as names
-from utils import arbitrage_pricelist as prices
-from utils import arbitrage_cartridge as cart
-from action import arbitrage_result as ar
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage.pricelist import pricelist_act as ar, pricelist_cartridge as cart, pricelist_read as prices
 
 
 class NameTests(unittest.TestCase):

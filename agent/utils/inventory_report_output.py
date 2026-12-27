@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 
 from . import item_family
-from .arbitrage_replenish_data import TONIC_BOTTLES_BY_LEVEL
+from arbitrage.arbitrage_replenish_plan import TONIC_BOTTLES_BY_LEVEL
 from .inventory_ledger import build_ledger, ts
 from .inventory_report import VALUED, build_report
 from .inventory_report_render import clock, render_day_html, render_entry_html, render_index_html
