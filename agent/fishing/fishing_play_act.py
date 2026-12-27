@@ -133,6 +133,8 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
         if reel is not None:
             reel.update(units=_units_seen(io.lines), blind=out.get("blind", 0), result=out["result"])
         out["species"] = operator.fish.text() if operator.fish else ""
+        known = operator.fish is not None and operator.fish.sure
+        out["skills"] = sorted(operator.fish.skills) if known else None      # 会什么技能；没认准是哪种鱼是 None
         _tally(task_id, operator, out, resumed)
         if mode["echo"]:
             io.draw(context)

@@ -24,7 +24,8 @@ FishingRound 的 custom_action_param（都可省）：
   watch  true 只看不点（校位置用，鱼会跑）
   cfg    操作器的参数节点，默认 Agt_FishOperator_Cfg
   set    只登记、不钓：{"debug": "taps", "level": 1.0} 之后这次任务里每一竿都照这个来（level 是抛竿力度，0 轻点、1 蓄满）；
-         再写 "folder": "一个词"，这次任务的资料就单放一个文件夹（见 fishing_io.py）
+         再写 "folder": "一个词"，这次任务的资料就单放一个文件夹；"reels": "skill" 换一种录像留法（都见 fishing_io.py）；
+         "stop": {"minutes": 60} 这次任务的截止条件，写了的几条盖过 Agt_FishStop_Cfg
 
 FishingCast：只抛一竿，不等咬钩（量蓄力条用）。level 抛竿力度；max_ms 最多按住多久；keep true 把抛竿键一带的每一帧存成小图；
   set 同上，只登记。
@@ -46,7 +47,7 @@ from .fishing_io import debug_mode, enter_task, node_attach, open_folder, operat
 from .fishing_play_act import health_note, play_fish
 from .fishing_see import Seer
 from .fishing_session import DONE, limit_of, parse_number, session, stop_reason
-from .fishing_species import parse_spot, table
+from .fishing_species import SKILL_NAMES, parse_spot, table
 
 ROUND_NODE = "Agt_FishRound_Cfg"
 STOP_NODE = "Agt_FishStop_Cfg"
@@ -109,6 +110,7 @@ class Round:
         self.taps = 0                        # 最近一次等回待机时点了几下屏幕
         self.bite_by = ""                    # 最近一次认到咬钩凭的是什么：mark 感叹号／ring 白环
         self.fish = ""                       # 这一竿是哪种鱼（认不出是空的）
+        self.skills = None                   # 它会什么技能（没认准是哪种鱼是 None）
         self.reels = [] if self.mode["reel"] else None       # 这一竿小游戏的录像，一段一份（判定条又冒出来接着打的另算一段）
 
     # ---- 手脚 ----
@@ -160,7 +162,7 @@ class Round:
 
     def stop_reason(self):
         """截止条件到了哪一条（一句话）；都没到返回空。等级、钓鱼币设了又配了读数节点的，先在当前画面上读一遍。"""
-        limits = {**STOP_DEFAULTS, **node_attach(self.context, STOP_NODE)}
+        limits = {**STOP_DEFAULTS, **node_attach(self.context, STOP_NODE), **(self.sess.settings.get("stop") or {})}
         image = None
         for by in ("level", "coins"):
             node = limits.get(f"{by}_read")
@@ -379,15 +381,20 @@ class Round:
         if out.get("err") and out["err"] not in self.errors:
             self.errors.append(out["err"])   # 判定条还在会回去接着打，同样的错只记一次
         self.fish = out.get("species") or self.fish
+        self.skills = self.skills if out.get("skills") is None else out["skills"]
         self.step("play", result=result, **({"resumed": True} if resumed else {}))
         return result
 
     def keep_reels(self, outcome):
         """这一竿走完了（多半已经回到待机），定录像留不留：带冰冻的、盲打过的、没钓上的留，普通钓上的丢掉。
-        没钓上的一律留，防的是冰冻压根没认出来——那正是最要查的一种。压缩写盘要几秒，所以放在这里、不放在小游戏里。"""
+        没钓上的一律留，防的是冰冻压根没认出来——那正是最要查的一种。压缩写盘要几秒，所以放在这里、不放在小游戏里。
+        这次任务登记了 reels=skill 的换一种留法（为什么见 fishing_io.py）：会技能的、没认准是哪种鱼的、没打完的。"""
         reels, self.reels = [r for r in self.reels or [] if r["frames"] and r["result"] != "no_bar"], None
         why = [text for text, hit in (("冰冻", any("freeze" in r["units"] for r in reels)), ("盲打", any(r["blind"] for r in reels)),
                                       ("没钓上", outcome not in ("caught", "stopped"))) if hit]
+        if self.sess.settings.get("reels") == "skill":
+            why = ["没认准是哪种鱼"] if self.skills is None else [SKILL_NAMES.get(s, s) for s in self.skills]
+            why += ["没打完"] if any(r["result"] != "ended" for r in reels) else []
         if not why:
             return
         for reel in reels:

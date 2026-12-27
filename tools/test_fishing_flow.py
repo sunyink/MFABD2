@@ -622,6 +622,22 @@ class ReelTests(FlowCase):
         self.assertEqual((boat.fish[-1], len(list(folder.glob("*_reel.npz")))), ("lost", 1))
         self.assertEqual(self.lines(folder, "round")[-1]["steps"][-1]["why"], ["没钓上"])
 
+    def test_collecting_skills_keeps_the_fish_that_have_them(self):
+        """reels=skill：会技能的钓上也留，普通鱼跑了也不留，没认准的留。"""
+        self.spot, self.hp = "天空島變更", "4,600CM"                             # 雷鳗鱼：昼夜都有，会麻痹
+        context, boat = self.world()
+        self.assertTrue(self.round(context, set={"debug": "reel", "folder": "skill", "reels": "skill"}))
+        folder = next(self.io.KEEP_DIR.glob("*_skill"))
+        kept = lambda: len(list(folder.glob("*_reel.npz")))
+        self.round(context)
+        self.assertEqual((boat.fish, kept(), self.lines(folder, "round")[-1]["steps"][-1]["why"]), (["caught"], 1, ["麻痹"]))
+        self.hp, boat.hp, boat.seconds = "2,600CM", 500, 2.5                      # 天空岛的普通鱼
+        self.round(context)
+        self.assertEqual((boat.fish[-1], kept()), ("lost", 1))
+        self.hp = "看不清"
+        self.round(context)
+        self.assertEqual((boat.fish[-1], kept(), self.lines(folder, "round")[-1]["steps"][-1]["why"]), ("lost", 2, ["没认准是哪种鱼"]))
+
     def test_an_error_in_the_middle_still_leaves_the_frames_and_the_trail(self):
         errors = []
         self.log.error = errors.append
@@ -822,6 +838,17 @@ class StopTests(FlowCase):
         self.assertTrue(self.round(context))
         self.assertEqual((self.anchors, len(boat.clicks)), ([("FishLoop_Detour", "Fishing_End")], clicks))
         self.assertTrue(any("分钟" in text and "截止" in text for text in self.said))
+
+    def test_limits_registered_for_the_task_win(self):
+        """测试入口自己带截止条件：写了的盖过节点里的，没写的照旧。"""
+        self.attach = {"Agt_FishStop_Cfg": {"count": 1}}
+        context, boat = self.world()
+        self.round(context, set={"stop": {"count": 0, "minutes": 1}})
+        self.assertTrue(self.round(context))
+        self.assertEqual((boat.fish, self.anchors), (["caught"], []))                    # 节点里写的 1 条到了，不算
+        boat.step(70.0)
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_End")])
 
     def test_zero_or_missing_limits_never_stop(self):
         context, boat = self.world()
