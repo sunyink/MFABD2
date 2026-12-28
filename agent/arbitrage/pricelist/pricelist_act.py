@@ -1,31 +1,27 @@
+"""实扫整张价目表的两个动作：今天还没有行情就进店扫一遍，逐页读到底。"""
+
 import json
 import re
-import unicodedata
 from datetime import datetime, timezone
-from maa.custom_action import CustomAction
-from maa.context import Context
+
 from maa.agent.agent_server import AgentServer
+from maa.context import Context
+from maa.custom_action import CustomAction
+
 from utils import mfaalog
 from utils.account_sync import sync_from_context
-from utils.arbitrage_store import (
-    get_inventory_items,
-    get_market_snapshot,
-    market_day,
-    save_market_snapshot,
-)
-from utils.arbitrage_recipe_catalog import recipe_item_names
-from utils.arbitrage_sale_skip import known_within, trust_since
 from utils.name_i18n import canon
-from utils.arbitrage_sale_state import LOCKED_REASON
-from utils.arbitrage_pricelist import (
-    read_name as _read_item_name,
-    read_prices as _read_prices,
-    load_config as _load_price_cfg,
-    confirm_prices as _confirm_prices,
-    price_issues as _price_issues,
-    money_value as _parse_money_value,
+from .. import arbitrage_round
+from ..arbitrage_calendar import market_day
+from ..arbitrage_market import log_peaks
+from ..arbitrage_replenish_act import ensure_shop
+from .pricelist_cartridge import (
+    DEFAULT_CONFIG as _RESCUE_CFG,
+    classify_type as _classify_cart_type,
+    load_config as _load_rescue_cfg,
+    read_current as _read_cartridge,
 )
-from utils.arbitrage_price_grid import (
+from .pricelist_grid import (
     LABEL_NODE as _COL_LABEL,
     digits_only as _base_digits,
     draw_rows as _draw_price_rows,
@@ -34,19 +30,61 @@ from utils.arbitrage_price_grid import (
     load_patterns as _load_label_patterns,
     stacked_rates as _stacked_rates,
 )
-from utils.arbitrage_material_policy import read_material_reserve_policy
-from utils.arbitrage_market_log import export_market_log
-from utils.arbitrage_cartridge import (
-    DEFAULT_CONFIG as _RESCUE_CFG,
-    RESCUE_NODE as _RESCUE_NODE,
-    classify_type as _classify_cart_type,
-    cartridge_expected as _cart_expected,
-    cartridge_identity as _cart_identity,
-    load_config as _load_rescue_cfg,
-    read_current as _read_cartridge,
-    rescue_tail_num as _rescue_tail_num,
+from .pricelist_read import (
+    confirm_prices as _confirm_prices,
+    load_config as _load_price_cfg,
+    money_value as _parse_money_value,
+    price_issues as _price_issues,
+    read_name as _read_item_name,
+    read_prices as _read_prices,
 )
-from action.arbitrage_sell_batch import execute_sale_item
+from .pricelist_store import get_market_snapshot, save_market_snapshot
+
+
+_MARKET_SCAN_NODE = "Arbitrage_GlobalMarket_Scan"   # 全量价目表扫描（ArbitragePriceListScan）
+
+
+@AgentServer.custom_action("ArbitrageMarketEnsure")
+class ArbitrageMarketEnsure(CustomAction):
+    """打开「实扫价目表」时才跑到：今天还没有完整行情就进店扫一遍整张价目表。默认查内置日期表，不经过这里。"""
+
+    def run(self, context, argv):
+        try:
+            if not sync_from_context(context, where="ArbitrageMarketEnsure"):
+                return False
+            day = market_day()
+            if get_market_snapshot(day) is not None:
+                mfaalog.info(f"[行情] 复用今日完整行情（价目表日 {day}）")
+                return True
+            # 每个阶段开头都会来问一次行情。失败不再停掉整轮，得有个头，免得四个阶段各白扫一遍。
+            if arbitrage_round.market_exhausted():
+                mfaalog.warning("[行情] 这一轮价目表已经两次没读成，不再重扫")
+                return False
+            # Pipeline负责全盘页面准备和计数清理；扫描退出后下一阶段自行恢复商店。
+            local = context.clone()
+            if not local.set_anchor("Replenish_ShopEntry", "Arbitrage_Merchant_NoDiscount_Entry"):
+                raise RuntimeError("行情进店入口设置失败")
+            ensure_shop(local)
+            # 店里的价目表是进店那一刻的：过了 00:00 KST 不退出商店再进就不换（游戏 bug，柜台已是新价，用户 11-17）。
+            # 各阶段都从箱庭进店、做完退回箱庭，所以只剩「进店之后才跨 0 点」：行情归进店那天，不按开扫时刻。
+            # 进店那一刻落在 ensure_shop 里面（点完还要等页面）：前后两头日子不同，就说不准店里是哪天的表，不扫。
+            if market_day() != day:
+                raise RuntimeError("进店途中价目表换日（韩国时间 0 点），店里是哪天的表说不准；新的一天由下一段开头重扫")
+            raw = local.get_node_object(_MARKET_SCAN_NODE).action.param.custom_action_param
+            param = dict(raw if isinstance(raw, dict) else json.loads(str(raw or "{}")), market_day=day)
+            result = local.run_task("Arbitrage_GlobalMarket_Entry", {_MARKET_SCAN_NODE: {"custom_action_param": param}})
+            if market_day() != day:
+                raise RuntimeError("扫描期间价目表换日（韩国时间 0 点），这份行情记在进店那天；新的一天由下一段开头重扫")
+            if (result is None or not result.status.succeeded
+                    or not any(node.name == "Arbitrage_PriceList_Egress" for node in result.nodes)
+                    or get_market_snapshot(day) is None):
+                raise RuntimeError("今日完整行情未取得")
+            return True
+        except Exception as exc:
+            arbitrage_round.market_failed()
+            mfaalog.error(f"[行情] 准备失败：{exc}")
+            return False
+
 
 # ==========================================
 # 三列各自窄 roi OCR(#Q2.5,2026-07-24)：名/价/卡带在各自节点的 roi 内分别识别。
@@ -58,13 +96,6 @@ _COL_NAME = "Arbitrage_Sell_Col_Name"
 _COL_AMOUNT = "Arbitrage_Sell_Col_Amount"
 _COL_PRICE = "Arbitrage_Sell_Col_Price"
 _COL_CART = "Arbitrage_Sell_Col_Cart"
-_SELL_ITEM_LIST = "Arbitrage_Sell_Item_ListTraverse"
-_SELL_ITEM_OCR = "Agt_<Sell_Item>_Ocr"
-_SELL_ITEM_OCR_SCORE = "Agt_<Sell_Item>_OcrScore"
-_SELL_ITEM_TEMPLATE = "Agt_<Sell_Item>_Tmp"
-_SELL_NAME_SLOTS = "Agt_SellList_NameSlot"
-_SELL_QUANTITY = "Arbitrage_Sell_Item_Quantity"
-
 # ==========================================
 # 分行(2026-10-22,PR #536 重构)：价目表每个商品占两行
 #   上子行 = 今天的实际行情(溢价率/该去哪个卡带卖) —— 与商品名、「当前」同高
@@ -75,75 +106,7 @@ _SELL_QUANTITY = "Arbitrage_Sell_Item_Quantity"
 # ==========================================
 # 溢价率取两三位数+%:排除OCR把装饰符读成"4"/"A"的噪声,并吃'18120%'粘连(取靠%的三位)
 RE_PCT = re.compile(r'(\d{2,3})\s*%')
-SCORE_MIN = 0.6      # 卡带选中组组分低于此=低置信,打WRN(实录错读曾得0.51,正确读数更高,#B)
 PAGE_NUDGES = 2      # 每次扫描最多几页可以原地微调位置后重读；超出即以不完整结束,不从头重扫
-
-
-# 卖出验证(2026-08-06 改)：金币不再由主控在派发前后自测,改由链内 A/B 两个动作节点测量,
-# 主控只取结论 —— 时序契约见 gold_verify.py。主控那对读数跨越整条出售链,时间窗长且看不见
-# 链条内部走到哪一步、卖了几件;链内测点贴着出售动作,还能覆盖连续出售的多件累计。
-# run_task 成功只证明框架返回；实际成交由报价等额金币证据或一次库存回读确认。
-
-
-def _sell_item_override(context: Context, item_name: str, *, name_slots: bool = True) -> dict:
-    """商品全名OCR按置信度择优，未命中才试模板；不改变卡带匹配顺序。
-
-    出售列表按类型标签逐卡读名字框（name_slots）；精准补买的购买列表版式不同，关掉。
-    """
-    param = {"node": _SELL_ITEM_OCR, "item_name": canon(item_name)}
-    if name_slots:
-        param["name_slots"] = _SELL_NAME_SLOTS
-    result = {
-        # Name correction must run before target filtering; exact expected words
-        # otherwise discard mixed-script/one-character candidates in native OCR.
-        _SELL_ITEM_OCR: {"expected": []},
-        _SELL_ITEM_OCR_SCORE: {"custom_recognition": "OCRItemName", "custom_recognition_param": param},
-        _SELL_ITEM_LIST: {"any_of": [_SELL_ITEM_OCR_SCORE]},
-    }
-    try:
-        node = context.get_node_object(_SELL_ITEM_TEMPLATE)
-        attach = getattr(node, "attach", None) or {}
-        templates = attach.get("templates", {})
-        matched = [value for key, value in templates.items() if canon(key) == canon(item_name)]
-        if len(matched) != 1:
-            return result
-        paths = matched[0]
-        paths = [paths] if isinstance(paths, str) else paths
-        if (not isinstance(paths, list) or not paths
-                or any(not isinstance(path, str) or not path.strip() for path in paths)):
-            raise ValueError("模板配置必须是非空路径或路径列表")
-        result[_SELL_ITEM_TEMPLATE] = {"template": list(paths)}
-        result[_SELL_ITEM_LIST]["any_of"].append(_SELL_ITEM_TEMPLATE)
-    except Exception as exc:
-        mfaalog.warning(f"[Arbitrage] [{item_name}] 出售模板配置不可用，仅使用OCR: {exc}")
-    return result
-
-
-def _task_ok(detail) -> bool:
-    """run_task 的返回值判成败。
-
-    它返回 Optional[TaskDetail],而 **TaskDetail 对象恒为真值** —— 直接 `if detail`
-    只测得出"任务提没提上去",测不出"它跑成没跑成"。本文件已因此栽过两次(翻页段把
-    TaskDetail 当 bool 导致"滑不动"完全不可见;派发段 `elif sell_result` 让失败分支
-    几乎不可达),故收成一处,新代码一律走这里。
-    """
-    return detail is not None and detail.status.succeeded
-
-
-def _verdict_rank(verdict) -> int:
-    """跨候选比"哪个结论更强"。数越大越强,同强度保留先到的那个。
-
-    2(卖成了) > 1(确凿没卖成) > 0(B 跑了但读数缺一端) > -1(B 压根没执行)。
-
-    要点在于**只升不降**:候选 1 读到确凿的「没卖出」、候选 2 的 B 却没跑成时,不能让
-    后者的空结论抹掉前者 —— 否则这项漏进"无法判断",汇总还会误报「全部无法验证」。
-    """
-    if verdict is None:
-        return -1
-    delta = verdict.get("delta")
-    if delta is None:
-        return 0
-    return 2 if delta > 0 else 1
 
 
 # 当前和月度卡带按位置分别读取。金额因取整相等不代表两行是同一个柜台。
@@ -171,10 +134,6 @@ def _cart_group(dets) -> tuple:
 # 扫描翻页的硬上界。业务可用节点的 custom_action_param 传 max_scan_pages 覆盖,
 # 但不允许无限翻 —— 见 run() 里三层终止条件的说明。
 _MAX_SCAN_PAGES_DEFAULT = 30
-
-_MODE_SELL = "sell"
-_MODE_PREVIEW_ALL = "preview_all"
-_VALID_MODES = {_MODE_SELL, _MODE_PREVIEW_ALL}
 
 
 def _tail_num(s: str) -> str:
@@ -307,35 +266,6 @@ def _merge_cartridge_observation(saved, fresh):
             saved[field] = fresh[field]
 
 
-def _action_params(argv) -> dict:
-    """解析动作参数；显式写了非法 mode 时绝不回落成真实出售。"""
-    raw = getattr(argv, "custom_action_param", None)
-    if not raw:
-        return {"mode": _MODE_SELL}
-    params = raw if isinstance(raw, dict) else json.loads(str(raw))
-    if not isinstance(params, dict):
-        raise ValueError("custom_action_param 必须是对象")
-    mode = params.get("mode", _MODE_SELL)
-    if mode not in _VALID_MODES:
-        raise ValueError(f"mode={mode!r} 非法，可选 {sorted(_VALID_MODES)}")
-    if mode == _MODE_SELL and params.get("sale_scope", "recipes") not in ("recipes", "materials"):
-        raise ValueError("sale_scope必须为recipes或materials")
-    params["mode"] = mode
-    return params
-
-
-def _load_recipe_names() -> frozenset:
-    """料理类别名录（utils.arbitrage_recipe_catalog 那一份，这里不另读文件）；读不到时返回空集。
-
-    空集对 ①④ 是没东西可卖——宁可不卖也不猜类别；对 ⑤ 只是少了「不是料理」这层排除，材料直卖资格表照常把关。
-    读不成不记住，下一次出售再读；每次出售只调一次，报错也只报一行。
-    """
-    try:
-        return recipe_item_names()
-    except Exception as exc:
-        mfaalog.error(f"[Arbitrage] ❌ 料理类别名录加载失败({exc})：①④本轮不卖料理，⑤不再按名录排除料理")
-        return frozenset()
-
 def _new_scan() -> dict:
     """创建带明确覆盖语义的价目表观察。"""
     return {
@@ -350,278 +280,63 @@ def _new_scan() -> dict:
     }
 
 
-@AgentServer.custom_action("ArbitrageSellController")
-class ArbitrageSellController(CustomAction):
+@AgentServer.custom_action("ArbitragePriceListScan")
+class ArbitragePriceListScan(CustomAction):
+    """人已经在价目表上：从头翻到底读一遍，存成今日共享行情；今天已有完整行情就直接用。
+
+    没扫成返回失败，由 ArbitrageMarketEnsure 决定怎么办。
+    """
+
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         try:
-            params = _action_params(argv)
-        except (ValueError, TypeError, json.JSONDecodeError) as exc:
-            mfaalog.error(f"[Arbitrage] ❌ 出售主控参数非法({exc})，为避免误卖已中止")
+            raw = argv.custom_action_param
+            params = raw if isinstance(raw, dict) else json.loads(str(raw or "{}"))
+            if not isinstance(params, dict):
+                raise ValueError("custom_action_param 必须是对象")
+        except (ValueError, TypeError) as exc:
+            mfaalog.error(f"[Arbitrage] ❌ 扫价目表参数非法({exc})")
             return False
-
-        mode = params["mode"]
-        stage = f"，{params['stage']}" if params.get("stage") else ""
-        mfaalog.info(f"[Arbitrage] 🚀 商店套利-出售主控器启动(mode={mode}{stage})")
-        if not sync_from_context(context, where=f"ArbitrageSellController/{mode}"):
+        if not sync_from_context(context, where="ArbitragePriceListScan"):
             return False
-        selling = mode != _MODE_PREVIEW_ALL
-        if selling and not context.set_anchor("Replenish_ShopEntry", "Arbitrage_Merchant_NoDiscount_Entry"):
-            mfaalog.error("[Arbitrage] 出售进店入口设置失败")
-            return False
-        export_market_log("before", mode)  # 临时收集行情，整块可删(见 arbitrage_market_log.py)
-        completed = self._run(context, params)
-        export_market_log("after", mode)
-        # 整轮出售正常收尾才清锚；公共行情、子流程、失败及停止均保留选路。
-        if completed and selling and not context.tasker.stopping:
-            if not context.set_anchor("Replenish_ShopEntry", ""):
-                mfaalog.error("[Arbitrage] 出售结束后清理进店入口失败")
-                return False
-        return completed
-
-    def _run(self, context: Context, params: dict) -> bool:
-        mode = params["mode"]
         # 尾号救援可调参:JSON attach 覆盖 py 默认(缺则用默认)。每轮取副本,不写默认表。
         self._rescue_cfg = _load_rescue_cfg(context)
         self._price_cfg = _load_price_cfg(context)
+        return self._observe_market(context, params)
 
+    def _observe_market(self, context: Context, params: dict) -> bool:
+        """扫一遍全量价目表，存成今日共享行情；今天已有完整行情就直接用。"""
         # 翻页上限:业务可传,但不允许缺省成"无限"。
         try:
             max_scan_pages = max(1, int(params.get("max_scan_pages", _MAX_SCAN_PAGES_DEFAULT)))
         except (ValueError, TypeError):
             mfaalog.error("[Arbitrage] ❌ max_scan_pages 必须是正整数，为避免无界翻页已中止")
             return False
-
-        # 全量价目表扫描：ArbitrageMarketEnsure 带来进店那一刻的价目表日（店里的表过了 0 点不退店不换），复用与保存都按它。
-        scan_day = params.get("market_day") if mode == _MODE_PREVIEW_ALL else None
-        if mode == _MODE_PREVIEW_ALL:
-            try:
-                cached = get_market_snapshot(scan_day)
-            except Exception as exc:
-                cached = None
-                mfaalog.error(f"[Arbitrage] ⚠️ 共享行情缓存读取失败({exc})，本轮重新扫描")
-            if cached is not None:
-                names = [item["name"] for item in cached.get("items", []) if item.get("is_max_price")]
-                mfaalog.info(
-                    f"[Arbitrage] ♻️ 已复用今日共享行情快照({len(names)}项)，跳过重复全量观察："
-                    f"{', '.join(names) if names else '无'}"
-                )
-                return True
-
-        final_reserves = {}
-        final_market = None
-        final_market_day = None
-        if mode == _MODE_SELL:
-            recipes = _load_recipe_names()
-            if params.get("sale_scope", "recipes") == "recipes":
-                final_reserves = {name: 0 for name in recipes}
-            else:
-                try:
-                    policy = read_material_reserve_policy(context)
-                    final_reserves = {name: policy.reserve_for(name) for name in policy.sale_eligible
-                                      if name not in recipes and policy.reserve_for(name) >= 0}
-                    mfaalog.info(f"[⑤材料] {policy.describe()}；仅峰值出售超过保留量的部分")
-                except Exception as exc:
-                    mfaalog.error(f"[⑤材料] 保留配置不可用({exc})，停止材料出售")
-                    return False
-            if not final_reserves:
-                mfaalog.info("[Arbitrage] 当前没有获准出售的料理或材料")
-                return True
-            try:
-                final_market_day = market_day()
-                final_market = get_market_snapshot(final_market_day)
-            except Exception as exc:
-                mfaalog.warning(f"[Arbitrage] 无法读取今日完整行情({exc})")
-            if not final_market or not final_market.get("complete"):
-                mfaalog.error("[Arbitrage] 今日完整行情存档缺失，最终出售停止；请检查共享行情准备步骤")
-                return False
-
-        if mode == _MODE_SELL:
-            # 全量行情只决定卖什么、去哪卖；有没有货先看库存记录，库存和选量在商品子窗口重新读取。
-            scan = final_market
-        else:
-            scan = self._scan_price_list(context, max_scan_pages, stop_at_non_max=False)
-        peak_items = [item for item in scan["items"] if item.get("is_max_price")]
-        peak_names = [item["name"] for item in peak_items]
-        scope_label = "今日完整行情存档" if mode == _MODE_SELL else "全量价目表"
-        mfaalog.info(
-            f"[Arbitrage] 📈 {scope_label}·今日峰值商品总览: "
-            f"{', '.join(peak_names) if peak_names else '无'}"
-        )
-
-        if mode == _MODE_PREVIEW_ALL:
-            try:
-                stored = save_market_snapshot(scan, day=scan_day)
-            except Exception as exc:
-                stored = False
-                mfaalog.error(f"[Arbitrage] ❌ 共享行情快照写入异常({exc})")
-            if stored:
-                state = "完整" if scan["complete"] else "不完整"
-                mfaalog.info(f"[Arbitrage] 💾 今日共享行情{state}观察已保存")
-            return True
-
-        # ①④使用完整料理目录、保留 0；⑤单独使用材料资格与保留量。
-        reserves = final_reserves
-        mfaalog.info(f"[Arbitrage] 📋 期望售卖清单 ({len(reserves)}项): {', '.join(reserves)}")
-
-        targets_to_sell = [
-            {
-                "name": item["name"],
-                "cartridge_raw": item.get("target_cartridge", ""),
-                "cart_score": item.get("cart_score", 0.0),
-                "cart_conflict": item.get("cart_conflict", False),
-                "current_rate": item.get("current_rate"),
-                "cartridge_read_basis": item.get("cartridge_read_basis", "unknown"),
-                "reserve": reserves.get(canon(item["name"])),
-            }
-            for item in peak_items
-            if canon(item["name"]) in reserves and item.get("name_confirmed", True)
-            and item.get("price_read_basis") not in ("unconfirmed_price", "observation_conflict")
-        ]
-
-        # ==========================================
-        # 3. 派发阶段：循环注入并执行售卖节点链
-        # ==========================================
-        if not targets_to_sell:
-            if not scan.get("prices_complete", True):
-                mfaalog.warning("[Arbitrage] 仍有未确认金额，不能认定今日没有峰值目标")
-                return False
-            # 名称未确认的行本就进不了出售目标；最坏是漏卖读歪的那件，不会卖错，提示后照常收工
-            if not scan.get("names_complete", True):
-                mfaalog.warning(f"[Arbitrage] 有未确认商品名已跳过，未据此出售："
-                                f"{', '.join(scan.get('unconfirmed_names') or [])}")
-            mfaalog.info("[Arbitrage] 💤 今日无符合条件的最高价商品，收工！")
-            return True
-
-        skipped_names = []
-        skipped_label = "库存记录为0" if params.get("sale_scope", "recipes") == "recipes" else "库存不超过保留量"
-        if mode == _MODE_SELL:
-            targets_to_sell, skipped_names = self._drop_nothing_to_sell(targets_to_sell)
-            if not targets_to_sell:
-                what = "料理库存都记录为 0" if skipped_label == "库存记录为0" else "材料库存都不超过保留量"
-                mfaalog.info(f"[Arbitrage] 💤 今日峰值{what}，不去柜台：{', '.join(skipped_names)}")
-                return True
-
-        # 🌟 优化日志 3：列出最终交集的执行清单
-        final_sell_names = [t["name"] for t in targets_to_sell]
-        mfaalog.info(f"[Arbitrage] 🛒 确认共 {len(targets_to_sell)} 项物品待出售: {', '.join(final_sell_names)}")
-
-        sold_ok, sold_fail, sold_skipped, sold_locked = [], [], [], []
-        for idx, target in enumerate(targets_to_sell, 1):
-            if context.tasker.stopping: break
-            if mode == _MODE_SELL and market_day() != final_market_day:
-                mfaalog.error("[Arbitrage] 价目表已换日，停止使用旧日行情派发出售")
-                return False
-
-            item_name = target["name"]
-            cart_raw = target["cartridge_raw"]
-            mfaalog.info(f"[Arbitrage] 👉 正在执行 {idx}/{len(targets_to_sell)}: 前往 [{cart_raw}] 售卖 [{item_name}]")
-
-            # 旧缓存也必须解析为完整类型和有效编号；语言切换不影响柜台身份。
-            cart_identity = _cart_identity(cart_raw, self._rescue_cfg)
-            if cart_identity is None or target.get("cart_conflict"):
-                mfaalog.warning(
-                    f"[Arbitrage] 🚨 [{item_name}] 当前卡带未确认"
-                    f"(原因={target['cartridge_read_basis']}，读数=[{cart_raw}]),"
-                    f"跳过本项以免进错柜台空跑"
-                )
-                sold_fail.append(item_name)
-                continue
-
-            # 编号冲突已经阻止派发；低类型分只提示，交易条件仍在子页独立核对。
-            if target.get("cart_score", 1.0) < SCORE_MIN:
-                mfaalog.warning(
-                    f"[Arbitrage]   ⚠️ 卡带识别可疑(组分{target.get('cart_score', 0):.2f}"
-                    f")，"
-                    f"将在子页核对名称、价格和本批数量"
-                )
-
-            # 只使用本轮已确认的当前柜台，不以月度编号或异议候选补派交易。
-            cands = [cart_raw]
-
-            outcome = None
-            for cand in cands:
-                if context.tasker.stopping:
-                    break
-                override_cfg = _sell_item_override(context, item_name)
-                override_cfg["Arbitrage_Sell_PackShopSwich"] = {
-                    "expected": _cart_expected(cand, self._rescue_cfg)}
-                current_rate = target.get("current_rate")
-                if type(current_rate) is not int or not 0 < current_rate < 1000:
-                    mfaalog.warning(f"[Arbitrage] [{item_name}] 本轮溢价率未知，跳过本项")
-                    break
-                override_cfg["Arbitrage_Sell_Item_Price_MaxCheck"] = {"expected": f"{current_rate}%"}
-                try:
-                    outcome = execute_sale_item(context, item_name, override_cfg, reserve=target["reserve"])
-                except Exception as exc:
-                    mfaalog.error(f"[Arbitrage] [{item_name}] 出售主控异常：{exc}")
-                    return False
-                if not outcome["page_ok"]:
-                    mfaalog.error("[Arbitrage] 出售页面或账号未能确认恢复，停止后续派发")
-                    return False
-                # 只有未交易且明确找不到目标时才允许换候选柜台；详情失败不重放。
-                if outcome["status"] != "skipped" or outcome["actual_quantity"]:
-                    break
-            if outcome and outcome["actual_quantity"]:
-                mfaalog.info(f"[Arbitrage] [{item_name}] 已确认卖出{outcome['actual_quantity']}个")
-            if outcome and outcome["status"] == "confirmed":
-                sold_ok.append(item_name)
-            elif outcome and outcome["status"] == "skipped":
-                reason = (outcome.get("batches") or [{}])[-1].get("reason")
-                if outcome["actual_quantity"] > 0:
-                    sold_ok.append(item_name)
-                if reason == LOCKED_REASON:
-                    sold_locked.append(item_name)
-                    mfaalog.info(f"[Arbitrage] [{item_name}] {LOCKED_REASON}，已跳过")  # noqa: RUF001
-                else:
-                    sold_skipped.append(item_name)
-                    mfaalog.info(f"[Arbitrage] [{item_name}] 当前无可卖数量")
-            else:
-                sold_fail.append(item_name)
-                mfaalog.warning(f"[Arbitrage] [{item_name}] 未全部确认售出，停止该物品；"
-                                "已确认数量保留，未知成交不会重复派发")
-
-        if sold_fail:
-            mfaalog.warning(
-                f"[Arbitrage] ⚠️ 本轮 {len(sold_fail)}/{len(targets_to_sell)} 项未完成出售："
-                f"{', '.join(sold_fail)}"
-            )
-        parts = []
-        if sold_ok:
-            parts.append(f"实际售出 {len(sold_ok)} 项：{', '.join(sold_ok)}")  # noqa: RUF001
-        if sold_fail:
-            parts.append(f"{len(sold_fail)}项未完成出售")
-        if sold_skipped:
-            parts.append(f"{len(sold_skipped)}项无可卖数量")
-        if sold_locked:
-            parts.append(f"{len(sold_locked)}项{LOCKED_REASON}，已跳过")  # noqa: RUF001
-        if skipped_names:
-            parts.append(f"{len(skipped_names)}项{skipped_label}、没去柜台")
-        if parts:
-            mfaalog.info(f"[Arbitrage] 本轮{'，'.join(parts)}")  # noqa: RUF001
-        else:
-            mfaalog.info(f"[Arbitrage] ➖ 本轮 {len(targets_to_sell)} 项待售,一项都未及处理(多半是收到停止指令)。")
-        return True
-
-    @staticmethod
-    def _drop_nothing_to_sell(targets: list) -> tuple[list, list]:
-        """本轮读到的数不超过保留量的不去柜台：①④ 料理保留 0，⑤ 材料按保留量（U62、U63）。
-
-        记录读不到就照旧每家都去。
-        """
-        reserves = {t["name"]: t["reserve"] for t in targets}
+        # ArbitrageMarketEnsure 带来进店那一刻的价目表日（店里的表过了 0 点不退店不换），复用与保存都按它。
+        scan_day = params.get("market_day")
         try:
-            since = trust_since()
-            skipped = known_within(reserves, get_inventory_items(), since) if since else {}
+            cached = get_market_snapshot(scan_day)
         except Exception as exc:
-            mfaalog.warning(f"[Arbitrage] 库存记录读不到({exc})，照旧逐家柜台核对")
-            return targets, []
-        for name, (source, seen, quantity) in skipped.items():
-            basis = f"（{source}，{seen.astimezone():%H:%M:%S}）"
-            if quantity == 0:
-                mfaalog.info(f"[Arbitrage] [{name}] 库存记录为 0{basis}，不去柜台")
-            else:
-                mfaalog.info(f"[Arbitrage] [{name}] 库存记录 {quantity}{basis}，不超过保留 {reserves[name]}，不去柜台")
-        return [t for t in targets if t["name"] not in skipped], list(skipped)
+            cached = None
+            mfaalog.error(f"[Arbitrage] ⚠️ 共享行情缓存读取失败({exc})，本轮重新扫描")
+        if cached is not None:
+            names = [item["name"] for item in cached.get("items", []) if item.get("is_max_price")]
+            mfaalog.info(
+                f"[Arbitrage] ♻️ 已复用今日共享行情快照({len(names)}项)，跳过重复全量观察："
+                f"{', '.join(names) if names else '无'}"
+            )
+            return True
+
+        scan = self._scan_price_list(context, max_scan_pages, stop_at_non_max=False)
+        log_peaks("全量价目表", scan)
+        try:
+            stored = save_market_snapshot(scan, day=scan_day)
+        except Exception as exc:
+            stored = False
+            mfaalog.error(f"[Arbitrage] ❌ 共享行情快照写入异常({exc})")
+        if stored:
+            state = "完整" if scan["complete"] else "不完整"
+            mfaalog.info(f"[Arbitrage] 💾 今日共享行情{state}观察已保存")
+        return True
 
     def _scan_price_list(self, context: Context, max_scan_pages: int, stop_at_non_max: bool) -> dict:
         """扫描价目表，翻到与上一页内容相同即判到底。"""

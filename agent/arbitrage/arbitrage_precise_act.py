@@ -8,12 +8,12 @@ from uuid import uuid4
 from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 
-from .arbitrage_sell_quantity import QuantityAdjuster, parse_quantity, _integer
-from .gold_verify import clear_verdict, get_baseline
 from utils import mfaalog
-from utils.arbitrage_quote import parse_money, parse_quote as parse_cost
 from utils.ocr_read import GROUPED, clean, grouped_int
-from utils.arbitrage_purchase_lists import load_purchase_catalog
+from .arbitrage_catalog import words_for_label, words_for_shop
+from .arbitrage_common import whole
+from .arbitrage_gold_act import clear_verdict, get_baseline
+from .arbitrage_quantity_act import QuantityAdjuster, parse_money, parse_quantity, parse_quote as parse_cost
 
 
 _QUANTITY = "Arbitrage_Sell_Item_Quantity"
@@ -42,8 +42,8 @@ def parse_available(texts):
 def purchase_limit(target, available, unit_price, gold, budget, max_unit_price):
     for label, value in (("目标量", target), ("商店余量", available), ("金币", gold),
                          ("预算", budget), ("单价上限", max_unit_price)):
-        _integer(value, label)
-    _integer(unit_price, "实际单价", 1)
+        whole(value, label)
+    whole(unit_price, "实际单价", 1)
     if unit_price > max_unit_price:
         return 0
     return min(target, available, 99999, gold // unit_price, budget // unit_price)
@@ -53,9 +53,9 @@ class BuyQuantityAdjuster(QuantityAdjuster):
     def __init__(self, context, config, request):
         super().__init__(context, config, {**request, "reserve": 0})
         for key in ("target", "max_unit_price", "budget"):
-            _integer(request.get(key), key)
+            whole(request.get(key), key)
         if "expected_owned" in request:
-            _integer(request["expected_owned"], "计划时库存")
+            whole(request["expected_owned"], "计划时库存")
 
     def state(self, image):
         owned = super().state(image)
@@ -203,35 +203,16 @@ class ArbitrageBuyConfirm(CustomAction):
             return False
 
 
-def _shop_expected(context, shop_name):
-    """复用当前资源包的采购选卡词，柜台本地化及 OCR 容错由资源维护。"""
-    selectors = [definition["selector"] for key, definition in load_purchase_catalog().items()
-                 if key.partition(":")[2] == shop_name.strip()]
-    if len(selectors) != 1:
-        raise ValueError(f"补买柜台没有唯一采购选择节点: {shop_name}")
-    node = context.get_node_data(selectors[0])
-    recognition = node.get("recognition") if isinstance(node, dict) else None
-    if not isinstance(recognition, dict) or recognition.get("type") != "OCR":
-        raise ValueError(f"补买柜台选择节点不是有效 OCR: {selectors[0]}")
-    params = recognition.get("param")
-    expected = params.get("expected") if isinstance(params, dict) else None
-    if (not isinstance(expected, list) or not expected
-            or any(not isinstance(value, str) or not value.strip() for value in expected)):
-        raise ValueError(f"补买柜台选择节点缺少有效 expected: {selectors[0]}")
-    return list(expected)
-
-
 def buy_overrides(context, request):
-    from .arbitrage_result import _sell_item_override, _cart_expected
-    from utils.arbitrage_cartridge import load_config
+    from .arbitrage_sale_act import _sell_item_override
     patch = _sell_item_override(context, request["item_name"], name_slots=False)
     patch["Arbitrage_Sell_Item_ListTraverse"]["max_hit"] = 2
     config = dict(context.get_node_object(_QUANTITY).attach)
     config.update(price_node=_BUY_BUTTON_NODE, available_node="Agt_BuyQuantity_Available_Ocr",
                   gold_node="Agt_BuyQuantity_Gold_Ocr",
                   cost_node="Agt_BuyQuantity_Cost_Ocr")
-    shop_expected = (_shop_expected(context, request["shop_name"])
-                     if request.get("shop_name") else _cart_expected(request["cartridge"], load_config(context)))
+    shop_expected = (words_for_shop(context, request["shop_name"])
+                     if request.get("shop_name") else words_for_label(context, request["cartridge"]))
     patch.update({
         "Arbitrage_Sell_Type_Ocr": {"any_of": ["Arbitrage_Buy_Button_Chg"]},
         "Arbitrage_Sell_Type_Clr": {"recognition": "Or", "any_of": ["Agt_SellList_BuyReady"]},
@@ -247,7 +228,7 @@ def buy_overrides(context, request):
                     "attach": config, "next": [_EXIT] if request.get("dry_run")
                     else ["Arbitrage_Sell_Item_Selling"]},
     })
-    for node in ("Arbitrage_ItemList_Swip", "Arbitrage_ItemList_Sorting_Entry", "Arbitrage_Sell_TypeB"):
+    for node in ("Arbitrage_ItemList_Swip", "Arbitrage_ItemList_Sorting_Entry"):
         patch[node] = {"enabled": False}
     return patch
 
@@ -256,8 +237,7 @@ def run_batch(context, request):
     # 调用局部上下文：购买词、色核、旁支和数量动作不会改写后续出售流程。
     local = context.clone()
     batch = {**request, "request_id": uuid4().hex}
-    for node in ("Arbitrage_Sell_Item_Cancel", "Arbitrage_Sell_Item_Exit_ResetSwip",
-                 "Arbitrage_Sell_Item_ListTraverse"):
+    for node in ("Arbitrage_Sell_Item_Cancel", "Arbitrage_Sell_Item_ListTraverse"):
         if not local.clear_hit_count(node):
             return {"status": "skipped", "return_ok": False, "reason": f"无法清除本批计数: {node}"}, False
     error = None
@@ -347,7 +327,7 @@ def execute_buy(context, request):
     elif not isinstance(request.get("cartridge"), str) or not re.search(r"\d+$", request["cartridge"].strip()):
         raise ValueError("补买缺少完整柜台名或有效卡带尾号")
     for field in ("target", "max_unit_price", "budget"):
-        _integer(request.get(field), field)
+        whole(request.get(field), field)
     dry_run = request.get("dry_run", True)
     if type(dry_run) is not bool:
         raise ValueError("dry_run必须为布尔值")

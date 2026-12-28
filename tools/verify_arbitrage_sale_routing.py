@@ -28,8 +28,8 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "custom_recognition", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"):
-    from action import arbitrage_sell_batch as sale, arbitrage_buy_precise as buy
     from action.clear_node_hit_count import ClearNodeHitCountAction
+    from arbitrage import arbitrage_precise_act as buy, arbitrage_sale_act as sale
 
 PIPE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
 RETURN_ANCHOR = "SellList_Return"
@@ -149,6 +149,7 @@ class RoutingTests(unittest.TestCase):
             "Arbitrage_Sell_Item_ListReset_Sell_Chg": "sell_label",
             "Arbitrage_Sell_Type_Clr": "sell_ready",
             "Arbitrage_PackList_ResetEnter": "always",
+            "Arbitrage_PackList_ResetLoose": "always",
             "Arbitrage_Sell_PackShopSwich": "always",
             "Arbitrage_Sell_PackShopSwich_Clr": "always",
             "Arbitrage_Sell_Item_ListReset_PostOcr": "top",

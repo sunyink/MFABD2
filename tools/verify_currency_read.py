@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 from maa.library import Library
 
 Library.version()  # 在导入 maa.agent 前固定为本地 MaaFramework 模式。
-from utils import arbitrage_store as store  # noqa: E402
+from utils import inventory_store as store  # noqa: E402
 from utils import inventory_store  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("currency_read", ROOT / "agent/action/currency_read.py")

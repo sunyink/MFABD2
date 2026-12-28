@@ -96,11 +96,11 @@ from maa.custom_recognition import CustomRecognition
 
 from utils import mfaalog
 
+
 # 默认出售金币读数节点；购买侧通过 node 参数指定自己的 ROI。
 _GOLD_NODE_DEFAULT = "Arbitrage_Sell_GoldRead"
 # 位数上界：超过这个位数不可能是真金币，是把别的元素也吃进来了。
 _GOLD_MAX_DIGITS = 12
-
 # Snapshot 覆盖；动作 Verdict 消费，识别 Verdict 只读，Clear 清除。
 _BASELINE: Optional[dict] = None
 # B 写、主控一次性消费。

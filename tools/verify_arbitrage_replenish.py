@@ -14,16 +14,11 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 
-from action import arbitrage_buy_list as buy
-from action.arbitrage_buy_precise import BuyQuantityAdjuster
-from action import arbitrage_replenish as replenish
-from action import arbitrage_replenish_buy as replenish_buy
-from action import arbitrage_result as result
-from action import arbitrage_sell_batch as sale
-from action import shop_buy_fav_controller as favorites
-from utils import arbitrage_purchase_lists as lists
-from utils.arbitrage_replenish_data import discounted_purchase_price, load_replenish_data
-from utils.arbitrage_replenish_plan import build_replenish_plan
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage import arbitrage_buy_act as buy, arbitrage_catalog as shop_catalog, arbitrage_favorite_act as favorites
+from arbitrage import arbitrage_purchase_list as lists, arbitrage_replenish_act as replenish, arbitrage_sale_act as sale
+from arbitrage.arbitrage_precise_act import BuyQuantityAdjuster
+from arbitrage.arbitrage_replenish_plan import build_replenish_plan, discounted_purchase_price, load_replenish_data
 from utils.persistent_store import PersistentStore
 
 
@@ -79,8 +74,8 @@ class PurchaseSupplyTests(unittest.TestCase):
         for p in (patch.dict(lists._RUNS, clear=True),
                   patch.object(PersistentStore, "_current_account_id", "test"),
                   patch.object(buy, "sync_from_context", return_value=True),
-                  patch.object(buy.store, "get_purchase_alignments", return_value={}),
-                  patch.object(buy.store, "market_day", return_value=DAY),
+                  patch.object(lists, "get_purchase_alignments", return_value={}),
+                  patch.object(buy, "market_day", return_value=DAY),
                   patch.object(buy.store, "invalidate_inventory_quantities", self.invalidate),
                   patch.object(buy.mfaalog, "info")):
             p.start()
@@ -96,10 +91,10 @@ class PurchaseSupplyTests(unittest.TestCase):
 
     def custom(self, card, selected):
         self.context.nodes[lists.PREPARE_NODE]["attach"]["custom_enabled"] = True
-        node = lists.load_purchase_catalog()[card]["custom_node"]
+        node = shop_catalog.load_purchase_catalog()[card]["custom_node"]
         self.context.nodes[node]["enabled"] = True
         self.context.nodes[node]["attach"] = {
-            name: name in selected for name in lists.load_purchase_catalog()[card]["items"]}
+            name: name in selected for name in shop_catalog.load_purchase_catalog()[card]["items"]}
 
     def test_default_confirmed_salt_shops_are_not_replenished(self):
         self.prepare()
@@ -156,7 +151,7 @@ class PurchaseSupplyTests(unittest.TestCase):
     def test_bad_custom_card_preserves_other_cards_and_current_favorites(self):
         card = "S16:三国同盟"
         self.custom(card, set())
-        definition = lists.load_purchase_catalog()[card]
+        definition = shop_catalog.load_purchase_catalog()[card]
         del self.context.nodes[definition["custom_node"]]["attach"]["盐"]
         self.assertTrue(buy.ArbitrageBuyListPrepare().run(self.context, self.argv))
         run = lists.get_purchase_run(99)
@@ -164,7 +159,7 @@ class PurchaseSupplyTests(unittest.TestCase):
         self.assertIn(card, run["failed_cards"])
         self.assertIn("S17:试炼之路", run["table"])
         self.assertFalse(self.context.nodes[definition["selector"]]["enabled"])
-        with patch.object(buy.store, "invalidate_purchase_alignments", return_value=True) as invalidate:
+        with patch.object(lists, "invalidate_purchase_alignments", return_value=True) as invalidate:
             self.assertTrue(buy.ArbitrageBuyScanPrepare().run(self.context, self.argv))
         self.assertNotIn(card, invalidate.call_args.args[0])
         self.assertFalse(self.context.nodes[definition["selector"]]["enabled"])
@@ -177,13 +172,13 @@ class PurchaseSupplyTests(unittest.TestCase):
 
     def test_unreadable_custom_node_does_not_silently_restore_defaults(self):
         self.custom("S16:三国同盟", set())
-        node = lists.load_purchase_catalog()["S16:三国同盟"]["custom_node"]
+        node = shop_catalog.load_purchase_catalog()["S16:三国同盟"]["custom_node"]
         del self.context.nodes[node]
         self.assertTrue(buy.ArbitrageBuyListPrepare().run(self.context, self.argv))
         self.assertNotIn("S16:三国同盟", lists.get_purchase_run(99)["table"])
 
     def test_broken_default_row_is_isolated_and_empty_custom_is_valid(self):
-        catalog = lists.load_purchase_catalog()
+        catalog = shop_catalog.load_purchase_catalog()
         defaults = deepcopy(self.context.nodes[lists.DATA_NODE]["attach"])
         defaults["S1:血骑士"] = None
         table, errors = lists.resolve_purchase_table(defaults, catalog, {
@@ -226,7 +221,7 @@ class PurchaseSupplyTests(unittest.TestCase):
         self.assertIn(("三国同盟", "盐"), lists.completed_purchase_items(99, DAY))
 
     def test_unverified_or_unreadable_cards_invalidate_their_whole_shelf(self):
-        catalog = lists.load_purchase_catalog()
+        catalog = shop_catalog.load_purchase_catalog()
         self.custom("S16:三国同盟", set())
         run = self.prepare(complete=False)
         run["pending"].add("S16:三国同盟")                       # 收藏没核上：游戏里可能还留着旧星
@@ -237,7 +232,7 @@ class PurchaseSupplyTests(unittest.TestCase):
 
     def test_missing_list_invalidates_whole_catalog_and_bad_param_is_treated_as_bought(self):
         self.complete("bought")                                 # 名单准备失败后走了容错购买
-        catalog = {buy.canon(name) for row in lists.load_purchase_catalog().values() for name in row["items"]}
+        catalog = {buy.canon(name) for row in shop_catalog.load_purchase_catalog().values() for name in row["items"]}
         self.assertEqual(self.invalidated(), catalog)
         self.assertEqual(lists.completed_purchase_items(99, DAY), set())
         self.prepare(complete=False)
@@ -285,8 +280,9 @@ class PurchaseSupplyTests(unittest.TestCase):
         rows = salt_plan(lists.completed_purchase_items(99, DAY), observed)["requests"]
         self.assertEqual(next(row["target"] for row in rows if row["shop_name"] == "三国同盟"), 50)
 
-    def check_controller_exclusions(self, unavailable=False):
+    def check_controller_exclusions(self, unavailable=False, scanning=False):
         self.prepare()
+        self.context.nodes["Arbitrage_GlobalMarket_Ensure"]["enabled"] = scanning
         purchased = lists.completed_purchase_items(99, DAY)
         plan = salt_plan(purchased)
         ran = []
@@ -298,14 +294,14 @@ class PurchaseSupplyTests(unittest.TestCase):
              patch.object(replenish, "get_bag_scan_run", return_value="bag"), \
              patch.object(replenish.store, "get_replenish_inventory", return_value={"quantities": {"盐": 0}}), \
              patch.object(replenish, "replenishment_entries", return_value=[NS(name="香草牛排", enabled=True)]), \
-             patch.object(replenish.store, "get_market_snapshot", return_value={"complete": True}), \
+             patch.object(replenish.arbitrage_market, "today", return_value={"complete": True}), \
              patch.object(replenish, "build_replenish_plan", return_value=plan) as build, \
              patch.object(replenish, "ensure_shop"), patch.object(replenish, "_gold", return_value=1000000), \
              patch.object(replenish, "execute_replenish_purchases", return_value={"status": "prepared"}):
             result = replenish.run_replenishment(self.context, 99, {"dry_run": True})
         self.assertEqual(result["status"], "prepared")
-        # 确有要买的、进店之前过一次换日切点（U82-2）
-        self.assertEqual(ran, ["Arbitrage_GlobalMarket_Ensure", "Ledger_Cutoff_Shop"])
+        # 默认查日期表，不开价目表；确有要买的、进店之前过一次换日切点（U82-2）
+        self.assertEqual(ran, ["Arbitrage_GlobalMarket_Ensure"] * scanning + ["Ledger_Cutoff_Shop"])
         self.assertEqual(self.context.get_anchor("Replenish_ShopEntry"), "Arbitrage_Merchant_Entry")
         self.assertEqual(build.call_count, 2)
         ceiling = sum(discounted_purchase_price(item["price_reference"]) * min(item["daily_limit_reference"], 99999)
@@ -317,6 +313,9 @@ class PurchaseSupplyTests(unittest.TestCase):
 
     def test_controller_supplies_same_exclusions_to_both_planning_passes(self):
         self.check_controller_exclusions()
+
+    def test_controller_scans_the_price_list_only_when_switched_on(self):
+        self.check_controller_exclusions(scanning=True)
 
     def test_unavailable_purchase_evidence_does_not_stop_replenishment(self):
         self.check_controller_exclusions(unavailable=True)
@@ -498,8 +497,8 @@ class ShopRecoveryTests(unittest.TestCase):
                 local.clear_hit_count.return_value = True
                 local.run_task.return_value = NS(status=NS(succeeded=True),
                     nodes=[NS(name="Arbitrage_Replenish_ShopReady")])
-                replenish_buy.ensure_shop(context)
-                replenish_buy.ensure_shop(context)
+                replenish.ensure_shop(context)
+                replenish.ensure_shop(context)
                 name, overrides = local.run_task.call_args.args
                 self.assertEqual(name, "Arbitrage_Replenish_EnsureShop")
                 self.assertFalse({name, "Arbitrage_Start", "Arbitrage_Merchant_Ico",
@@ -507,12 +506,12 @@ class ShopRecoveryTests(unittest.TestCase):
                 self.assertEqual(context.get_anchor("Replenish_ShopEntry"), entry)
                 local.run_task.return_value.nodes = [NS(name="Global_Null")]
                 with self.assertRaisesRegex(RuntimeError, "未确认商店列表"):
-                    replenish_buy.ensure_shop(context)
+                    replenish.ensure_shop(context)
                 self.assertEqual(context.get_anchor("Replenish_ShopEntry"), entry)
 
     def test_missing_caller_anchor_cannot_silently_choose_an_entry(self):
         with self.assertRaisesRegex(RuntimeError, "调用方未设置"):
-            replenish_buy.ensure_shop(Reader())
+            replenish.ensure_shop(Reader())
 
 
 class ShopAnchorLifetimeTests(unittest.TestCase):
@@ -520,37 +519,38 @@ class ShopAnchorLifetimeTests(unittest.TestCase):
         self.context = Reader()
         self.anchor = "Replenish_ShopEntry"
         self.context.set_anchor(self.anchor, "Arbitrage_Merchant_Entry")
-        self.controller = result.ArbitrageSellController()
-        sync = patch.object(result, "sync_from_context", return_value=True)
+        self.controller = sale.ArbitrageSellController()
+        sync = patch.object(sale, "sync_from_context", return_value=True)
         sync.start()
         self.addCleanup(sync.stop)
 
-    def argv(self, mode="sell", scope="recipes"):
-        return NS(custom_action_param=json.dumps({"mode": mode, "sale_scope": scope}))
+    def argv(self, scope="recipes"):
+        return NS(custom_action_param=json.dumps({"sale_scope": scope}))
 
     def test_each_sale_stage_overwrites_at_start_and_clears_after_whole_run(self):
-        for mode, scope in (("sell", "recipes"), ("sell", "materials")):
-            with self.subTest(mode=mode, scope=scope):
+        for scope in ("recipes", "materials"):
+            with self.subTest(scope=scope):
                 self.context.set_anchor(self.anchor, "Arbitrage_Merchant_Entry")
 
                 def selling(context, params):
                     self.assertEqual(context.get_anchor(self.anchor), "Arbitrage_Merchant_NoDiscount_Entry")
                     return True
 
-                with patch.object(self.controller, "_run", side_effect=selling):
-                    self.assertTrue(self.controller.run(self.context, self.argv(mode, scope)))
+                with patch.object(self.controller, "_sell", side_effect=selling):
+                    self.assertTrue(self.controller.run(self.context, self.argv(scope)))
                 self.assertEqual(self.context.get_anchor(self.anchor), "")
 
-    def test_market_scan_does_not_clear_callers_anchor(self):
-        with patch.object(self.controller, "_run", return_value=True):
-            self.assertTrue(self.controller.run(self.context, self.argv("preview_all")))
+    def test_old_scan_mode_is_not_taken_for_a_sale(self):
+        # 扫价目表现在是另一个动作；旧写法 mode=preview_all 送到出售主控来，绝不能当成出售
+        with patch.object(self.controller, "_sell", side_effect=AssertionError("不该开始出售")):
+            self.assertFalse(self.controller.run(self.context, NS(custom_action_param='{"mode": "preview_all"}')))
         self.assertEqual(self.context.get_anchor(self.anchor), "Arbitrage_Merchant_Entry")
 
     def test_failed_stopped_or_exceptional_sale_keeps_anchor(self):
         for outcome in (False, "stopped", "exception"):
             with self.subTest(outcome=outcome):
                 self.context.tasker.stopping = outcome == "stopped"
-                with patch.object(self.controller, "_run", return_value=outcome is not False,
+                with patch.object(self.controller, "_sell", return_value=outcome is not False,
                                   side_effect=RuntimeError("test") if outcome == "exception" else None):
                     if outcome == "exception":
                         with self.assertRaises(RuntimeError):
@@ -563,16 +563,17 @@ class ShopAnchorLifetimeTests(unittest.TestCase):
 class SaleBoundaryTests(unittest.TestCase):
     """①④⑤ 共用首屏判零：出售列表按溢价率从高到低，拥有 0 的物品不显示（12-19）。"""
 
-    def search(self, found=False):
+    def search(self, found=False, in_order=True, status="new"):
         from unittest.mock import Mock
-        batch = NS(request={"item_name": "test"}, absent=Mock(), fail=Mock())
+        batch = NS(request={"item_name": "test"}, status=status, day="2026-12-19", absent=Mock(), fail=Mock())
         calls = []
 
         def recognize(node, image):
             calls.append(node)
-            return NS(hit=node == "Agt_SellList_Ready" or node == sale._LIST and found, raw_detail={})
+            return NS(hit={"Agt_SellList_Ready": True, sale._LIST: found, sale._SORTED: in_order}[node], raw_detail={})
 
-        context = NS(run_recognition=recognize,
+        self.cleared = Mock()
+        context = NS(run_recognition=recognize, clear_hit_count=self.cleared,
                      tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: NS(size=1))))))
         with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
             result = sale.ArbitrageSaleSearch().run(context, NS(node_name="test"))
@@ -585,7 +586,21 @@ class SaleBoundaryTests(unittest.TestCase):
         self.assertFalse(result)
         batch.absent.assert_called_once()
         batch.fail.assert_not_called()
-        self.assertEqual(calls, ["Agt_SellList_Ready", sale._LIST])
+        self.assertEqual(calls, ["Agt_SellList_Ready", sale._LIST, sale._SORTED])
+        self.cleared.assert_not_called()
+
+    def test_unconfirmed_sort_judges_nothing_and_is_checked_again(self):
+        result, batch, calls = self.search(in_order=False)
+        self.assertFalse(result)
+        batch.absent.assert_not_called()
+        batch.fail.assert_called_once()
+        self.cleared.assert_called_once_with("Arbitrage_ItemList_Sorting_Entry")
+
+    def test_item_sold_out_a_moment_ago_needs_no_sort_check(self):
+        # 点过出售、回来核对：刚才还在首屏的，现在没有就是卖光了
+        result, batch, calls = self.search(in_order=False, status="rechecking")
+        batch.absent.assert_called_once_with(True)
+        batch.fail.assert_not_called()
 
     def test_visible_target_is_not_marked_zero(self):
         result, batch, calls = self.search(found=True)

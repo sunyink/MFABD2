@@ -17,7 +17,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 
-from utils import arbitrage_store as store
+from utils import inventory_store as store
 from utils import inventory_store
 from utils import bag_pictures
 from utils.bag_cells import Cell, Grid, Icon, Page, color_count, hsv, icon_pack, item_table, match_picture, read_page

@@ -1,7 +1,10 @@
-"""从运行时料理队列发现菜谱，并生成补做所需的局部禁用与清计数清单。
+"""套利的两本目录：卡带（柜台）和菜谱。只读静态数据与节点配置，不碰游戏、不碰存档。
 
-只读取协议字段，不执行节点或修改上下文。get_node_data返回的整节点不能
-直接回灌；只构造局部enabled覆盖与清计数清单，菜单路线和出口由Pipeline维护。
+卡带：柜台列表每张卡带两行字，标题「剧情游戏卡1」和卡名「血骑士」。两行都给选卡节点认，读到哪行都能点中，
+列表停得偏一点、其中一行被切掉也不要紧。标题的写法在这里，卡名的写法取自 ② 的选卡节点（Arbitrage_Buy_Select_*）。
+
+菜谱：从运行时料理队列发现菜谱，并生成补做所需的局部禁用与清计数清单。get_node_data 返回的整节点不能直接回灌；
+只构造局部 enabled 覆盖与清计数清单，菜单路线和出口由 Pipeline 维护。
 """
 
 from collections import Counter
@@ -9,9 +12,143 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 import json
 from pathlib import Path, PurePosixPath
+import re
 
-from . import mfaalog
-from .name_i18n import canon
+from utils import mfaalog
+from utils.name_i18n import canon
+from .arbitrage_common import bare
+
+
+CATALOG_FILE = Path(__file__).resolve().parents[1] / "data" / "arbitrage_shop_catalog.json"
+
+
+def load_purchase_catalog():
+    return json.loads(CATALOG_FILE.read_text(encoding="utf-8"))["cartridges"]
+
+
+# 2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17，价目表与柜台都按新编号写；
+# 只认一对上下限，8～12 也算合法（价目表里未见过）。「活动游戏卡」类保留给更新前留下的行情缓存。
+CARD_RULES = {
+    "number_ranges": {"story": [1, 19], "character": [1, 17], "event": [1, 7], "manager": []},
+    "type_labels": {"story": "剧情游戏卡", "character": "角色游戏卡",
+                    "event": "活动游戏卡", "manager": "店长游戏卡"},
+    "type_patterns": {
+        "story": [r"[剧劇]情[游遊][戏戲]卡(?:[带帶])?", r"故事[游遊][戏戲]卡(?:[带帶])?"],
+        "character": [r"角色[游遊][戏戲]卡(?:[带帶])?"],
+        "event": [r"活[动動][游遊][戏戲]卡(?:[带帶])?"],
+        "manager": [r"店[长長][游遊][戏戲]卡(?:[带帶])?"],
+    },
+}
+
+
+def valid_number(number, kind, cfg):
+    if not re.fullmatch(r"[1-9][0-9]?", number or ""):
+        return False
+    ranges = cfg["number_ranges"]
+    choices = [ranges.get(kind, [])] if kind else list(ranges.values())
+    return any(pair and pair[0] <= int(number) <= pair[1] for pair in choices)
+
+
+def cartridge_identity(raw, cfg=None):
+    """Resolve a complete display label to its language-independent type and number."""
+    cfg = cfg if cfg is not None else CARD_RULES
+    text = bare(raw)
+    identities = set()
+    for kind, patterns in cfg["type_patterns"].items():
+        for pattern in patterns:
+            match = re.fullmatch(r"(?:" + pattern + r")(?P<cartridge_number>[0-9]+)", text)
+            if match and valid_number(match["cartridge_number"], kind, cfg):
+                identities.add((kind, match["cartridge_number"]))
+    return next(iter(identities)) if len(identities) == 1 else None
+
+
+def cartridge_expected(raw, cfg=None):
+    """Return all supported display rules; never dispatch an unknown or invalid cartridge."""
+    cfg = cfg if cfg is not None else CARD_RULES
+    identity = cartridge_identity(raw, cfg)
+    if identity is None:
+        raise ValueError(f"卡带类型或编号未确认: {raw}")
+    kind, number = identity
+    return list(dict.fromkeys(
+        r"(?:" + pattern + r")(?<!\d)" + number + r"(?!\d)"
+        for pattern in cfg["type_patterns"][kind]
+    ))
+
+
+# 2026-12-03 游戏更新把原活动游戏卡 1/2/3/5/7 并成角色游戏卡 13～17；目录仍按 E1～E5 记。
+_MERGED_EVENTS = ("1", "2", "3", "5", "7")
+
+
+@lru_cache(maxsize=1)
+def card_keys() -> tuple:
+    """目录里的全部卡带，顺序就是柜台列表从上到下的顺序：剧情 1～19、角色 1～7、角色 13～17（E1～E5）。"""
+    return tuple(load_purchase_catalog())
+
+
+def card_index(title) -> int:
+    """标题对应的卡带在柜台列表里排第几；认不出的排到最后。"""
+    identity = cartridge_identity(title)
+    key = card_key(*identity) if identity else None
+    keys = card_keys()
+    return keys.index(key) if key else len(keys)
+
+
+def card_key(kind, number):
+    """标题上的「类型＋编号」→ 目录里的卡带（如 story、1 → "S1:血骑士"）；目录里没有的返回 None。"""
+    number = str(number)
+    short = None
+    if kind == "story":
+        short = f"S{number}"
+    elif kind == "character":
+        short = f"E{int(number) - 12}" if int(number) > 12 else f"R{number}"
+    elif kind == "event" and number in _MERGED_EVENTS:
+        short = f"E{_MERGED_EVENTS.index(number) + 1}"
+    return next((key for key in card_keys() if key.partition(":")[0] == short), None)
+
+
+def card_title(key, cfg=None):
+    """目录里的卡带 → 柜台上的标题（简体写法），card_key 的反向。"""
+    short = key.partition(":")[0]
+    kind, number = {"S": "story", "R": "character", "E": "character"}[short[0]], int(short[1:])
+    return f"{(cfg or CARD_RULES)['type_labels'][kind]}{number + 12 if short[0] == 'E' else number}"
+
+
+def card_names(context, key):
+    """卡名的匹配词，取自 ② 的选卡节点；简繁写法与 OCR 容错由资源维护。"""
+    selector = load_purchase_catalog()[key]["selector"]
+    node = context.get_node_data(selector)
+    recognition = node.get("recognition") if isinstance(node, dict) else None
+    if not isinstance(recognition, dict) or recognition.get("type") != "OCR":
+        raise ValueError(f"柜台选择节点不是有效 OCR: {selector}")
+    params = recognition.get("param")
+    expected = params.get("expected") if isinstance(params, dict) else None
+    if (not isinstance(expected, list) or not expected
+            or any(not isinstance(value, str) or not value.strip() for value in expected)):
+        raise ValueError(f"柜台选择节点缺少有效 expected: {selector}")
+    return list(expected)
+
+
+def words_for_label(context, label, cfg=None):
+    """按价目表读出的卡带（「剧情游戏卡1」「故事遊戲卡帶1」）取选卡用词：标题在前、卡名在后。
+
+    标题认不出类型或编号时抛 ValueError，不派发；卡名取不到只提醒，光靠标题也能选。
+    """
+    titles = cartridge_expected(label, cfg)
+    try:
+        key = card_key(*cartridge_identity(label, cfg))
+        return titles + (card_names(context, key) if key else [])
+    except Exception as exc:
+        mfaalog.warning(f"[Arbitrage] [{label}] 卡名的写法取不到({exc})，只按标题选卡")
+        return titles
+
+
+def words_for_shop(context, shop_name, cfg=None):
+    """按柜台卡名（「血骑士」）取选卡用词；目录里没有唯一对应的卡带、卡名节点无效时抛 ValueError。"""
+    keys = [key for key in card_keys() if key.partition(":")[2] == shop_name.strip()]
+    if len(keys) != 1:
+        raise ValueError(f"柜台没有唯一对应的卡带: {shop_name}")
+    names = card_names(context, keys[0])
+    return cartridge_expected(card_title(keys[0], cfg), cfg) + names
 
 
 COOKING_HUBS = ("Arbitrage_Cooking_MenuEnter", "Arbitrage_Cooking_Page1")
@@ -38,6 +175,8 @@ def recipe_item_names() -> frozenset:
                       if isinstance(item, dict) and item.get("category") == "Recipe" and item.get("cn"))
     mfaalog.info(f"[Arbitrage] 📖 料理类别名录加载 {len(names)} 项")
     return names
+
+
 REPLENISH_END = "Arbitrage_Cooking_Replenish_End"
 COOKING_EXIT_ANCHOR = "Cooking_Exit"
 _SUBMENU = "Arbitrage_Cooking_SubMenu"

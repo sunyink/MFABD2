@@ -1,5 +1,4 @@
-"""
-商店购买 V3 - 单页收藏对齐动作
+"""商店购买 V3 - 单页收藏对齐动作
 
 职责边界：已进入某卡带商店页面后，对当前页执行收藏对齐。
 
@@ -21,33 +20,33 @@
 参数外置说明（[2026-07-22]）：
     原先散落在本文件的数值常量已迁往上述节点的 attach，各端可经资源覆盖
     （base→pc→…，attach 按 key 字典合并）独立调参而不动 Python。本文件保留
-    的同名常量仅作「节点缺失 / key 缺失」时的兜底默认值。
-"""
+    的同名常量仅作「节点缺失 / key 缺失」时的兜底默认值。"""
 
 import json
 import re
 import time
+
 import numpy as np
-from maa.custom_action import CustomAction
-from maa.context import Context
 from maa.agent.agent_server import AgentServer
+from maa.context import Context
+from maa.custom_action import CustomAction
+
 from utils import mfaalog
+from utils.account_sync import sync_from_context
 from utils.name_i18n import canon
 from utils.ocr_item_name import resolve_item_ocr
 from utils.ocr_score import select_best_ocr
-from utils.arbitrage_purchase_lists import FORCED_UNFAVORITES, get_purchase_run
-from utils.arbitrage_store import save_purchase_alignment, invalidate_purchase_alignment
-from utils.account_sync import sync_from_context
+from .arbitrage_purchase_list import (
+    FORCED_UNFAVORITES, get_purchase_run, invalidate_purchase_alignment, save_purchase_alignment,
+)
 
 
 # 数据节点名（py 自定义引用节点，_Csm 后缀标记）
 DATA_NODE   = "Arbitrage_ShopBuy_Data_Csm"
 NODE_TUNING = "Arbitrage_ShopBuy_Tuning_Csm"
-
 # 识别节点名
 NODE_OCR  = "Arbitrage_ShopBuy_ReadNames_Csm"
 NODE_STAR = "Arbitrage_ShopBuy_FindStars_Csm"
-
 # ------------------------------------------------------------------
 # 以下均为兜底默认值：正常从对应节点 attach 读取，读不到才回落到这里。
 # 分组与顺序对齐 base 的 _Csm 节点块 2/4~4/4，便于三处（常量↔_load_params↔JSON）对照。
@@ -66,13 +65,11 @@ BIND_DX_MAX = 40   # 最远不超过 40px
 BIND_DY_MAX = 15   # Y 轴差距不超过 15px
 # 星框的 [x, y, w, h] 偏移，限定右侧名称行；不预设货架格数。
 NAME_ROI_OFFSET = [25, -6, 160, 12]
-
 # ← ReadNames_Csm.attach（3/4·名识别参数）
 # 商品名最大长度（中文字符数），过滤掉 Toast 消息。
 # 取 7 与 ReadNames_Csm.attach.name_max_len 对齐：商店里确有 7 字商品（当前都不是
 # 购买对象，属注入冗余）。两处必须同值，否则 attach 读失败回落时会多滤掉一截长名。
 NAME_MAX_LEN = 7
-
 # ← FindStars_Csm.attach（4/4·判色参数）
 # 黄星尖角像素饱和度 >0.3 占比约 68%，灰星约 0%；阈值 15% 居中分离
 SAT_PIXEL_THRESHOLD = 0.3   # 单像素饱和度阈值

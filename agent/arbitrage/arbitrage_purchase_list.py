@@ -1,26 +1,21 @@
-"""采购默认表与每卡带自选表的合成，以及本轮已核实收藏状态。"""
+"""② 的采购名单：默认表与每卡带自选表的合成、本轮核实到哪、账号存档里已成功应用的收藏名单。"""
 
-from collections import OrderedDict
-from pathlib import Path
-import json
+import copy
 import re
 
-from .name_i18n import canon
-from .persistent_store import PersistentStore
+from utils.inventory_store import _LOCK, arbitrage_root, dict_child
+from utils.name_i18n import canon
+from utils.persistent_store import PersistentStore
+from .arbitrage_common import Recent
 
 
-CATALOG_FILE = Path(__file__).resolve().parents[1] / "data" / "arbitrage_shop_catalog.json"
 DATA_NODE = "Arbitrage_ShopBuy_Data_Csm"
 PREPARE_NODE = "Arbitrage_Buy_ListPrepare"
 # 固定规则，不接受界面或节点参数覆盖；出现时只允许取消收藏。
 FORCED_UNFAVORITES = frozenset({"天赋神药"})
 # Earlier records could certify favorites without correcting OCR item names.
 PURCHASE_NAME_VERSION = 1
-_RUNS = OrderedDict()
-
-
-def load_purchase_catalog():
-    return json.loads(CATALOG_FILE.read_text(encoding="utf-8"))["cartridges"]
+_RUNS = Recent()
 
 
 def parse_items(raw):
@@ -78,9 +73,6 @@ def put_purchase_run(task_id, table, pending, failed_cards=None):
     _RUNS[task_id] = {"account_id": PersistentStore._current_account_id,
                       "table": table, "pending": set(pending), "failed_cards": dict(failed_cards or {}),
                       "scan_error": ""}
-    _RUNS.move_to_end(task_id)
-    while len(_RUNS) > 16:
-        _RUNS.popitem(last=False)
     return _RUNS[task_id]
 
 
@@ -107,8 +99,37 @@ def completed_purchase_items(task_id, day):
             for item in items}
 
 
-def node_enabled(context, name):
-    node = context.get_node_data(name)
-    if not isinstance(node, dict):
-        raise ValueError(f"配置节点不可读: {name}")
-    return node.get("enabled", True) and node.get("max_hit", 2 ** 32 - 1) != 0
+def get_purchase_alignments() -> dict:
+    """当前账号各卡带已成功应用的收藏名单；不从共享存档借用。"""
+    with _LOCK:
+        rows = arbitrage_root(PersistentStore.load()).get("purchase_alignments", {})
+        if not isinstance(rows, dict):
+            raise ValueError("采购收藏记录格式错误")
+        return copy.deepcopy(rows)
+
+
+def save_purchase_alignment(cartridge: str, items) -> bool:
+    """仅由收藏实际核对成功的回调调用；失败不更新该卡带基准。"""
+    with _LOCK:
+        data = PersistentStore.load()
+        rows = dict_child(arbitrage_root(data), "purchase_alignments")
+        rows[cartridge] = {"items": sorted(set(items)), "name_version": PURCHASE_NAME_VERSION}
+        return bool(PersistentStore.save(data))
+
+
+def invalidate_purchase_alignment(cartridge: str) -> bool:
+    """重新核对前撤销旧基准，避免部分点星后失败仍复用旧成功记录。"""
+    return invalidate_purchase_alignments((cartridge,))
+
+
+def invalidate_purchase_alignments(cartridges) -> bool:
+    """全扫前一次撤销旧清单；漏扫卡带下次仍按无记录重试。"""
+    with _LOCK:
+        data = PersistentStore.load()
+        rows = dict_child(arbitrage_root(data), "purchase_alignments")
+        stale = set(cartridges) & rows.keys()
+        if not stale:
+            return True
+        for cartridge in stale:
+            del rows[cartridge]
+        return bool(PersistentStore.save(data))

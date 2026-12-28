@@ -13,8 +13,9 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 
-import action.arbitrage_flow as flow
-import action.arbitrage_result as ar
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage import arbitrage_round, arbitrage_sale_act as ar
+from arbitrage.pricelist import pricelist_act as scanner
 from utils import name_i18n
 
 
@@ -105,20 +106,19 @@ class ArbitragePreviewTests(unittest.TestCase):
             self.assertEqual(name_i18n.name_variants("鮭魚"), ["鮭魚"])
 
     def setUp(self):
-        self.sync = patch.object(ar, "sync_from_context", return_value=True)
-        self.sync.start()
-
-    def tearDown(self):
-        self.sync.stop()
+        for module in (ar, scanner):
+            sync = patch.object(module, "sync_from_context", return_value=True)
+            sync.start()
+            self.addCleanup(sync.stop)
 
     def test_preview_all_saves_and_never_dispatches_sell(self):
         context = Context()
-        controller = ar.ArbitrageSellController()
+        controller = scanner.ArbitragePriceListScan()
         controller._parse_current_page = lambda ctx: [item("烤蜂蜜苹果"), item("蜂蜜", False)]
         saved = []
-        with patch.object(ar, "get_market_snapshot", return_value=None), \
-                patch.object(ar, "save_market_snapshot", side_effect=lambda scan, day=None: saved.append(scan) or True):
-            self.assertTrue(controller.run(context, Argv('{"mode":"preview_all"}')))
+        with patch.object(scanner, "get_market_snapshot", return_value=None), \
+                patch.object(scanner, "save_market_snapshot", side_effect=lambda scan, day=None: saved.append(scan) or True):
+            self.assertTrue(controller.run(context, Argv('{}')))
         self.assertEqual([entry["name"] for entry in saved[0]["items"]], ["烤蜂蜜苹果", "蜂蜜"])
         self.assertTrue(saved[0]["complete"])
         self.assertFalse(any(name == "Arbitrage_Sell_HUB" for name, _ in context.calls))
@@ -126,23 +126,23 @@ class ArbitragePreviewTests(unittest.TestCase):
     def test_preview_all_keys_the_market_to_the_day_the_shop_was_entered(self):
         """店里的价目表过了 00:00 KST 不退店不换（游戏 bug）：ArbitrageMarketEnsure 带来进店那天，复用与保存都按它。"""
         context = Context()
-        controller = ar.ArbitrageSellController()
+        controller = scanner.ArbitragePriceListScan()
         controller._parse_current_page = lambda ctx: [item("烤蜂蜜苹果")]
         saved = []
-        with patch.object(ar, "get_market_snapshot", return_value=None) as get, \
-                patch.object(ar, "save_market_snapshot", side_effect=lambda scan, day=None: saved.append(day) or True):
-            self.assertTrue(controller.run(context, Argv('{"mode":"preview_all","market_day":"2026-11-17"}')))
+        with patch.object(scanner, "get_market_snapshot", return_value=None) as get, \
+                patch.object(scanner, "save_market_snapshot", side_effect=lambda scan, day=None: saved.append(day) or True):
+            self.assertTrue(controller.run(context, Argv('{"market_day":"2026-11-17"}')))
         get.assert_called_once_with("2026-11-17")
         self.assertEqual(saved, ["2026-11-17"])
 
     def test_preview_all_reuses_complete_daily_cache(self):
         context = Context()
-        controller = ar.ArbitrageSellController()
+        controller = scanner.ArbitragePriceListScan()
         controller._parse_current_page = lambda ctx: self.fail("命中缓存后不应再解析页面")
         cached = {"complete": True, "items": [{"name": "烤蜂蜜苹果", "is_max_price": True}]}
-        with patch.object(ar, "get_market_snapshot", return_value=cached), \
-                patch.object(ar, "save_market_snapshot") as save:
-            self.assertTrue(controller.run(context, Argv('{"mode":"preview_all"}')))
+        with patch.object(scanner, "get_market_snapshot", return_value=cached), \
+                patch.object(scanner, "save_market_snapshot") as save:
+            self.assertTrue(controller.run(context, Argv('{}')))
         save.assert_not_called()
         self.assertEqual(context.calls, [])
 
@@ -153,7 +153,8 @@ class ArbitragePreviewTests(unittest.TestCase):
         controller._parse_current_page = lambda ctx: self.fail("① 不再扫描价目表")
         params = json.dumps(PIPELINE["Arbitrage_PreSell_Run"]["custom_action_param"], ensure_ascii=False)
         since = SINCE if trusted else None
-        with patch.object(ar, "get_market_snapshot", return_value=market), \
+        with patch.object(ar, "today_market", return_value=market), \
+                patch.object(controller, "_open_shop", return_value=True), \
                 patch.object(ar, "trust_since", return_value=since), \
                 patch.object(ar, "get_inventory_items", return_value=inventory), \
                 patch.object(ar, "execute_sale_item", return_value={
@@ -175,7 +176,8 @@ class ArbitragePreviewTests(unittest.TestCase):
         self.assertEqual(execute.call_args.args[:2], (context, "烤蜂蜜苹果"))
         override = execute.call_args.args[2]
         self.assertEqual(override["Arbitrage_Sell_Item_Price_MaxCheck"]["expected"], "118%")
-        self.assertEqual(execute.call_args.kwargs, {"reserve": 0})
+        self.assertEqual(execute.call_args.kwargs, {"reserve": 0, "onward": False, "from_calendar": False,
+                                                    "unit_price": None})
         self.assertEqual(context.anchors["Replenish_ShopEntry"], "")
 
     def test_presell_visits_every_peak_recipe_when_no_record_is_trusted(self):
@@ -188,14 +190,16 @@ class ArbitragePreviewTests(unittest.TestCase):
         completed, execute, _ = self.presell({"complete": True, "items": [item("蜂蜜")]}, {})
         self.assertTrue(completed)
         execute.assert_not_called()
-        # 没有今日完整行情：① 不猜，返回失败交给节点默认退栈（跳过 ①，后续阶段照常）。
+        # 没有今日完整行情：① 不猜、不卖，记进本轮小结；仍返回成功，让节点照常退店，后续阶段照跑。
+        arbitrage_round.begin(object())
         completed, execute, _ = self.presell(None, {})
-        self.assertFalse(completed)
+        self.assertTrue(completed)
         execute.assert_not_called()
+        self.assertEqual(arbitrage_round.notes(), ["①开局变现｜没有今天的行情，没有出售"])
 
     def test_recipe_names_have_one_reader_and_a_failed_read_is_not_remembered(self):
-        """料理名录只有 arbitrage_recipe_catalog 一份；读不到时出售拿到空集（①④ 不卖），读不成不记住、下次再读。"""
-        from utils import arbitrage_recipe_catalog as catalog
+        """料理名录只有 arbitrage_catalog 一份；读不到时出售拿到空集（①④ 不卖），读不成不记住、下次再读。"""
+        from arbitrage import arbitrage_catalog as catalog
 
         self.assertIs(ar._load_recipe_names(), catalog.recipe_item_names())
         self.assertIn("烤蜂蜜苹果", ar._load_recipe_names())
@@ -213,14 +217,14 @@ class ArbitragePreviewTests(unittest.TestCase):
         self.assertEqual(context.calls, [])
 
     def test_money_parser_handles_separators_and_stuck_percentage(self):
-        self.assertEqual(ar._money_token_value("4,416"), 4416)
-        self.assertEqual(ar._money_token_value("4.416120%"), 4416)
-        self.assertEqual(ar._money_token_value("110"), 110)
-        self.assertIsNone(ar._money_token_value("120%"))
-        self.assertIsNone(ar._money_token_value("当前"))
-        self.assertEqual(ar._max_price_verdict({4}, {4}, {"118"}, {"120"}), (True, "amount"))
-        self.assertEqual(ar._max_price_verdict({110}, {120}, {"120"}, {"120"}), (False, "amount"))
-        self.assertEqual(ar._max_price_verdict(set(), set(), {"120"}, {"120"}),
+        self.assertEqual(scanner._money_token_value("4,416"), 4416)
+        self.assertEqual(scanner._money_token_value("4.416120%"), 4416)
+        self.assertEqual(scanner._money_token_value("110"), 110)
+        self.assertIsNone(scanner._money_token_value("120%"))
+        self.assertIsNone(scanner._money_token_value("当前"))
+        self.assertEqual(scanner._max_price_verdict({4}, {4}, {"118"}, {"120"}), (True, "amount"))
+        self.assertEqual(scanner._max_price_verdict({110}, {120}, {"120"}, {"120"}), (False, "amount"))
+        self.assertEqual(scanner._max_price_verdict(set(), set(), {"120"}, {"120"}),
                          (True, "rate_fallback"))
 
     def test_pipeline_scan_callers_keep_separate_modes(self):
@@ -232,17 +236,17 @@ class ArbitragePreviewTests(unittest.TestCase):
                     continue
                 visited.add(name)
                 node = PIPELINE[name]
-                if node.get("custom_action") == "ArbitrageSellController":
-                    modes.add(node["custom_action_param"]["mode"])
+                if node.get("custom_action") in ("ArbitrageSellController", "ArbitragePriceListScan"):
+                    modes.add(node["custom_action"])
                     continue
                 pending.extend(target.removeprefix("[JumpBack]")
                                for target in node.get("next", []))
             return modes
 
-        self.assertEqual(scan_modes("Arbitrage_GlobalMarket_Entry"), {"preview_all"})
-        self.assertEqual(scan_modes("Arbitrage_PreSell_Entry"), {"sell"})
-        self.assertEqual(scan_modes("Arbitrage_SellItem"), {"sell"})
-        self.assertEqual(scan_modes("Arbitrage_SellMaterials"), {"sell"})
+        self.assertEqual(scan_modes("Arbitrage_GlobalMarket_Entry"), {"ArbitragePriceListScan"})
+        self.assertEqual(scan_modes("Arbitrage_PreSell_Entry"), {"ArbitrageSellController"})
+        self.assertEqual(scan_modes("Arbitrage_SellItem"), {"ArbitrageSellController"})
+        self.assertEqual(scan_modes("Arbitrage_SellMaterials"), {"ArbitrageSellController"})
         self.assertFalse(PIPELINE["Arbitrage_PriceList_Open_Egress"].get("next"))
         for node in PIPELINE.values():
             self.assertNotIn("Arbitrage_Sell_Preview", node.get("anchor", {}))
@@ -260,12 +264,12 @@ class ArbitragePreviewTests(unittest.TestCase):
         self.assertEqual(presell["next"], final["next"])
         self.assertNotIn("on_error", presell)
         self.assertEqual(PIPELINE["Arbitrage_PreSell_Entry"]["anchor"], PIPELINE["Arbitrage_SellItem"]["anchor"])
-        # 行情与出售页都准备好之后才清行情计数，③ 补买计划还要再调一次行情确认。
+        # 扫价目表那步默认关着；要不要进店由出售主控决定。③ 补买计划还要再调一次行情确认，所以先清计数。
         self.assertEqual(PIPELINE["Arbitrage_PreSell_Entry"]["next"], [
             "[JumpBack]Arbitrage_GlobalMarket_Ensure",
-            "[JumpBack]Arbitrage_Sale_EnsureShop",
             "Arbitrage_PreSell_GlobalMarket_Reset",
         ])
+        self.assertFalse(PIPELINE["Arbitrage_GlobalMarket_Ensure"]["enabled"])
         reset = PIPELINE["Arbitrage_PreSell_GlobalMarket_Reset"]
         self.assertEqual(reset["custom_action_param"]["node_name"], "Arbitrage_GlobalMarket_Ensure")
         self.assertEqual(reset["next"], ["Arbitrage_PreSell_Run"])
@@ -282,7 +286,7 @@ class PriceListSwipeTests(unittest.TestCase):
         from action import smart_action
 
         context = Context()
-        controller = ar.ArbitrageSellController()
+        controller = scanner.ArbitragePriceListScan()
         state = {"page": 0, "swipes": 0, "captures": 0, "calibrations": 0}
         events = []
 
@@ -373,15 +377,16 @@ class MarketEnsureDayTests(unittest.TestCase):
         self.scan = SimpleNamespace(status=SimpleNamespace(succeeded=True),
                                     nodes=[SimpleNamespace(name="Arbitrage_PriceList_Egress")])
         self.overrides = []
+        arbitrage_round.begin(object())
         param = PIPELINE["Arbitrage_GlobalMarket_Scan"]["custom_action_param"]
         node = SimpleNamespace(action=SimpleNamespace(param=SimpleNamespace(custom_action_param=param)))
         local = SimpleNamespace(set_anchor=lambda *a: True, get_node_object=lambda name: node,
                                 run_task=lambda name, override=None: self.overrides.append(override) or self.scan)
         self.context = SimpleNamespace(clone=lambda: local)
-        self.mocks = [patch.object(flow, "sync_from_context", return_value=True),
-                      patch.object(flow, "ensure_shop"),
-                      patch.object(flow.mfaalog, "info"),
-                      patch.object(flow.mfaalog, "error")]
+        self.mocks = [patch.object(scanner, "sync_from_context", return_value=True),
+                      patch.object(scanner, "ensure_shop"),
+                      patch.object(scanner.mfaalog, "info"),
+                      patch.object(scanner.mfaalog, "error")]
         for mock in self.mocks:
             mock.start()
 
@@ -390,17 +395,17 @@ class MarketEnsureDayTests(unittest.TestCase):
             mock.stop()
 
     def test_reuses_only_the_current_market_day(self):
-        with patch.object(flow.store, "market_day", return_value="2026-11-08"), \
-                patch.object(flow.store, "get_market_snapshot", return_value={"complete": True}) as get:
-            self.assertTrue(flow.ArbitrageMarketEnsure().run(self.context, None))
+        with patch.object(scanner, "market_day", return_value="2026-11-08"), \
+                patch.object(scanner, "get_market_snapshot", return_value={"complete": True}) as get:
+            self.assertTrue(scanner.ArbitrageMarketEnsure().run(self.context, None))
         get.assert_called_once_with("2026-11-08")
 
     def test_scan_crossing_market_day_is_rejected(self):
         # 查缓存、进店之后、扫完各取一次价目表日：进店后才跨 0 点，这份行情记在进店那天，本段不用
-        with patch.object(flow.store, "market_day", side_effect=["2026-11-07", "2026-11-07", "2026-11-08"]), \
-                patch.object(flow.store, "get_market_snapshot", side_effect=[None, {"complete": True}]):
-            self.assertFalse(flow.ArbitrageMarketEnsure().run(self.context, None))
-        self.assertIn("换日", flow.mfaalog.error.call_args.args[0])
+        with patch.object(scanner, "market_day", side_effect=["2026-11-07", "2026-11-07", "2026-11-08"]), \
+                patch.object(scanner, "get_market_snapshot", side_effect=[None, {"complete": True}]):
+            self.assertFalse(scanner.ArbitrageMarketEnsure().run(self.context, None))
+        self.assertIn("换日", scanner.mfaalog.error.call_args.args[0])
         scan_param = self.overrides[0]["Arbitrage_GlobalMarket_Scan"]["custom_action_param"]
         self.assertEqual(scan_param, {**PIPELINE["Arbitrage_GlobalMarket_Scan"]["custom_action_param"],
                                       "market_day": "2026-11-07"})          # 原有参数保留，只加进店那天
@@ -408,11 +413,21 @@ class MarketEnsureDayTests(unittest.TestCase):
     def test_crossing_while_entering_the_shop_is_rejected(self):
         # 查缓存时还是旧的一天、进店流程走完已过 0 点：0 点落在点进店之前还是之后分不清，店里是哪天的表说不准，不扫
         # （PR #605 机审第 2 条；原先按新的一天扫，点进店之后才跨 0 点的那种会把旧表记成新一天）
-        with patch.object(flow.store, "market_day", side_effect=["2026-11-07", "2026-11-08"]), \
-                patch.object(flow.store, "get_market_snapshot", return_value=None):
-            self.assertFalse(flow.ArbitrageMarketEnsure().run(self.context, None))
-        self.assertIn("进店途中", flow.mfaalog.error.call_args.args[0])
+        with patch.object(scanner, "market_day", side_effect=["2026-11-07", "2026-11-08"]), \
+                patch.object(scanner, "get_market_snapshot", return_value=None):
+            self.assertFalse(scanner.ArbitrageMarketEnsure().run(self.context, None))
+        self.assertIn("进店途中", scanner.mfaalog.error.call_args.args[0])
         self.assertEqual(self.overrides, [])
+
+    def test_third_attempt_in_one_round_is_refused(self):
+        # 失败不再停掉整轮，每个阶段开头都会来问一次行情：连着两次没读成就不再重扫，免得白扫四遍
+        self.scan.nodes = []
+        with patch.object(scanner, "market_day", return_value="2026-11-08"), \
+                patch.object(scanner, "get_market_snapshot", return_value=None), \
+                patch.object(scanner.mfaalog, "warning"):
+            for _ in range(4):
+                self.assertFalse(scanner.ArbitrageMarketEnsure().run(self.context, None))
+        self.assertEqual(len(self.overrides), arbitrage_round.MARKET_TRIES)
 
 
 if __name__ == "__main__":

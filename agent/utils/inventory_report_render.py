@@ -290,7 +290,9 @@ RULES = (
                            "结账定稿的表是固定的，页末折叠着一份「期末余额」：每样东西一行，当天没读到的沿用上一张表的数，"
                            "下一日的上日期末就取自它。"),
     ("（八）推算与余额项", "料理制作份数取制作时记下的读数；材料消耗按配方展开。常规采购不逐笔记，是余额项，"
-                     "等于盘点净额减去已记账与推算部分；不可购买的材料余额项应为零。推算结果只在报表里，不写回存档。"),
+                     "等于盘点净额减去已记账与推算部分；不可购买的材料余额项应为零。天赋神药按做菜份数乘星级瓶数核对，"
+                     "商店里它只会被做菜、砍价用掉，余额项为正就说明金币余额项里混着别的进出，不再叫常规采购。"
+                     "推算结果只在报表里，不写回存档。"),
     ("（九）自检", "每张表都核对恒等式，结果列在页末。任何一条不成立时进通知并标红，表照样画出，便于排查。"),
     ("（十）吸取分卡产出", "放技能时读屏幕左侧的获得列表，每进一次卡记一笔。各张卡列它自己读到的数，不按盘点缩放；"
                      "盘点与各卡读数之和的差单列「卡带未知」，可正可负（走路碰到的、没读到的、吸完却没有记录的卡，说不清是哪张卡的）。"
@@ -658,6 +660,10 @@ def _shop_table(model):
         notes.append(f"{'、'.join(money['unknown_sales'])} 的出售没核到金币，没有计入，混在余额项里")
     if money["unconfirmed_sales"]:
         notes.append(f'另有 {money["unconfirmed_sales"]} 笔出售未确认，未计入')
+    tonic = money.get("tonic")
+    extra = bool(tonic) and (tonic.get("rest") or 0) > 0
+    if extra:
+        notes.append(f"天赋神药多出 {tonic['rest']:,} 瓶（见下一行），余额项里混着买它的钱")
     regular = money.get("regular", True)
     bad = "" if regular else " bad"
     out = ["<section><h2>二、商店账实核对 <small>逐笔记下的 对 两头盘点；物品行上行数量、下行金额</small></h2>",
@@ -671,6 +677,21 @@ def _shop_table(model):
            f'<td class="num">{fmt(money["replenish"], sign=True)}</td><td class="num">{fmt(money["sales"], sign=True)}</td>'
            f'<td class="num"><span class="dim">·</span></td><td class="num{bad}">{fmt(money["residual"], sign=True)}</td>'
            f'<td class="note{bad}">{esc(("不是常规采购：" if not regular else "") + "；".join(notes))}</td></tr>']
+    if tonic:
+        # 天赋神药不估值，只核数量：商店里它只会被做菜、砍价用掉（12-17 无折扣店一键购买连带买进两格，见报表规则 §7）。
+        if tonic["rest"] is None:
+            why, mark = f"{'、'.join(tonic['missing'])} 查不到星级，做菜用量算不全，这次不核", ""
+        else:
+            why = f"做菜用掉 {tonic['used']:,} 瓶（份数 × 星级瓶数）；余额项平时只剩砍价花掉的十来瓶"
+            if extra:
+                why = (f"多了 {tonic['rest']:,} 瓶：做菜、砍价只会让它减少——像是一键购买连带买了神药（只有无折扣店卖），"
+                       "或别的进账混了进来；" + why)
+            mark = " bad" if extra else ""
+        out.append(f'<tr><td class="sticky">天赋神药</td><td class="num">{fmt(tonic["net"], sign=True)}</td>'
+                   '<td class="num"><span class="dim">·</span></td><td class="num"><span class="dim">·</span></td>'
+                   f'<td class="num">{fmt(-tonic["used"], sign=True) if tonic["used"] else "0"}</td>'
+                   f'<td class="num{mark}">{"·" if tonic["rest"] is None else fmt(tonic["rest"], sign=True)}</td>'
+                   f'<td class="note{mark}">{esc(why)}</td></tr>')
     if shop["rows"]:
         out.append('<tr class="grp"><td class="sticky" colspan="7">料理 / 食材</td></tr>')
     for row in shop["rows"]:

@@ -1,4 +1,4 @@
-"""Locate complete current-row cartridge digits without OCR, input, or storage."""
+"""编号那几个小字的裁剪位置：从类型文字的框推出编号该在哪一条。"""
 
 from dataclasses import dataclass, field
 import math

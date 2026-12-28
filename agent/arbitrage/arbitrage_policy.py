@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass
 
-from .name_i18n import canon
+from utils.name_i18n import canon
+from .arbitrage_common import whole
 
 
 KEEP_ALL = -1
@@ -13,17 +14,11 @@ MANUAL_NODE = "Agt_Arbitrage_MaterialSale_Manual"
 DATA_NODE = "Agt_Arbitrage_MaterialSale_Data"
 
 
-def _integer(value, label, minimum=0):
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{label} 必须是大于等于 {minimum} 的整数")
-    return value
-
-
 def scale_reserve(daily, days, floor=0):
     """无限保留先分支处理：-1×0仍然是无限保留，而不是零；有限值不低于保底。"""
-    _integer(daily, "日保留值", KEEP_ALL)
-    _integer(days, "保留天数")
-    _integer(floor, "保底保留值")
+    whole(daily, "日保留值", KEEP_ALL)
+    whole(days, "保留天数")
+    whole(floor, "保底保留值")
     return KEEP_ALL if daily == KEEP_ALL else max(daily * days, floor)
 
 
@@ -37,7 +32,7 @@ def _quantities(raw, label):
         material = canon(raw_name.strip())
         if material in quantities:
             raise ValueError(f"{label} 材料名重复: {material}")
-        quantities[material] = _integer(value, f"{label}/{material}", KEEP_ALL)
+        quantities[material] = whole(value, f"{label}/{material}", KEEP_ALL)
     return quantities
 
 
@@ -52,7 +47,7 @@ def _floors(raw, daily):
         material = canon(raw_name.strip())
         if material in floors or material not in daily:
             raise ValueError(f"保底表材料重复或不在日表中: {material}")
-        floors[material] = _integer(value, f"保底表/{material}")
+        floors[material] = whole(value, f"保底表/{material}")
     return floors
 
 
@@ -116,7 +111,7 @@ def read_material_reserve_policy(context):
     days = entered = None
     if mode == "auto":
         floors = _floors(data.get("floor_reserve"), daily)
-        entered = _integer(_attach(context, AUTO_NODE).get("days"), "保留天数")
+        entered = whole(_attach(context, AUTO_NODE).get("days"), "保留天数")
         # 每周制作模式会攒一周的料再做，少于 7 天会把这批料在制作前卖掉
         days = max(entered, MIN_AUTO_DAYS)
         reserves = {

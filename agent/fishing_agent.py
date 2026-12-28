@@ -114,7 +114,7 @@ _PC_SELL_DEFAULT = {
 def _load_node_attach(context: Context, node: str, defaults: dict) -> dict:
     """读节点 attach,生成**本轮**配置副本(缺项/坏值各自回落 py 默认)。
 
-    绝不原地改写 defaults —— 那样有两个坑(与 arbitrage_result._load_rescue_cfg 同源):
+    绝不原地改写 defaults —— 那样有两个坑(与套利价目表的 load_config 同源):
       · 半覆盖:逐项转型中途抛异常被兜住,前几项已写进全局,日志却报「沿用默认」;
       · 粘滞:PatchPipeline 能改 attach,任务结束时框架撤销自己那半边 override,但全局
         dict 它不知道,上一轮的值会一直留着,下一轮 attach 里删了该键也回不到 py 默认。

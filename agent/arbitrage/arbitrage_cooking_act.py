@@ -11,7 +11,6 @@ import json
 import re
 import threading
 import time
-from collections import OrderedDict
 from datetime import datetime, timezone
 
 from maa.agent.agent_server import AgentServer
@@ -21,23 +20,25 @@ from maa.custom_recognition import CustomRecognition
 
 from utils import mfaalog
 from utils.account_sync import sync_from_context
-from utils.arbitrage_store import (
+from utils.inventory_store import (
     save_cooking_stock_observation, save_cooking_made, get_inventory_items,
     invalidate_inventory_quantities, utc_now,
 )
-from utils.arbitrage_recipe_catalog import recipe_item_names
 from utils.name_i18n import canon
 from utils.ocr_item_name import item_aliases, resolve_ocr_name
 from utils.ocr_read import NUMBER as _NUMBER, clean as _clean
 from utils.ocr_read import read_texts as _read_texts, unique_parsed as _unique_parsed
+from . import arbitrage_round
+from .arbitrage_catalog import recipe_item_names
+from .arbitrage_common import Recent
 
 
-_OBSERVATIONS = OrderedDict()
+_OBSERVATIONS = Recent()
 _LOCK = threading.Lock()
 _SUMMARY_NODE = "Arbitrage_Cooking_StockSummary"
-_SCAN_STARTS = OrderedDict()
+_SCAN_STARTS = Recent()
 # 制作前读数，等 CookingMadeConfirm 在制作动画结束后取走；按任务只留最近一次。
-_MADE_PENDING = OrderedDict()
+_MADE_PENDING = Recent()
 _OWNED_NODE = "Agt_Cooking_Owned_Ocr"
 _OWNED = r"(?:[拥擁]有|持有)" + _NUMBER + r"[个個](?:食物)?"
 _MADE_SETTLE_SECONDS = 1.5
@@ -58,10 +59,8 @@ class CookingInventoryBoundary(CustomAction):
             params = raw if isinstance(raw, dict) else json.loads(str(raw))
             if params["mode"] == "begin":
                 with _LOCK:
-                    _SCAN_STARTS.setdefault(argv.task_detail.task_id, utc_now())
-                    _SCAN_STARTS.move_to_end(argv.task_detail.task_id)
-                    while len(_SCAN_STARTS) > 16:
-                        _SCAN_STARTS.popitem(last=False)
+                    task_id = argv.task_detail.task_id
+                    _SCAN_STARTS[task_id] = _SCAN_STARTS.get(task_id) or utc_now()
                 return True
             if params["mode"] != "commit":
                 raise ValueError("未知库存边界模式")
@@ -101,6 +100,7 @@ class CookingInventoryBoundary(CustomAction):
                 mfaalog.info("[CookingStock] 制作前待更新: " + "、".join(names))
             if before is not None:
                 _remember(argv.task_detail.task_id, before, scan)
+            arbitrage_round.dish_started(before["recipe"] if before else None)
             result = context.run_action(params["click_node"], box=argv.box)
             return bool(result is not None and result.success)
         except Exception as exc:
@@ -165,9 +165,6 @@ def _remember(task_id: int, before: dict, scan: dict) -> None:
     before = dict(before, started_at=utc_now(), scan=scan)
     with _LOCK:
         _MADE_PENDING[task_id] = before
-        _MADE_PENDING.move_to_end(task_id)
-        while len(_MADE_PENDING) > 16:
-            _MADE_PENDING.popitem(last=False)
 
 
 def _made(before: dict, after: dict):
@@ -235,16 +232,14 @@ def get_cooking_stock(task_id: int) -> list[dict]:
 
 def _save(task_id: int, record: dict) -> None:
     with _LOCK:
-        records = _OBSERVATIONS.setdefault(task_id, [])
+        records = _OBSERVATIONS.get(task_id, [])
         for index, previous in enumerate(records):
             if record["recipe"] and previous["recipe"] == record["recipe"]:
                 records[index] = record
                 break
         else:
             records.append(record)
-        _OBSERVATIONS.move_to_end(task_id)
-        while len(_OBSERVATIONS) > 16:
-            _OBSERVATIONS.popitem(last=False)
+        _OBSERVATIONS[task_id] = records
 
 
 def _match_materials(context: Context, node: str, image, slot_rois: list,
@@ -429,6 +424,7 @@ def collect_cooking_stock(context: Context, params: dict, image) -> dict:
         record["errors"].append("duplicate_material")
     record["complete"] = not record["errors"]
     return record
+
 
 @AgentServer.custom_recognition("CookingStockSummary")
 class CookingStockSummary(CustomRecognition):

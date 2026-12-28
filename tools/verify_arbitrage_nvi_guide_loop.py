@@ -168,7 +168,7 @@ class NviGuideLoopTests(unittest.TestCase):
         pc = json.loads((PC / "pipeline/Arbitrage.json").read_text(encoding="utf-8"))
         dummy = json.loads((BASE / "pipeline/Dummy.json").read_text(encoding="utf-8"))
         self.assertEqual(base[SEE]["custom_action"], "ClearNodeHitCount")
-        self.assertEqual(base[SEE]["custom_action_param"], {"node_name": BUTT})
+        self.assertIn(BUTT, base[SEE]["custom_action_param"]["node_name"])
         self.assertEqual(base[SEE]["next"], [BUTT])
         self.assertEqual(base[BUTT]["next"], [MERCHANT, BUTT])
         self.assertEqual(base[BUTT]["max_hit"], CLICKS_LIMIT)

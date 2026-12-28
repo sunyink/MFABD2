@@ -32,8 +32,8 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "custom_recognition", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
-    from action.arbitrage_result import _sell_item_override
-    from action.arbitrage_buy_precise import buy_overrides
+    from arbitrage.arbitrage_precise_act import buy_overrides
+    from arbitrage.arbitrage_sale_act import _sell_item_override
     from recognition.ocr_score import OCRBestScore
 from utils.ocr_score import select_best_ocr
 from verify_arbitrage_purchase_cycle import OfflineController

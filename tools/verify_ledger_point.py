@@ -31,7 +31,7 @@ with patch.object(AgentServer, "custom_action", _keep), patch.object(AgentServer
         patch.object(AgentServer, "_set_api_properties", lambda *args, **kwargs: None):
     from action import ledger_point as point  # noqa: E402
     from action import token_shop  # noqa: E402
-from utils import arbitrage_store as store  # noqa: E402
+from utils import inventory_store as store  # noqa: E402
 from utils import ledger_config, task_journal  # noqa: E402
 from utils.ledger_rules import ALL_SCOPES  # noqa: E402
 

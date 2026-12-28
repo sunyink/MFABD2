@@ -1,22 +1,14 @@
-"""Price-list cells drawn from the 当前 labels; base and PC share the logic.
-
-Each 当前 starts one item. The single label box after it, whatever it reads,
-is that item's 每月. Lines run through the middle of the gap between two boxes
-(upper box bottom, lower box top), so no pixel tolerance is configured.
-"""
+"""按标签列的「当前」把价目表一页切成一格一格。"""
 
 import re
 import unicodedata
 
-from . import mfaalog
+from utils import mfaalog
+from ..arbitrage_common import bare
 
 
 LABEL_NODE = "Arbitrage_Sell_Col_Label"
 DEFAULT_PATTERNS = {"current_pattern": r"^.?前$"}
-
-
-def clean(text):
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text or ""))
 
 
 def load_patterns(context):
@@ -43,7 +35,7 @@ def draw_rows(labels, top, bottom, patterns):
     list bottom); mid is then None and the caller must not trust its prices.
     """
     marks = sorted(labels, key=lambda t: (t["y"], t["x"]))
-    starts = [i for i, t in enumerate(marks) if patterns["current_pattern"].search(clean(t["text"]))]
+    starts = [i for i, t in enumerate(marks) if patterns["current_pattern"].search(bare(t["text"]))]
     if not starts:
         return [], "no_current"
     rows = []

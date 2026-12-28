@@ -60,12 +60,13 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"):
-    from action import arbitrage_result as result_controller
-    from action import arbitrage_sell_batch as dispatch
     from action.clear_node_hit_count import ClearNodeHitCountAction
+    from arbitrage import arbitrage_sale_act as result_controller
+    from arbitrage import arbitrage_sale_act as dispatch
 
-from utils.arbitrage_cartridge import cartridge_expected
-from utils.arbitrage_sale_state import LOCKED_REASON
+from arbitrage import arbitrage_round
+from arbitrage.arbitrage_catalog import cartridge_expected
+from arbitrage.arbitrage_sale_state import LOCKED_REASON
 
 BASE = ROOT / "assets/resource/base"
 PC = ROOT / "assets/resource/pc"
@@ -136,6 +137,9 @@ class ShopListController(CustomController):
 
 
 class SellLockedCartTests(unittest.TestCase):
+    def setUp(self):
+        arbitrage_round.begin(object())         # 没解锁的卡带按一轮记着，每条用例从空账开始
+
     @unittest.skipUnless(HAS_OCR, "源码仓库没有 OCR 模型")
     def test_locked_cart_exits_after_one_click(self):
         # 单独验证锁图，避免截图中残留的未解锁提示掩盖锁图识别失败。
@@ -379,18 +383,18 @@ class SellLockedCartTests(unittest.TestCase):
             for name, value in (("sync_from_context", True), ("check_scope", None)):
                 mocks.enter_context(patch.object(dispatch, name, return_value=value))
             mocks.enter_context(patch.object(dispatch.PersistentStore, "_current_account_id", "test"))
-            mocks.enter_context(patch.object(dispatch.store, "market_day", return_value="2026-10-21"))
             saved = mocks.enter_context(patch.object(
                 dispatch.store, "set_inventory_quantities", return_value=True))
             invalidated = mocks.enter_context(patch.object(
                 dispatch.store, "invalidate_inventory_quantities", return_value=True))
-            mocks.enter_context(patch.object(dispatch.gold_verify, "clear_verdict"))
+            mocks.enter_context(patch.object(dispatch.gold, "clear_verdict"))
             mocks.enter_context(patch.object(result_controller, "market_day", return_value="2026-10-21"))
-            mocks.enter_context(patch.object(result_controller, "get_market_snapshot", return_value=market))
+            mocks.enter_context(patch.object(result_controller, "today_market", return_value=market))
+            mocks.enter_context(patch.object(result_controller.ArbitrageSellController, "_open_shop", return_value=True))
             mocks.enter_context(patch.object(result_controller, "_load_recipe_names", return_value={"草药三明治"}))
             mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
             result = dispatch.execute_sale_item(ui, "草药三明治", {}, reserve=0)
-            self.assertTrue(result_controller.ArbitrageSellController()._run(ui, {"mode": "sell"}))
+            self.assertTrue(result_controller.ArbitrageSellController()._sell(ui, {}))
         self.assertEqual(result["status"], "skipped")
         self.assertTrue(result["page_ok"])
         self.assertEqual(result["actual_quantity"], 0)
@@ -452,14 +456,15 @@ class SellLockedCartTests(unittest.TestCase):
         logs = []
         with ExitStack() as mocks:
             mocks.enter_context(patch.object(result_controller, "market_day", return_value="2026-10-21"))
-            mocks.enter_context(patch.object(result_controller, "get_market_snapshot", return_value=market))
+            mocks.enter_context(patch.object(result_controller, "today_market", return_value=market))
+            mocks.enter_context(patch.object(result_controller.ArbitrageSellController, "_open_shop", return_value=True))
             mocks.enter_context(patch.object(
                 result_controller, "_load_recipe_names", return_value={"烤蜂蜜苹果", "草药三明治"}))
             mocks.enter_context(patch.object(
                 result_controller, "execute_sale_item",
-                side_effect=lambda ctx, name, cfg, reserve=0: outcomes[name]))
+                side_effect=lambda ctx, name, cfg, **options: outcomes[name]))
             mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
-            self.assertTrue(result_controller.ArbitrageSellController()._run(ui, {"mode": "sell"}))
+            self.assertTrue(result_controller.ArbitrageSellController()._sell(ui, {}))
         summary = logs[-1]
         self.assertEqual(
             summary,
@@ -481,15 +486,17 @@ class SellLockedCartTests(unittest.TestCase):
                                ("", "1项无可卖数量")):
             with self.subTest(reason=reason), ExitStack() as mocks:
                 logs = []
+                arbitrage_round.begin(object())
                 outcome = {"status": "skipped", "actual_quantity": 10, "page_ok": True,
                            "batches": [{"status": "confirmed", "actual_quantity": 10},
                                        {"status": "skipped", "actual_quantity": 0, "reason": reason}]}
                 mocks.enter_context(patch.object(result_controller, "market_day", return_value="2026-10-21"))
-                mocks.enter_context(patch.object(result_controller, "get_market_snapshot", return_value=market))
+                mocks.enter_context(patch.object(result_controller, "today_market", return_value=market))
+                mocks.enter_context(patch.object(result_controller.ArbitrageSellController, "_open_shop", return_value=True))
                 mocks.enter_context(patch.object(result_controller, "_load_recipe_names", return_value={"草药三明治"}))
                 mocks.enter_context(patch.object(result_controller, "execute_sale_item", return_value=outcome))
                 mocks.enter_context(patch.object(result_controller.mfaalog, "info", side_effect=logs.append))
-                self.assertTrue(result_controller.ArbitrageSellController()._run(ui, {"mode": "sell"}))
+                self.assertTrue(result_controller.ArbitrageSellController()._sell(ui, {}))
                 self.assertEqual(logs[-1], f"[Arbitrage] 本轮实际售出 1 项：草药三明治，{ending}")
 
     def test_pipeline_shape(self):
