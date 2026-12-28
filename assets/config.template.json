@@ -1,6 +1,6 @@
 {
     "BaseTheme": "Dark",
-    "BackgroundImagePath": "resource/backgrounds/ui-background.png",
+    "BackgroundImagePath": "resource/backgrounds/ui-background-fishing.png",
     "BackgroundImageDarkMode": "SideBlend",
     "BackgroundImageLightMode": "SideBlend",
     "BackgroundImagePlacement": "Right",
