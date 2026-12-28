@@ -118,7 +118,7 @@
         "focus": "测试钓鱼：等冰冻（整段录下来）"
     },
     "test_fishing_loop_skill": {
-        "desc": "钓鱼测试入口·收技能样本：给还没适配过的海域用（天空岛、深渊巨口、亚特兰蒂斯），在那片海域钓点的待机画面启动，蓄满抛竿、连着钓，照正式的钓鱼循环走，跑满 60 分钟停（昼夜各半小时，两边的鱼都碰得到；不看钓上几条，那儿多半钓不上），可随时手动停。小游戏里每一帧都录着（debug=reel），会技能的、没认准是哪种鱼的、没打完的整段存成 npz，不管钓没钓上，普通鱼不存（reels=skill）；存下一条日志里报一句「整段画面留下了（分身指针）」。这次任务的全部资料放在 debug/fishing_operator/<开始时刻>_skill/，内容同 test_fishing_loop_freeze。需启动Agent；PC端加载base+pc资源。",
+        "desc": "钓鱼测试入口·收技能样本：给还没适配过的海域用（天空岛、深渊巨口、亚特兰蒂斯），在那片海域钓点的待机画面启动，蓄满抛竿、连着钓，照正式的钓鱼循环走（背包满了卖鱼），一直钓到手动停（stop 里的 count、minutes 都是 0；想定时停就给 minutes 填分钟数）。只有连着 3 竿走不完才会自己停。昼夜各半小时，至少跑满一小时两边的鱼才都碰得到。小游戏里每一帧都录着（debug=reel），会技能的、没认准是哪种鱼的、没打完的整段存成 npz，不管钓没钓上，普通鱼不存（reels=skill）；每种技能留够 15 条鱼就不再留（reels_each，一段约 30 MB），存下一条日志里报一句「整段画面留下了（分身指针 3/15）」。小图只留没打对的与技能的。这次任务的全部资料放在 debug/fishing_operator/<开始时刻>_skill/，内容同 test_fishing_loop_freeze。需启动Agent；PC端加载base+pc资源。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "FishingRound",
@@ -128,9 +128,10 @@
                 "level": 1.0,
                 "folder": "skill",
                 "reels": "skill",
+                "reels_each": 15,
                 "stop": {
                     "count": 0,
-                    "minutes": 60
+                    "minutes": 0
                 }
             }
         },

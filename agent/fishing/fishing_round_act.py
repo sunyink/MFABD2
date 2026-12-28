@@ -24,8 +24,8 @@ FishingRound 的 custom_action_param（都可省）：
   watch  true 只看不点（校位置用，鱼会跑）
   cfg    操作器的参数节点，默认 Agt_FishOperator_Cfg
   set    只登记、不钓：{"debug": "taps", "level": 1.0} 之后这次任务里每一竿都照这个来（level 是抛竿力度，0 轻点、1 蓄满）；
-         再写 "folder": "一个词"，这次任务的资料就单放一个文件夹；"reels": "skill" 换一种录像留法（都见 fishing_io.py）；
-         "stop": {"minutes": 60} 这次任务的截止条件，写了的几条盖过 Agt_FishStop_Cfg
+         再写 "folder": "一个词"，这次任务的资料就单放一个文件夹；"reels": "skill" 换一种录像留法、"reels_each": 15 录像留够就不再留（都见 fishing_io.py）；
+         "stop": {"minutes": 60} 这次任务的截止条件，写了的几条盖过 Agt_FishStop_Cfg（{"count": 0, "minutes": 0} 就是一直钓）
 
 FishingCast：只抛一竿，不等咬钩（量蓄力条用）。level 抛竿力度；max_ms 最多按住多久；keep true 把抛竿键一带的每一帧存成小图；
   set 同上，只登记。
@@ -99,6 +99,8 @@ class Round:
         self.op_cfg = operator_config(context, params.get("cfg"))
         self.cast_cfg = {**CAST_DEFAULTS, **node_attach(context, CAST_NODE)}
         self.mode = debug_mode(self.sess.settings.get("debug") or params.get("debug"))
+        if self.sess.settings.get("reels") == "skill" and self.mode["keep"]:
+            self.mode["keep"] = "bad"        # 连着钓几小时用的：要看的鱼有整段录像，普通鱼只留没打对的那几击
         self.watch = bool(params.get("watch", False))
         self.point = [int(v) for v in self.cast_cfg["point"]]
         self.warned = []
@@ -388,20 +390,28 @@ class Round:
     def keep_reels(self, outcome):
         """这一竿走完了（多半已经回到待机），定录像留不留：带冰冻的、盲打过的、没钓上的留，普通钓上的丢掉。
         没钓上的一律留，防的是冰冻压根没认出来——那正是最要查的一种。压缩写盘要几秒，所以放在这里、不放在小游戏里。
-        这次任务登记了 reels=skill 的换一种留法（为什么见 fishing_io.py）：会技能的、没认准是哪种鱼的、没打完的。"""
+        这次任务登记了 reels=skill 的换一种留法（为什么见 fishing_io.py）：会技能的、没认准是哪种鱼的、没打完的。
+        登记了 reels_each 的，每种理由留够这么多条鱼就不再留；一条鱼占着几种，有一种没留够就还留。"""
         reels, self.reels = [r for r in self.reels or [] if r["frames"] and r["result"] != "no_bar"], None
         why = [text for text, hit in (("冰冻", any("freeze" in r["units"] for r in reels)), ("盲打", any(r["blind"] for r in reels)),
                                       ("没钓上", outcome not in ("caught", "stopped"))) if hit]
         if self.sess.settings.get("reels") == "skill":
             why = ["没认准是哪种鱼"] if self.skills is None else [SKILL_NAMES.get(s, s) for s in self.skills]
             why += ["没打完"] if any(r["result"] != "ended" for r in reels) else []
-        if not why:
+        if not why or not reels:
             return
+        each, kept = int(limit_of(self.sess.settings.get("reels_each"))), self.sess.reels
+        if each and all(kept.get(text, 0) >= each for text in why):
+            self.step("reel", why=why, full=True)
+            return
+        for text in why:
+            kept[text] = kept.get(text, 0) + 1
+        said = "、".join(f"{text} {kept[text]}/{each}" if each else text for text in why)
         for reel in reels:
             name = save_reel(reel)
             if name:
                 self.step("reel", file=name, frames=len(reel["frames"]), why=why)
-                mfaalog.info(f"[Fishing] 整段画面留下了（{'、'.join(why)}）：{len(reel['frames'])} 帧，{name}")
+                mfaalog.info(f"[Fishing] 整段画面留下了（{said}）：{len(reel['frames'])} 帧，{name}")
 
     def until_standby(self, tapping_from, limit=None, also_bite=False):
         """看到回到待机为止。tapping_from：过了这么多秒还没回来就开始点屏幕（None 是只看不点）。

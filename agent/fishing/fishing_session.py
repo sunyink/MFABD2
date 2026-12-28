@@ -37,6 +37,7 @@ class Session:
     readings: dict = field(default_factory=dict)     # 最近读到的等级、钓鱼币
     spot: int | None = None          # 在哪片海域钓（鱼表里的编号），待机时从画面左上角读的；没读到是 None
     spot_looks: int = 0              # 读过几次了
+    reels: dict = field(default_factory=dict)        # 录像留了多少条鱼，按留下的理由分开数（登记了 reels_each 才看）
 
     def note(self, outcome, stuck_after):
         """记下这一竿的结局，返回对外报的结局。"""

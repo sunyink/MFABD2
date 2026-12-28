@@ -638,6 +638,26 @@ class ReelTests(FlowCase):
         self.round(context)
         self.assertEqual((boat.fish[-1], kept(), self.lines(folder, "round")[-1]["steps"][-1]["why"]), ("lost", 2, ["没认准是哪种鱼"]))
 
+    def test_enough_reels_of_a_skill_and_no_more(self):
+        """reels_each：每种技能留够就不再留，别的技能照留；普通鱼每一击的小图也不留。"""
+        self.spot, self.hp = "天空島變更", "4,600CM"                             # 雷鳗鱼：麻痹
+        said = []
+        self.log.info = said.append
+        context, boat = self.world()
+        self.round(context, set={"debug": "reel", "folder": "skill", "reels": "skill", "reels_each": 2, "stop": {"count": 0, "minutes": 0}})
+        folder = next(self.io.KEEP_DIR.glob("*_skill"))
+        kept = lambda: len(list(folder.glob("*_reel.npz")))
+        for count in (1, 2, 2):
+            self.round(context)
+            self.assertEqual(kept(), count)
+        self.assertTrue(any("麻痹 2/2" in text for text in said))
+        step = self.lines(folder, "round")[-1]["steps"][-1]
+        self.assertEqual((step["s"], step["why"], step["full"]), ("reel", ["麻痹"], True))
+        self.hp = "看不清"                                                        # 另一种理由另外数
+        self.round(context)
+        self.assertEqual((boat.fish, kept()), (["caught"] * 4, 3))
+        self.assertEqual(list(folder.glob("*_tap.png")), [])
+
     def test_an_error_in_the_middle_still_leaves_the_frames_and_the_trail(self):
         errors = []
         self.log.error = errors.append
