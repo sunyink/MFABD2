@@ -60,6 +60,7 @@ DEFAULTS = {
         # 贝壳的淡紫（安卓 12-10 实测：色相 90–119、饱和度 84–163、亮度 186–243）。蓝区更亮更浓，游标的光晕铺不满
         "shell": [[95, 70, 175], [125, 175, 250]],
         "wave": [[128, 70, 90], [155, 255, 255]],         # 毒海浪的紫（安卓 2026-12-28 录像，布兰什 15 条）
+        "hold": [[45, 90, 150], [75, 255, 255]],          # 绿区两头的亮绿（中间那段暗绿亮度不到 150）
         "ring": [[[70, 150, 150], [80, 255, 255]], [[170, 100, 150], [180, 255, 255]], [[0, 100, 150], [5, 255, 255]]],
         "text_white": [[0, 0, 215], [180, 40, 255]],
         "text_orange": [[8, 120, 220], [22, 255, 255]],
@@ -229,6 +230,14 @@ DEFAULTS = {
     "wave_rows": 0.15,
     "wave_gap": 12,
     "wave_min": 24,
+    # 绿区（游戏里叫「維持命中區」）：这一回合没有黄区，换成两块亮绿夹着一段暗绿。游戏的帮助：在一头按住，到另一头时松开，伤害双倍。
+    # hold_try 是 True 才去按住、松开；还没在实机上试过，正式任务不开。整段照旧不许点。
+    # 两块各多宽、正中相距多远，都按折返行程的比例（安卓 2026-12-29 录像 682 帧：33、71.5 px，行程 374 px；别的 5 种鱼 3.7 万帧没有误认）。
+    # 晚了 hold_late 秒以内还按（过一块亮绿要 0.11 秒）
+    "hold_try": False,
+    "hold_wide": [0.064, 0.107],
+    "hold_apart": [0.171, 0.211],
+    "hold_late": 0.03,
     "unknown_dist": 60,              # 一列的平均颜色离条槽底色这么远、又不是任何认得的东西，算不明
     "unknown_min": 8,                # 不明的列连成这么宽才算数
     # 运动模型
@@ -315,7 +324,8 @@ DEFAULTS = {
     "yellow_deep": None,
     # 判定外沿（yellow_halo）是估的，估多了会打在外面。自认余量够、却没打中黄区（点空，或偏到蓝区只出 HIT）一次，瞄的时候外沿就少算一级：
     # 全算 → 一半 → 不算，也就是再往里瞄一截，最多到正中。跨鱼记着，连着 outer_back 条鱼没再打空才放回一级（用户 2026-12-28）。
-    # 只挪瞄的位置，不改「这块黄区打不打得」：窄黄区本来就瞄着正中，跟着收的话游戏一卡就再也不打它了
+    # 只挪瞄的位置，不改「这块黄区打不打得」：窄黄区本来就瞄着正中，跟着收的话游戏一卡就再也不打它了。
+    # 游标可能变速、又没有时刻表可照的时候打空的不算（见 steady）：2026-12-29 安卓收了 13 次，11 次是夜里的雷鳗鱼正好变慢
     "outer_steps": [1.0, 0.5, 0.0],
     "outer_back": 3,
     # 黄区按宽窄分三档，各用各的参数（宽窄是拿半宽和「预计落点可能偏的像素」比，不是固定的像素数；挨着蓝区的那一头本来就不留余量，不分档）：
@@ -1278,7 +1288,35 @@ class Wave(Unit):
         limits.blocked.extend(state)
 
 
-UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado, Clones, Wave)
+class Hold(Unit):
+    """绿区：两块亮绿。在场时返回左、右两块的列区间；按住、松开由主循环做（见 hold_try）。认出这条鱼会这一招、又开了试手才看。"""
+
+    name = "hold"
+    expect = False
+
+    def sense(self, look):
+        cfg = look.cfg
+        if not (self.expect and cfg["hold_try"]):
+            return None
+        span, bridge, line = cfg["turn"][1] - cfg["turn"][0], look.hidden.copy(), look.main_line()
+        if line is not None:                 # 游标压着的那几列：两边都是亮绿就接起来
+            x = int(round(line - look.x0))
+            bridge[max(0, x - 2 * cfg["cursor_halo"]):x + 2 * cfg["cursor_halo"] + 1] = True
+        (low, high), (near, far) = ([v * span for v in cfg[name]] for name in ("hold_wide", "hold_apart"))
+        lit = [r for r in _merged(look.cols("hold", cfg["solid_rows"]), bridge, cfg["zone_gap"]) if low <= r[1] - r[0] <= high]
+        pairs = [(a, b) for i, a in enumerate(lit) for b in lit[i + 1:] if near <= (sum(b) - sum(a)) / 2.0 <= far]
+        if not pairs:
+            return None
+        a, b = max(pairs, key=lambda two: sum(r[1] - r[0] for r in two))
+        look.claimed[a[0]:b[1]] |= ~look.cols("cursor", cfg["cursor_rows"])[a[0]:b[1]]      # 游标走在里面时照样要读得到
+        look.hidden[max(0, a[0] - cfg["zone_gap"]):b[1] + cfg["zone_gap"]] = True      # 蓝区钻在它底下：挨着它的那条边是被切出来的，不能拿来量蓝区多宽
+        return [(look.x0 + a[0], look.x0 + a[1]), (look.x0 + b[0], look.x0 + b[1])]
+
+    def rule(self, state, limits):
+        limits.blocked.append((state[0][0], state[1][1]))
+
+
+UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado, Clones, Wave, Hold)
 
 
 def read_frame(frame, cfg, units=(), hold=None, need_ring=False, at=None):
@@ -1435,6 +1473,7 @@ class Tempo:
 
     def __init__(self, origin, plan, pace=1.0, until=90.0):
         rest, last, self.factor = plan
+        self.origin = origin
         frame = 1.0 / 60.0                       # 起、止各等到下一帧：实测的周期比「歇＋持续」长两帧
         t, self.t, self.c = origin + (rest + 0.01) / pace, [origin - 1e3], [origin - 1e3]
         while t < origin + until:
@@ -1645,6 +1684,7 @@ class Round:
         self.gauge = None         # 拿蓝区当钟：上一次信得过的 (时刻, 蓝区多宽)；回合开头是 origin 那一刻、该有的起始宽
         self.cores = []           # 拿蓝区当钟：两头都看得清、又信得过的那些帧里蓝区的正中
         self.tempo = None         # 游标的变速时刻表（Tempo），不会变速、不知道是 None；主循环填
+        self.green = None         # 本回合的绿区：左、右两块亮绿（它一个回合里不动，看清过一次就记着）
         self.blind = None         # 盲推中（见 go_blind）：起点不准折成的像素；本回合见过游标、从那几帧接着推的是 0。看得见游标、或照蓝区算得出来时是 None
 
     # —— 游标 ——
@@ -1711,6 +1751,12 @@ class Round:
             if best is None or abs(c - here) < abs(best - here):
                 best = c
         return self.unclock(best)
+
+    def coming(self, x, after):
+        """after 之后头一次从左往右经过 x 的时刻。"""
+        v, p, base = self.speed()[0], x - self.lo, float(self._path(after))
+        laps = max(0, int(np.ceil((base - p) / (2.0 * self.span))))
+        return float(self.unclock(self.clock(after) + (2.0 * laps * self.span + p - base) / v))
 
     def expect(self, t):
         """这一刻游标该在哪（整屏 x）：有模型按模型，没有就按 origin 从出发点推；都没有是 None。只用来看「它是不是正被什么东西挡着」。"""
@@ -2330,7 +2376,8 @@ class Round:
 
 
 VERDICT = {("blue", "hit"): "ok", ("blue", "crit"): "ok", ("blue", "miss"): "bad",
-           ("yellow", "crit"): "ok", ("yellow", "hit"): "near", ("yellow", "miss"): "bad"}
+           ("yellow", "crit"): "ok", ("yellow", "hit"): "near", ("yellow", "miss"): "bad",
+           ("hold", "crit"): "ok", ("hold", "hit"): "near", ("hold", "miss"): "bad"}
 
 
 def _r(value, digits=3):
@@ -2354,6 +2401,7 @@ class Operator:
         self.mode = "tap"         # 现在用哪种出手动作：tap 点一下 / press 先按下到点松开
         self.delays = {"tap": self.delay}     # 两种动作的 delay 差着七八十毫秒，各记各的（对比试验一条鱼换一次）
         self.press_costs = []     # 近几次「按下」这一步实际用了多久
+        self.tap_costs = []       # 近几次「点一下」从提交到返回用了多久：里面含着框架按住的那一段
         self.carry = Carry(self.cfg)
         self.pauses = []          # 近几次量到的「命中后停顿」
         self.firsts = []          # 近几回合「开局到第一次稳能点中」
@@ -2420,6 +2468,26 @@ class Operator:
     def pause(self):
         return min([self.cfg["hit_pause"]] + self.pauses)
 
+    def hold_plan(self, rnd, view, now, delay):
+        """绿区这一趟几时按下、几时松开：(动手按下, 动手松开, 动手到生效差多久, 按下时游标该在哪, 松开时该在哪)，瞄的是两块亮绿的正中。
+        来不及的是 None：左边那块已经过了、蓝区先收没（那时就 FAIL 了）、几时收没还说不准，或者落点上盖着毒海浪。
+        点一下是松开才判定，delay 里含着框架按住的那一段；按下、松开分开做的，各自只滞后剩下的部分。"""
+        if not (rnd.green and rnd.ready() and rnd.blind is None):
+            return None
+        cfg = self.cfg
+        touch = delay - (float(np.median(self.tap_costs)) if cfg["press_hold"] is None and self.tap_costs else 0.0)
+        x0, x1 = ((a + b - 1) / 2.0 for a, b in rnd.green)
+        on = rnd.coming(x0, now + touch - cfg["hold_late"])
+        off, fail = rnd.coming(x1, on), rnd.fail_time(now)
+        # 蓝区常压在绿块底下、只露出一截，照看得见的算会以为回合快完了。这条鱼每回合的蓝区一开始一样宽：按它收没要多久算，两样取晚的
+        start, wide, rate = rnd.start_time(), self.carry.width0(), rnd.rate()
+        if start is not None and wide and rate:
+            fail = max(fail or 0.0, start + wide / (2.0 * rate) + cfg["fail_lag"])
+        waves = view.units.get("wave", [])
+        if fail is None or off > fail - 0.02 or any(a - 8 <= x <= b + 8 for a, b in waves for x in (x0, x1)):
+            return None
+        return on - touch, off - touch, touch, x0, x1
+
     def lead(self):
         """从动手到真正出手（松开）要多久。点一下的是 0；先按下再松开的，是按下那一步的耗时加上要按住的时长。
         按下的耗时取近几次里最长的：估短了松开就会晚，估长了只是早几毫秒动手。"""
@@ -2453,9 +2521,9 @@ class Operator:
         if "yellow_thin" in kept:
             limits.squeeze_thin = self.cfg["yellow_thin"]
 
-    def outer_result(self, tier, crit):
-        """瞄黄区的一击见了分晓。自认两头都留够了余量（wide）却没打中黄区：判定外沿少算一级，见 outer_steps。"""
-        if tier == "wide" and not crit and self.cfg["yellow_deep"]:
+    def outer_result(self, tier, crit, steady=True):
+        """瞄黄区的一击见了分晓。自认两头都留够了余量（wide）、游标又不会变速（steady），却没打中黄区：判定外沿少算一级，见 outer_steps。"""
+        if tier == "wide" and steady and not crit and self.cfg["yellow_deep"]:
             self.outer, self.outer_good = min(self.outer + 1, len(self.cfg["outer_steps"]) - 1), 0
 
     def outer_next(self):
@@ -2474,8 +2542,9 @@ class Operator:
             self.yellow_drop += 1
             self.yellow_misses = 0
 
-    def play(self, io, resumed=False):
-        """resumed：这次是收场链认到「判定条还在」又回来的，不是新的一条鱼。"""
+    def play(self, io, resumed=False, hooked=False):
+        """resumed：这次是收场链认到「判定条还在」又回来的，不是新的一条鱼。
+        hooked：外面刚提的竿，判定条是眼看着出来的——哪怕第一帧它就已经在了。"""
         cfg = self.cfg
         begin = io.now()
         mode = "tap" if cfg["press_hold"] is None else "press"
@@ -2500,6 +2569,7 @@ class Operator:
                  "ok": 0, "near": 0, "bad": 0, "by_stop": 0, "block": 0, "squeezed": 0, "squeezed_ok": 0,
                  "yel": 0, "yel_crit": 0,           # 瞄黄区出了几击、其中出 CRITICAL 的几击
                  "unit_taps": 0,                    # 技能单元接管时自己点的（解冻），不算在 taps 里：它们不出判定字
+                 "holds": 0, "holds_ok": 0,         # 绿区按住松开几次、其中出 CRITICAL 的几次，也不算在 taps 里
                  "blind": 0}                        # 看不见游标时出的手（隐形指针：照蓝区算的，或盲推的），算在 taps 里
         tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
         rnd = click = pause = shown = last_text = ring_lost_at = prev_t = None
@@ -2572,8 +2642,10 @@ class Operator:
             rnd.steady, rnd.tempo = self.steady(t, bar_from), self.tempo
             for unit in self.units:
                 unit.game_pace = self.carry.pace()
-            if stats["rounds"] == 0 and stats["frames"] > 1 and not resumed:
-                self.leg0 = rnd.leg              # 看着判定条出来的（之前有一帧还没有它），这才是真的第一回合
+            if stats["rounds"] == 0 and (hooked or stats["frames"] > 1) and not resumed:
+                # 看着判定条出来的，才是真的第一回合：刚提的竿，或者之前有一帧还没有它。夜里感叹号一直亮到判定条出来，是提竿那一层先看见的它，
+                # 进来第一帧就有——只看后一样的话，2026-12-29 安卓夜里 237 条一次时刻表都没用上
+                self.leg0 = rnd.leg
             stats["rounds"] += 1
 
         def check_gleam(aim=None):
@@ -2742,6 +2814,8 @@ class Operator:
                     line["hp"], opening = self.identify(io, opening[0]), False
                     if self.fish is not None:
                         line["fish"] = list(self.fish.names)
+                    if self.tempo is not None:
+                        line["tempo0"] = _r(self.tempo.origin - begin, 4)       # 变速时刻表从哪一刻算起
 
                 # —— 命中后的停顿：等游标挪窝或色区换位置 ——
                 fed = False
@@ -2785,15 +2859,16 @@ class Operator:
                         x = view.cursor if view.cursor is not None else click["x"]
                         stop_t = rnd.when(x, click["aim"]) if rnd.ready() else click["aim"]
                         measured = stop_t - click["submit"] if rnd.ready() and view.cursor is not None else None
-                        trusted = measured is not None and rnd.blur(stop_t) <= cfg["delay_trust"]
+                        trusted = measured is not None and click["zone"] != "hold" and bool(rnd.blur(stop_t) <= cfg["delay_trust"])
                         if trusted:
                             self.delay.add(measured)
                         verdict = VERDICT[(click["zone"], event)]
                         stats[event] += 1
                         stats[verdict] += 1
+                        stats["holds_ok"] += click["zone"] == "hold" and event == "crit"
                         if click["zone"] == "yellow":
                             self.yellow_result(True)
-                            self.outer_result(click["tier"], event == "crit")
+                            self.outer_result(click["tier"], event == "crit", click["steady"])
                             stats["yel_crit"] += event == "crit"
                             stats["squeezed_ok"] += bool(click["squeezed"] and event == "crit")
                         if cfg["keep_taps"] and (cfg["keep_taps"] != "bad" or verdict != "ok"):
@@ -2831,7 +2906,7 @@ class Operator:
                         self.loose_misses += bool(click["loose"])
                         if click["zone"] == "yellow" and said == "miss":
                             self.yellow_result(False)
-                            self.outer_result(click["tier"], False)
+                            self.outer_result(click["tier"], False, click["steady"])
                         if cfg["keep_taps"]:
                             keep_shot(click)
                             io.sample(img, "res", {"text": said, "verdict": verdict, "aim_x": click["x"]})
@@ -2902,10 +2977,35 @@ class Operator:
                 if (view.units or view.unknown) and view.ring:
                     sample(img, "skill", t)          # 圆圈已经没了的那几帧不留：钓上后的浪花也会被认成技能
 
-                # —— 选 ——
                 delay, spread = self.delay.value(), self.delay.spread()
                 now = io.now()
                 cold = len(self.delay.samples) < cfg["delay_warm"] or 0 < cfg["cold_after"] <= self.idle
+
+                # —— 绿区（试手，见 hold_try）：来得及就按住、松开，这一回合别的不点 ——
+                rnd.green = view.units.get("hold", rnd.green)
+                plan = None if cold or cfg["watch"] or not cfg["hold_try"] else self.hold_plan(rnd, view, now, delay)
+                if plan:
+                    on, off, touch, x0, x1 = plan
+                    line["hold"] = [_r(on - begin, 4), _r(off - begin, 4)]
+                    if on - now > grab_cost + cfg["commit_slack"]:
+                        line["wait"] = "hold"
+                        continue
+                    io.sleep_until(on)
+                    if io.stopping():
+                        return done("stopped")
+                    sample(img, "hold", t)
+                    t_down, t_held, t_submit, t_done, ok = io.press(off, 0.0, watch=True)      # 按住的时候接着取帧：录像里正好要看这一段
+                    stats["holds"] += 1
+                    rnd.tapped = True
+                    aim = t_submit + touch
+                    queue.append({"k": "hold", "want": [_r(on - begin, 4), _r(off - begin, 4)], "down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4),
+                                  "up": _r(t_submit - begin, 4), "done": _r(t_done - begin, 4), "ok": bool(ok), "ends": rnd.green, "x": [_r(x0, 1), _r(x1, 1)]})
+                    click = {"submit": t_submit, "aim": aim, "zone": "hold", "x": x1, "loose": False, "shot": None, "barred": [], "squeezed": False,
+                             "tier": None, "steady": False, "until": aim + cfg["text_wait"] * spread + cfg["text_for"] + grab_cost}
+                    io.sleep_until(aim + 0.5 * cfg["text_for"] - cfg["frame_at"] * grab_cost)
+                    continue
+
+                # —— 选 ——
                 # 现在动手最早能落下的时刻要再晚 lead（先按下、按住），所以往后找的起点、往后推的时长都带上它；delay 本身只管「出手 → 判定」
                 pick = rnd.choose(now, delay + lead, spread, limits, self.cycle(), cfg["k"],
                                   reach=delay + lead + grab_cost + cfg["commit_slack"] + cfg["act_lead"], cold=cold)
@@ -2951,6 +3051,7 @@ class Operator:
                 pressed = {}
                 if cfg["press_hold"] is None:
                     t_submit, t_done, ok = io.tap()
+                    self.tap_costs = (self.tap_costs + [t_done - t_submit])[-cfg["delay_keep"]:]
                 else:
                     # 先按下、到点松开：出手时刻（t_submit）是松开那一刻。按下那一步实际用了多久记下来，下一击按它提前
                     t_down, t_held, t_submit, t_done, ok = io.press(submit, cfg["press_hold"])
@@ -2972,6 +3073,7 @@ class Operator:
                     click = {"submit": t_submit, "aim": aim, "zone": pick.zone, "x": pick.x, "loose": loose, "shot": shot,
                              "barred": [span for name in ("shell", "teeth") for span in view.units.get(name, [])],
                              "squeezed": pick.squeezed and pick.zone == "yellow", "tier": pick.tier if pick.zone == "yellow" else None,
+                             "steady": rnd.steady,
                              "until": aim + cfg["text_wait"] * spread + cfg["text_for"] + grab_cost}
                     # 判定字只停留一小会儿：让下一帧正好在它停留的正中间返回，别让两帧一前一后把它夹过去。
                     # 冷启动时 delay 不准、算不出「正中间」：一帧接一帧地取，并且隔一击错开半个字长，免得每次都夹过去

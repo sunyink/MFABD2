@@ -65,7 +65,7 @@ class Boat:
     时钟是虚拟的：取一帧、点一下、睡一会儿都往前走。"""
 
     def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby",
-                 mark=True, ring=False, bite_for=0.88, glint=None, inboard=0, freeze=None):
+                 mark=True, ring=False, bite_for=0.88, glint=None, inboard=0, freeze=None, mark_stays=False):
         self.rng, self.hp, self.seconds = rng, hp, seconds
         self.bite_after, self.popup_taps, self.swallow, self.full, self.bites = bite_after, popup_taps, swallow, full, bites
         self.mark, self.ring = mark, ring    # 咬钩时画不画感叹号、白环
@@ -73,6 +73,7 @@ class Boat:
         self.glint = list(glint) if glint else None      # [线出去后几秒, 几帧]：那时起连着几帧，抛竿键左上有一道反光凑出白环的样子
         self.inboard = inboard               # 人离船边还有几步（0 是就在船边）：不在船边时抛竿键是灰的，按了抛不出去
         self.freeze = freeze                 # 鱼带冰冻：同 fishing_sim.Game 的 freeze
+        self.mark_stays = mark_stays         # 夜里：提竿之后感叹号一直亮到判定条出来
         self.t, self.state = 0.0, start
         self.t_line = self.t_bite = 0.0
         self.popup_left = popup_taps
@@ -100,6 +101,8 @@ class Boat:
         frame = self.base.copy()
         if self.state == "bar":
             sim.paint(frame, self.game.look(self.t))
+            if self.mark_stays and self.t < self.game.t_bar:
+                paste(frame, BANG_AT, "Fishing_took_bait_GE.png")
         elif self.state == "standby":
             paste(frame, HOOK_AT, "Fishhook.png")
             if self.inboard > 0:                                     # 灰键：图案不变，亮度六成（2026-12-26 实测 231 → 137）
@@ -329,6 +332,25 @@ class RoundTests(FlowCase):
         self.assertTrue(self.round(context, watch=True))
         self.assertEqual(boat.clicks, [CAST, CAST])                              # 只有抛竿和提竿那两下
         self.assertEqual(self.account().last, "escaped")
+
+    def test_the_minigame_is_told_whether_the_bar_was_seen_to_come_out(self):
+        """刚提的竿，哪怕是提竿那一层先看见的判定条（夜里），小游戏也要知道这是第一回合；一开始条就在的不知道打到第几回合了。"""
+        real, told = self.rounds.play_fish, []
+
+        def spy(*args, **kwargs):
+            out = real(*args, **kwargs)
+            frames = [line for line in self.trail("f") if line["got"] == min(one["got"] for one in self.trail("f"))]
+            told.append((kwargs["hooked"], frames[-1]["ring"] > 0.03))
+            return out
+
+        self.rounds.play_fish = spy
+        for boat_args in ({}, {"mark_stays": True}, {"start": "bar"}):
+            context, boat = self.world(**boat_args)
+            if boat.state == "bar":                                              # 任务开跑时已经在小游戏里
+                boat.game = sim.Game(self.rng, t_bar=-0.5, hp=1, seconds=15.0, rounds=None)
+            (self.io.DEBUG_DIR / self.io.TRAIL_NAME).unlink(missing_ok=True)
+            self.assertTrue(self.round(context))
+        self.assertEqual(told, [(True, False), (True, True), (False, True)])
 
     def test_bag_full_runs_the_sell_chain_from_its_entry_node(self):
         context, boat = self.world(full=True)

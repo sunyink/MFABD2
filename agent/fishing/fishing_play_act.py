@@ -101,11 +101,12 @@ def _units_seen(lines):
     return sorted({name for line in lines if line.get("k") == "f" for name in line.get("units", ())})
 
 
-def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, reels=None, here=None):
+def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, reels=None, here=None, hooked=False):
     """打一条鱼：判定条出现到消失。返回操作器给的结果（result 见 fishing_operator.py）；
     出错时只有 result="error" 与 err（异常原文，给调用方记进留痕），日志已经记了。
     reels：给一个列表就把这一段的每一帧录进去（往里添一段），留不留、几时写盘由调用方定。
-    here：人在哪片海域（鱼表里的编号），不知道是 None。"""
+    here：人在哪片海域（鱼表里的编号），不知道是 None。
+    hooked：刚提的竿、眼看着判定条出来的（见 Operator.play）。"""
     io = None
     try:
         cfg = operator_config(context, cfg_node)
@@ -129,7 +130,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
             reel = {"tag": tag, "frames": [], "req": [], "got": [], "box": None, "begin": None, "units": [], "blind": 0, "result": "error"}
             reels.append(reel)                               # 先挂上再打：中途出错，录到的那些帧也还在
         io = MaaIO(context, cfg, tag, mode, reel)
-        out = operator.play(io, resumed=resumed)
+        out = operator.play(io, resumed=resumed, hooked=hooked)
         if reel is not None:
             reel.update(units=_units_seen(io.lines), blind=out.get("blind", 0), result=out["result"])
         out["species"] = operator.fish.text() if operator.fish else ""
@@ -162,6 +163,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
                  + _yellow_note(out)
                  + (f"｜冰冻，解冻点了 {out['unit_taps']} 下" if out.get("unit_taps") else "")
                  + (f"｜隐形指针，盲打 {out['blind']} 击" if out.get("blind") else "")
+                 + (f"｜绿区按住松开 {out['holds']} 次，CRITICAL {out['holds_ok']}" if out.get("holds") else "")
                  + {"on": "｜变速照时刻表", "off": "｜变速时刻表对不上，改回现量"}.get(out.get("tempo"), "")
                  + (f"｜这条用的 {arm}" if arm else ""))
     return out

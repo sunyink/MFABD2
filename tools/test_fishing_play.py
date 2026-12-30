@@ -282,6 +282,13 @@ class FishingPlayTests(unittest.TestCase):
         self.assertEqual(set(self.asked), {"Agt_FishOperator_Cfg", "Agt_FishRound_Cfg"})
         self.assertEqual(self.echoes, [])                                       # 没要调试图就不多跑识别
 
+    def test_an_odd_type_in_the_trail_does_not_cut_it_short(self):
+        """留痕里混进 numpy 的类型：换成普通的数接着写，后面的行不受牵连（2026-12-29 安卓 27 条鱼的留痕断在这上面）。"""
+        self.io.write_trail([{"k": "res", "used": np.bool_(True), "n": np.int64(3), "x": np.array([1.5, 2.0]), "who": self.io.KEEP_DIR}, {"k": "end"}])
+        first, last = self.trail()
+        self.assertEqual((first["used"], first["n"], first["x"], first["who"]), (True, 3, [1.5, 2.0], str(self.io.KEEP_DIR)))
+        self.assertEqual(last, {"k": "end"})
+
     def test_press_hold_goes_down_then_up_instead_of_clicking(self):
         """节点里写了 press_hold：每一击是 touch_down、按住、touch_up，不走框架的点击。"""
         self.attach = {"press_hold": 0.05}
@@ -297,6 +304,27 @@ class FishingPlayTests(unittest.TestCase):
         taps = [line for line in lines if line["k"] == "tap"]
         self.assertTrue(all(line["submit"] - line["held"] >= 0.05 - 2e-4 for line in taps))     # 留痕里看得出按住了多久
         self.assertIsNotNone(game.gone)
+
+    def test_a_long_press_keeps_looking_until_it_lets_go(self):
+        """绿区要按住四分之一秒：这一段正是要看的，按住的时候接着取帧（进录像），到点松开；取帧出了错也要松开。"""
+        context, controller, _ = self.fish()
+        self.clock.io.grab_cost = (0.017, 0.001)
+        reel = {"frames": [], "req": [], "got": [], "box": None, "begin": None}
+        io = self.io.MaaIO(context, self.io.operator_config(context), "t", reel=reel)
+        until = io.now() + 0.3
+        t_down, t_held, t_up, _, ok = io.press(until, 0.0, watch=True)
+        self.assertTrue(ok)
+        self.assertAlmostEqual(t_up, until, delta=0.01)
+        self.assertGreaterEqual(len([t for t in reel["got"] if t_held <= t <= t_up]), 10)
+        self.assertEqual((len(controller.downs), controller.ups), (1, 1))
+
+        def boom():
+            raise RuntimeError("停")
+
+        io.grab = boom
+        with self.assertRaises(RuntimeError):
+            io.press(io.now() + 1.0, 0.0, watch=True)
+        self.assertEqual((len(controller.downs), controller.ups), (2, 2))
 
     def test_press_lets_go_even_when_the_wait_blows_up(self):
         """按下之后框架不会自己松开（PC 抢鼠标的方式按住期间还锁着真实键鼠）：等的那一下出了错也要松开。"""

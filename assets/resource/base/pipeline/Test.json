@@ -138,9 +138,27 @@
         "post_delay": 0,
         "rate_limit": 0,
         "next": [
-            "Fishing_Loop"
+            "test_fishing_loop_skill_hold"
         ],
         "focus": "测试钓鱼：收技能样本（整段录下来）"
+    },
+    "test_fishing_loop_skill_hold": {
+        "desc": "收技能样本的第二步：开绿区试手，再进 Fishing_Loop。绿区是布兰什、大白鲨、鲸鲨、独角鲸有的那两块亮绿：照游戏帮助，游标走到左边那块时按住，走到右边那块时松开，打中伤害双倍。只有这个入口开（hold_try），正式任务碰到绿区照旧不点。日志里每条鱼那行会写「绿区按住松开 N 次，CRITICAL M」，留痕里是 k=hold 的行。不想试就把上一个节点的 next 改回 Fishing_Loop。需启动Agent；PC端加载base+pc资源。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingOperator",
+        "custom_action_param": {
+            "plan": {
+                "hold_try": [
+                    true
+                ]
+            }
+        },
+        "post_delay": 0,
+        "rate_limit": 0,
+        "next": [
+            "Fishing_Loop"
+        ]
     },
     "test_fishing_loop_ab": {
         "desc": "钓鱼测试入口·连着钓并轮换对比：先登记对比计划，再进 test_fishing_loop 照常连着钓。这里登记的是牙口在场时的 k——0（哪个区先到打哪个）与 null（不改 k、照常打）一条鱼换一次；要比别的参数就改 plan。每条鱼用的是哪一种记在留痕那条鱼的 arm 里，日志里每条鱼的那行末尾也带着。需启动Agent；PC端加载base+pc资源。",

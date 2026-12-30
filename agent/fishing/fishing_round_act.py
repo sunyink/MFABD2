@@ -376,9 +376,9 @@ class Round:
         self.line["steps"][-1]["still"] = True      # 按满了记号还在：交给小游戏去等判定条，等不到就接着等下一回咬钩
         return "gone"
 
-    def play(self, resumed):
+    def play(self, resumed, hooked=False):
         out = play_fish(self.context, self.task_id, self.mode, self.params.get("cfg"), resumed=resumed, watch=self.watch, reels=self.reels,
-                        here=self.sess.spot)
+                        here=self.sess.spot, hooked=hooked)
         result = out["result"]
         if out.get("err") and out["err"] not in self.errors:
             self.errors.append(out["err"])   # 判定条还在会回去接着打，同样的错只记一次
@@ -493,7 +493,7 @@ class Round:
             else:                            # bite／bar
                 if seen == "bite" and self.hook() == "stopped":
                     return "stopped"
-                result = self.play(resumed=False)
+                result = self.play(resumed=False, hooked=seen == "bite")     # bar 是一看就已经在了，不知道打到第几回合
                 if result == "stopped":
                     return "stopped"
                 if result == "no_bar" and hooks < self.cfg["hook_max"]:

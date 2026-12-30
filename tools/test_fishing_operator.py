@@ -1306,6 +1306,7 @@ class Model(unittest.TestCase):
         self.assertEqual(outer(op), 1.0)
         op.outer_result("narrow", False)                         # 本来就留不出余量、硬瞄正中的：打空了不怪外沿
         op.outer_result("wide", True)
+        op.outer_result("wide", False, steady=False)             # 游标可能正变速、又没有时刻表可照：打空了也不怪外沿
         self.assertEqual(outer(op), 1.0)
         op.outer_result("wide", False)
         self.assertEqual(outer(op), 0.5)
@@ -2968,7 +2969,7 @@ class SkyIsland(unittest.TestCase):
         self.assertEqual((len(known.cur), known.measured), (1, False))
         self.assertAlmostEqual(known.cur[0][0], 3.5, delta=0.001)
 
-    def play(self, hp, count=6, seed=20261228, know=True, cfg=None, fish=9999, **game):
+    def play(self, hp, count=6, seed=20261228, know=True, cfg=None, fish=9999, late=None, hooked=False, **game):
         """连着打 count 条天空岛的鱼（血量给成打不完，看倒计时走完之前打掉几份）。返回合计：份数、各种结果、每条鱼时刻表用没用上、留痕。"""
         from fishing.fishing_species import Book
         rng, book = np.random.default_rng(seed), Book(here=7) if know else None
@@ -2979,8 +2980,8 @@ class SkyIsland(unittest.TestCase):
         for _ in range(count):
             made = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=fish, seconds=22.3, rounds=None, width=(108, 108), miss_cost=1.7,
                             fish_hp=hp, speed=table_speed(hp, sea=7), **{"yellow": (18, 20), "halo": 4.0, **game})
-            io = sim.SimIO(made, rng, **PROFILES["pc_1212"])
-            out = op.play(io)
+            io = sim.SimIO(made, rng, **PROFILES["pc_1212"], late=late)
+            out = op.play(io, hooked=hooked)
             self.assertEqual(out["result"], "ended")
             made.advance(io.now() + 1.0)
             logs = [what for _, what in made.log]
@@ -2998,6 +2999,25 @@ class SkyIsland(unittest.TestCase):
         self.assertEqual((set(on["tempo"]), set(off["tempo"])), ({"on"}, {None}))
         self.assertLessEqual(2 * on["miss"], off["miss"])
         self.assertGreater(on["share"], 1.03 * off["share"])
+
+    def test_the_timetable_starts_from_a_bar_the_hook_saw_first(self):
+        """夜里是提竿那一层先看见判定条，进来第一帧它就已经在了：刚提的竿就还是真的第一回合，时刻表照用
+        （2026-12-29 安卓夜里 237 条一次都没用上，雷鳗鱼每条没打对 0.73 次，白天 0.10）。不知道条是几时出来的，照旧不用。"""
+        game = dict(tempo=(3.0, 1.0, 0.4), late=0.07)
+        on, off = self.play(4600, hooked=True, **game), self.play(4600, **game)
+        self.assertEqual((set(on["tempo"]), set(off["tempo"])), ({"on"}, {None}))
+        self.assertLessEqual(3 * on["miss"], off["miss"])
+        self.assertGreater(on["share"], 1.1 * off["share"])
+        starts = [line["tempo0"] for line in on["lines"] if "tempo0" in line]
+        self.assertEqual(len(starts), 6)
+        for start in starts:                                                                     # 进来之前 0.07 秒出发的，倒推得回去
+            self.assertAlmostEqual(start, -0.07, delta=0.03)
+
+    def test_a_miss_while_the_cursor_may_change_speed_is_not_blamed_on_the_outer_edge(self):
+        """会变速的鱼没有时刻表可照时，打空多半是正好变慢：外沿一级都不收（2026-12-29 安卓误收了 11 次）。"""
+        total = self.play(4600, cfg={"tempo": False, "yellow_deep": 2.0}, tempo=(3.0, 1.0, 0.4))
+        self.assertGreater(total["miss"], 0)
+        self.assertEqual(set(total["outer"]), {0})
 
     def test_a_wrong_timetable_is_given_up(self):
         """游戏改了数值、表没跟上：一条鱼里对不上满 5 次就弃用，连着两条都这样，这次任务不再用。"""
@@ -3078,6 +3098,61 @@ class SkyIsland(unittest.TestCase):
         self.assertGreater(late[0][0], 650)
         wave.reset()
         self.assertIsNone(wave.spot)
+
+    GREEN = [(600.0, 627.0), (659.0, 686.0)]                                                    # 绿区的两块亮绿（PC 的几何）
+    ADB = dict(grab=(0.017, 0.002), stale=0.02, tap=(0.058, 0.004), tap_block=0.052, shot_at=(0.1, 0.4),
+               down=(0.002, 0.0005), up=(0.006, 0.002), up_block=0.002)                          # 安卓：点一下是按住 50 毫秒再松开，拆开做各两毫秒
+
+    def test_the_hold_zone_is_two_bright_blocks(self):
+        """绿区：认两块亮绿。游标压着一块也认得到；没开试手、鱼不会这一招就不认，照旧当不明的列、不许点。"""
+        on = {**DEFAULTS, "hold_try": True}
+        for cursor in (520.0, 612.0, 640.0, 672.0):
+            view = read_frame(scene(cursor=cursor, blue=(560, 640), yellow=(-500, -490), hold=self.GREEN), on, self.units("hold"))
+            for got, want in zip(view.units["hold"], self.GREEN):
+                self.assertTrue(all(abs(g - w) <= 1.5 for g, w in zip(got, want)), (cursor, got))
+            self.assertAlmostEqual(view.cursor, cursor, delta=1.5)
+            self.assertEqual(view.unknown, [])
+        self.assertTrue(view.blue_clear[0] and not view.blue_clear[1])                           # 蓝区钻在绿块底下的那一头是被切出来的，不拿来量它多宽
+        limits = Limits()
+        next(u for u in self.units("hold") if u.name == "hold").rule(view.units["hold"], limits)
+        self.assertEqual(limits.blocked, [(view.units["hold"][0][0], view.units["hold"][1][1])])
+        image = scene(cursor=520.0, blue=(560, 640), yellow=(-500, -490), hold=self.GREEN)
+        for cfg, units in ((DEFAULTS, self.units("hold")), (on, self.units())):
+            view = read_frame(image, cfg, units)
+            self.assertNotIn("hold", view.units)
+            self.assertTrue(any(a <= 610 <= b for a, b in view.unknown))
+        self.assertNotIn("hold", read_frame(scene(), on, self.units("hold")).units)
+
+    def held(self, cfg, count=8, **game):
+        """连着打布兰什，照安卓的出手方式。返回 (各条的结果, 各条游戏记下的事)。"""
+        from fishing.fishing_species import Book
+        rng, book, outs, logs = np.random.default_rng(5), Book(here=7), [], []
+        book.look = lambda hp, now=None, look=book.look: look(hp, self.NIGHT)
+        op = Operator({"margin_yellow": 1.2, "yellow_halo": 4.0, "yellow_deep": 2.0, "speed_blend": True, "fit_frames": 24, "frame_at": 0.25, "delay_start": 0.1, **cfg}, book=book)
+        for _ in range(count):
+            made = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=9999, seconds=22.3, rounds=None, width=(108, 108), miss_cost=1.7,
+                            fish_hp=6200, speed=table_speed(6200, sea=7), yellow=(18, 20), halo=4.0, hold=0.3, **game)
+            io = sim.SimIO(made, rng, **self.ADB)
+            outs.append(op.play(io))
+            made.advance(io.now() + 1.0)
+            logs += [what for _, what in made.log]
+            for line in io.lines:
+                if line["k"] == "hold":
+                    self.assertGreater(line["up"] - line["held"], 0.12)                          # 真按住了一阵，不是点一下
+        return outs, logs, op
+
+    def test_the_hold_zone_is_pressed_at_one_end_and_let_go_at_the_other(self):
+        for game in ({}, {"clones": (3.0, 3.0, 3), "wave": (2.5, 3.0)}):
+            outs, logs, op = self.held({"hold_try": True}, **game)
+            holds = sum(out["holds"] for out in outs)
+            self.assertGreaterEqual(holds, 20)
+            self.assertGreaterEqual(logs.count("held"), 0.9 * holds)                             # 游戏判的：一头按、另一头松
+            self.assertGreaterEqual(sum(out["holds_ok"] for out in outs), 0.9 * holds)
+            self.assertLessEqual(logs.count("miss"), 2)
+            self.assertAlmostEqual(op.delay.value(), 0.075, delta=0.02)                          # 按住松开的不拿来量「点一下」的滞后
+            old, before, _ = self.held({}, **game)
+            self.assertEqual((sum(out["holds"] for out in old), before.count("held")), (0, 0))   # 没开试手：一次都不按
+            self.assertGreater(2 * logs.count("crit") + logs.count("hit"), 2 * before.count("crit") + before.count("hit"))
 
     def test_a_legend_with_fakes_and_waves(self):
         """布兰什：分身叠着毒海浪。认得它们之后打中的多得多；还点在浪上的，只剩出手到落点之间浪才冒出来的那几下。"""

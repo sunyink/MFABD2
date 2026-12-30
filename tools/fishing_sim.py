@@ -60,6 +60,8 @@ RING_GREEN, RING_RED, RING_DARK = (158, 255, 61), (92, 76, 182), (30, 25, 20)
 GLOW = {"crit": (40, 150, 255), "hit": (255, 100, 100), "fail": (50, 40, 230), "miss": None}
 DECOR = (723, 742)                 # 条里两处固定的白色装饰，比游标矮
 WAVE = 42                          # 毒海浪多宽（安卓实测 51 px 上下，按 0.83 缩）
+HOLD = (27, 59)                    # 绿区：一块亮绿多宽、两块正中相距多远（安卓实测 33、71.5 px，按 0.83 缩）
+HOLD_LIT, HOLD_DIM = (111, 213, 90), (50, 105, 45)
 
 
 class Game:
@@ -69,7 +71,7 @@ class Game:
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
                  yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None,
-                 tempo=None, clones=None, wave=None):
+                 tempo=None, clones=None, wave=None, hold=0.0):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -82,6 +84,7 @@ class Game:
         ghost：(判定条出现后几秒起, 一次看不见几秒, 隔几秒再来一次或 None[, 露面几秒])。到了时候，从下一次刷新回合那一刻起游标看不见；
         给了第四项，就是新回合开头先露面这么一小会儿再消失。
         tempo：(歇几秒, 持续几秒, 几倍快)，游标定时变速；clones：(歇几秒, 持续几秒, 几根)，分身指针；wave：(歇几秒, 持续几秒)，毒海浪。
+        hold：一个回合换成绿区的概率。绿区的回合没有黄区；照游戏的帮助，在一头按住、到另一头松开算打中，伤害双倍，别的按法都算点空。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
@@ -126,6 +129,7 @@ class Game:
         self.fakes = [(on, off, [(float(rng.uniform(0, 2 * (HI - LO))), 1.2 * speed) for _ in range(clones[2])]) for on, off in self._spells(clones)]
         self.waves = [[on, off, float(rng.uniform(LO + 20, HI - 70))] for on, off in self._spells(wave)]
         self.tipped = bool(clones or wave)         # 画不画条上方的尖头
+        self.hold, self.green, self.pressed = hold, None, None       # 绿区这一回合在哪（左块的左沿）；上一次按下是几时
         self._round(t_bar)
 
     def _spells(self, plan):
@@ -183,7 +187,14 @@ class Game:
             yl = left + w - over if right_side else left - yw + over
         self._set(t, left, left + w, rates, yl, yl + yw)
 
+    def ends(self):
+        """这一回合绿区的两块亮绿。"""
+        return [(self.green + d, self.green + d + HOLD[0]) for d in (0, HOLD[1])] if self.green is not None else []
+
     def _set(self, t, left, right, rates, yl, yr, lock=None):
+        self.green = None
+        if self.hold and self.rng.random() < self.hold:
+            self.green, (yl, yr) = float(self.rng.uniform(LO + 40, HI - 20 - HOLD[0] - HOLD[1])), (-500.0, -490.0)
         self.t0, self.blue0, self.rates, self.yellow = t, (left, right), rates, (yl, yr)
         self.ink_span = None
         if self.ink and self.rng.random() < 0.5:
@@ -220,6 +231,10 @@ class Game:
         return (left, right) if right > left else None
 
     # —— 推进 ——
+    def press(self, t):
+        """按下（松开才判定，见 click）。"""
+        self.pressed = t
+
     def click(self, t):
         self.clicks.append(t)
         self.clicks.sort()
@@ -364,6 +379,11 @@ class Game:
             self.log.append((t, "void"))                 # 点在牙口上：无效，什么字都不出
             return
         crit = self.yellow[0] - self.halo <= x <= self.yellow[1] + self.halo
+        if self.green is not None:
+            at = [next((i for i, (a, b) in enumerate(self.ends()) if a <= one <= b), None)
+                  for one in (self.cursor(self.pressed) if self.pressed is not None and self.t0 <= self.pressed <= t else -1.0, x)]
+            crit = None not in at and at[0] != at[1]
+            self.log.append((t, "held" if crit else "green"))
         in_blue = bool(blue and blue[0] <= x <= blue[1]) and not self.is_locked(t)
         if not crit and not in_blue:
             self.log.append((t, "miss"))
@@ -395,7 +415,7 @@ class Game:
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
                  "ice": self._ice_look(t), "gleam": self.gleam, "shells": self.covered(t), "art": self.shells,
                  "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until and not self.peek[0] <= t < self.peek[1]),
-                 "gray": self.is_locked(t), "tips": self.tipped, "wave": self.wave_at(t),
+                 "gray": self.is_locked(t), "tips": self.tipped, "wave": self.wave_at(t), "hold": self.ends(),
                  "clones": [LO + (m if m <= HI - LO else 2 * (HI - LO) - m) for on, off, many in self.fakes if on <= t < off
                             for m in ((s + v * (t - on)) % (2 * (HI - LO)) for s, v in many)]}
         if self.glare and t < self.glare[1]:
@@ -472,6 +492,10 @@ def paint(frame, scene, decor=True):
     band[:, a:b] = DIMMED if scene.get("dimmed") else YELLOW
     if scene.get("gleam"):
         band[:, b:b + 1] = WHITE
+    if scene.get("hold"):                              # 绿区：两块亮绿，中间一段半透明的暗绿
+        (a, b), (c, d) = (span(*one) for one in scene["hold"])
+        band[:, b:c] = (0.4 * band[:, b:c] + 0.6 * np.array(HOLD_DIM)).astype(np.uint8)
+        band[:, a:b] = band[:, c:d] = HOLD_LIT
     if decor:
         for x in DECOR:
             band[4:h - 4, x - x0:x - x0 + 2] = WHITE
@@ -559,13 +583,14 @@ class SimIO:
 
     def __init__(self, game, rng, grab=(0.17, 0.02), stale=0.02, tap=(0.06, 0.01), tap_block=0.055,
                  sleep_err=0.002, lose_frame=0.0, lose_tap=0.0, stop_at=None, blind_from=None, shot_at=(0.1, 0.3),
-                 down=(0.025, 0.004), up=(0.006, 0.003), up_block=0.011, hitch=None):
+                 down=(0.025, 0.004), up=(0.006, 0.003), up_block=0.011, hitch=None, late=None):
         """shot_at：画面是取帧这段时间里哪一刻的（占取帧耗时的比例，0 是刚请求时，1 是返回时），每帧在这区间里抽。
         lose_tap：点击没进游戏的概率。
         down、up、up_block 是「先按下、到点松开」（press）用的：按下这一步要多久、松开提交后多久生效（都是均值与抖动），松开这一步占多久。
         游戏在松开时判定，所以 tap 的生效延迟里含着按下与按住的那几段，press 的只有松开那一小段。
         hitch：机器忙时游戏一卡一卡的，(平均每秒几次, 一次最短多久, 最长多久)。卡住那一下画面和游标都停着，过后照原来的速度接着走、耽误的不补
-        （2026-12-26 安卓第三轮后半段：101 上另开着一个游戏，游标平均只有平时的 78%–91% 快，一次多是错开 5–13 个像素）。"""
+        （2026-12-26 安卓第三轮后半段：101 上另开着一个游戏，游标平均只有平时的 78%–91% 快，一次多是错开 5–13 个像素）。
+        late：进小游戏时判定条已经出来几秒了（夜里是提竿那一层先看见的它，多半不到 0.12 秒）；None 是还没出来。"""
         self.game, self.rng, self.shot_at = game, rng, shot_at
         self.grab_cost, self.stale, self.tap_lag, self.tap_block = grab, stale, tap, tap_block
         self.down_cost, self.up_lag, self.up_block = down, up, up_block
@@ -573,7 +598,7 @@ class SimIO:
         self._held = 0.0
         self.sleep_err, self.lose_frame, self.lose_tap = sleep_err, lose_frame, lose_tap
         self.stop_at, self.blind_from = stop_at, blind_from
-        self.t = game.t_bar - rng.uniform(0.2, 0.6)        # 提竿到判定条出现之间
+        self.t = game.t_bar - rng.uniform(0.2, 0.6) if late is None else game.t_bar + late       # 平常是提竿到判定条出现之间
         self.frame = np.zeros((720, 1280, 3), dtype=np.uint8)
         self.lines = []
         self.samples = []
@@ -613,6 +638,7 @@ class SimIO:
         t_submit = self.t
         lag = max(0.0, self.rng.normal(*self.tap_lag))
         if self.rng.random() >= self.lose_tap:
+            self.game.press(self.played(t_submit + max(0.0, lag - 0.05)))       # 点一下是按住 50 毫秒再松开
             self.game.click(self.played(t_submit + lag))
         self.true_delays.append(lag + self._age)
         self.t += self.tap_block
@@ -622,6 +648,7 @@ class SimIO:
         """按下这一步：只花时间，游戏这时还不判定。"""
         self.t += max(0.001, self.rng.normal(*self.down_cost))
         self._held = self.t
+        self.game.press(self.played(self.t))
 
     def touch_up(self):
         """松开：游戏这时才判定，过 up_lag 生效。"""
@@ -632,10 +659,12 @@ class SimIO:
         self.true_delays.append(lag + self._age)
         self.t += self.up_block
 
-    def press(self, t_up, hold, pos=None):
+    def press(self, t_up, hold, pos=None, watch=False):
         t_down = self.t
         self.touch_down()
         t_held = self.t
+        while watch and t_up - self.t > 0.03:
+            self.grab()
         self.sleep_until(max(t_up, t_held + hold))
         t_submit = self.t
         self.touch_up()
@@ -649,6 +678,7 @@ class SimIO:
         self.samples.append(fish.text())
 
     def trail(self, line):
+        json.dumps(line)                                   # 写盘时要能写成 json：混进 numpy 的类型就在这里报出来
         self.lines.append(line)
 
     def sample(self, image, why, note=None):

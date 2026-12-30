@@ -174,6 +174,12 @@ def save_png(image, name):
         mfaalog.debug(f"[Fishing] 样本没存成 {name}: {e!r}")
 
 
+def _plain(value):
+    """json 不认得的类型（多半是 numpy 的数）换成普通的，换不了的写成文字：不然一个字段就断掉这一整批。
+    2026-12-29 安卓天空岛这样丢了 27 条鱼的后半段。"""
+    return value.tolist() if hasattr(value, "tolist") else str(value)
+
+
 def write_trail(lines):
     """往留痕文件里追加几行。写不成只记 debug。"""
     try:
@@ -183,7 +189,7 @@ def write_trail(lines):
             target.replace(target.with_name(TRAIL_NAME.replace(".jsonl.log", ".prev.jsonl.log")))
         with target.open("a", encoding="utf-8") as f:
             for line in lines:
-                f.write(json.dumps(line, ensure_ascii=False) + "\n")
+                f.write(json.dumps(line, ensure_ascii=False, default=_plain) + "\n")
     except Exception as e:
         mfaalog.debug(f"[Fishing] 留痕文件写入失败: {e!r}")
 
@@ -303,8 +309,9 @@ class MaaIO:
         ok = self.controller.post_click(int(x), int(y)).wait().succeeded
         return t_submit, time.perf_counter(), ok
 
-    def press(self, t_up, hold, pos=None):
+    def press(self, t_up, hold, pos=None, watch=False):
         """先按下，至少按住 hold 秒，等到 t_up 再松开。返回 (按下提交, 按下完成, 松开提交, 松开完成, 成没成)。
+        watch：按住的时候接着取帧（只进录像，不认）。
         出手时刻算松开那一刻：游戏在松开时才判定（提竿是这样，用户 12-12；小游戏里是按时间对账推的，见 fishing_operator.py 的 press_hold）。
         框架的 post_click 在 Win32 上是 touch_down（里面固定等 21 毫秒才发按下）→ 睡 50 毫秒 → touch_up（一进去就发松开）：
         拆开调，按下那一步提前做完，松开只剩一次进程间来回（MaaFramework v5.14.3 的 ControllerAgent::handle_click、MessageInput）。
@@ -315,7 +322,10 @@ class MaaIO:
         t_held = time.perf_counter()
         t_submit = t_held
         try:
-            self.sleep_until(max(t_up, t_held + hold))
+            t_up, t = max(t_up, t_held + hold), t_held
+            while watch and t_up - t > 0.03:             # 取一帧十几毫秒，留够它的时间
+                t = self.grab()[2]
+            self.sleep_until(t_up)
         finally:
             t_submit = time.perf_counter()
             ok = self.controller.post_touch_up().wait().succeeded and ok
