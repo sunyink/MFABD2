@@ -32,12 +32,12 @@ APK 文件名为 `MFABD2-<项目版本>-android-arm64.apk`，与桌面 ZIP 同�
 - 桌面 MaaFramework 由 `scripts/detect_maa_version.py` 下载根
   `requirements.txt` 钉住的 MFAAvalonia、用 ctypes 调其 `libMaaFramework.so` 的 `MaaVersion()`
   读出（`# MFA_CORE_TAG=` 填了就是覆盖后的版本），与 `install-build.yml` 的 meta job 同源；
-  安卓通过根 `requirements.txt` 的 `# ANDROID_AGENT_CORE_TAG=3.13.15-maafw5.14.3`
-  选择已发布的 MaaAgentCoreAndroid，传给上游构建器的 `--core-tag`；**两端现在均为 5.14.3**。
+  安卓通过根 `requirements.txt` 的 `# ANDROID_AGENT_CORE_TAG=3.13.15-maafw6.0.0`
+  选择已发布的 MaaAgentCoreAndroid，传给上游构建器的 `--core-tag`；**两端现在均为 6.0.0**。
   安卓原生库 tag、pip 版本、`install.py` 参数和 APK 校验期望值全部由选中的 core 派生，
   避免 Python 自带的 maafw 与 App 原生库不一致。
 - Android agent core 的 tag 形如 `<CPython 版本>-maafw<框架版本>`。MaaFwApp v0.2.2
-  默认 `CORE_TAG` 仍为 `3.13.15-maafw5.13.0`；本项目显式选择 5.14.3，Python 仍为
+  默认 `CORE_TAG` 仍为 `3.13.15-maafw5.13.0`；本项目显式选择 6.0.0，Python 仍为
   3.13.15、NumPy 仍为 2.3.2。显式选择必须与桌面框架版本完全一致，且 Python 版本必须
   匹配构建器的 `CORE_PY`，否则检查失败；此时不得同时配置 `ANDROID_MAAFW_LINE`。
   未配置显式 core 时才使用上游默认值：差补丁号警告，差次版本默认失败，除非
@@ -167,7 +167,7 @@ python agent/recognition/test_rdd_hsv_rescue.py
 python scripts/verify_android_apk.py path/to/app-release.apk
 
 python scripts/detect_maa_version.py parse                     # 读 requirements.txt 钉住的 tag 与安卓线声明
-python scripts/detect_maa_version.py agent-core-tag --maafw 5.14.3
+python scripts/detect_maa_version.py agent-core-tag --maafw 6.0.0
 ```
 
 `detect` 子命令要有解压好的 MFAAvalonia 才能跑，只在 CI 验证。
