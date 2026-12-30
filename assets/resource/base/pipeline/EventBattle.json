@@ -2548,7 +2548,8 @@
         }
     },
     "SeasonEvent_Refight_Quick": {
-        "desc": "退到的关能快速战斗（按钮亮着）：直接扫完，后面走原有的扫荡链",
+        "desc": "退到的关能快速战斗（按钮亮着）：直接扫完，后面走原有的扫荡链 | PC 偶尔吞掉一次点击，扫荡菜单没弹出来就再点",
+        "max_hit": 5,
         "recognition": "And",
         "all_of": [
             {
@@ -2564,7 +2565,8 @@
         "post_delay": 1000,
         "next": [
             "SeasonEvent_FastBattle_SubMenu",
-            "Event_NoHaveAP"
+            "Event_NoHaveAP",
+            "SeasonEvent_Refight_Quick"
         ],
         "focus": "EM.15战.这一关能快速战斗,直接扫完"
     },

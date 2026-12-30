@@ -4,7 +4,7 @@
 2. 接线：战斗模块的输赢出口都先看调用方锚点；15 战入口设战败锚点，魔兽两个入口把两个锚点清掉；
    新节点引用到的节点、模板图都存在。
 3. 界面：选项只开关「停下来」那个节点，默认停下来（与加选项之前一样不动剩下的 AP）。
-4. PC 覆盖包：all_of 是整组替换，项数与接口名要和 base 对得上。
+4. PC 覆盖包：all_of 是整组替换，项数与接口名要和 base 对得上；按钮框与阈值落在 12-30 实机量到的数之间。
 
 跑法(仓库根):  python -m unittest tools.test_season_battle
 """
@@ -100,6 +100,13 @@ class WiringTest(unittest.TestCase):
             if name in map(target_name, node.get("next", [])) and "TurnBack" not in json.dumps(node.get("any_of", "")):
                 self.assertIn("max_hit", node, name)
 
+    def test_clicks_are_retried(self):
+        # PC 偶尔吞掉一次点击：点完还要接着走的节点，next 里都得有自己
+        for name in NEW:
+            node = BASE[name]
+            if node.get("action") == "Click" and node.get("next"):
+                self.assertIn(name, map(target_name, node["next"]), name)
+
     def test_templates_exist(self):
         for pack, nodes in (("base", BASE), ("pc", PC)):
             for name in NEW:
@@ -133,6 +140,19 @@ class PcOverlayTest(unittest.TestCase):
                 key = [s if isinstance(s, str) else (s["recognition"], s.get("sub_name")) for s in PC[name]["all_of"]]
                 base = [s if isinstance(s, str) else (s["recognition"], s.get("sub_name")) for s in BASE[name]["all_of"]]
                 self.assertEqual(key, base, name)
+
+    def test_battle_button_reads_whole_row(self):
+        x, _, w, _ = PC["SeasonEvent_NormlBattle"]["roi"]
+        for left, right in ((840, 906), (951, 1016), (884, 948), (1006, 1069)):  # 「戰鬥」四种位置
+            self.assertTrue(x <= left and right <= x + w)
+        self.assertLessEqual(x, 714)  # 「快速戰鬥」最左处，切进去会只剩「戰鬥」
+
+    def test_thresholds_between_measured(self):
+        # 三星行最低 0.971，两星、灰星、底图最高 0.927；小星标三行最少 122、两行最多 92（1080p 与 720p 窗口）
+        stars = (PC["SeasonEvent_Defeat_PickStar"], PC["SeasonEvent_Defeat_PickQuick"]["all_of"][-1])
+        for node in stars:
+            self.assertTrue(0.927 < node["threshold"] < 0.971)
+        self.assertTrue(92 < PC["SeasonEvent_Refight_Battle"]["all_of"][-1]["count"] < 122)
 
 
 if __name__ == "__main__":

@@ -105,7 +105,7 @@
         ]
     },
     "SeasonEvent_Defeat_PickStar": {
-        "desc": "|[PC覆盖] 列表小一圈:一屏 10 行、行距 66,模板另裁。12-12、11-05 两张 PC 图离线:三星行 0.99 以上,灰星不到 0.93",
+        "desc": "|[PC覆盖] 列表小一圈:一屏 10 行、行距 66,模板另裁。星小、描边占比大,受底图影响比安卓大,阈值要低些:12-30 实机 1080p、720p 窗口三星行最低 0.982、0.980,9 期安卓图缩小模拟最低 0.971;两星、灰星、底图最高 0.927",
         "roi": [
             196,
             80,
@@ -114,7 +114,8 @@
         ],
         "template": [
             "Event_Stage_Star3_GE_PC.png"
-        ]
+        ],
+        "threshold": 0.95
     },
     "SeasonEvent_Defeat_PickQuick": {
         "desc": "|[PC覆盖] all_of 整组换掉:两张模板与框都按 PC 列表另取",
@@ -148,7 +149,7 @@
                 ],
                 "green_mask": true,
                 "method": 10001,
-                "threshold": 0.98,
+                "threshold": 0.95,
                 "order_by": "Vertical",
                 "index": -1
             }
@@ -171,7 +172,7 @@
         ]
     },
     "SeasonEvent_Refight_Battle": {
-        "desc": "|[PC覆盖] all_of 整组换掉:只有末项不同,小星标在 PC 上更小,三行全亮约 122,阈值取 100",
+        "desc": "|[PC覆盖] all_of 整组换掉:只有末项不同,小星标在 PC 上更小。三行全亮 1080p 窗口 123、720p 窗口 138,只亮两行 82、92,取中间",
         "all_of": [
             {
                 "sub_name": "OCR",
@@ -200,7 +201,7 @@
                     50,
                     255
                 ],
-                "count": 100
+                "count": 107
             }
         ]
     },
