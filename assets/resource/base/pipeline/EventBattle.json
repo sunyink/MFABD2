@@ -106,9 +106,12 @@
         ]
     },
     "Event_Battle_Hub": {
-        "desc": "赛季15战jb1入口。enabled是interface的抓手;有意不加存档闸——本模块的完成态是AP耗尽,而AP会随时间恢复,按日跳过会挡住下午补刷",
+        "desc": "赛季15战jb1入口。enabled是interface的抓手;有意不加存档闸——本模块的完成态是AP耗尽,而AP会随时间恢复,按日跳过会挡住下午补刷。锚点BattleDefeat:这一段打输了由SeasonEvent_Defeat_Back接走",
         "enabled": true,
         "max_hit": 1,
+        "anchor": {
+            "BattleDefeat": "SeasonEvent_Defeat_Back"
+        },
         "next": [
             "SeasonEvent_Battle_Start",
             "[JumpBack]Event_GoinEvent",
@@ -127,7 +130,7 @@
         ]
     },
     "Event_Mamono_Switch": {
-        "desc": "魔兽讨伐存档闸:本周期挑战过则不命中,退栈换下一个子模块。命中后清共用链的计数,并把打标锚点MamonoCycle_Mark指向本入口——共用链与回归魔兽共用,靠锚点区分存档名",
+        "desc": "魔兽讨伐存档闸:本周期挑战过则不命中,退栈换下一个子模块。命中后清共用链的计数,并把打标锚点MamonoCycle_Mark指向本入口——共用链与回归魔兽共用,靠锚点区分存档名。清掉15战留下的两个战斗出口锚点,魔兽的输赢照自动战斗模块自己的出口走",
         "recognition": "Custom",
         "custom_recognition": "CheckCoolDown",
         "custom_recognition_param": {
@@ -146,7 +149,9 @@
             ]
         },
         "anchor": {
-            "MamonoCycle_Mark": "SeasonEvent_Mamono_CycleMark"
+            "MamonoCycle_Mark": "SeasonEvent_Mamono_CycleMark",
+            "BattleDefeat": "",
+            "BattleVictory": ""
         },
         "post_delay": 0,
         "next": [
@@ -193,7 +198,7 @@
         ]
     },
     "SeasonEvent_ReMamono_Switch": {
-        "desc": "回归魔兽存档闸:与魔兽讨伐分开记录,本周期挑战过则不命中。命中后清共用链的计数(同一task里魔兽讨伐可能已用掉),并把打标锚点MamonoCycle_Mark指向本入口",
+        "desc": "回归魔兽存档闸:与魔兽讨伐分开记录,本周期挑战过则不命中。命中后清共用链的计数(同一task里魔兽讨伐可能已用掉),并把打标锚点MamonoCycle_Mark指向本入口。清掉15战留下的两个战斗出口锚点,魔兽的输赢照自动战斗模块自己的出口走",
         "recognition": "Custom",
         "custom_recognition": "CheckCoolDown",
         "custom_recognition_param": {
@@ -211,7 +216,9 @@
             ]
         },
         "anchor": {
-            "MamonoCycle_Mark": "SeasonEvent_ReMamono_CycleMark"
+            "MamonoCycle_Mark": "SeasonEvent_ReMamono_CycleMark",
+            "BattleDefeat": "",
+            "BattleVictory": ""
         },
         "post_delay": 0,
         "next": [
@@ -2343,6 +2350,329 @@
             "Event_Battle_TabAutoBattle_Challenge"
         ],
         "focus": "点击挑战战斗"
+    },
+    "SeasonEvent_Defeat_Back": {
+        "desc": "15战打输了：点「返回」回到关卡页，再按选项「打输以后」收场 | 由锚点 BattleDefeat 从自动战斗模块转来。停手（Stop）由选项开关，开着就先命中，后面几项都轮不到",
+        "recognition": "Or",
+        "any_of": [
+            "AutoBattle_Egress_TurnBack"
+        ],
+        "action": "Click",
+        "post_delay": 5000,
+        "next": [
+            "SeasonEvent_Defeat_Stop",
+            "SeasonEvent_Defeat_PickStar",
+            "[JumpBack]SeasonEvent_Defeat_ListUp",
+            "SeasonEvent_Defeat_ToNormal",
+            "SeasonEvent_Defeat_Ask",
+            "SeasonEvent_Defeat_Back",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
+            "[JumpBack]Global_WaitingForLoading"
+        ],
+        "focus": "EM.15战.这一关没打过"
+    },
+    "SeasonEvent_Defeat_Stop": {
+        "desc": "选项「打输以后」＝停下来：弹窗告诉玩家，AP 留着，不写 next 退栈去跑魔兽、小游戏。enabled 是 interface 的抓手",
+        "enabled": true,
+        "recognition": "Or",
+        "any_of": [
+            "Event_Battle_IsMenu"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "赛季活动15战：有一关没打过，今天剩下的AP给你留着，请自己上手打。想让脚本把AP用完，把任务选项「打输以后」改成退到三星关。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "SeasonEvent_Defeat_PickStar": {
+        "desc": "左侧关卡列表里点最近的三星关（最靠下、三颗全亮的那一行） | method 10001 按像素差打分：9 期底图三星行都在 0.99 以上，两星、灰星行和底图不超过 0.96；默认算法会把灰星认成亮星",
+        "max_hit": 10,
+        "recognition": "TemplateMatch",
+        "roi": [
+            236,
+            95,
+            94,
+            625
+        ],
+        "template": [
+            "Event_Stage_Star3_GE.png"
+        ],
+        "green_mask": true,
+        "method": 10001,
+        "threshold": 0.98,
+        "order_by": "Vertical",
+        "index": -1,
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "SeasonEvent_Refight_Quick",
+            "SeasonEvent_Refight_Battle",
+            "SeasonEvent_Defeat_PickStar"
+        ],
+        "focus": "EM.15战.退到最近的三星关,把AP打完"
+    },
+    "SeasonEvent_Defeat_PickQuick": {
+        "desc": "三星关也打输了：改点最近的「能快速战斗的三星关」（带 » 标记的 5、10、15 关），扫荡不用打 | 先找全部 »，再只在它们右边找三颗亮星，取最靠下的一行",
+        "max_hit": 5,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "QuickMark",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    216,
+                    95,
+                    36,
+                    625
+                ],
+                "template": [
+                    "Event_Stage_Quick_GE.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.5
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": "QuickMark",
+                "roi_offset": [
+                    15,
+                    -4,
+                    62,
+                    8
+                ],
+                "template": [
+                    "Event_Stage_Star3_GE.png"
+                ],
+                "green_mask": true,
+                "method": 10001,
+                "threshold": 0.98,
+                "order_by": "Vertical",
+                "index": -1
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "SeasonEvent_Refight_Quick",
+            "SeasonEvent_Defeat_PickQuick"
+        ],
+        "focus": "EM.15战.三星关也没打过,改去能快速战斗的关"
+    },
+    "SeasonEvent_Defeat_ListUp": {
+        "desc": "人在关卡页、列表里却没露出能退的关：把列表往下拖，露出更前面的关",
+        "max_hit": 3,
+        "recognition": "Or",
+        "any_of": [
+            "Event_Battle_IsMenu"
+        ],
+        "action": "Swipe",
+        "begin": [
+            225,
+            180
+        ],
+        "end": [
+            225,
+            640
+        ],
+        "duration": 1500,
+        "post_delay": 1000,
+        "next": [
+            "SeasonEvent_Defeat_ListTop"
+        ]
+    },
+    "SeasonEvent_Defeat_ListTop": {
+        "desc": "拖完先点一下列表最上面一行，把选中从刚输的关挪开 | 游戏的毛病：选中 15 关时直接点 5 关没反应，先点过别的行才行（12-30 ADB 实测）。不写 next，退栈回去重新选关",
+        "action": "Click",
+        "target": [
+            280,
+            122
+        ],
+        "post_delay": 1000
+    },
+    "SeasonEvent_Defeat_ToNormal": {
+        "desc": "挑战里一关能退的都没有：回赛季主页，改去普通 | 识别借挑战页标题，人在普通页时不命中",
+        "max_hit": 1,
+        "recognition": "Or",
+        "any_of": [
+            "SeasonEvent_TabTo_Nomarl"
+        ],
+        "next": [
+            "SeasonEvent_Defeat_EnterNormal",
+            "[JumpBack]StartGame_7dAD_Check",
+            "[JumpBack]Global_BackPageHub_Once"
+        ],
+        "focus": "EM.15战.挑战里没有能退的关,改去普通"
+    },
+    "SeasonEvent_Defeat_EnterNormal": {
+        "desc": "从赛季主页进普通，只为用掉 AP | 不接 SeasonEvent_EnterlBattle_Normal 的后续：那条链看到快速战斗会转回挑战",
+        "max_hit": 5,
+        "recognition": "Or",
+        "any_of": [
+            "SeasonEvent_EnterlBattle_Normal"
+        ],
+        "action": "Click",
+        "target_offset": [
+            5,
+            -30,
+            0,
+            0
+        ],
+        "post_delay": 3000,
+        "next": [
+            "SeasonEvent_Refight_Quick",
+            "SeasonEvent_Defeat_PickStar",
+            "SeasonEvent_Defeat_EnterNormal",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "SeasonEvent_Defeat_Ask": {
+        "desc": "一关能退的都没有：弹窗请玩家处理，AP 留着，不写 next 退栈",
+        "recognition": "Or",
+        "any_of": [
+            "Event_Battle_IsMenu"
+        ],
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "[WRN]赛季活动15战：有一关没打过，前面也没找到能退的三星关，AP还剩着，请手动处理。",
+                "display": [
+                    "log",
+                    "dialog"
+                ]
+            }
+        }
+    },
+    "SeasonEvent_Refight_Quick": {
+        "desc": "退到的关能快速战斗（按钮亮着）：直接扫完，后面走原有的扫荡链",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "And",
+                "all_of": [
+                    "Event_FastNormalBattle"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr"
+        ],
+        "action": "Click",
+        "post_delay": 1000,
+        "next": [
+            "SeasonEvent_FastBattle_SubMenu",
+            "Event_NoHaveAP"
+        ],
+        "focus": "EM.15战.这一关能快速战斗,直接扫完"
+    },
+    "SeasonEvent_Refight_Battle": {
+        "desc": "退到的关没有快速战斗：点「战斗」自动打一回，赢了回来再打，直到 AP 用完 | 末项数右侧三行通关奖励的小星标，三行全亮才够 140（亮两行约 120、没过的关是 0），保证打的是三星关而不是刚输的那关。两个锚点：赢了返回关卡页（不去下一关），再输就改去能快速战斗的关",
+        "max_hit": 10,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "And",
+                "all_of": [
+                    "SeasonEvent_NormlBattle"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr",
+            {
+                "recognition": "ColorMatch",
+                "roi": [
+                    632,
+                    248,
+                    22,
+                    194
+                ],
+                "method": 40,
+                "lower": [
+                    0,
+                    0,
+                    200
+                ],
+                "upper": [
+                    180,
+                    50,
+                    255
+                ],
+                "count": 140
+            }
+        ],
+        "action": "Click",
+        "anchor": {
+            "BattleVictory": "SeasonEvent_Refight_Back",
+            "BattleDefeat": "SeasonEvent_Refight_Lost"
+        },
+        "post_delay": 2000,
+        "next": [
+            "AutoBattle_Entry",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
+            "[JumpBack]Global_WaitingForLoading",
+            "Event_NoHaveAP",
+            "SeasonEvent_Refight_Battle"
+        ],
+        "focus": "EM.15战.自动战斗打一回"
+    },
+    "SeasonEvent_Refight_Back": {
+        "desc": "这一回赢了：点「返回」回关卡页，AP 还有就接着打 | 由锚点 BattleVictory 从自动战斗模块转来",
+        "recognition": "Or",
+        "any_of": [
+            "AutoBattle_Egress_TurnBack"
+        ],
+        "action": "Click",
+        "post_delay": 5000,
+        "next": [
+            "SeasonEvent_Refight_Done",
+            "SeasonEvent_Refight_Battle",
+            "SeasonEvent_Defeat_PickStar",
+            "SeasonEvent_Refight_Back",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
+            "[JumpBack]Global_WaitingForLoading"
+        ]
+    },
+    "SeasonEvent_Refight_Done": {
+        "desc": "AP 用完：右上角免费 AP 读到 0，或「战斗」按钮变灰。不写 next 退栈，去跑后面的魔兽、小游戏 | 认 AP 0 是为了不动玩家另买的 AP（那时按钮还亮着）",
+        "recognition": "Or",
+        "any_of": [
+            "SeasonEvent_Battle_Recon_AP_Empty",
+            {
+                "recognition": "And",
+                "all_of": [
+                    {
+                        "sub_name": "OCR",
+                        "recognition": "And",
+                        "all_of": [
+                            "SeasonEvent_NormlBattle"
+                        ]
+                    },
+                    "Sub_Ocr_Unable_Clr"
+                ]
+            }
+        ],
+        "focus": "EM.15战.AP打完了"
+    },
+    "SeasonEvent_Refight_Lost": {
+        "desc": "三星关也打输了：回关卡页，改去能快速战斗的关；没有就去普通，再没有就请玩家处理",
+        "recognition": "Or",
+        "any_of": [
+            "AutoBattle_Egress_TurnBack"
+        ],
+        "action": "Click",
+        "post_delay": 5000,
+        "next": [
+            "SeasonEvent_Defeat_PickQuick",
+            "[JumpBack]SeasonEvent_Defeat_ListUp",
+            "SeasonEvent_Defeat_ToNormal",
+            "SeasonEvent_Defeat_Ask",
+            "SeasonEvent_Refight_Lost",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
+            "[JumpBack]Global_WaitingForLoading"
+        ],
+        "focus": "EM.15战.三星关也没打过"
     },
     "SeasonEvent_ReMamono_Start": {
         "desc": "确认再主页",

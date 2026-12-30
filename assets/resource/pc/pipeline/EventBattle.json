@@ -104,6 +104,106 @@
             151
         ]
     },
+    "SeasonEvent_Defeat_PickStar": {
+        "desc": "|[PC覆盖] 列表小一圈:一屏 10 行、行距 66,模板另裁。12-12、11-05 两张 PC 图离线:三星行 0.99 以上,灰星不到 0.93",
+        "roi": [
+            196,
+            80,
+            72,
+            630
+        ],
+        "template": [
+            "Event_Stage_Star3_GE_PC.png"
+        ]
+    },
+    "SeasonEvent_Defeat_PickQuick": {
+        "desc": "|[PC覆盖] all_of 整组换掉:两张模板与框都按 PC 列表另取",
+        "all_of": [
+            {
+                "sub_name": "QuickMark",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    180,
+                    80,
+                    32,
+                    630
+                ],
+                "template": [
+                    "Event_Stage_Quick_GE_PC.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.5
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": "QuickMark",
+                "roi_offset": [
+                    13,
+                    -5,
+                    52,
+                    8
+                ],
+                "template": [
+                    "Event_Stage_Star3_GE_PC.png"
+                ],
+                "green_mask": true,
+                "method": 10001,
+                "threshold": 0.98,
+                "order_by": "Vertical",
+                "index": -1
+            }
+        ]
+    },
+    "SeasonEvent_Defeat_ListUp": {
+        "begin": [
+            190,
+            150
+        ],
+        "end": [
+            190,
+            620
+        ]
+    },
+    "SeasonEvent_Defeat_ListTop": {
+        "target": [
+            234,
+            100
+        ]
+    },
+    "SeasonEvent_Refight_Battle": {
+        "desc": "|[PC覆盖] all_of 整组换掉:只有末项不同,小星标在 PC 上更小,三行全亮约 122,阈值取 100",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "And",
+                "all_of": [
+                    "SeasonEvent_NormlBattle"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr",
+            {
+                "recognition": "ColorMatch",
+                "roi": [
+                    526,
+                    205,
+                    20,
+                    165
+                ],
+                "method": 40,
+                "lower": [
+                    0,
+                    0,
+                    200
+                ],
+                "upper": [
+                    180,
+                    50,
+                    255
+                ],
+                "count": 100
+            }
+        ]
+    },
     "SeasonEvent_MiniGame_Quiz_Entry": {
         "roi": [
             857,

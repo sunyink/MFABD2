@@ -191,7 +191,7 @@
         ]
     },
     "AutoBattle_Settlement_Victory": {
-        "desc": "战斗结果-胜利 | 活动／每日任务完成的条幅会从顶上压住 VICTORY 上半截（12-13 PC 实拍），框放大到下面一行「MISSION COMPLETED」也认。出口：前往下一个战斗 → 返回 → 离开（剧情战斗只有离开）。",
+        "desc": "战斗结果-胜利 | 活动／每日任务完成的条幅会从顶上压住 VICTORY 上半截（12-13 PC 实拍），框放大到下面一行「MISSION COMPLETED」也认。出口：前往下一个战斗 → 返回 → 离开（剧情战斗只有离开）。调用方可设锚点 BattleVictory 先接走（15 战退回三星关一回一回打时用，赢了不去下一关）；没设就照旧。",
         "recognition": "OCR",
         "roi": [
             820,
@@ -204,6 +204,7 @@
             "MISSION COMPLETED"
         ],
         "next": [
+            "[Anchor]BattleVictory",
             "AutoBattle_Egress_Next",
             "AutoBattle_Egress_TurnBack",
             "AutoBattle_Egress_Leave",
