@@ -31,12 +31,13 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
-    from action.arbitrage_buy_precise import buy_overrides
-    from action.arbitrage_sell_quantity import parse_quantity
-    from action.shop_buy_fav_controller import ShopBuyFavController
+    from arbitrage.arbitrage_favorite_act import ShopBuyFavController
+    from arbitrage.arbitrage_precise_act import buy_overrides
+    from arbitrage.arbitrage_quantity_act import parse_quantity
     from verify_arbitrage_purchase_cycle import OfflineController
-from utils import arbitrage_cartridge as cart
-from utils.arbitrage_recipe_catalog import inline_recognition
+from arbitrage import arbitrage_catalog as catalog
+from arbitrage.arbitrage_catalog import inline_recognition
+from arbitrage.pricelist import pricelist_cartridge as cart
 from utils.name_i18n import canon
 from utils.ocr_item_name import item_aliases
 
@@ -63,9 +64,11 @@ UI_CASES = {
     "Arbitrage_Merchant_Egress": ["购买", "購買", "出售", "販售"],
     "Arbitrage_Merchant_Close_Ck": ["关闭商店", "關閉商店"],
     "Arbitrage_Buy_Button_Chg": ["购买", "購買"],
-    "Arbitrage_PackList_ResetEnter": ["血骑士", "血騎士"],
+    "Arbitrage_PackList_ResetEnter": ["剧情游戏卡1", "故事遊戲卡带1", "故事遊戲卡帶1"],
+    "Arbitrage_PackList_ResetLoose": ["血骑士", "血騎士"],
     "Arbitrage_Favorit_Buy_SubMenu": ["购买全部收藏", "購買全部收藏"],
     "Arbitrage_Favorit_Buy_SubMenu_BuyAction": ["确认", "確認"],
+    "Arbitrage_Favorit_Buy_Cancel": ["取消"],
     "Arbitrage_Favorit_Buy_Empty": ["没有可以购买的商品", "沒有可以購買的商品"],
     "Arbitrage_Merchant_BuyMsg_Button": ["购买", "購買"],
     "Arbitrage_PriceList_Open_Entry": ["价目表", "價目表", "贩售行情表", "販售行情表"],
@@ -74,8 +77,6 @@ UI_CASES = {
     "Arbitrage_ItemList_Sorting_Type_Not_Change": ["溢价率", "加價率"],
     "Rec_<Arbitrage_Sell_Item_SellMenu>_Ocr_01": ["出售", "販售"],
     "Arbitrage_Sell_Item_Selling": ["出售", "販售"],
-    "Arbitrage_SellB_Button": ["一键出售", "一鍵販售"],
-    "Arbitrage_SellB_SubMenu": ["溢价率", "加價率"],
     "Arbitrage_Cooking_Menu_Reset_SubOut": ["所需材料", "需要的材料"],
     "Arbitrage_Cooking_Menu_ReBack": ["所需材料", "需要的材料"],
     "Arbitrage_Cooking_SubMenu": ["拥有", "擁有", "持有", "立刻恢复", "立即恢复", "立即恢復", "1個食物"],
@@ -256,7 +257,7 @@ class LanguageTests(unittest.TestCase):
             context = NS(get_node_object=lambda n: NS(attach=resource.get_node_data(n).get("attach", {})))
             cfg = cart.load_config(context)
             for row in caches:
-                rules = cart.cartridge_expected(row["target_cartridge"], cfg)
+                rules = catalog.cartridge_expected(row["target_cartridge"], cfg)
                 self.assertIsInstance(rules, list)
                 self.assertTrue(matches(rules, actual))
                 self.assertTrue(matches(rules, "故事遊戲卡帶14"))
@@ -264,24 +265,24 @@ class LanguageTests(unittest.TestCase):
                 for wrong in ("剧情游戏卡1", "剧情游戏卡4", "剧情游戏卡114", "剧情游戏卡014",
                               "角色游戏卡14"):
                     self.assertFalse(matches(rules, wrong), wrong)
-            self.assertEqual(cart.cartridge_identity(caches[0]["target_cartridge"], cfg), ("story", "14"))
+            self.assertEqual(catalog.cartridge_identity(caches[0]["target_cartridge"], cfg), ("story", "14"))
         self.assertEqual(caches, before)
 
     def test_types_ranges_and_unknown_values(self):
         for label in ("剧情游戏卡", "劇情遊戲卡", "故事遊戲卡帶"):
             for number in range(1, 20):
-                self.assertEqual(cart.cartridge_identity(label + str(number)), ("story", str(number)))
+                self.assertEqual(catalog.cartridge_identity(label + str(number)), ("story", str(number)))
         # 12-03 改版后原活动卡是角色 13～17；活动类保留 1～7 给改版前的缓存。
         for kind, labels, last in (("character", ["角色游戏卡", "角色遊戲卡帶"], 17),
                                    ("event", ["活动游戏卡", "活動遊戲卡帶", "活动遊戏卡帶"], 7)):
             for label in labels:
                 for number in range(1, last + 1):
-                    self.assertEqual(cart.cartridge_identity(label + str(number)), (kind, str(number)))
+                    self.assertEqual(catalog.cartridge_identity(label + str(number)), (kind, str(number)))
         for text in ("14", "剧情14", "故事游戏卡", "故事游戏卡0", "故事游戏卡20", "角色游戏卡18", "活动游戏卡8",
                      "活动游戏卡01", "故事角色游戏卡14", "未知游戏卡14", "店长游戏卡1"):
-            self.assertIsNone(cart.cartridge_identity(text), text)
+            self.assertIsNone(catalog.cartridge_identity(text), text)
             with self.assertRaises(ValueError):
-                cart.cartridge_expected(text)
+                catalog.cartridge_expected(text)
         # Manager names are covered without extending its currently empty number range.
         for text in ("店长游戏卡", "店長遊戲卡帶"):
             self.assertTrue(matches(cart.DEFAULT_CONFIG["type_patterns"]["manager"], text))
@@ -300,7 +301,7 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(cfg["type_patterns"], cart.DEFAULT_CONFIG["type_patterns"])
 
     def test_sale_dispatch_keeps_language_aliases_but_never_dispatches_conflicts(self):
-        from action import arbitrage_result as ar
+        from arbitrage import arbitrage_sale_act as ar
         from verify_arbitrage_preview import Context, Argv, item
         for source, alternate, conflict, calls in [("故事遊戲卡帶14", "剧情游戏卡14", False, 1),
                                                    ("剧情游戏卡14", "故事遊戲卡帶13", True, 0),
@@ -311,11 +312,12 @@ class LanguageTests(unittest.TestCase):
             row = {**item("烤蜂蜜苹果", cart=source), "alt_cartridge": alternate, "cart_conflict": conflict}
             scan = {"items": [row], "peak_items": [row], "complete": True}
             with patch.object(ar, "sync_from_context", return_value=True), \
-                 patch.object(ar, "get_market_snapshot", return_value=scan), \
+                 patch.object(ar, "today_market", return_value=scan), \
+                 patch.object(controller, "_open_shop", return_value=True), \
                  patch.object(ar, "trust_since", return_value=None), \
                  patch.object(ar, "execute_sale_item", return_value={
                      "status": "skipped", "actual_quantity": 0, "page_ok": True}) as execute:
-                self.assertTrue(controller.run(context, Argv('{"mode":"sell","sale_scope":"recipes"}')))
+                self.assertTrue(controller.run(context, Argv('{"sale_scope":"recipes"}')))
             self.assertEqual(execute.call_count, calls, (source, alternate))
             if calls:
                 rules = execute.call_args_list[0].args[2]["Arbitrage_Sell_PackShopSwich"]["expected"]

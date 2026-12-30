@@ -1,0 +1,42 @@
+name: Re-run jobs without a machine
+
+# GitHub 的 mac 机器不够分时，作业排约 15 分钟就被取消，一个步骤都没跑，整轮 install 随之变红。
+# 这里在每一轮 install 失败后看一眼：红的原因全是「没分到机器」，就替人点「重跑失败的作业」，直到成功。
+# 哪些情况不重跑、隔多久、最多几轮，规则都在 scripts/rerun_unacquired.py。
+# 这个工作流自己变红，就是它停下来了、要人去看；绿的不用管。
+#
+# workflow_run 只认默认分支上的这份文件：改动合进 main 才生效，在别的分支上改不会有反应。
+# 令牌能写 Actions，所以只检出默认分支自己的脚本，绝不检出触发它的那次提交（可能来自 fork 的 PR）。
+on:
+  workflow_run:
+    workflows: [install]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: rerun-unacquired-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    # 被人取消、被新一轮顶掉的结论是 cancelled，不归这里管。只认推送和手动运行：
+    # 这两种只有能写本仓库的人触发得了，PR 一类的事件可能来自 fork。
+    if: >-
+      github.repository == 'sunyink/MFABD2' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read # 取脚本
+      actions: write # 重跑
+      checks: read # 读 GitHub 写在作业上的取消原因
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - name: Re-run the failed jobs if they never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 scripts/rerun_unacquired.py

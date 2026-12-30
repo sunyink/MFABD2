@@ -3,6 +3,18 @@
         "focus": "开始生活技能练习"
     },
     "Practise_Skill_Bargaining": {
+        "desc": "砍价练习的一轮：每轮开头清掉砍价进店各节点的重试次数——它们有累计上限，练到传说级要连砍很多次。",
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "Arbitrage_Merchant_Entry",
+                "Arbitrage_Bargaining_SkillList",
+                "Arbitrage_Bargaining_Msgbox_Ck",
+                "Arbitrage_Merchant_BuyMsg",
+                "Arbitrage_Merchant_BuyMsg_Button"
+            ]
+        },
         "anchor": "PractiseBargaining_Per",
         "next": [
             "[JumpBack]Practise_Merchant_Menu_Return",

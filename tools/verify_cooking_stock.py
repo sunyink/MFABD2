@@ -6,7 +6,7 @@
 
 import argparse
 import copy
-import importlib.util
+import importlib
 import json
 import sys
 import tempfile
@@ -21,13 +21,11 @@ sys.path.insert(0, str(ROOT / "agent"))
 from maa.library import Library
 
 Library.version()  # 在导入 maa.agent 前固定为本地 MaaFramework 模式。
-spec = importlib.util.spec_from_file_location("cooking_stock", ROOT / "agent/action/cooking_stock.py")
-stock = importlib.util.module_from_spec(spec)
 # 单进程回放用 Resource 注册动作，避免装饰器提前把库切到 AgentServer 模式。
 action_decorator = patch("maa.agent.agent_server.AgentServer.custom_action", return_value=lambda cls: cls)
 recognition_decorator = patch("maa.agent.agent_server.AgentServer.custom_recognition", return_value=lambda cls: cls)
 with action_decorator, recognition_decorator:
-    spec.loader.exec_module(stock)
+    stock = importlib.import_module("arbitrage.arbitrage_cooking_act")
 
 PIPELINE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
 ENTRY = "Arbitrage_Cooking_MaterialInsufficient"
@@ -74,13 +72,13 @@ class CookingStockTests(unittest.TestCase):
         boundary = stock.CookingInventoryBoundary()
         argv = SimpleNamespace(custom_action_param={"mode": "begin"},
                                task_detail=SimpleNamespace(task_id=101))
-        with patch.object(stock, "utc_now", side_effect=["01", "02", "03"]):
+        with patch.object(stock, "utc_now", side_effect=["01", "02"]):
             self.assertTrue(boundary.run(None, argv))
             self.assertTrue(boundary.run(None, argv))
             self.assertEqual(stock.get_cooking_scan_start(101), "01")
             argv.task_detail.task_id = 102
             self.assertTrue(boundary.run(None, argv))
-            self.assertEqual(stock.get_cooking_scan_start(102), "03")
+            self.assertEqual(stock.get_cooking_scan_start(102), "02")
 
     def test_recipe_materials_require_every_occupied_slot_and_clear_matches(self):
         context = FakeContext({PARAMS["page_node"]: ["拥有"]})
@@ -97,7 +95,7 @@ class CookingStockTests(unittest.TestCase):
                 stock._current_recipe_materials(context, PARAMS, object())
 
     def test_commit_preserves_other_materials_and_later_observation_refreshes_consumed(self):
-        from utils import arbitrage_store as store
+        from utils import inventory_store as store
 
         data = {}
         memory = Mock()
@@ -147,7 +145,7 @@ class CookingStockTests(unittest.TestCase):
 
     def test_commit_also_drops_the_dish_count(self):
         """做之前料理自己的旧数也作废，做完读不到「拥有」时出售不会把刚做的当成没货（U62）。"""
-        from utils import arbitrage_store as store
+        from utils import inventory_store as store
 
         data = {}
         memory = Mock()
@@ -176,7 +174,11 @@ class CookingStockTests(unittest.TestCase):
             store.set_inventory_quantities({"香甜马卡龙": 0, "炒蘑菇": 0}, "bag_absent")
             store.save_cooking_stock_observation({"observed_at": "01", "materials": [
                 {"name": "蜂蜜", "stock": 9}, {"name": "黄油", "stock": 3}]})
+            stock.arbitrage_round.begin(object())
+            for name in ("香甜马卡龙", "炒蘑菇"):                         # ① 在柜台没见到的
+                stock.arbitrage_round.saw_absent(name, "2026-12-27")
             self.assertTrue(stock.CookingInventoryBoundary().run(context, argv))
+            self.assertEqual(stock.arbitrage_round.absent_names("2026-12-27"), {"炒蘑菇"})     # 做了的 ④ 要再去看
             items = store.get_inventory_items()
             self.assertEqual(items["香甜马卡龙"]["quantity_status"], "unknown")
             self.assertEqual(items["蜂蜜"]["quantity_status"], "unknown")
@@ -187,6 +189,7 @@ class CookingStockTests(unittest.TestCase):
             page.return_value = {"recipe": None, "owned": None, "selected_count": None}
             store.set_inventory_quantities({"香甜马卡龙": 7}, "cooking_detail")
             self.assertTrue(stock.CookingInventoryBoundary().run(context, argv))
+            self.assertEqual(stock.arbitrage_round.absent_names("2026-12-27"), frozenset())
             items = store.get_inventory_items()
             self.assertEqual(items["香甜马卡龙"]["quantity_status"], "unknown")
             self.assertEqual(items["炒蘑菇"]["quantity_status"], "unknown")
@@ -508,7 +511,7 @@ class CookingMadeTests(unittest.TestCase):
         context.run_action.assert_called_once_with("Agt_Cooking_Commit_Click", box=argv.box)
 
     def test_store_updates_recipe_fact_and_appends_event(self):
-        from utils import arbitrage_store
+        from utils import inventory_store
 
         class Memory:
             data = {}
@@ -523,8 +526,8 @@ class CookingMadeTests(unittest.TestCase):
                 cls.data = copy.deepcopy(data)
                 return True
 
-        with patch.object(arbitrage_store, "PersistentStore", Memory):
-            self.assertTrue(arbitrage_store.save_cooking_made({
+        with patch.object(inventory_store, "PersistentStore", Memory):
+            self.assertTrue(inventory_store.save_cooking_made({
                 "recipe": "香甜马卡龙", "selected_count": 450, "owned_before": 20, "owned_after": 470,
                 "made": 450, "consistent": True, "started_at": "s", "observed_at": "2026-11-13T00:00:00+00:00"}))
         inventory = Memory.data["arbitrage"]["inventory"]
@@ -534,7 +537,7 @@ class CookingMadeTests(unittest.TestCase):
         self.assertEqual((event["kind"], event["made"], event["consistent"]), ("cooking_made", 450, True))
 
     def test_store_keeps_dish_unknown_when_reading_does_not_match(self):
-        from utils import arbitrage_store
+        from utils import inventory_store
 
         class Memory:
             data = {}
@@ -549,9 +552,9 @@ class CookingMadeTests(unittest.TestCase):
                 cls.data = copy.deepcopy(data)
                 return True
 
-        with patch.object(arbitrage_store, "PersistentStore", Memory):
-            self.assertTrue(arbitrage_store.invalidate_inventory_quantities(["香甜马卡龙"], "cooking_attempt"))
-            self.assertTrue(arbitrage_store.save_cooking_made({   # 画面没刷新：读到的还是做前的 0
+        with patch.object(inventory_store, "PersistentStore", Memory):
+            self.assertTrue(inventory_store.invalidate_inventory_quantities(["香甜马卡龙"], "cooking_attempt"))
+            self.assertTrue(inventory_store.save_cooking_made({   # 画面没刷新：读到的还是做前的 0
                 "recipe": "香甜马卡龙", "selected_count": 450, "owned_before": 0, "owned_after": 0,
                 "made": 0, "consistent": False, "started_at": "s", "observed_at": "2026-11-13T00:00:00+00:00"}))
         inventory = Memory.data["arbitrage"]["inventory"]

@@ -9,8 +9,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
-from action import arbitrage_replenish_buy as buying
-from utils.arbitrage_replenish_plan import build_replenish_plan
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage import arbitrage_replenish_act as buying
+from arbitrage.arbitrage_replenish_plan import build_replenish_plan
 
 
 DAY = "2026-09-17"
@@ -74,7 +75,7 @@ def run_purchases(plan, outcomes, *, dry_run=False):
     context = NS(tasker=NS(stopping=False), set_anchor=lambda *a: True)
     with patch.object(buying, "sync_from_context", return_value=True), patch.object(buying, "ensure_shop"), \
          patch.object(buying, "execute_buy", side_effect=execute), \
-         patch.object(buying.store, "market_day", return_value=DAY), \
+         patch.object(buying, "market_day", return_value=DAY), \
          patch.object(buying.store, "get_replenish_inventory", side_effect=lambda _: {"quantities": dict(inventory)}), \
          patch.object(buying.store, "set_inventory_quantities", side_effect=save), \
          patch.object(buying.store, "invalidate_inventory_quantities", side_effect=invalidate), \

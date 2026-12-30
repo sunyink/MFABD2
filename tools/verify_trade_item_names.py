@@ -40,11 +40,10 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "tasker_sink", return_value=lambda cls: cls), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
-    from action import shop_buy_fav_controller as favorites
-    from action import arbitrage_sell_batch as sale
-    from action.arbitrage_sell_quantity import QuantityAdjuster
-    from action.arbitrage_buy_precise import BuyQuantityAdjuster, buy_overrides
-    from action.arbitrage_result import _sell_item_override
+    from arbitrage import arbitrage_favorite_act as favorites, arbitrage_sale_act as sale
+    from arbitrage.arbitrage_precise_act import BuyQuantityAdjuster, buy_overrides
+    from arbitrage.arbitrage_quantity_act import QuantityAdjuster
+    from arbitrage.arbitrage_sale_act import _sell_item_override
     from recognition.ocr_score import OCRItemName
 from utils import ocr_item_name as names
 from utils.sale_name_slots import slot_config
@@ -219,10 +218,11 @@ class ItemWiringTests(unittest.TestCase):
             with self.subTest(uncertain=uncertain):
                 reads = iter([
                     NS(hit=True), NS(hit=False, raw_detail={"detail": [{"detail": {"all": [{"detail": {
-                        "unconfirmed_names": ["未确认"] if uncertain else []}}]}}]})])
+                        "unconfirmed_names": ["未确认"] if uncertain else []}}]}}]}),
+                    NS(hit=True)])                                      # 排序今天确认过
                 ctx = NS(tasker=NS(controller=NS(post_screencap=lambda: NS(wait=lambda: NS(get=lambda: IMAGE)))),
                          run_recognition=lambda *args: next(reads), run_task=Mock())
-                batch = NS(request={"item_name": "三文鱼芥末寿司"}, absent=Mock(), fail=Mock())
+                batch = NS(request={"item_name": "三文鱼芥末寿司"}, status="new", day="2026-12-19", absent=Mock(), fail=Mock())
                 with patch.object(sale, "_batch", return_value=batch), patch.object(sale, "check_scope"):
                     self.assertFalse(sale.ArbitrageSaleSearch().run(ctx, NS(node_name="search")))
                 self.assertEqual(batch.absent.call_count, 0 if uncertain else 1)
