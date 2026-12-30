@@ -11,6 +11,7 @@
 每点一下，新数字先发白 0.135 秒才有红边。命中后的停顿里到了时候，就在停顿结束那一刻、上一击停住的位置冻上，色区照常刷新（2026-12-26 安卓整段录像）。
 隐形指针也照实跑的留痕写：到了时候，下一次刷新回合起游标整根看不见一两秒，别的照常（色区照收，游标照常从左端起步、照常能点中）。
 龙卷与麻痹的变速、分身指针、毒海浪照 2026-12-28 安卓天空岛的留痕与录像写：从判定条出来算，歇几秒、持续几秒周而复始，和打没打中无关；
+机器忙、游戏跑不满时有两种慢法：整个一起慢，或者只有游标和蓝区慢（见 SimIO 的 hitch、coast）；
 点在毒海浪上，它当场消失，扣 3 秒，不出字。
 这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
@@ -130,7 +131,29 @@ class Game:
         self.waves = [[on, off, float(rng.uniform(LO + 20, HI - 70))] for on, off in self._spells(wave)]
         self.tipped = bool(clones or wave)         # 画不画条上方的尖头
         self.hold, self.green, self.pressed = hold, None, None       # 绿区这一回合在哪（左块的左沿）；上一次按下是几时
+        self.stalls = []                           # 游标和蓝区停着的那几段：(几时起, 多久)。计时（停顿、技能、倒计时）照走，见 SimIO 的 coast
         self._round(t_bar)
+
+    def moved(self, t):
+        """时刻 t，游标和蓝区走到了几时：停着的那几段不算。"""
+        return t - sum(min(long, t - start) for start, long in self.stalls if t > start)
+
+    def unmoved(self, m):
+        """反过来：游标和蓝区走到 m 是几时。"""
+        for start, long in self.stalls:
+            if m <= start:
+                break
+            m += long
+        return m
+
+    def stall(self, stalls):
+        self.stalls = stalls
+        self._due()
+
+    def _path(self, t):
+        """游标到 t 走过的路程（折返展开）。"""
+        t_ref, s_ref = self.ref
+        return s_ref + self.speed * (self.moved(t) - self.moved(t_ref))
 
     def _spells(self, plan):
         """歇 plan[0] 秒、持续 plan[1] 秒，周而复始（起、止各等到下一帧）：[(起, 止)…]"""
@@ -204,16 +227,20 @@ class Game:
         if lock is None and self.lock and self.rng.random() < 0.6:
             a = t + self.rng.uniform(0.2, 0.8)
             self.locked = (a, a + 3.0)
-        shrink = (right - left) / sum(rates)
-        held = self.locked[1] - self.locked[0] if self.locked and self.locked[0] < t + shrink else 0.0
-        self.t_fail = t + shrink + held + 0.1
+        self._due()
+
+    def _due(self):
+        """这一回合的蓝区几时收没、出 FAIL。"""
+        shrink = (self.blue0[1] - self.blue0[0]) / sum(self.rates)
+        held = self.moved(self.locked[1]) - self.moved(self.locked[0]) if self.locked and self.locked[0] < self.unmoved(self.moved(self.t0) + shrink) else 0.0
+        self.t_fail = self.unmoved(self.moved(self.t0) + shrink + held) + 0.1
 
     def _shrunk(self, t):
-        """到 t 为止蓝区实际收了多久（锁住的那段不算）。"""
+        """到 t 为止蓝区实际收了多久（锁住、停着的那些段不算）。"""
         held = 0.0
         if self.locked:
-            held = max(0.0, min(t, self.locked[1]) - self.locked[0])
-        return t - self.t0 - held
+            held = max(0.0, self.moved(min(t, self.locked[1])) - self.moved(self.locked[0]))
+        return self.moved(t) - self.moved(self.t0) - held
 
     def is_locked(self, t):
         return bool(self.locked and self.locked[0] <= t < self.locked[1])
@@ -221,8 +248,7 @@ class Game:
     def cursor(self, t):
         if self.ice:
             return self.ice[0]
-        t_ref, s_ref = self.ref
-        m = (s_ref + self.speed * (t - t_ref)) % (2 * (HI - LO))
+        m = self._path(t) % (2 * (HI - LO))
         return LO + (m if m <= HI - LO else 2 * (HI - LO) - m)
 
     def blue(self, t):
@@ -274,20 +300,17 @@ class Game:
                 if self.frozen:                          # 命中后的停顿里：等停顿结束
                     self.ice_due = True
                 else:
-                    t_ref, s_ref = self.ref
-                    self._ice(when, self.cursor(when), s_ref + self.speed * (when - t_ref))
+                    self._ice(when, self.cursor(when), self._path(when))
             elif what == "melt":
                 self._melt(when)
             elif what == "change":                       # 变速：从这一刻的位置接着走
                 if not self.frozen and not self.ice:
-                    t_ref, s_ref = self.ref
-                    self.ref = (when, s_ref + self.speed * (when - t_ref))
+                    self.ref = (when, self._path(when))
                 self.speed *= self.change[1]
                 self.change = None
             elif what == "turn":                         # 龙卷、麻痹：到点就换快慢，停顿里也一样
                 if not self.frozen and not self.ice:
-                    t_ref, s_ref = self.ref
-                    self.ref = (when, s_ref + self.speed * (when - t_ref))
+                    self.ref = (when, self._path(when))
                 self.speed = self.base * self.turns.pop(0)[1]
             elif what == "bite":
                 a = self.rng.uniform(LO + 30, HI - 70)
@@ -416,6 +439,7 @@ class Game:
                  "ice": self._ice_look(t), "gleam": self.gleam, "shells": self.covered(t), "art": self.shells,
                  "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until and not self.peek[0] <= t < self.peek[1]),
                  "gray": self.is_locked(t), "tips": self.tipped, "wave": self.wave_at(t), "hold": self.ends(),
+                 "red": self.speed < self.base,                 # 麻痹：游标变红
                  "clones": [LO + (m if m <= HI - LO else 2 * (HI - LO) - m) for on, off, many in self.fakes if on <= t < off
                             for m in ((s + v * (t - on)) % (2 * (HI - LO)) for s, v in many)]}
         if self.glare and t < self.glare[1]:
@@ -492,6 +516,8 @@ def paint(frame, scene, decor=True):
     band[:, a:b] = DIMMED if scene.get("dimmed") else YELLOW
     if scene.get("gleam"):
         band[:, b:b + 1] = WHITE
+    if scene.get("seam"):                              # 黄区左边贴着蓝区：中间那道缝发白
+        band[:, a - 1:a] = WHITE
     if scene.get("hold"):                              # 绿区：两块亮绿，中间一段半透明的暗绿
         (a, b), (c, d) = (span(*one) for one in scene["hold"])
         band[:, b:c] = (0.4 * band[:, b:c] + 0.6 * np.array(HOLD_DIM)).astype(np.uint8)
@@ -523,6 +549,8 @@ def paint(frame, scene, decor=True):
     elif tornado:                                      # 红色细线，外面一团半透明的旋涡：盖住八成的行，底下的颜色读不出来
         band[:, max(0, c - 1):c + 1] = CURSOR_RED
         band[np.arange(h) % 5 < 4, max(0, c - SWIRL_HALF):c + SWIRL_HALF + 1] = SWIRL
+    elif scene.get("red"):                             # 麻痹：游标变成一根红线
+        band[:, max(0, c - 1):c + 1] = CURSOR_RED
     else:
         band[:, max(0, c - 4):c + 5] = HALO
         band[:, max(0, c - 1):c + 2] = WHITE
@@ -583,13 +611,14 @@ class SimIO:
 
     def __init__(self, game, rng, grab=(0.17, 0.02), stale=0.02, tap=(0.06, 0.01), tap_block=0.055,
                  sleep_err=0.002, lose_frame=0.0, lose_tap=0.0, stop_at=None, blind_from=None, shot_at=(0.1, 0.3),
-                 down=(0.025, 0.004), up=(0.006, 0.003), up_block=0.011, hitch=None, late=None):
+                 down=(0.025, 0.004), up=(0.006, 0.003), up_block=0.011, hitch=None, coast=False, late=None):
         """shot_at：画面是取帧这段时间里哪一刻的（占取帧耗时的比例，0 是刚请求时，1 是返回时），每帧在这区间里抽。
         lose_tap：点击没进游戏的概率。
         down、up、up_block 是「先按下、到点松开」（press）用的：按下这一步要多久、松开提交后多久生效（都是均值与抖动），松开这一步占多久。
         游戏在松开时判定，所以 tap 的生效延迟里含着按下与按住的那几段，press 的只有松开那一小段。
         hitch：机器忙时游戏一卡一卡的，(平均每秒几次, 一次最短多久, 最长多久)。卡住那一下画面和游标都停着，过后照原来的速度接着走、耽误的不补
         （2026-12-26 安卓第三轮后半段：101 上另开着一个游戏，游标平均只有平时的 78%–91% 快，一次多是错开 5–13 个像素）。
+        coast：卡住的时候计时走不走。False 是整个游戏一起停（PC 2026-12-27）；True 是只有游标和蓝区停，停顿、技能、倒计时照走（安卓历来都是）。
         late：进小游戏时判定条已经出来几秒了（夜里是提竿那一层先看见的它，多半不到 0.12 秒）；None 是还没出来。"""
         self.game, self.rng, self.shot_at = game, rng, shot_at
         self.grab_cost, self.stale, self.tap_lag, self.tap_block = grab, stale, tap, tap_block
@@ -610,10 +639,13 @@ class SimIO:
             t += rng.exponential(1.0 / hitch[0])
             self.stalls.append((t, float(rng.uniform(*hitch[1:]))))
             t += self.stalls[-1][1]
+        self.coast = coast
+        if coast:
+            game.stall(self.stalls)
 
     def played(self, t):
         """真实时刻 t，游戏自己走到了几时。"""
-        return t - sum(min(long, t - start) for start, long in self.stalls if t > start)
+        return t if self.coast else t - sum(min(long, t - start) for start, long in self.stalls if t > start)
 
     def now(self):
         return self.t

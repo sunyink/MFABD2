@@ -253,6 +253,8 @@ DEFAULTS = {
     #
     # 开了合并、又知道鱼表里这条鱼的游标多快（fishing_species.py）时，表里的也算一份，不用从头攒；再乘上这次任务里游戏实际跑得有多快（Carry.paces）：
     # 平时是 1，机器忙、游戏跑不满时会小一些。
+    # 游戏跑不满时一会儿快一会儿慢：近几回合的快慢差得多，「回合之间本来会差多少」就按实际差的算（Carry.drift），多听本回合自己量的。
+    # 2026-12-29 安卓天空岛后半场，游戏只跑到七八成、各回合能差三成，还按 speed_drift 当它们只差 2 px/s，九成的预测偏在 16 px 以内；按实际差的算是 13 px
     #
     # 不会让游标变速的鱼（认出来了、技能里没有龙卷和麻痹；或判定条刚出来 calm 秒以内，什么技能都还没有）：读数对不上时不当它变速。
     # 那是游戏自己卡了一下，游标整个往后错，之后照原来的速度走——只重定位置，速度留着，也不设闸。原先当成变速、丢掉旧帧拿两三帧重新量，
@@ -260,11 +262,14 @@ DEFAULTS = {
     "speed_blend": False,
     "speed_unit": 0.75,              # 鱼表的 speed 乘它，就是游标每秒走几个折返行程（两端、四片海域的留痕差不到 0.5%）
     # 会让游标变速的技能（龙卷、麻痹）照鱼表写的时刻折算（见 Tempo）。tempo_err 是变速的时刻可能差多少秒：54 条雷鳗鱼，从第一回合游标出发算，标准差 0.014。
-    # 表和游戏对不上时（比如游戏改了数值）：一条鱼里读数对不上模型、要重定位置满 tempo_doubt 次，这条鱼改回「等它变了再重新量」，连着两条都这样，这次任务不再用。
+    # 表和游戏对不上时（比如游戏改了数值）：一条鱼里读数对不上模型、要重定位置满 tempo_doubt 次，这条鱼改回「等它变了再重新量」，连着两条都这样就先歇着。
     # 照表重放那 54 条，平均 0.2 次、最多 3 次；把表故意写错（早晚差半秒、倍数差两成、长短差一倍），平均 11–53 次。False 是不用
+    # 机器忙时不变速的鱼也常对不上：先减掉近几条这种鱼平均次数的两倍再数。歇的是 tempo_rest 条会变速的鱼，之后再试一条
+    # （2026-12-29 安卓机器忙，两条鱼就把表关了，后面 4 条雷鳗鱼都没用上）
     "tempo": True,
     "tempo_err": 0.015,
     "tempo_doubt": 5,
+    "tempo_rest": 10,
     "calm": 2.5,                     # 判定条出来后这么久以内没有技能（1119 条鱼里最早的一次在 2.6 秒）
     "speed_drift": 2.0,              # 同一条鱼回合之间速度本来会差这么多 px/s：前几回合合起来的把握不好于它
     "speed_gate": 3.0,
@@ -305,6 +310,10 @@ DEFAULTS = {
     "act_lead": 0.005,               # 算完到真正提交之间留的一点时间
     "commit_slack": 0.01,            # 离提交还剩「取一帧的时间 + 这么多」以上就再看一眼
     "hit_pause": 0.5,                # 命中后停顿的起步值；之后取量到的最小值
+    # 游戏跑不满时，两端慢法不一样。安卓只有游标和蓝区变慢，停顿、技能、倒计时照真实时间走（2026-12-26 至 12-29 有慢段落的六轮，停顿都还是 0.46 秒上下）；
+    # PC 是整个一起慢（12-27 跑到六成时停顿 0.8 秒，倒计时也只走六成）。近几次停顿个个都到了 hit_pause 的这么多倍，就是计时也跟着慢了，
+    # 变速时刻表不用（跟着放长也对不准，模拟里不如现量）。安卓 428 条慢鱼误判 1 条，PC 9 条都认得出
+    "pause_long": 1.15,
     "pause_max": 1.2,                # 停顿最多等这么久：两端量到的 3410 次停顿最长 0.78 秒，过了还没认出换了回合，就当早换了
     "text_wait": 3.0,                # 等判定字等到「预计落点 + 这么多倍 delay 抖动 + 字的停留 + 一帧」
     "text_for": 0.17,                # 判定字停留多久（PC 录像里 HIT、CRITICAL 都是 0.15–0.17 秒）
@@ -488,9 +497,8 @@ class Look:
         lines = self.lines()
         if lines:
             a, b = max(lines, key=lambda r: r[1] - r[0])
-            x, edge = (a + b - 1) / 2.0, self.cfg["gleam_edge"] or 0.0
-            if not any(min(abs(x - lo), abs(x - hi)) <= edge for lo, hi in _runs(self.cols("yellow", self.cfg["solid_rows"]))):
-                return self.x0 + x
+            if not _beside((a, b), _runs(self.cols("yellow", self.cfg["solid_rows"])), self.cfg["gleam_edge"] or 0.0):
+                return self.x0 + (a + b - 1) / 2.0
         return max(self.through)[1] if self.through else None
 
     def tips(self):
@@ -1358,11 +1366,12 @@ def _read_band(look, view):
     hidden = look.hidden.copy()
     lo, hi = cfg["cursor_width"]
     found = look.lines()
-    if not found:
-        # 白的没有：条槽边框变红时游标是一根红色细线。只在折返范围里找——边框两头的竖边也是通高的红
+    if not found or cfg["gleam_edge"] is not None and all(_beside(r, _runs(yellow), cfg["gleam_edge"]) for r in found):
+        # 白的没有，或者只有黄区边上那道反光（黄区贴着蓝区时，中间那道缝也是白的）：条槽边框变红、麻痹的时候，游标是一根红色细线。
+        # 只在折返范围里找——边框两头的竖边也是通高的红。麻痹时读成那道缝、一停就是半秒：2026-12-29 安卓一轮 4 次
         red = look.cols("cursor_red", cfg["cursor_rows"]) & ~look.claimed
         left, right = cfg["turn"][0] - x0 - 4, cfg["turn"][1] - x0 + 4
-        found = [r for r in _runs(red) if lo <= r[1] - r[0] <= hi and r[0] >= left and r[1] <= right]
+        found = [r for r in _runs(red) if lo <= r[1] - r[0] <= hi and r[0] >= left and r[1] <= right] or found
     near = np.zeros(w, dtype=bool)                   # 游标和它的光晕
     for a, b in found:
         near[max(0, a - cfg["cursor_halo"]):b + cfg["cursor_halo"]] = True
@@ -1418,6 +1427,12 @@ def _read_band(look, view):
             view.blue_clear = (view.blue_clear[0] and not touched(blu[0]), view.blue_clear[1] and not touched(blu[1]))
 
 
+def _beside(line, zones, edge):
+    """这根竖线是不是贴着黄区的边（离哪一头不到 edge 列）。"""
+    x = (line[0] + line[1] - 1) / 2.0
+    return any(min(abs(x - lo), abs(x - hi)) <= edge for lo, hi in zones)
+
+
 def _crisp(look, zone, hidden):
     """黄区的两头是不是齐的：边缘外两列就不再是黄。"""
     faint = look.cols("yellow", 0.25)
@@ -1468,19 +1483,19 @@ def _rest(span, others, pad):
 
 class Tempo:
     """会让游标变速的技能（龙卷、麻痹）几时来、几时走、变成几倍快。它照鱼表写的「歇几秒、持续几秒」周而复始，从第一回合游标出发那一刻算起，
-    和打没打中、停不停顿都没关系。这里给出一个折算的时钟：游标变慢时它也走得慢，所以游标在它上面一直是匀速的，变速前后的读数能接起来用。
+    和打没打中、停不停顿、游戏跑不跑得满都没关系（2026-12-29 安卓跑到七八成时，1857 帧里 99.5% 照真实时间对得上）。这里给出一个折算的时钟：游标变慢时它也走得慢，所以游标在它上面一直是匀速的，变速前后的读数能接起来用。
     2026-12-28 安卓：雷鳗鱼 39 次点空，25 次是出手到落点之间、或刚恢复那会儿正赶上变速；照表折算后，变速前后 0.1 秒的预测和平时一样准。"""
 
-    def __init__(self, origin, plan, pace=1.0, until=90.0):
+    def __init__(self, origin, plan, until=90.0):
         rest, last, self.factor = plan
         self.origin = origin
         frame = 1.0 / 60.0                       # 起、止各等到下一帧：实测的周期比「歇＋持续」长两帧
-        t, self.t, self.c = origin + (rest + 0.01) / pace, [origin - 1e3], [origin - 1e3]
+        t, self.t, self.c = origin + rest + 0.01, [origin - 1e3], [origin - 1e3]
         while t < origin + until:
-            for upto, fast in ((t, 1.0), (t + (last + frame) / pace, self.factor)):
+            for upto, fast in ((t, 1.0), (t + last + frame, self.factor)):
                 self.c.append(self.c[-1] + (upto - self.t[-1]) * fast)
                 self.t.append(upto)
-            t += (rest + last + 2 * frame) / pace
+            t += rest + last + 2 * frame
         self.t, self.c = np.array(self.t + [self.t[-1] + 1e3]), np.array(self.c + [self.c[-1] + 1e3])
 
     def at(self, t):
@@ -1540,6 +1555,7 @@ class Carry:
         self.known = None                # 按鱼表这条鱼的游标多快：(px/s, 可能差多少)；不知道是 None
         self.sure = False                # known 是认出了哪条鱼才写的（不是照这片海域的普通鱼猜的）
         self.paces = []                  # 近几个回合游戏实际跑得有多快：量到的速度 ÷ 鱼表的。平时是 1，机器忙的时候小一些
+        self.crawled = False             # 上一回合慢得离谱（见 keep）
         self.ratio = None                # 游标每走 1 px 蓝区收窄几 px：拿蓝区当钟用（见 blue_clock）；这条鱼用不上是 None
         self.pairs = []                  # 这条鱼看得见游标、蓝区两头又都清楚的那些帧：(蓝区多宽, 游标走过的路程)
         self.shrink = None               # 上一个量到的每边收缩速度
@@ -1554,29 +1570,45 @@ class Carry:
             self.speed = rnd.v
             self.speeds = (self.speeds + [rnd.v])[-5:]
         raw = rnd.walked() if rnd.steady else rnd.raw
-        if raw and rnd.steady and self.sure and not 0.6 < raw[0] / self.known[0] < 1.4:
-            raw = None                   # 离鱼表的差得离谱：游标中途被什么东西停住过，不是游戏快慢
+        if raw and rnd.steady and self.sure:
+            # 离鱼表的差得离谱：多半是游标中途被什么东西停住过，不是游戏快慢，不要。连着两回合都这么慢的，才是机器真这么忙
+            # （2026-12-29 安卓有十来条鱼游戏只跑到五成，读数全被扔掉，还当它跑八成）
+            ratio, before = raw[0] / self.known[0], self.crawled
+            self.crawled = ratio <= 0.6 * self.pace()
+            if ratio >= 1.4 or self.crawled and not (before and ratio > 0.25):
+                raw = None
         if raw:
             if rnd.steady or self.agrees(*raw):
                 self.fish = (self.fish + [raw])[-12:]
             elif not self.sure:          # 这一回合量到的和前几回合对不上（变速了）：前面的作废，从这一回合重新攒。知道该多快的不用
                 self.fish = [raw]
             if rnd.steady and self.sure and raw[1] < 0.1 * self.known[0]:
-                self.paces = (self.paces + [raw[0] / self.known[0]])[-12:]
+                self.paces = (self.paces + [raw[0] / self.known[0]])[-6:]
         rate = rnd.rate()
         if rate is not None and rate > 1.0:
             self.shrink = rate
 
     def prior(self):
         """量这一回合之前就知道的速度、有多大把握（px/s）：这条鱼前几个回合量到的，连同鱼表里写的，按各自的把握合起来。都没有就是 None。"""
-        seen = list(self.fish)
+        drift = self.drift()
+        more = drift ** 2 - self.cfg["speed_drift"] ** 2         # 回合之间差得比平时多的那一份：哪个回合量得再准，也只说明那个回合
+        seen = [(v, err ** 2 + more) for v, err in self.fish]
         if self.known:
-            seen.append((self.known[0] * self.pace(), max(self.known[1], self.cfg["speed_drift"])))
+            seen.append((self.known[0] * self.pace(), max(self.known[1], drift) ** 2))
         if not seen:
             return None
         v = np.array([one[0] for one in seen])
-        w = np.array([1.0 / one[1] ** 2 for one in seen])
-        return float((v * w).sum() / w.sum()), float(np.hypot(1.0 / np.sqrt(w.sum()), self.cfg["speed_drift"]))
+        w = np.array([1.0 / one[1] for one in seen])
+        return float((v * w).sum() / w.sum()), float(np.hypot(1.0 / np.sqrt(w.sum()), drift))
+
+    def drift(self):
+        """同一条鱼，回合之间速度本来会差多少（px/s）：平时就是 speed_drift；游戏一会儿快一会儿慢的时候，按近几回合实际差多少算。
+        取平均、不取中位：机器刚开始忙，头一个慢的回合就要看得出来。"""
+        least = self.cfg["speed_drift"]
+        if self.known is None or len(self.paces) < 3:
+            return least
+        paces = np.array(self.paces)
+        return max(least, 1.25 * float(np.mean(np.abs(paces - np.median(paces)))) * self.known[0])
 
     def pace(self):
         """这次任务里游戏跑得有多快（1 是正常）。"""
@@ -2395,6 +2427,8 @@ class Operator:
         self.dry = 0              # 这条鱼有几个回合一下没出手就 FAIL 了
         self.tempo = None         # 这条鱼的变速时刻表（Tempo）；不会变速、不知道是 None
         self.tempo_bad = 0        # 连着几条鱼的时刻表和游戏对不上（见 tempo_doubt）
+        self.tempo_rest = 0       # 时刻表歇着，还要再过几条会变速的鱼
+        self.rough = []           # 近几条不变速的鱼，一条里读数对不上几次：机器忙的时候本来就有
         self.leg0 = []            # 这条鱼第一回合头一程的读数：倒推游标几时出发，时刻表从那儿算起
         self.units = [u() for u in (UNITS if units is None else units)]
         self.delay = Delay(self.cfg)
@@ -2432,13 +2466,25 @@ class Operator:
                 unit.expect = fish is not None and unit.name in fish.skills
 
     def timetable(self, fish):
-        """这条鱼的变速时刻表；不会变速、表里没写、没看见第一回合游标几时出发的，是 None。"""
+        """这条鱼的变速时刻表；不会变速、表里没写、没看见第一回合游标几时出发的，计时跟着游戏慢了（见 pause_long），或者表歇着（见 tempo_doubt），是 None。"""
         cfg, plan = self.cfg, getattr(fish, "tempo", None)
-        if not (plan and fish.speed and self.leg0 and cfg["tempo"] and cfg["speed_blend"]) or self.tempo_bad >= 2:
+        if not (plan and fish.speed and self.leg0 and cfg["tempo"] and cfg["speed_blend"]) or self.clock_slowed():
             return None
-        pace = self.carry.pace()
-        pace = pace if pace < 0.97 else 1.0      # 机器真忙的时候才跟着放长：平时量到的差零点几个百分点是读数的误差，乘上去到第 15 秒能差 0.1 秒
-        return Tempo(float(np.median([t - p / (self.carry.known[0] * pace) for t, p in self.leg0])), plan, pace)
+        if self.tempo_rest:
+            self.tempo_rest -= 1
+            return None
+        speed = self.carry.known[0] * self.carry.pace()
+        near = [one for one in self.leg0 if one[1] <= 100.0] or self.leg0[:3]        # 离出发点近的才拿来倒推：机器忙时快慢没个准，推得越远差得越多
+        return Tempo(float(np.median([t - p / speed for t, p in near])), plan)
+
+    def clock_slowed(self):
+        """游戏是不是整个一起慢了，连停顿、技能、倒计时的计时也慢（PC 是这样；安卓只有游标和蓝区慢）。说明在 pause_long 旁。"""
+        return self.carry.pace() < 0.97 and len(self.pauses) >= 3 and min(self.pauses) >= self.cfg["pause_long"] * self.cfg["hit_pause"]
+
+    def tempo_wrong(self, hitches):
+        """这条鱼读数对不上这么多次了，是不是变速时刻表不对（见 tempo_doubt）。"""
+        usual = sum(self.rough) / len(self.rough) if self.rough else 0.0
+        return hitches >= self.cfg["tempo_doubt"] + 2.0 * usual
 
     def nominal(self, speed):
         """鱼表的 speed 折成 px/s。"""
@@ -2480,7 +2526,10 @@ class Operator:
         on = rnd.coming(x0, now + touch - cfg["hold_late"])
         off, fail = rnd.coming(x1, on), rnd.fail_time(now)
         # 蓝区常压在绿块底下、只露出一截，照看得见的算会以为回合快完了。这条鱼每回合的蓝区一开始一样宽：按它收没要多久算，两样取晚的
+        # 收多快按游标折：两样走的是同一个钟（见 blue_clock）。露出来的边太少、量不出来时，上一回合留下的数在游戏忽快忽慢时对不上
         start, wide, rate = rnd.start_time(), self.carry.width0(), rnd.rate()
+        if cfg["blue_clock"] and self.fish is not None and self.fish.speed:
+            rate = rnd.speed()[0] * cfg["blue_clock"] / (2.0 * cfg["speed_unit"] * self.fish.speed)
         if start is not None and wide and rate:
             fail = max(fail or 0.0, start + wide / (2.0 * rate) + cfg["fail_lag"])
         waves = view.units.get("wave", [])
@@ -2592,8 +2641,11 @@ class Operator:
 
         def done(result):
             nonlocal opening
+            count = hitches + (rnd.hitches if rnd is not None else 0)
             if result == "ended" and tempo_note == "on":
                 self.tempo_bad = 0
+            elif result == "ended" and self.fish is not None and not self.fish.skills & CHANGERS:
+                self.rough = (self.rough + [count])[-5:]
             if opening and result == "ended":        # 一两下就钓上的小鱼，没等到停顿：收尾时补认，好报是什么鱼
                 queue.append({"k": "hp", "hp": self.identify(io, opening[0])})
                 opening = False
@@ -2603,7 +2655,7 @@ class Operator:
                    "cycle": _r(self.cycle()),
                    # 黄区：这条鱼多宽、出手用到的最窄一档（一次没瞄过黄区是 None）、降了几档
                    "yw": _r(self.carry.yellow0(), 0), "ytier": next((n for n in ("thin", "narrow", "wide", "backed") if n in tiers), None),
-                   "ydrop": self.yellow_drop, "outer": self.outer, "tempo": tempo_note, "pace": _r(self.carry.pace()), "hitches": hitches + (rnd.hitches if rnd is not None else 0),
+                   "ydrop": self.yellow_drop, "outer": self.outer, "tempo": tempo_note, "pace": _r(self.carry.pace()), "hitches": count,
                    **({"hp": self.fish.hp, "fish": list(self.fish.names)} if self.fish else {})}
             if click:                                # 最后一击还没见分晓判定条就没了：留痕里也给它一行，免得出手和结果对不上数
                 queue.append({"k": "res", "got": _r(io.now() - begin, 4), "text": None, "zone": click["zone"], "verdict": None,
@@ -2701,9 +2753,13 @@ class Operator:
             if rnd is not None:
                 if self.tempo is not None:
                     tempo_note = "on"
-                    if hitches + rnd.hitches >= cfg["tempo_doubt"] and self.carry.pace() >= 0.97:      # 机器忙、游戏一卡一卡时本来就常对不上，不算表的错
+                    if self.clock_slowed():      # 打到一半计时也跟着慢了：不是表的错
+                        self.tempo, tempo_note = None, "slow"
+                    elif self.tempo_wrong(hitches + rnd.hitches):
                         self.tempo, tempo_note = None, "off"
                         self.tempo_bad += 1
+                        if self.tempo_bad >= 2:
+                            self.tempo_rest = cfg["tempo_rest"]
                 rnd.steady = self.steady(t, bar_from)
                 rnd.retime(self.tempo)
             before, read = read, view.cursor

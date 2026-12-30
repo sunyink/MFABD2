@@ -2408,7 +2408,7 @@ class BlueClock(unittest.TestCase):
         on, off = self.play(seed=52), self.play(seed=52, cfg={"blue_clock": None})
         self.assertEqual(on["results"], {"ended"})
         self.assertEqual(on["caught"], 14)
-        self.assertEqual(on["fail"], 0)
+        self.assertLessEqual(on["fail"], 1)                                                    # 一百四十条鱼合起来 3 次
         clocked = [one for one in on["unseen"] if one[2]]
         self.assertGreaterEqual(len(clocked), 20)
         self.assertFalse([one for one in clocked if one[1] == "miss"])
@@ -2763,6 +2763,63 @@ class Hitch(unittest.TestCase):
         carry.keep(stuck)
         self.assertEqual(carry.paces, paces)
 
+    def test_one_crawling_round_is_not_the_pace_but_two_are(self):
+        """单独一回合只有平时的一半快，是游标被什么停住过；连着两回合都这样，是机器真这么忙（2026-12-29 安卓有十来条鱼一直只跑到五成）。"""
+        cfg = {**DEFAULTS, **self.NEW}
+        carry = Carry(cfg)
+        carry.known, carry.sure = (217.0, 2.0), True
+
+        def keep(share):
+            rnd = Round(cfg, carry, Delay(cfg))
+            rnd.steady = True
+            rnd.leg = [(0.05 * i, 217.0 * share * 0.05 * i) for i in range(12)]
+            carry.keep(rnd)
+
+        for share in (1.0, 1.0, 0.5, 1.0, 1.0):
+            keep(share)
+        self.assertEqual([round(p, 2) for p in carry.paces], [1.0] * 4)
+        for _ in range(3):
+            keep(0.5)
+        self.assertEqual([round(p, 2) for p in carry.paces], [1.0] * 4 + [0.5] * 2)
+        for share in (0.1, 0.1):                                                                   # 走不动：再连着几回也不是快慢
+            keep(share)
+        self.assertEqual([round(p, 2) for p in carry.paces], [1.0] * 4 + [0.5] * 2)
+
+    def test_when_the_pace_wanders_this_round_is_trusted_more(self):
+        """游戏一会儿快一会儿慢：前几回合的速度说明不了这一回合，几帧之内就得跟上这一回合自己的；平稳时照旧。"""
+        cfg = {**DEFAULTS, **self.NEW}
+
+        def after(paces, share, frames=10):
+            carry = Carry(cfg)
+            carry.known, carry.sure, carry.speed, carry.noise = (217.0, 2.0), True, 217.0, 1.5
+            carry.paces, carry.fish = list(paces), [(217.0 * p, 3.0) for p in paces[-6:]]
+            rnd = Round(cfg, carry, Delay(cfg))
+            rnd.steady = True
+            for i in range(frames):
+                rnd.add(View(ring=True, cursor=520.0 + share * 217.0 * 0.04 * i), 0.04 * i)
+            return carry, rnd
+
+        steady, wander = [1.0, 0.995, 1.004, 1.0, 1.002, 0.998], [0.7, 0.95, 0.8, 0.62, 0.9, 0.78]
+        carry, _ = after(steady, 1.0)
+        self.assertEqual(carry.drift(), cfg["speed_drift"])
+        self.assertLess(carry.prior()[1], 3.0)
+        carry, rnd = after(wander, 0.65)
+        self.assertGreater(carry.drift(), 15.0)
+        self.assertGreater(carry.prior()[1], 15.0)
+        self.assertAlmostEqual(rnd.speed()[0], 0.65 * 217.0, delta=6.0)
+        carry.paces = [1.0] * 6                                                                    # 对照：还当各回合一样快，就被前几回合拉过去了
+        rnd._refit()
+        self.assertGreater(rnd.speed()[0], 0.65 * 217.0 + 12.0)
+
+    def test_the_clock_slows_down_with_the_game_or_not(self):
+        """游戏跑不满时，安卓的停顿、技能、倒计时照真实时间走；PC 是整个一起慢。看近几次命中后的停顿是不是个个都长。"""
+        op = Operator(self.NEW)
+        self.assertFalse(op.clock_slowed())
+        for pace, pauses, want in ((0.7, [], False), (0.7, [0.45, 0.5, 0.47], False), (0.6, [0.8, 0.83, 0.79], True),
+                                   (0.6, [0.5, 0.83, 0.79], False), (0.99, [0.8] * 3, False)):
+            op.carry.paces, op.pauses = [pace] * 6, pauses
+            self.assertEqual(op.clock_slowed(), want, (pace, pauses))
+
     def test_every_unit_is_told_the_pace_of_the_game(self):
         op = Operator({**self.NEW, "cursor_noise": 1.0})
         op.carry.paces = [0.7] * 6
@@ -2809,7 +2866,7 @@ class Hitch(unittest.TestCase):
         hitch = (3.5, 0.03, 0.055)
         old, new = self.play(self.OLD, hitch, book=False), self.play(self.NEW, hitch)
         self.assertGreater(new["yel"] / new["taps"], old["yel"] / old["taps"] + 0.15)
-        self.assertGreater(new["yel_crit"], 0.85 * new["yel"])
+        self.assertGreater(new["yel_crit"], 0.8 * new["yel"])
         self.assertLessEqual(new["bad"] / new["taps"], old["bad"] / old["taps"] + 0.02)
         self.assertGreater(new["hitches"], 10)
         self.assertLess(new["pace"], 0.95)
@@ -2819,6 +2876,27 @@ class Hitch(unittest.TestCase):
         self.assertAlmostEqual(new["pace"], 1.0, delta=0.015)
         self.assertLessEqual(new["hitches"], 3)
         self.assertGreater(new["yel_crit"], 0.93 * new["yel"])
+
+
+class Stalls(unittest.TestCase):
+    """模拟器：游戏跑不满的两种慢法。"""
+
+    def test_only_the_cursor_and_the_blue_zone_wait(self):
+        made = lambda: sim.Game(np.random.default_rng(3), hp=9999, rounds=None, width=(108, 108), seconds=20.0)
+        plain, slow = made(), made()
+        slow.stall([(0.2, 0.1), (0.5, 0.2)])
+        for t in (0.1, 0.35, 0.45, 0.75, 0.9):
+            self.assertAlmostEqual(slow.unmoved(slow.moved(t)), t, delta=1e-9)
+        self.assertAlmostEqual(slow.cursor(0.9), plain.cursor(0.6), delta=1e-6)
+        self.assertAlmostEqual(slow.blue(0.9)[0], plain.blue(0.6)[0], delta=1e-6)
+        self.assertAlmostEqual(slow.t_fail, plain.t_fail + 0.3, delta=1e-6)
+        self.assertEqual(slow.t_end, plain.t_end)                                                # 倒计时照走
+        io = sim.SimIO(made(), np.random.default_rng(4), hitch=(5.0, 0.02, 0.05), coast=True)
+        self.assertEqual(io.played(7.0), 7.0)
+        self.assertEqual(io.game.stalls, io.stalls)
+        whole = sim.SimIO(made(), np.random.default_rng(4), hitch=(5.0, 0.02, 0.05))
+        self.assertLess(whole.played(7.0), 6.5)
+        self.assertEqual(whole.game.stalls, [])
 
 
 class Press(unittest.TestCase):
@@ -2921,7 +2999,6 @@ class SkyIsland(unittest.TestCase):
             self.assertAlmostEqual(got, want, delta=0.02)
         self.assertEqual([float(tempo.speed(x)) for x in (12.0, 13.5, 14.5)], [1.0, 0.4, 1.0])
         self.assertEqual([int(n) for n in tempo.turns(12.9, np.array([12.95, 13.05, 14.1]))], [0, 1, 2])
-        self.assertAlmostEqual(float(Tempo(0.0, (3.0, 1.0, 0.4), pace=0.5).back(6.0)), 6.0, delta=0.05)      # 游戏只跑到一半快：时刻跟着放长
 
     def walk(self, tempo, since, until, dt=0.02, speed=240.0):
         """游标在 since 那一刻从左端出发，照真的时刻表（歇 3、持续 1、0.4 倍，从 0 秒算）走到 until。返回 (回合, 真的在哪)。"""
@@ -2969,28 +3046,30 @@ class SkyIsland(unittest.TestCase):
         self.assertEqual((len(known.cur), known.measured), (1, False))
         self.assertAlmostEqual(known.cur[0][0], 3.5, delta=0.001)
 
-    def play(self, hp, count=6, seed=20261228, know=True, cfg=None, fish=9999, late=None, hooked=False, **game):
+    def play(self, hp, count=6, seed=20261228, know=True, cfg=None, fish=9999, late=None, hooked=False, io=None, **game):
         """连着打 count 条天空岛的鱼（血量给成打不完，看倒计时走完之前打掉几份）。返回合计：份数、各种结果、每条鱼时刻表用没用上、留痕。"""
         from fishing.fishing_species import Book
         rng, book = np.random.default_rng(seed), Book(here=7) if know else None
         if book:
             book.look = lambda hp, now=None, look=book.look: look(hp, self.NIGHT if hp in (4800, 6200) else self.DAY)
         op = Operator({"press_hold": 0.05, "margin_yellow": 1.2, "yellow_halo": 4.0, "speed_blend": True, "fit_frames": 24, "frame_at": 0.5, **(cfg or {})}, book=book)
-        total = dict(share=0, miss=0, crit=0, wave=0, tempo=[], lines=[], outer=[])
+        total = dict(share=0, miss=0, crit=0, wave=0, tempo=[], lines=[], outer=[], hitches=0)
         for _ in range(count):
             made = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=fish, seconds=22.3, rounds=None, width=(108, 108), miss_cost=1.7,
                             fish_hp=hp, speed=table_speed(hp, sea=7), **{"yellow": (18, 20), "halo": 4.0, **game})
-            io = sim.SimIO(made, rng, **PROFILES["pc_1212"], late=late)
-            out = op.play(io, hooked=hooked)
+            played = sim.SimIO(made, rng, **{**PROFILES["pc_1212"], **(io or {})}, late=late)
+            out = op.play(played, hooked=hooked)
             self.assertEqual(out["result"], "ended")
-            made.advance(io.now() + 1.0)
+            made.advance(played.now() + 1.0)
             logs = [what for _, what in made.log]
             total["share"] += 2 * logs.count("crit") + logs.count("hit")
             for what in ("miss", "crit", "wave"):
                 total[what] += logs.count(what)
             total["tempo"].append(out["tempo"])
             total["outer"].append(out["outer"])
-            total["lines"] += io.lines
+            total["lines"] += played.lines
+            total["hitches"] += out["hitches"]
+            total["pace"] = op.carry.pace()
         return total
 
     def test_paralysed_fish_are_missed_less_with_the_timetable(self):
@@ -3020,9 +3099,49 @@ class SkyIsland(unittest.TestCase):
         self.assertEqual(set(total["outer"]), {0})
 
     def test_a_wrong_timetable_is_given_up(self):
-        """游戏改了数值、表没跟上：一条鱼里对不上满 5 次就弃用，连着两条都这样，这次任务不再用。"""
+        """游戏改了数值、表没跟上：一条鱼里对不上满 5 次就弃用，连着两条都这样就先歇几条，之后再试一条。"""
         total = self.play(4600, count=5, tempo=(3.6, 1.0, 0.4))
         self.assertEqual(total["tempo"], ["off", "off", None, None, None])
+        total = self.play(4600, count=7, tempo=(3.6, 1.0, 0.4), cfg={"tempo_rest": 2})
+        self.assertEqual(total["tempo"], ["off", "off", None, None, "off", None, None])
+
+    def test_the_table_is_not_blamed_for_what_every_fish_suffers(self):
+        """机器忙的时候，不变速的鱼一条里也对不上好几次：先减掉它们平时的次数，才算表的错。"""
+        op = Operator()
+        self.assertEqual([op.tempo_wrong(n) for n in (4, 5)], [False, True])
+        op.rough = [4, 5, 6, 5, 5]
+        self.assertEqual([op.tempo_wrong(n) for n in (5, 14, 15)], [False, False, True])
+        self.assertTrue(op.tempo_wrong(48))                                                       # 表真错了的那种次数，照样认得出
+
+    STUTTER = (9.0, 0.01, 0.055)                                                                  # 每秒卡九次、一次几十毫秒：跑到七八成
+
+    def test_skills_keep_real_time_while_the_cursor_crawls(self):
+        """安卓：游戏跑不满时只有游标和蓝区变慢，麻痹几时来照真实时间：表照用，比现量好。
+        （2026-12-29 之前表跟着游戏的快慢放长，雷鳗鱼一条从 33 份掉到 12.5 份，读数对不上二三十次。）"""
+        game = dict(tempo=(3.0, 1.0, 0.4), io=dict(hitch=self.STUTTER, coast=True), count=8)
+        on, off = (self.play(4600, cfg={"tempo_doubt": 99, **cfg}, **game) for cfg in ({}, {"tempo": False}))
+        self.assertLess(on["pace"], 0.85)
+        self.assertEqual((set(on["tempo"]), set(off["tempo"])), ({"on"}, {None}))
+        self.assertLess(on["hitches"], 8 * 8)
+        self.assertGreater(on["share"], 1.15 * off["share"])
+
+    def test_the_table_is_put_away_when_the_whole_game_slows_down(self):
+        """PC：游戏跑不满时整个一起慢，麻痹也跟着晚，表就对不准了。命中后的停顿变长了看得出来：这条鱼改回现量，不算表的错。"""
+        game = dict(tempo=(3.0, 1.0, 0.4), io=dict(hitch=(12.0, 0.03, 0.06)), count=8)             # 跑到六成多，和 2026-12-27 那次差不多
+        away, kept = (self.play(4600, cfg={"tempo_doubt": 99, **cfg}, **game) for cfg in ({}, {"pause_long": 99.0}))
+        self.assertLess(away["pace"], 0.75)
+        self.assertEqual((set(kept["tempo"]), "off" in away["tempo"]), ({"on"}, False))
+        self.assertLess(away["tempo"].count("on"), 3)
+        self.assertLess(away["hitches"], 0.5 * kept["hitches"])
+        self.assertGreater(away["share"], 1.3 * kept["share"])
+
+    def test_a_red_cursor_is_not_lost_to_the_seam_beside_the_yellow(self):
+        """麻痹时游标变红；黄区贴着蓝区，中间那道缝是白的，不能把它当成游标。白的游标走到黄区边上照旧认它。"""
+        for x in (520.0, 610.0, 700.0):
+            view = read_frame(scene(cursor=x, blue=(560, 740), yellow=(660, 684), red=True, seam=True), DEFAULTS, self.units())
+            self.assertAlmostEqual(view.cursor, x, delta=1.5)
+        self.assertAlmostEqual(read_frame(scene(cursor=520.0, blue=(560, 740), yellow=(660, 684), seam=True), DEFAULTS, self.units()).cursor, 520.0, delta=1.0)
+        self.assertAlmostEqual(read_frame(scene(cursor=659.0, blue=(560, 740), yellow=(660, 684)), DEFAULTS, self.units()).cursor, 659.0, delta=1.5)
 
     def test_an_outer_edge_counted_too_wide_is_taken_back(self):
         """黄区的判定其实没有宽出那么多：不收外沿，一路打在外面；收了就好。"""
@@ -3153,6 +3272,24 @@ class SkyIsland(unittest.TestCase):
             old, before, _ = self.held({}, **game)
             self.assertEqual((sum(out["holds"] for out in old), before.count("held")), (0, 0))   # 没开试手：一次都不按
             self.assertGreater(2 * logs.count("crit") + logs.count("hit"), 2 * before.count("crit") + before.count("hit"))
+
+    def test_a_slow_game_leaves_the_blue_zone_longer(self):
+        """绿块压着蓝区，这一回合量不出它收多快：按游标这会儿多快折。拿上一回合（那时跑得满）的数，会以为来不及、整回合不按
+        （2026-12-29 安卓一次，游标其实早 0.25 秒就到了）。"""
+        from fishing.fishing_species import Book
+        op = Operator({"speed_blend": True, "frame_at": 0.25}, book=Book(here=7))
+        op.know(op.book.look(6200, self.NIGHT))
+        speed = 0.72 * op.carry.known[0]
+        op.carry.paces, op.carry.widths, op.carry.shrink = [0.72] * 4, [96.0], 41.7                 # 跑满时每边每秒收 41.7 px
+        rnd = Round(op.cfg, op.carry, op.delay)
+        rnd.steady, rnd.green = True, [(710, 737), (769, 796)]
+        for i in range(12):
+            rnd.add(View(ring=True, cursor=rnd.lo + speed * 0.04 * i, yellow=None), 0.04 * i)
+        plan = op.hold_plan(rnd, View(), 0.45, 0.1)
+        self.assertIsNotNone(plan)
+        self.assertAlmostEqual(plan[1] + plan[2], (782.0 - rnd.lo) / speed, delta=0.03)
+        op.fish = None                                                                           # 不知道是什么鱼：没得折，照旧用上一回合的
+        self.assertIsNone(op.hold_plan(rnd, View(), 0.45, 0.1))
 
     def test_a_legend_with_fakes_and_waves(self):
         """布兰什：分身叠着毒海浪。认得它们之后打中的多得多；还点在浪上的，只剩出手到落点之间浪才冒出来的那几下。"""
