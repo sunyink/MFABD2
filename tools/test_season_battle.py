@@ -1,6 +1,6 @@
 """赛季活动 15 战「认战斗按钮」与「打输以后」的离线检查。
 
-1. 识别词：「战斗」按钮的正则放过图标误读、挡住「快速战斗／自动战斗」。
+1. 识别词：「战斗」按钮的正则放过图标误读、挡住「快速战斗／自动战斗」；普通页标题认得出掉了「一」的繁体。
 2. 接线：战斗模块的输赢出口都先看调用方锚点；15 战入口设战败锚点，魔兽两个入口把两个锚点清掉；
    新节点引用到的节点、模板图都存在。
 3. 界面：选项只开关「停下来」那个节点，默认停下来（与加选项之前一样不动剩下的 AP）。
@@ -61,6 +61,12 @@ class ExpectedTest(unittest.TestCase):
         x, _, w, _ = BASE["SeasonEvent_NormlBattle"]["roi"]
         for left, right in ((890, 931), (970, 1047), (936, 1013), (1033, 1116)):  # 四种位置（12-30 ADB 实测）
             self.assertTrue(x <= left and right <= x + w)
+
+    def test_normal_title(self):
+        for text in ("普通战斗", "一般戰鬥", "般戰鬥"):
+            self.assertTrue(hit("Rec_EnterlBattle_IsNomarl", text), text)
+        for text in ("挑战战斗", "挑戰戰鬥"):
+            self.assertFalse(hit("Rec_EnterlBattle_IsNomarl", text), text)
 
 
 class WiringTest(unittest.TestCase):
