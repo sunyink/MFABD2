@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -3465,6 +3466,291 @@ class SkyIsland(unittest.TestCase):
         self.assertGreater(on["share"], 1.2 * off["share"])
         self.assertLessEqual(on["miss"], 2)
         self.assertLessEqual(on["wave"], 2)
+
+
+class Abyss(unittest.TestCase):
+    """深渊巨口那两招（2026-12-30 安卓录到的）：反弹壁——游标碰到就折返、它随即没了；泡泡球——五秒到点加距离，点在它上面就破。"""
+
+    WALL, BALL = dict(wall=(3.0, 5.0)), dict(bubble=(2.0, 5.0, 1.1))
+    HALF = {2600: 2400.0, 3560: 2400.0}                                                          # 桶眼鱼、布拉德只在夜里出
+
+    def units(self, *names, but=()):
+        made = [u() for u in UNITS if u.name not in but]
+        for unit in made:
+            if unit.name in names:
+                unit.expect = True
+        return made
+
+    # —— 反弹壁 ——
+    def test_a_wall_is_not_the_cursor(self):
+        """它压在蓝区、黄区上时白得够当游标，又比游标宽：不认它，就把它读成一根不动的游标。认了它，色区照样接得起来，也不禁点。"""
+        for x in (560.0, 690.0, 768.0):                                                          # 底色上、蓝区里、黄区里
+            image = scene(cursor=600.0, blue=(640, 740), yellow=(760, 786), wall=(x, 1.0))
+            view = read_frame(image, DEFAULTS, self.units())
+            (a, b), = view.units["wall"]
+            self.assertTrue(abs(a - x) <= 1 and abs(b - x - sim.WALL) <= 1, (x, a, b))
+            self.assertAlmostEqual(view.cursor, 600.0, delta=1.0)
+            self.assertEqual((view.blue, view.yellow, view.unknown), ((640, 740), (760, 786), []))
+            limits = Limits()
+            for unit in self.units():
+                if unit.name in view.units:
+                    unit.rule(view.units[unit.name], limits)
+            self.assertEqual(limits.blocked, [])
+            if x > 600:
+                self.assertAlmostEqual(read_frame(image, DEFAULTS, self.units(but=("wall",))).cursor, x + 3.0, delta=2.0)
+        self.assertNotIn("wall", read_frame(scene(), DEFAULTS, self.units()).units)
+        small = scene(cursor=600.0, blue=(640, 740), wall=(690.0, 0.5))                          # 正长出来、缩回去的那一截：不当墙，也不当游标
+        self.assertNotIn("wall", read_frame(small, DEFAULTS, self.units()).units)
+        self.assertAlmostEqual(read_frame(small, DEFAULTS, self.units()).cursor, 600.0, delta=1.0)
+
+    def test_the_cursor_is_still_read_when_it_touches_the_wall(self):
+        units = self.units()
+        read_frame(scene(cursor=640.0, blue=(560, 740), wall=(690.0, 1.0), tips=True), DEFAULTS, units, at=1.0)
+        for i, x in enumerate((684.0, 689.0, 692.0, 695.0)):                                     # 贴上去、叠在一起：墙照记着的位置算，游标看条上方的尖头
+            view = read_frame(scene(cursor=x, blue=(560, 740), wall=(690.0, 1.0), tips=True), DEFAULTS, units, at=1.05 + 0.02 * i)
+            self.assertAlmostEqual(view.cursor, x, delta=1.5)
+            self.assertAlmostEqual(view.units["wall"][0][0], 690, delta=2.0)
+        away = read_frame(scene(cursor=640.0, blue=(560, 740), tips=True), DEFAULTS, units, at=1.3)
+        self.assertNotIn("wall", away.units)                                                     # 没了就是没了
+
+    def bounce(self, wall, dt=0.02, until=1.2, since=0.0, gone=None, speed=230.0, unread=0.0):
+        """游标 0 秒从左端出发，wall 是墙的左沿（离左端多远），since 秒冒出来；碰到就折返、墙跟着没，gone 给了就是墙自己在那一刻没了。
+        unread：碰墙前后这么久读不到游标。逐帧喂进去，返回 (回合, 真的在哪, 几时碰的)。"""
+        cfg = dict(DEFAULTS, speed_blend=True, fit_frames=24)
+        carry = Carry(cfg)
+        carry.known, carry.sure = (speed, 2.4), True
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.steady, span = True, rnd.span
+        side = (speed * since) % (2 * span)
+        left = side <= wall + sim.WALL / 2                                                       # 冒出来时游标在它左边
+        touch = (wall - 1.0 + 1.9) / speed if left else (2 * span - wall - sim.WALL - 1.0 + 1.9) / speed
+
+        def where(t):
+            s = speed * t
+            if (gone is None or touch < gone) and t > touch:                                     # 弹回来：往右走的改往左，往左走的改往右
+                turn = speed * touch
+                s = 2 * span - turn + (s - turn) if left else 2 * span + (2 * span - turn) + (s - turn)
+            m = s % (2 * span)
+            return rnd.lo + (m if m <= span else 2 * span - m)
+
+        for t in np.arange(dt, until + 1e-9, dt):
+            there = since <= t < min(touch, gone or 99.0)
+            seen = None if abs(t - touch) < unread else where(t)
+            rnd.add(View(ring=True, cursor=seen, units={"wall": [(rnd.lo + wall, rnd.lo + wall + sim.WALL)]} if there else {}), float(t))
+        return rnd, where, touch
+
+    def test_the_cursor_turns_back_at_the_wall(self):
+        """没碰上之前就推得到碰墙之后在哪；碰过之后接着推，不当成卡顿、也不重新量快慢。从右边撞上去也一样。"""
+        for wall, since, until in ((160.0, 0.1, 0.62), (160.0, 0.1, 0.78), (160.0, 0.1, 1.1), (120.0, 0.9, 1.6), (120.0, 0.9, 2.3)):
+            rnd, where, touch = self.bounce(wall, since=since, until=until)
+            for ahead in (0.05, 0.12, 0.3):
+                self.assertAlmostEqual(float(rnd.where(until + ahead)), where(until + ahead), delta=4.0, msg=(wall, until, ahead))
+            self.assertAlmostEqual(rnd.when(where(until + 0.12), until + 0.12), until + 0.12, delta=0.02)
+            self.assertEqual((rnd.bumps, rnd.hitches, bool(rnd.lost)), (int(until > touch), 0, False))
+        rnd, _, _ = self.bounce(160.0, since=0.1, until=0.62)                                     # 过了墙再落点的，余量放宽一点
+        early, late = rnd.unsure(np.array([0.66, 0.9]), 0.0, 0.01)
+        self.assertGreater(late, early + 0.5)
+
+    def test_a_wall_that_is_gone_before_the_cursor_comes_is_passed(self):
+        rnd, where, _ = self.bounce(160.0, since=0.1, gone=0.6, until=0.9)
+        self.assertAlmostEqual(float(rnd.where(1.0)), where(1.0), delta=2.5)
+        self.assertEqual((rnd.bumps, rnd.hitches), (0, 0))
+
+    def test_a_bounce_that_was_not_seen_is_still_counted(self):
+        """取一帧要 0.17 秒的机器，两帧之间就碰完了；贴着墙的那几帧读不到游标也一样：墙没了、照算也该碰上了，就当它弹回来了。"""
+        for options in (dict(dt=0.17, until=1.02), dict(unread=0.07, until=0.72), dict(unread=0.07, until=0.9)):
+            rnd, where, _ = self.bounce(150.0, since=0.1, **options)
+            now = options["until"]
+            self.assertAlmostEqual(float(rnd.where(now + 0.1)), where(now + 0.1), delta=5.0, msg=options)
+            self.assertEqual((rnd.bumps, bool(rnd.lost)), (1, False), options)
+
+    def test_a_stop_is_told_from_a_turn(self):
+        """两次读到同一个位置：走到头、碰了墙会折回来，那一下不算停；隔得近还停在离头不远的地方，就是真停了
+        （原来拿「一共停了多久」去算会不会是折返，停得越久越不敢认，天空岛十四轮里 3 次打中当成了点空）。"""
+        def held(x, dt, wall=None, many=6):
+            rnd, now = model(x0=x - 200.0 * 0.06 * 3, frames=4, dt=0.06, blue=None)
+            if wall:
+                rnd.wall = wall
+            for i in range(1, many):
+                rnd.add(View(ring=True, cursor=x), now + dt * i)
+            return rnd.rested(View(ring=True, cursor=x), now + dt * many)
+
+        self.assertGreater(held(600.0, 0.02), 0.09)
+        self.assertGreater(held(800.0, 0.02), 0.09)                                              # 离右端 21 px
+        self.assertEqual(held(819.0, 0.02, many=1), 0.0)
+        self.assertEqual(held(600.0, 0.02, wall=(600.0 + 5 - 510, 600.0 + 12 - 510), many=1), 0.0)
+
+    def play(self, hp, count=8, seed=20261230, cfg=None, units=None, know=True, io=None, **game):
+        """连着打 count 条深渊巨口的鱼（血量给成打不完）。返回合计。"""
+        from fishing.fishing_species import Book
+        rng, book = np.random.default_rng(seed), Book(here=4)
+        book.look = lambda hp, now=None, look=book.look: look(hp, 3600.0 * 9 + self.HALF.get(hp, 900.0)) if know else None
+        op = Operator({"margin": 1.5, "margin_yellow": 1.2, "yellow_halo": 4.0, "yellow_deep": 2.0, "yellow_squeeze": 0.6, "speed_blend": True, "fit_frames": 24,
+                       "frame_at": 0.25, "delay_start": 0.1, **(cfg or {})}, units=units, book=book)
+        total = dict(share=0, lines=[], outs=[], logs=[])
+        for _ in range(count):
+            made = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=9999, seconds=23.4, rounds=None, width=(152, 152), miss_cost=1.1, fail_cost=1.0,
+                            fish_hp=hp, speed=table_speed(hp, sea=4), yellow=(21, 22), halo=4.0, **game)
+            played = sim.SimIO(made, rng, **(io or SkyIsland.ADB))
+            total["outs"].append(op.play(played, hooked=True))
+            made.advance(played.now() + 1.0)
+            logs = [what for _, what in made.log]
+            total["share"] += 2 * logs.count("crit") + logs.count("hit")
+            total["logs"] += logs
+            total["lines"] += played.lines
+        return total
+
+    def test_fish_behind_walls(self):
+        """无鳍豚：不认墙的话把它当游标、瞄着墙后面点；认了就几乎不点空。没认出是哪种鱼的时候也防着。"""
+        blind = [u for u in UNITS if u.name != "wall"]
+        on, off = self.play(3080, **self.WALL), self.play(3080, units=blind, **self.WALL)
+        self.assertLessEqual(on["logs"].count("miss"), 2)
+        self.assertGreater(off["logs"].count("miss"), 5)
+        self.assertLess(on["logs"].count("fail"), 0.7 * off["logs"].count("fail"))
+        self.assertGreater(on["share"], 1.1 * off["share"])
+        self.assertAlmostEqual(sum(out["bumps"] for out in on["outs"]), on["logs"].count("bump"), delta=3)
+        self.assertLessEqual(sum(out["hitches"] for out in on["outs"]), 3)
+        unknown = self.play(3080, know=False, **self.WALL)
+        self.assertLessEqual(unknown["logs"].count("miss"), 3)
+        self.assertGreater(unknown["share"], 1.1 * off["share"])
+
+    def test_walls_on_a_slow_machine(self):
+        """取一帧要 0.17 秒：碰墙多半看不见，照样少点空、多打。"""
+        slow = dict(io=dict(grab=(0.17, 0.02), stale=0.02, tap=(0.08, 0.006), tap_block=0.052, shot_at=(0.1, 0.4)), **self.WALL)
+        on, off = self.play(3080, **slow), self.play(3080, units=[u for u in UNITS if u.name != "wall"], **slow)
+        self.assertLess(on["logs"].count("miss"), 0.6 * off["logs"].count("miss"))
+        self.assertGreater(on["share"], 1.15 * off["share"])
+
+    # —— 泡泡球 ——
+    def test_a_ball_is_off_limits_wider_than_it_looks(self):
+        """认叶子定球心：盖住的色区接得起来，判定那么宽的一段都不许点。鱼不会这一招就不认，照旧当不明的列。"""
+        image = scene(cursor=540.0, blue=(600, 760), yellow=(770, 792), ball=(680.0, 1.0, 4))
+        units = self.units("bubble")
+        view = read_frame(image, DEFAULTS, units, at=1.0)
+        (a, b), = view.units["bubble"]
+        self.assertAlmostEqual((a + b - 1) / 2.0, 680.0, delta=1.5)
+        self.assertAlmostEqual(b - a, 2 * sim.BALL, delta=3)
+        self.assertEqual((view.blue, view.yellow, view.unknown), ((600, 760), (770, 792), []))
+        limits = Limits()
+        next(u for u in units if u.name == "bubble").rule(view.units["bubble"], limits)
+        (low, high), = limits.blocked
+        self.assertTrue(abs(low - 680 + sim.BALL_REACH) <= 1.5 and abs(high - 680 - sim.BALL_REACH) <= 1.5)
+        plain = read_frame(image, DEFAULTS, self.units(), at=1.0)
+        self.assertNotIn("bubble", plain.units)
+        self.assertTrue(any(lo <= 680 <= hi for lo, hi in plain.unknown))
+        self.assertNotIn("bubble", read_frame(scene(yellow=(-500, -490), hold=SkyIsland.GREEN), DEFAULTS, self.units("bubble"), at=1.0).units)       # 绿区不是叶子
+        beside = read_frame(scene(cursor=540.0, blue=(560, 640), yellow=(707, 729), ball=(680.0, 1.0, 4)), DEFAULTS, self.units("bubble"), at=1.0)
+        self.assertEqual((beside.yellow, beside.yellow_edges), ((707, 729), (False, True)))       # 球外面有一圈暗边，挨着它的那头不算看得清
+
+    def test_a_wall_or_ball_over_the_yellow_is_not_a_new_round(self):
+        """打中后的停顿里它们冒出来盖住了黄区：黄区没换地方，只是看不见了。"""
+        rnd, _ = model(blue=(600.0, 680.0), yellow=(700.0, 712.0))
+        then = View(ring=True, cursor=640.0, blue=(600, 680), yellow=(700, 712))
+        now = lambda **units: View(ring=True, cursor=640.0, blue=(600, 680), units=units)
+        self.assertTrue(rnd.shifted(now(), then, 640.0))
+        self.assertFalse(rnd.shifted(now(wall=[(702, 709)]), then, 640.0))
+        self.assertFalse(rnd.shifted(now(bubble=[(690, 730)]), then, 640.0))
+
+    def test_the_ball_keeps_its_timetable(self):
+        """第一回合出发 2 秒后冒出来、7 秒到点，7 秒一轮。正在散掉的不算；点过它、又看不见了，就是破了。"""
+        units = self.units("bubble")
+        ball = next(u for u in units if u.name == "bubble")
+        ball.start = 10.0
+        image, empty = scene(cursor=540.0, blue=(600, 760), ball=(680.0, 1.0, 4)), scene(cursor=540.0, blue=(600, 760))
+        seen = lambda picture, t: "bubble" in read_frame(picture, DEFAULTS, units, at=t).units
+        self.assertFalse(seen(image, 11.5))                                                      # 还没到冒出来的时候
+        self.assertIsNone(ball.target(11.5))
+        self.assertTrue(seen(image, 12.4))
+        self.assertIsNone(ball.target(12.4))                                                     # 头一眼不拿来点
+        self.assertTrue(seen(image, 12.42))
+        self.assertAlmostEqual(ball.target(12.42)[0], 680.0, delta=1.5)
+        self.assertAlmostEqual(ball.target(12.42)[1], 17.0, delta=0.01)
+        self.assertTrue(seen(empty, 12.5))                                                       # 断一两帧还当它在
+        self.assertFalse(seen(empty, 12.7))
+        self.assertFalse(seen(image, 17.1))
+        self.assertTrue(seen(image, 19.4) and seen(image, 19.42))
+        self.assertAlmostEqual(ball.target(19.42)[1], 24.0, delta=0.01)
+        ball.struck(19.5, 640.0, 676.0)
+        self.assertFalse(seen(empty, 19.6))
+        ball.start = None
+        self.assertTrue(seen(image, 30.0) and seen(image, 30.02))                                # 不知道几时开始的：照头一眼算，宁可算早
+        self.assertAlmostEqual(ball.target(30.02)[1], 34.3, delta=0.01)
+
+    def test_a_ball_on_the_way_is_popped_first(self):
+        op = Operator({"bubble_pop": True, "speed_blend": True}, units=[u for u in UNITS if u.name == "bubble"])
+        ball = op.units[0]
+        ball.start, ball.x0, ball.reach, ball.spot = 0.0, 482, 25.0, [640.0 - 482, 2.3, 2.5, 5]
+        rnd, now = model(x0=520.0, frames=6, dt=0.1, blue=(680.0, 780.0))                          # 0.5 秒走到 620，球在 640
+        t0 = 2.5 - now
+        rnd.cur = [(c + t0, p) for c, p in rnd.cur]
+        for edges in rnd.edges:
+            edges[:] = [(t + t0, x) for t, x in edges]
+        rnd.blue = (rnd.blue[0] + t0, *rnd.blue[1:])
+        plan = lambda before, start=2.5: op.pop_plan(rnd, start, 0.05, before)
+        pick = plan(2.95)
+        self.assertEqual((pick.zone, pick.why), ("ball", "ball"))
+        self.assertTrue(abs(pick.x - 640.0) <= 25.0 - 3.0)
+        self.assertLessEqual(pick.t + op.cfg["bubble_gap"], 2.95)
+        self.assertIsNone(plan(2.7))                                                             # 离下一击太近
+        self.assertIsNotNone(plan(None))
+        ball.start = 2.5 - 6.9                                                                   # 再过 0.1 秒就到点了
+        self.assertIsNone(plan(None))
+        ball.start, ball.spot = 0.0, [560.0 - 482, 2.3, 2.5, 5]                                  # 已经走过去了，回来要等很久：下一击在它前面
+        self.assertIsNone(plan(2.95))
+        op.cfg["bubble_pop"], ball.spot = False, [640.0 - 482, 2.3, 2.5, 5]
+        self.assertIsNone(plan(2.95))
+
+    def test_fish_with_balls(self):
+        """桶眼鱼：顺路点破，到点加距离的就少；点破之后马上接着打，不当成点空。不开就一个都不特意点，只是让开。"""
+        on, off = self.play(2600, cfg={"bubble_pop": True}, **self.BALL), self.play(2600, **self.BALL)
+        tried, popped = (sum(out[key] for out in on["outs"]) for key in ("balls", "balls_ok"))
+        self.assertGreaterEqual(popped, 10)
+        self.assertGreaterEqual(popped, 0.9 * tried)
+        self.assertLess(on["logs"].count("burst"), 0.7 * off["logs"].count("burst"))
+        self.assertLessEqual(on["logs"].count("miss"), 2)
+        self.assertGreater(on["share"], 0.95 * off["share"])
+        self.assertEqual(sum(out["balls"] for out in off["outs"]), 0)
+        old = self.play(2600, units=[u for u in UNITS if u.name != "bubble"], **self.BALL)       # 不认球：瞄着它旁边的色区，点在了它的判定里
+        self.assertLess(off["logs"].count("pop"), 0.6 * old["logs"].count("pop"))
+        pops = [line for line in on["lines"] if line["k"] == "res" and line["text"] == "pop"]
+        self.assertEqual(len(pops), popped)
+        self.assertEqual({line["zone"] for line in pops}, {"ball"})
+        aims = [line["aim"] for line in on["lines"] if line["k"] == "tap" and line["zone"] == "ball"]
+        self.assertLess(np.median([min(line["got"] - aim for aim in aims if aim < line["got"]) for line in pops]), 0.14)     # 看见它没了就收账，不多等
+
+    def test_it_stops_trying_when_the_ball_will_not_pop(self):
+        """点了没破（和知道的规律对不上）：连着两下就不再点，免得白搭出手。"""
+        def hard(game, t):                                                                       # 点在球上照样被吃掉，球却不破
+            ball = game.ball_at(t)
+            click(game, t)
+            if ball and ball[3] is not None:
+                ball[3] = None
+
+        click = sim.Game._click
+        with unittest.mock.patch.object(sim.Game, "_click", hard):
+            total = self.play(2600, count=4, cfg={"bubble_pop": True}, **self.BALL)
+        self.assertEqual(sum(out["balls"] for out in total["outs"]), 2)
+        self.assertEqual(sum(out["balls_ok"] for out in total["outs"]), 0)
+
+    def test_whales_hold_and_pop(self):
+        """鲸鲨：绿区和泡泡球都会。球盖在绿块上就不按；按下之前顺路点得破就先点它。"""
+        total = self.play(3900, cfg={"bubble_pop": True, "hold_try": True}, hold=0.3, **self.BALL)
+        holds = sum(out["holds"] for out in total["outs"])
+        self.assertGreaterEqual(holds, 12)
+        self.assertGreaterEqual(total["logs"].count("held"), 0.9 * holds)
+        self.assertGreaterEqual(sum(out["balls_ok"] for out in total["outs"]), 8)
+        self.assertLessEqual(total["logs"].count("miss"), 3)
+        kept = [what for what in total["logs"] if what in ("pop", "held", "hit", "crit", "fail")]
+        self.assertGreaterEqual(sum(a == "pop" and b == "held" for a, b in zip(kept, kept[1:])), 2)       # 同一回合里先点破、再按住松开
+
+    def test_a_block_under_a_ball_is_not_pressed(self):
+        op = Operator({"speed_blend": True})
+        op.carry.speed, op.carry.shrink = 200.0, 40.0
+        rnd, now = model(x0=520.0, blue=(600.0, 780.0), rates=(40.0, 40.0), carry=op.carry)
+        rnd.green = [(650, 677), (709, 736)]
+        self.assertIsNotNone(op.hold_plan(rnd, View(), now, 0.1))
+        for span, fine in (((640, 680), False), ((715, 755), False), ((740, 780), True)):
+            self.assertEqual(op.hold_plan(rnd, View(units={"bubble": [span]}), now, 0.1) is not None, fine, span)
 
 
 if __name__ == "__main__":

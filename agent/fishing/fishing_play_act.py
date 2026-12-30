@@ -164,6 +164,8 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
                  + (f"｜冰冻，解冻点了 {out['unit_taps']} 下" if out.get("unit_taps") else "")
                  + (f"｜隐形指针，盲打 {out['blind']} 击" if out.get("blind") else "")
                  + (f"｜绿区按住松开 {out['holds']} 次，CRITICAL {out['holds_ok']}" if out.get("holds") else "")
+                 + (f"｜碰了反弹壁 {out['bumps']} 次" if out.get("bumps") else "")
+                 + (f"｜点泡泡球 {out['balls']} 下，破 {out['balls_ok']}" if out.get("balls") else "")
                  + {"on": "｜变速照时刻表", "off": "｜变速时刻表对不上，改回现量", "slow": "｜游戏整个慢了，变速改回现量"}.get(out.get("tempo"), "")
                  + (f"｜这条用的 {arm}" if arm else ""))
     return out

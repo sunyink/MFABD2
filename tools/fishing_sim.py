@@ -13,6 +13,8 @@
 龙卷与麻痹的变速、分身指针、毒海浪照 2026-12-28 安卓天空岛的留痕与录像写：从判定条出来算，歇几秒、持续几秒周而复始，和打没打中无关；
 机器忙、游戏跑不满时有两种慢法：整个一起慢，或者只有游标和蓝区慢（见 SimIO 的 hitch、coast）；
 点在毒海浪上，它当场消失，扣 3 秒，不出字。
+反弹壁、泡泡球照 2026-12-30 安卓深渊巨口的录像写：墙没了三秒再来一道，游标碰到它，下一帧就折返、墙随即缩没；
+泡泡球从判定条出来算，到点那一刻游标停在打中后的停顿里就不加距离，点在它上面就破、什么字都不出。
 弗拉维亚的墨团照 2026-12-28、29 安卓的录像写：盖好几秒、跨回合不挪，边是斜的，能只遮住色区的下半截；牙口画在它上面。
 这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
@@ -66,6 +68,9 @@ DECOR = (723, 742)                 # 条里两处固定的白色装饰，比游�
 WAVE = 42                          # 毒海浪多宽（安卓实测 51 px 上下，按 0.83 缩）
 HOLD = (27, 59)                    # 绿区：一块亮绿多宽、两块正中相距多远（安卓实测 33、71.5 px，按 0.83 缩）
 HOLD_LIT, HOLD_DIM = (111, 213, 90), (50, 105, 45)
+WALL, WALL_GROW, WALL_FADE = 7, 0.15, 0.22         # 反弹壁多宽（安卓实测 8–9 px，按 0.83 缩）、几秒长全、几秒缩没
+BALL, BALL_REACH, BALL_GROW, BALL_FADE = 20, 25, 0.3, 0.3      # 泡泡球画出来的半径、判定的半径（实测 24.5、30 px）、几秒长全、到点后几秒散完
+BALL_SKIN, BALL_LEAF, BALL_DIGIT = (170, 175, 100), (35, 170, 150), (40, 30, 230)       # 球身、右边那片海草叶子、数字的红边
 
 
 class Game:
@@ -75,7 +80,7 @@ class Game:
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
                  yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None,
-                 tempo=None, clones=None, wave=None, hold=0.0, blots=None):
+                 tempo=None, clones=None, wave=None, hold=0.0, blots=None, wall=None, bubble=None):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -88,6 +93,7 @@ class Game:
         ghost：(判定条出现后几秒起, 一次看不见几秒, 隔几秒再来一次或 None[, 露面几秒])。到了时候，从下一次刷新回合那一刻起游标看不见；
         给了第四项，就是新回合开头先露面这么一小会儿再消失。
         tempo：(歇几秒, 持续几秒, 几倍快)，游标定时变速，变快的那几段画成龙卷；blots：(歇几秒, 持续几秒, 几团)，跨回合的墨团；clones：(歇几秒, 持续几秒, 几根)，分身指针；wave：(歇几秒, 持续几秒)，毒海浪。
+        wall：(歇几秒, 没人碰的话待几秒)，反弹壁；bubble：(歇几秒, 几秒到点, 到点加几份血)，泡泡球。
         hold：一个回合换成绿区的概率。绿区的回合没有黄区；照游戏的帮助，在一头按住、到另一头松开算打中，伤害双倍，别的按法都算点空。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
@@ -136,6 +142,11 @@ class Game:
         self.whirls = self._spells(tempo) if tempo and tempo[2] > 1.0 else []
         self.blots = [(on, off, [(a, a + float(rng.uniform(70, 110))) for a in rng.uniform(LO - 20, HI - 60, blots[2])]) for on, off in self._spells(blots)]
         self.hold, self.green, self.pressed = hold, None, None       # 绿区这一回合在哪（左块的左沿）；上一次按下是几时
+        self.wall_plan, self.wall, self.walls = wall, None, []      # 反弹壁：条上这一道 [左沿, 几时长全, 几时没]；历来各道（画它长出来、缩回去用）
+        self.wall_at = None if wall is None else t_bar + wall[0]     # 下一道几时开始冒出来
+        self.balls = [[on, off, float(rng.uniform(LO + BALL_REACH, HI - BALL_REACH)), None] for on, off in
+                      (((t_bar + bubble[0] + k * (bubble[0] + bubble[1])), t_bar + (k + 1) * (bubble[0] + bubble[1])) for k in range(8))] if bubble else []
+        self.ball_cost = bubble[2] if bubble else 0.0                # 泡泡球：[冒出, 到点, 球心, 几时点破的]
         self.stalls = []                           # 游标和蓝区停着的那几段：(几时起, 多久)。计时（停顿、技能、倒计时）照走，见 SimIO 的 coast
         self._round(t_bar)
 
@@ -166,6 +177,22 @@ class Game:
             return []
         long = plan[0] + plan[1] + 2 / 60
         return [(self.t_bar + plan[0] + k * long, self.t_bar + plan[0] + plan[1] + 1 / 60 + k * long) for k in range(int(60 / long))]
+
+    def bump_at(self):
+        """照现在的走法，游标几时碰上条上那道反弹壁、碰上时的路程；碰不上是 None。它自己有 3 px 宽，沿一碰上就算；下一帧才折返，所以会多走进去一点。"""
+        if not self.wall or self.frozen or self.ice:
+            return None
+        left, right, lap = self.wall[0] - 1.0 - LO, self.wall[0] + WALL + 1.0 - LO, 2 * (HI - LO)
+        t0 = max(self.now, self.wall[1], self.ref[0])
+        s = self._path(t0)
+        x = LO + (s % lap if s % lap <= HI - LO else lap - s % lap)
+        hit = (np.ceil((s - left - 5) / lap) * lap + left) if x < self.wall[0] + WALL / 2 else (np.ceil((s + right - 5) / lap) * lap - right)
+        t = self.unmoved(self.moved(t0) + (hit - s) / self.speed)
+        return t + 0.5 / 60 if t < self.wall[2] else None
+
+    def ball_at(self, t):
+        """这一刻的泡泡球；没有是 None。"""
+        return next((one for one in self.balls if one[0] <= t < one[1] and one[3] is None), None)
 
     def wave_at(self, t):
         """这一刻的毒海浪；没有是 None。"""
@@ -285,6 +312,15 @@ class Game:
                 events.append((self.bite_at, "bite"))
             if self.bite:
                 events.append((self.bite[3], "bitten"))
+            if self.wall_at is not None and self.result is None:
+                events.append((self.wall_at, "wall"))
+            if self.wall:
+                events.append((self.wall[2], "unwall"))
+                if self.bump_at() is not None:
+                    events.append((self.bump_at(), "bump"))
+            due = next((one[1] for one in self.balls if one[1] > self.now and one[3] is None), None)
+            if due is not None and self.result is None:
+                events.append((due, "burst"))
             if self.freeze_at is not None and self.result is None:
                 events.append((self.freeze_at, "freeze"))
             if self.ice:
@@ -317,6 +353,20 @@ class Game:
                 if not self.frozen and not self.ice:
                     self.ref = (when, self._path(when))
                 self.speed = self.base * self.turns.pop(0)[1]
+            elif what == "wall":                         # 反弹壁冒出来
+                x = float(self.rng.uniform(LO + 28, HI - 28 - WALL))
+                self.wall, self.wall_at = [x, when + WALL_GROW, when + self.wall_plan[1]], None
+                self.walls.append((x, when, self.wall))
+            elif what in ("bump", "unwall"):             # 碰到就折返；碰了、或到点了，它就没了，再歇一阵来下一道
+                if what == "bump":
+                    s, lap = self._path(when), 2 * (HI - LO)
+                    self.ref = (when, s + (lap - 2 * (s % lap)) if s % lap <= HI - LO else s + 2 * (lap - s % lap))
+                    self.log.append((when, "bump"))
+                self.wall[2], self.wall, self.wall_at = when, None, when + self.wall_plan[0]
+            elif what == "burst":                        # 泡泡球到点：游标在走就加距离，停在打中后的停顿里不加
+                if not self.frozen:
+                    self.hp += self.ball_cost
+                self.log.append((when, "burst" if not self.frozen else "spared"))
             elif what == "bite":
                 a = self.rng.uniform(LO + 30, HI - 70)
                 self.bite, self.bite_at = (a, a + 34.0, when, when + 5.0), None
@@ -396,6 +446,11 @@ class Game:
             self.log.append((t, "block"))
             self.text, self.glare = (t, "miss"), (hit, t + GLARE)
             return
+        ball = self.ball_at(t)
+        if ball and abs(x - ball[2]) <= BALL_REACH:      # 点在泡泡球上：它破了，什么字都不出，游标照走
+            self.log.append((t, "pop"))
+            ball[3] = t
+            return
         wave = self.wave_at(t)
         if wave and wave[2] <= x <= wave[2] + WAVE:      # 点在毒海浪上：它当场没了，扣 3 秒，什么字都不出
             self.log.append((t, "wave"))
@@ -448,6 +503,14 @@ class Game:
                  "red": self.speed < self.base,                 # 麻痹：游标变红
                  "clones": [LO + (m if m <= HI - LO else 2 * (HI - LO) - m) for on, off, many in self.fakes if on <= t < off
                             for m in ((s + v * (t - on)) % (2 * (HI - LO)) for s, v in many)]}
+        for x, born, (_, full, gone) in self.walls:            # 反弹壁：长出来、缩回去时又窄又矮
+            size = min(1.0, (t - born) / WALL_GROW, 1.0 if t < gone else 1.0 - (t - gone) / WALL_FADE)
+            if t >= born and size > 0.0:
+                scene["wall"] = (x, size)
+        for on, off, x, popped in self.balls:
+            end = off + BALL_FADE if popped is None else popped
+            if on <= t < end:
+                scene["ball"] = (x, min(1.0, (t - on) / BALL_GROW, (end - t) / BALL_FADE if popped is None and t > off else 1.0), max(0, int(np.ceil(off - t))))
         if self.glare and t < self.glare[1]:
             scene.update(shells=[a for a in scene["shells"] if a != self.glare[0]], glare=self.glare[0] + 20.0)
         if self.frozen:
@@ -541,6 +604,11 @@ def paint(frame, scene, decor=True):
     if scene.get("wave"):                              # 毒海浪：紫色的底，两成五的行是白浪花
         a, b = span(scene["wave"][2], scene["wave"][2] + WAVE)
         band[:, a:b] = np.where((np.arange(h) % 4 == 0)[:, None, None], WHITE, PURPLE)
+    if scene.get("wall"):                              # 反弹壁：八成的白，底色透得出来
+        x, size = scene["wall"]
+        a, b = span(x + WALL * (1.0 - size) / 2.0, x + WALL * (1.0 + size) / 2.0)
+        r0, r1 = int(round(h * (1.0 - size) / 2.0)), int(round(h * (1.0 + size) / 2.0))
+        band[r0:r1, a:b] = (0.18 * band[r0:r1, a:b] + 0.82 * 255).astype(np.uint8)
     c = int(round(scene["cursor"])) - x0
     for i, one in enumerate(scene.get("clones") or []):      # 分身：灰白的细线连一圈光晕，光晕把底下的色区染灰；上方也有尖头，没有真的亮
         k = int(round(one)) - x0
@@ -598,6 +666,18 @@ def paint(frame, scene, decor=True):
         else:                                          # 「0」：一圈，宽
             band[5:h - 5, max(0, k - 5):k + 6] = ICE_DIGIT
             band[7:h - 7, max(0, k - 3):k + 4] = WHITE
+    if scene.get("ball"):                              # 泡泡球：盖在游标上面，底下的颜色透出两成；右边一片海草叶子，正中红边的数字
+        x, size, digit = scene["ball"]
+        k, r = int(round(x)) - x0, max(1, int(round(BALL * size)))
+        ys, xs = np.ogrid[-OVER:h, 0:w]
+        round_ = (ys - h / 2.0) ** 2 + (xs - k) ** 2 <= r * r
+        box = frame[y0 - OVER:y0 + h, x0:x0 + w]
+        box[round_] = (0.2 * box[round_] + 0.8 * np.array(BALL_SKIN)).astype(np.uint8)
+        a, b = k + int(round(3 * size)), k + int(round(11 * size))
+        band[int(h / 2 - 10 * size):int(h / 2 + 1 * size), max(0, a):max(0, b)] = BALL_LEAF
+        if size >= 1.0:
+            band[6:h - 6, max(0, k - 6):max(0, k + 2)] = BALL_DIGIT
+            band[8:h - 8, max(0, k - 4):max(0, k)] = WHITE
     if scene["ink"]:
         a, b = span(*scene["ink"])
         band[:, a:b] = INK

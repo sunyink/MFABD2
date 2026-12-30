@@ -352,6 +352,13 @@ class FishingPlayTests(unittest.TestCase):
             self.assertEqual((fish["holds"] > 0, held > 0), (opened, opened), (fish, held))
             self.assertGreaterEqual(held, fish["holds"] - 1)
 
+    def test_popping_balls_is_only_tried_at_the_sample_entry(self):
+        """顺路点破泡泡球还没上过实机：两端的节点里都不开，只有收技能样本的入口登记了它（连同绿区）。"""
+        load = lambda pack, name: json.loads((ROOT / f"assets/resource/{pack}/pipeline/{name}.json").read_text(encoding="utf-8"))
+        for pack in ("base", "pc"):
+            self.assertFalse(load(pack, "Fishing")[self.io.CFG_NODE]["attach"].get("bubble_pop", False))
+        self.assertEqual(load("base", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"], {"hold_try": [True], "bubble_pop": [True]})
+
     def test_press_lets_go_even_when_the_wait_blows_up(self):
         """按下之后框架不会自己松开（PC 抢鼠标的方式按住期间还锁着真实键鼠）：等的那一下出了错也要松开。"""
         context, controller, _ = self.fish()

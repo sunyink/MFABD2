@@ -143,13 +143,16 @@
         "focus": "测试钓鱼：收技能样本（整段录下来）"
     },
     "test_fishing_loop_skill_hold": {
-        "desc": "收技能样本的第二步：登记绿区按住松开（hold_try），再进 Fishing_Loop。绿区是布兰什、大白鲨、鲸鲨、独角鲸有的那两块亮绿：照游戏帮助，游标走到左边那块时按住，走到右边那块时松开，打中伤害双倍。安卓 2026-12-30 起在 Agt_FishOperator_Cfg 里就开着，正式任务也按；PC 没试过、那边关着，走这个入口才开。日志里每条鱼那行会写「绿区按住松开 N 次，CRITICAL M」，留痕里是 k=hold 的行。PC 上不想试，就把上一个节点的 next 改回 Fishing_Loop。需启动Agent；PC端加载base+pc资源。",
+        "desc": "收技能样本的第二步：登记两样试手，再进 Fishing_Loop。hold_try＝绿区按住松开：布兰什、大白鲨、鲸鲨、独角鲸有的那两块亮绿，照游戏帮助，游标走到左边那块时按住，走到右边那块时松开，打中伤害双倍。安卓 2026-12-30 起在 Agt_FishOperator_Cfg 里就开着，正式任务也按；PC 没试过、那边关着，走这个入口才开。bubble_pop＝顺路点破泡泡球：桶眼鱼、鲸鲨、罗泽亚、艾里斯有的那个带倒数的圆球，5 秒到点还没点破，鱼的距离加 130–255CM；游标经过它、离接下来要打的那一下还有 0.25 秒以上时先点它一下。两端都只在这个入口开，正式任务不开（2026-12-30 加的，还没上过实机）；不开时只是让开它，不点。日志里每条鱼那行会写「绿区按住松开 N 次，CRITICAL M」「点泡泡球 N 下，破 M」，留痕里是 k=hold 的行、zone=ball 的出手与结果。不想试，就把上一个节点的 next 改回 Fishing_Loop。需启动Agent；PC端加载base+pc资源。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "FishingOperator",
         "custom_action_param": {
             "plan": {
                 "hold_try": [
+                    true
+                ],
+                "bubble_pop": [
                     true
                 ]
             }

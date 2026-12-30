@@ -61,6 +61,8 @@ DEFAULTS = {
         "shell": [[95, 70, 175], [125, 175, 250]],
         "wave": [[128, 70, 90], [155, 255, 255]],         # 毒海浪的紫（安卓 2026-12-28 录像，布兰什 15 条）
         "hold": [[45, 90, 150], [75, 255, 255]],          # 绿区两头的亮绿（中间那段暗绿亮度不到 150）
+        "leaf": [[25, 110, 60], [45, 255, 215]],          # 泡泡球里的海草叶子：黄绿（绿区的两种绿色相都在 60 以上）
+        "wall": [[0, 0, 195], [180, 60, 255]],            # 反弹壁：半透明的白。底色上灰白（亮度 215 上下），压在蓝区上发蓝、黄区上发黄（饱和度 46、34 以下）
         "ring": [[[70, 150, 150], [80, 255, 255]], [[170, 100, 150], [180, 255, 255]], [[0, 100, 150], [5, 255, 255]]],
         "text_white": [[0, 0, 215], [180, 40, 255]],
         "text_orange": [[8, 120, 220], [22, 255, 255]],
@@ -247,6 +249,36 @@ DEFAULTS = {
     "hold_wide": [0.064, 0.107],
     "hold_apart": [0.171, 0.211],
     "hold_late": 0.03,
+    # 反弹壁：一道顶满条槽的灰白竖条。游标碰到它就折返，它随即缩没；没人碰待 5 秒，没了 3 秒多再来一道，在哪不一定。
+    # wall_rows、wall_wide：一列里这么大比例的行是它的颜色、连成多少列宽（最窄、最宽，按折返行程的比例）。安卓 2026-12-30 深渊巨口 17 条：
+    # 987 帧认到 975，宽 7–8 列。它半透明，不会是纯白，上下又几乎一个颜色：wall_pure、wall_even 是一段里纯白最多占几成、上下平均起伏最多多少级
+    # （真墙九成九在 0.01、7.1 以内）。这样以前十四轮 451 段录像 22.9 万帧只误认 13 帧，所以没认出是什么鱼的时候也看。
+    # wall_deep、wall_err：游标的正中走进它近的那条边这么多像素时折返，可能差多少（录像里 31 次折返，前后两段直线求交：1.0±1.3，差的是游戏一帧走的那几个像素；
+    # 全是往右走时碰上的，从右边碰上的一次没见过，照对称算）。
+    # 游标贴着它时它认不全，照记着的位置再信 wall_keep 秒；离折返点不到 wall_near 像素的读数，分不清是正要碰上还是刚弹回来，不拿来量
+    "wall_rows": 0.9,
+    "wall_wide": [0.016, 0.031],
+    "wall_pure": 0.15,
+    "wall_even": 10.0,
+    "wall_deep": 1.0,
+    "wall_err": 1.5,
+    "wall_keep": 0.3,
+    "wall_near": 5.0,
+    # 泡泡球：条上一个比条槽高的透明圆球，里面有海草、正中倒数 5→0。bubble_plan：从第一回合游标出发算起，歇几秒冒出来、再过几秒到点，周而复始，
+    # 和打没打中、点没点破都没关系；球心不挪，跨回合也在原处。到点还没点破，鱼的距离加 130–255CM；点在它上面就破，不出字、游标照走，
+    # 那一击被它吃掉、这回合接着打（安卓 2026-12-30 深渊巨口 15 条、31 个球）。
+    # 认它靠球里右边那片叶子：一列里占的行在 bubble_rows 之间、连成 bubble_leaf 宽，正中在球心右边 bubble_off（后面几样都按折返行程的比例）：
+    # 冒出来 0.3 秒后到到点，中间最长断 0.11 秒，位置差不到 1.5 px。bubble_wide 是画出来的半径，
+    # bubble_reach 是判定的半径——瞄旁边的色区离球心 25–33 px 的 6 击被它吃掉了，30–32 px 的 6 击照常打中。
+    # bubble_pop：顺路点破它。游标经过球时，离接下来要打的那一下还有 bubble_gap 秒以上才点，一下换少追 130–255CM；不顺路就不点。各端在节点里定
+    "bubble_plan": [2.0, 5.0],
+    "bubble_rows": [0.21, 0.68],
+    "bubble_leaf": [0.016, 0.036],
+    "bubble_off": 0.0214,
+    "bubble_wide": 0.0655,
+    "bubble_reach": 0.0802,
+    "bubble_pop": False,
+    "bubble_gap": 0.25,
     "unknown_dist": 60,              # 一列的平均颜色离条槽底色这么远、又不是任何认得的东西，算不明
     "unknown_min": 8,                # 不明的列连成这么宽才算数
     # 运动模型
@@ -1352,7 +1384,106 @@ class Hold(Unit):
         limits.blocked.append((state[0][0], state[1][1]))
 
 
-UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado, Clones, Wave, Hold)
+class Wall(Unit):
+    """反弹壁（见 wall_rows）。它压在蓝区、黄区上时白得够当游标，又比游标宽，不认领走就会被读成一根不动的游标——2026-12-30 安卓深渊巨口 17 条，
+    七千两百帧里九百多帧是这样读错的，整回合不出手，或者照着它瞄。色区照样在它底下，只是看不清：登记成挡住的列，不算禁点。折返由运动模型算（见 Round.meet）。"""
+
+    name = "wall"
+    spot = None                          # 最近一次认全的那一道：(左列, 右列, 几时)
+
+    def reset(self):
+        self.spot = None
+
+    @staticmethod
+    def plain(box, cfg):
+        """这一段是不是墙那样的：不是纯白，上下一个颜色（见 wall_pure）。冰晶、点在贝壳上闪的那道白线都是纯白。"""
+        return float((box.min(axis=2) >= 246).mean()) <= cfg["wall_pure"] and float(box.astype(np.float32).std(axis=0).mean()) <= cfg["wall_even"]
+
+    def sense(self, look):
+        cfg = look.cfg
+        low, high = (v * (cfg["turn"][1] - cfg["turn"][0]) for v in cfg["wall_wide"])
+        left, right = cfg["turn"][0] - look.x0, cfg["turn"][1] - look.x0
+        found = [r for r in _runs(look.cols("wall", cfg["wall_rows"])) if low <= r[1] - r[0] <= high and left < r[0] and r[1] <= right and self.plain(look.band[:, r[0]:r[1]], cfg)]
+        near = [x for x, lit in look.tips() if lit >= cfg["tip_true"]]
+        if found:
+            a, b = min(found, key=lambda r: abs(r[0] - self.spot[0])) if self.spot else max(found, key=lambda r: r[1] - r[0])
+            self.spot = (a, b, look.at)
+        elif self.spot and None not in (look.at, self.spot[2]) and look.at - self.spot[2] <= (cfg["wall_keep"] if any(self.spot[0] - 6 <= x <= self.spot[1] + 6 for x in near) else 0.06):
+            a, b, _ = self.spot          # 游标正贴着它，或者偶尔有一帧没认全
+        else:
+            self.spot = None
+            return None
+        mine = np.zeros(look.w, dtype=bool)
+        for x in near:                   # 游标和它叠在一起时，看条上方的尖头认游标
+            mine[max(0, x - 2):x + 3] = True
+        a, b = max(0, a - 1), min(look.w, b + 1)                   # 两边各有一列半明半暗的
+        look.hidden[a:b] = True
+        look.claimed[a:b] |= ~mine[a:b]
+        return [(look.x0 + a + 1, look.x0 + b - 1)]
+
+
+class Bubble(Unit):
+    """泡泡球（见 bubble_plan）：它盖住的列看不见色区和游标，判定范围以内不许点。顺路点破它由主循环做（Operator.pop_plan）。认出这条鱼会这一招才看。"""
+
+    name = "bubble"
+    expect = False
+    start = None                         # 第一回合游标几时出发（主循环填）；不知道是 None
+    spot = None                          # 看见的这一个：[球心在第几列, 头一眼几时, 最近一眼几时, 认到几次]
+    reach = 30.0                         # 判定的半径（像素）
+    x0 = 0
+    plan = (2.0, 5.0)
+
+    def reset(self):
+        self.spot = self.start = None
+
+    def struck(self, t, x, aim):
+        if self.spot and abs(aim - self.x0 - self.spot[0]) <= self.reach:
+            self.spot = None             # 点在它上面了：再看见它才算还在
+
+    def due(self, t):
+        """这一个几时到点。不知道第一回合几时开始的，照头一眼算（冒出来到认得出，要零点三到零点七秒）。"""
+        rest, last = self.plan
+        if self.start is None:
+            return self.spot[1] + last - 0.7
+        return self.start + (np.floor((t - self.start - rest) / (rest + last)) + 1.0) * (rest + last)
+
+    def sense(self, look):
+        cfg = look.cfg
+        if not self.expect or look.at is None:
+            return None
+        span, self.plan, self.x0 = cfg["turn"][1] - cfg["turn"][0], cfg["bubble_plan"], look.x0
+        self.reach = cfg["bubble_reach"] * span
+        if self.start is not None and (look.at - self.start) % sum(self.plan) < self.plan[0]:
+            self.spot = None             # 上一个到点了，下一个还没来：正在散掉的不算
+            return None
+        low, high = (v * span for v in cfg["bubble_leaf"])
+        few, many = cfg["bubble_rows"]
+        found = [(a + b - 1) / 2.0 - cfg["bubble_off"] * span for a, b in _runs(look.cols("leaf", few) & ~look.cols("leaf", many)) if low <= b - a <= high]
+        same = [x for x in found if self.spot and abs(x - self.spot[0]) <= 2.0]
+        if same:
+            self.spot[2:] = [look.at, self.spot[3] + 1]
+        elif found and (self.spot is None or self.spot[3] < 2 or look.at - self.spot[2] > 0.15):
+            self.spot = [found[0], look.at, look.at, 1]
+        elif self.spot and look.at - self.spot[2] > 0.15:         # 断一两帧还当它在
+            self.spot = None
+        if self.spot is None:
+            return None
+        wide, half = 1.15 * self.reach, cfg["bubble_wide"] * span
+        look.hidden[max(0, int(round(self.spot[0] - wide))):int(round(self.spot[0] + wide)) + 1] = True       # 球外面还有一圈暗边，挨着它的黄区少认六七列
+        a, b = max(0, int(round(self.spot[0] - half))), min(look.w, int(round(self.spot[0] + half)) + 1)
+        look.claimed[a:b] = True
+        return [(look.x0 + a, look.x0 + b)]
+
+    def rule(self, state, limits):
+        mid = self.x0 + self.spot[0]
+        limits.blocked.append((mid - self.reach, mid + self.reach))
+
+    def target(self, t):
+        """能点的球：(球心——整屏 x, 几时到点)；没有、还没看准是 None。"""
+        return (self.x0 + self.spot[0], self.due(t)) if self.spot and self.spot[3] >= 2 else None
+
+
+UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado, Clones, Wave, Hold, Wall, Bubble)
 
 
 def read_frame(frame, cfg, units=(), hold=None, need_ring=False, at=None):
@@ -1508,7 +1639,7 @@ def _line(points):
 
 def _covers(view):
     """这一帧盖在条上的东西都占着哪几段（整屏 x）。"""
-    return [span for name in ("ink", "shell", "teeth", "freeze", "tornado", "clones", "wave") for span in view.units.get(name, [])] + list(view.unknown)
+    return [span for name in ("ink", "shell", "teeth", "freeze", "tornado", "clones", "wave", "wall", "bubble") for span in view.units.get(name, [])] + list(view.unknown)
 
 
 def _rest(span, others, pad):
@@ -1722,7 +1853,7 @@ class Round:
         self.lo, hi = cfg["turn"]
         self.span = hi - self.lo
         self.cur = []             # 最近几帧的 (时刻, 展开后的路程)。这里和 leg、lost、drift、past 里的时刻都是折算过的（见 clock）
-        self.hold = None          # 游标从哪个时刻起一直待在同一个位置：(时刻, 位置)
+        self.hold = None          # 游标从哪个时刻起一直待在同一个位置：(时刻, 位置, 其间相邻两次读数最多隔多久)
         self.seen = None          # 上一次看见游标时它的位置与时刻（判它有没有一下子跳回出发点）
         self.seen_t = None
         self.drift = None         # 上一帧偏出模型的方向与那一帧的 (时刻, 路程)：连着两帧同向才算变速
@@ -1758,6 +1889,10 @@ class Round:
         self.cores = []           # 拿蓝区当钟：两头都看得清、又信得过的那些帧里蓝区的正中
         self.tempo = None         # 游标的变速时刻表（Tempo），不会变速、不知道是 None；主循环填
         self.green = None         # 本回合的绿区：左、右两块亮绿（它一个回合里不动，看清过一次就记着）
+        self.wall = None          # 前面的反弹壁：游标从左边、从右边走到哪儿会折返（离左端多远）；没有、已经碰过了是 None
+        self.bumped = None        # 刚碰过的那一道：(正中离左端多远, 几时)，认「停没停」用
+        self.bumps = 0            # 本回合碰了几次
+        self.shaky = False        # 碰墙时没看见游标、照模型当它弹回来了：再看见它就从那一帧重新量
         self.blind = None         # 盲推中（见 go_blind）：起点不准折成的像素；本回合见过游标、从那几帧接着推的是 0。看得见游标、或照蓝区算得出来时是 None
 
     # —— 游标 ——
@@ -1805,8 +1940,30 @@ class Round:
             return sm + v * (t - tm)
         return self.cur[-1][1] + v * (t - self.cur[-1][0])
 
+    def _turn(self):
+        """前面有反弹壁的话：(路程走到哪儿折返, 折返后路程往前跳多少)，都是展开的路程；没有是 None。"""
+        if self.wall is None or not self.cur:
+            return None
+        from_left, from_right = self.wall
+        lap, here = 2.0 * self.span, self.cur[-1][1]
+        if float(_fold(here, self.span)) <= (from_left + from_right) / 2.0:
+            return float(np.ceil((here - from_left - 8.0) / lap)) * lap + from_left, 2.0 * (self.span - from_left)
+        return float(np.ceil((here + from_right - 8.0) / lap)) * lap - from_right, 2.0 * from_right
+
+    def _ways(self, p, near):
+        """路程 near 附近，游标在离左端 p 处的那几种走法：(直着量的路程, 是不是已经从墙那儿弹回来了)。"""
+        turn, out = self._turn(), []
+        for shift in (0.0,) if turn is None else (0.0, turn[1]):
+            n = int((near + shift) // self.span)
+            for k in range(max(0, n - 1), n + 2):
+                s = k * self.span + (p if k % 2 == 0 else self.span - p) - shift
+                if not shift or s >= turn[0] - 1.0:
+                    out.append((s, bool(shift)))
+        return out
+
     def where(self, t):
-        return self.lo + _fold(self._path(t), self.span)
+        s, turn = self._path(t), self._turn()
+        return self.lo + _fold(s if turn is None else np.where(s > turn[0], s + turn[1], s), self.span)
 
     def blur(self, t):
         """模型推到 t 时刻，自己可能差多少秒（速度的误差 × 往后推的时长，折成时间）。"""
@@ -1815,15 +1972,9 @@ class Round:
 
     def when(self, x, near):
         """模型在 near 附近经过 x 的时刻。"""
-        v, p = self.speed()[0], x - self.lo
-        base, here = self._path(near), self.clock(near)
-        n = int(base // self.span)
-        best = None
-        for k in range(max(0, n - 1), n + 2):
-            c = here + (k * self.span + (p if k % 2 == 0 else self.span - p) - base) / v
-            if best is None or abs(c - here) < abs(best - here):
-                best = c
-        return self.unclock(best)
+        base, turn = self._path(near), self._turn()
+        ways = [s for s, back in self._ways(x - self.lo, base) if back or turn is None or s <= turn[0] + 8.0]
+        return self.unclock(self.clock(near) + (min(ways, key=lambda s: abs(s - base)) - base) / self.speed()[0])
 
     def coming(self, x, after):
         """after 之后头一次从左往右经过 x 的时刻。"""
@@ -1879,12 +2030,43 @@ class Round:
 
     def add(self, view, t):
         """收一帧。返回 'still' 表示游标在原地待了一阵（停顿里，或被冻住），这时不出手。"""
+        said = self._add(view, t)
+        self.meet(view.units.get("wall"), t)             # 这一帧的读数先照上一帧的墙对完，再换成这一帧的：墙碰没了，游标也正好弹回来
+        return said
+
+    def meet(self, walls, t):
+        """这一帧条上的反弹壁在哪。碰过之后它还要缩零点几秒才没，那时游标正往远处走，下一次才轮到它，照记着也不碍事。"""
+        cfg = self.cfg
+        if walls:
+            a, b = walls[0]
+            self.wall = (a + cfg["wall_deep"] - self.lo, b - 1 - cfg["wall_deep"] - self.lo)
+            return
+        turn = self._turn()
+        if turn is not None and self.speed()[0] and self._path(t) > turn[0] - cfg["wall_near"]:
+            # 墙没了，照算游标也到它那儿了，却没看清：当它弹回来了（取帧慢的端一帧就走过去四十多像素）
+            self.cur, self.shaky = [(self.clock(t), max(float(self._path(t)), turn[0]) + turn[1])], True
+            self._bump(t)
+        self.wall = None
+
+    def _bump(self, t):
+        """碰了墙：折返之前拟合的预测都不作数。"""
+        self.bumped, self.wall = (sum(self.wall) / 2.0, t), None
+        self.bumps += 1
+        self.past, self.drift = [], None
+
+    def _by_wall(self, p, reach):
+        """p 离反弹壁（前面的，或刚碰过的）不到 reach：两次读到同一个位置，可能是碰了墙折回来。"""
+        spots = list(self.wall or ()) + ([self.bumped[0]] if self.bumped and self.seen_t is not None and self.seen_t - self.bumped[1] < 0.5 else [])
+        return any(abs(p - x) < reach + 6.0 for x in spots)
+
+    def _add(self, view, t):
         self.frames += 1
         self._zones(view, t)
         if view.cursor is None:
             self.hold = None
             return None
         p, c = view.cursor - self.lo, self.clock(t)
+        gap = t - self.seen_t if self.seen_t is not None else 0.0
         self.seen, self.seen_t = p, t
         same = 3.0 if view.coarse else 1.0
         if not self.cur and self.early(p, t):
@@ -1893,7 +2075,7 @@ class Round:
         if not self.cur:                 # 新回合头一帧：先当它从出发点向右（第二帧再核方向）
             self.cur = [(c, p)]
             self._walk(c, p, view)
-            self.hold = (t, p)
+            self.hold = (t, p, 0.0)
             if self.t_first is None:     # 被钉住（冰冻）过的回合，解开后重新看到游标：回合几时开始的照旧
                 self.t_first, self.x_first = t, view.cursor
             return None
@@ -1901,10 +2083,9 @@ class Round:
         if self.hold and abs(p - self.hold[1]) <= same:
             # 位置和上一帧一模一样。取帧比游戏出画面还快时，同一帧画面会被取到两次：这种不拿来量；
             # 待够一阵、又不在折返处，才算游标停着
-            reach = (v or 0.0) * (t - self.hold[0])
-            turning = v is not None and (p < reach or self.span - p < reach)
-            return "still" if t - self.hold[0] >= self.cfg["still_time"] and not turning else None
-        self.hold = (t, p)
+            self.hold = (*self.hold[:2], max(self.hold[2], gap))
+            return "still" if t - self.hold[0] >= self.cfg["still_time"] and not self._turning(p, t - self.hold[0]) else None
+        self.hold = (t, p, 0.0)
         if v is None:                    # 没有可沿用的速度：头两帧直接量，这时还在第一程
             if p <= self.cur[0][1]:
                 self.cur = [(c, p)]
@@ -1916,10 +2097,10 @@ class Round:
             # 回合才第二帧，游标却比头一帧靠左：它正往左走，这个回合是半路上重开的（不是真从出发点开始）。把头一帧改记到回程上，接着量
             self.cur = [(self.cur[0][0], 2 * self.span - self.cur[0][1])]
         last_c, last_s = self.cur[-1]
-        guess = self._path(t)
-        n = int(guess // self.span)
-        s = min((k * self.span + (p if k % 2 == 0 else self.span - p) for k in range(max(0, n - 1), n + 2)),
-                key=lambda one: abs(one - guess))
+        guess, turn = self._path(t), self._turn()
+        s, back = min(self._ways(p, guess), key=lambda one: abs(one[0] - guess))
+        if turn is not None and abs(s - turn[0]) < self.cfg["wall_near"]:
+            return None
         tol = self.cfg["track_tol"] + v_err * (c - last_c) + 3.0 * self.carry.noise
         if abs(s - guess) > tol or s < last_s - self.cfg["track_tol"]:
             if self.lost:                # 连着两帧对不上：变速了。丢掉旧帧，拿这两帧重新量
@@ -1930,15 +2111,21 @@ class Round:
                 if going_right:
                     self._walk(self.lost[0], self.lost[1], view)
                     self._walk(c, p, view)
-                self.lost = self.blind = None
+                self.lost, self.blind, self.shaky = None, None, False
                 self._forget()
                 self._refit()
             else:
                 self.lost = (c, p)
             return None
         self.lost = None
-        if self.blind is not None:       # 盲推的时候真看见游标了，位置也对得上：从这一帧接着量，估出来的那个起点不留
-            self.blind = None
+        if back:                         # 从墙那儿弹回来了：从这一帧接着量，速度留着。折返在哪差一两个像素，和碰墙之前的帧接不成一条直线
+            self.cur, self.blind = [(c, s + turn[1])], None
+            self._bump(t)
+            return None
+        if turn is not None and s > turn[0]:
+            self.bumped, self.wall = (sum(self.wall) / 2.0, t), None         # 过去了：墙正好到点没了
+        if self.blind is not None or self.shaky:       # 盲推的时候真看见游标了，位置也对得上：从这一帧接着量，估出来的那个起点不留
+            self.blind, self.shaky = None, False
             self.cur = [(c, s)]
             return None
         if self.measured and len(self.cur) >= 2:
@@ -2060,13 +2247,14 @@ class Round:
         if view.cursor is None or self.hold is None:
             return 0.0
         p = view.cursor - self.lo
-        if abs(p - self.hold[1]) > (3.0 if view.coarse else 1.0):
-            return 0.0
-        v = self.speed()[0]
-        reach = (v or 0.0) * (t - self.hold[0])
-        if v is not None and (p < reach or self.span - p < reach):
+        if abs(p - self.hold[1]) > (3.0 if view.coarse else 1.0) or self._turning(p, max(self.hold[2], t - self.seen_t)):
             return 0.0
         return t - self.hold[0]
+
+    def _turning(self, p, gap):
+        """隔了 gap 秒的两次读数都在 p：是不是可能走到头（或碰了反弹壁）又折回来了，其实没停。"""
+        reach = (self.speed()[0] or 0.0) * gap
+        return self.speed()[0] is not None and (p < reach or self.span - p < reach or self._by_wall(p, reach))
 
     def _check(self, t, s):
         """reach 秒前拟合的那条线，推到现在该在 s 附近：差多少记下来，余量按它定。"""
@@ -2141,7 +2329,9 @@ class Round:
         else:
             model = v_err * np.clip(ahead, 0.0, reach)
         model = np.maximum(model, self.carry.miss)              # 拟合自己估的误差常常偏乐观，不低于实测的预测偏差
-        return np.sqrt((now * spread) ** 2 + model ** 2 + turn ** 2 + self.cfg["pixel_err"] ** 2)
+        wall = self._turn()                                     # 过了墙再落点的：折返在哪差多少，落点就差它的两倍
+        bounce = 0.0 if wall is None else 2.0 * self.cfg["wall_err"] * (self._path(ts) > wall[0])
+        return np.sqrt((now * spread) ** 2 + model ** 2 + turn ** 2 + bounce ** 2 + self.cfg["pixel_err"] ** 2)
 
     # —— 色区 ——
     def _zones(self, view, t):
@@ -2376,7 +2566,7 @@ class Round:
             out.miss_blue = out.miss_yellow = "no_reach"
             return out
         ts = np.arange(start, end, 0.004)
-        x = self.lo + _fold(self._path(ts), self.span)
+        x = self.where(ts)
         out.margin_x = cfg["margin"] if limits.margin is None else limits.margin
         unsure = self.unsure(ts, 0.0 if cold else spread, reach)
         margin = out.margin_x * unsure
@@ -2483,7 +2673,8 @@ class Round:
 
 VERDICT = {("blue", "hit"): "ok", ("blue", "crit"): "ok", ("blue", "miss"): "bad",
            ("yellow", "crit"): "ok", ("yellow", "hit"): "near", ("yellow", "miss"): "bad",
-           ("hold", "crit"): "ok", ("hold", "hit"): "near", ("hold", "miss"): "bad"}
+           ("hold", "crit"): "ok", ("hold", "hit"): "near", ("hold", "miss"): "bad",
+           ("ball", "crit"): "ok", ("ball", "hit"): "ok", ("ball", "miss"): "bad"}
 
 
 def _r(value, digits=3):
@@ -2522,6 +2713,7 @@ class Operator:
         self.outer = 0            # 黄区的判定外沿少算了几级（见 outer_steps），跨鱼记着
         self.outer_good = 0       # 收了之后，连着几条鱼没再打空
         self.returns = 0          # 这条鱼已经从收场链回来过几次
+        self.ball_fails = 0       # 连着几下往泡泡球上点、没点破（见 pop_plan）
 
     def know(self, fish):
         """认出这条鱼了（None 是还不知道）：只防它会的技能。"""
@@ -2539,6 +2731,8 @@ class Operator:
         for unit in self.units:
             if hasattr(unit, "expect"):
                 unit.expect = fish is not None and unit.name in fish.skills
+            if hasattr(unit, "start"):
+                unit.start = self.started()
 
     def timetable(self, fish):
         """这条鱼的变速时刻表；不会变速、表里没写、没看见第一回合游标几时出发的，计时跟着游戏慢了（见 pause_long），或者表歇着（见 tempo_doubt），是 None。"""
@@ -2548,9 +2742,15 @@ class Operator:
         if self.tempo_rest:
             self.tempo_rest -= 1
             return None
+        return Tempo(self.started(), plan)
+
+    def started(self):
+        """这条鱼第一回合游标几时出发的；没看见、不知道游标多快是 None。"""
+        if not (self.leg0 and self.carry.known):
+            return None
         speed = self.carry.known[0] * self.carry.pace()
         near = [one for one in self.leg0 if one[1] <= 100.0] or self.leg0[:3]        # 离出发点近的才拿来倒推：机器忙时快慢没个准，推得越远差得越多
-        return Tempo(float(np.median([t - p / speed for t, p in near])), plan)
+        return float(np.median([t - p / speed for t, p in near]))
 
     def clock_slowed(self):
         """游戏是不是整个一起慢了，连停顿、技能、倒计时的计时也慢（PC 是这样；安卓只有游标和蓝区慢）。说明在 pause_long 旁。"""
@@ -2591,7 +2791,7 @@ class Operator:
 
     def hold_plan(self, rnd, view, now, delay):
         """绿区这一趟几时按下、几时松开：(动手按下, 动手松开, 动手到生效差多久, 按下时游标该在哪, 松开时该在哪)，瞄的是两块亮绿的正中。
-        来不及的是 None：左边那块已经过了、蓝区先收没（那时就 FAIL 了）、几时收没还说不准，或者落点上盖着毒海浪。
+        来不及的是 None：左边那块已经过了、蓝区先收没（那时就 FAIL 了）、几时收没还说不准，或者落点上盖着毒海浪、泡泡球。
         点一下是松开才判定，delay 里含着框架按住的那一段；按下、松开分开做的，各自只滞后剩下的部分。"""
         if not (rnd.green and rnd.ready() and rnd.blind is None):
             return None
@@ -2600,10 +2800,29 @@ class Operator:
         x0, x1 = ((a + b - 1) / 2.0 for a, b in rnd.green)
         on = rnd.coming(x0, now + touch - cfg["hold_late"])
         off, fail = rnd.coming(x1, on), rnd.fail_time(now) or rnd.full_time()       # 蓝区整个压在绿块底下、一眼没露过的，照它该有多宽算
-        waves = view.units.get("wave", [])
+        waves = view.units.get("wave", []) + view.units.get("bubble", [])
         if fail is None or off > fail - 0.02 or any(a - 8 <= x <= b + 8 for a, b in waves for x in (x0, x1)):
             return None
         return on - touch, off - touch, touch, x0, x1
+
+    def pop_plan(self, rnd, now, delay, before):
+        """顺路点破泡泡球（见 bubble_pop）：游标头一次经过它的那一刻，当成一次选择返回。before 是接下来要打的那一下几时落下（没有是 None）。
+        得赶在它前面 bubble_gap 秒、球到点前 0.15 秒、这一回合 FAIL 之前；没有合适的是 None。连着两下没点破，这次任务就不再点。"""
+        cfg, ball = self.cfg, next((unit for unit in self.units if unit.name == "bubble"), None)
+        at = ball.target(now) if ball is not None and cfg["bubble_pop"] and self.ball_fails < 2 else None
+        if at is None or not rnd.ready() or rnd.blind is not None:
+            return None
+        start, fail = now + delay + cfg["act_lead"], rnd.fail_time(now) or rnd.full_time()
+        ends = [at[1] - 0.15] + ([] if fail is None else [fail - 0.05]) + ([start + cfg["horizon"] / 2.0] if before is None else [before - cfg["bubble_gap"]])
+        ts = np.arange(start, min(ends), 0.004)
+        if not len(ts):
+            return None
+        x = rnd.where(ts)
+        ok = np.abs(x - at[0]) <= ball.reach - 2.0 * rnd.unsure(ts, self.delay.spread(), self.carry.reach)
+        if not ok.any():
+            return None
+        i = int(np.argmax(ok))
+        return Choice(zone="ball", t=float(ts[i]), x=float(x[i]), why="ball", cycle=self.cycle())
 
     def lead(self):
         """从动手到真正出手（松开）要多久。点一下的是 0；先按下再松开的，是按下那一步的耗时加上要按住的时长。
@@ -2687,6 +2906,8 @@ class Operator:
                  "yel": 0, "yel_crit": 0,           # 瞄黄区出了几击、其中出 CRITICAL 的几击
                  "unit_taps": 0,                    # 技能单元接管时自己点的（解冻），不算在 taps 里：它们不出判定字
                  "holds": 0, "holds_ok": 0,         # 绿区按住松开几次、其中出 CRITICAL 的几次，也不算在 taps 里
+                 "balls": 0, "balls_ok": 0,         # 往泡泡球上点了几下、点破了几个，也不算在 taps 里
+                 "bumps": 0,                        # 游标碰了几次反弹壁
                  "blind": 0}                        # 看不见游标时出的手（隐形指针：照蓝区算的，或盲推的），算在 taps 里
         tiers = set()                                # 这条鱼瞄黄区出手用过哪几档
         rnd = click = pause = shown = last_text = ring_lost_at = prev_t = None
@@ -2710,6 +2931,7 @@ class Operator:
         def done(result):
             nonlocal opening
             count = hitches + (rnd.hitches if rnd is not None else 0)
+            stats["bumps"] += rnd.bumps if rnd is not None else 0
             if result == "ended" and tempo_note == "on":
                 self.tempo_bad = 0
             elif result == "ended" and self.fish is not None and not self.fish.skills & CHANGERS:
@@ -2753,6 +2975,7 @@ class Operator:
             if rnd is not None:
                 self.carry.keep(rnd)
                 hitches += rnd.hitches
+                stats["bumps"] += rnd.bumps
                 if rnd.tapped:
                     self.idle = 0
                 elif rnd.starved:
@@ -3007,6 +3230,12 @@ class Operator:
                         line["wait"] = "pause"
                         io.sleep_until(stop_t + self.pause() - cfg["frame_at"] * grab_cost)   # 下一帧的画面正好落在新回合开头
                         continue
+                    if click["zone"] == "ball" and event is None and t > click["aim"] and "bubble" not in view.units:
+                        stats["balls_ok"] += 1       # 球没了，也没出字：点破了，这一帧接着打
+                        self.ball_fails = 0
+                        queue.append({"k": "res", "got": line["got"], "text": "pop", "zone": "ball", "verdict": None, "aim_x": _r(click["x"], 1)})
+                        click = None
+                if click:
                     # 字说 MISS：先别信。负载高时结果帧来得晚，HIT 的光晕已经淡了，读出来就是 MISS（12-10 一轮 24 次里 22 次是这样）。
                     # 打中了游标会停、没打中它接着走：记下这一帧游标在哪，等它挪了窝才算真点空；停住了由上面「按停住算」接手
                     doubt = click.get("doubt")
@@ -3035,6 +3264,7 @@ class Operator:
                         if verdict:
                             stats[verdict] += 1
                         self.loose_misses += bool(click["loose"])
+                        self.ball_fails += click["zone"] == "ball"
                         if click["zone"] == "yellow" and said == "miss":
                             self.yellow_result(False)
                             self.outer_result(click["tier"], False, click["steady"])
@@ -3049,6 +3279,7 @@ class Operator:
                         queue.append({"k": "res", "got": line["got"], "text": None, "zone": click["zone"],
                                       "verdict": None, "aim_x": _r(click["x"], 1)})
                         self.loose_misses += bool(click["loose"])
+                        self.ball_fails += click["zone"] == "ball"
                         keep_shot(click)
                         io.sample(img, "no_text")
                         click = None
@@ -3117,7 +3348,8 @@ class Operator:
                 # —— 绿区（见 hold_try）：来得及就按住、松开，这一回合别的不点 ——
                 rnd.green = view.units.get("hold", rnd.green)
                 plan = None if cold or cfg["watch"] or not cfg["hold_try"] else self.hold_plan(rnd, view, now, delay)
-                if plan:
+                ball = self.pop_plan(rnd, now, delay + lead, plan[0] + plan[2]) if plan else None       # 按下之前顺路点得破泡泡球就先点它
+                if plan and not ball:
                     on, off, touch, x0, x1 = plan
                     line["hold"] = [_r(on - begin, 4), _r(off - begin, 4)]
                     if on - now > grab_cost + cfg["commit_slack"]:
@@ -3148,6 +3380,8 @@ class Operator:
                 if soonest and not cold and not rnd.first_done and rnd.start_time() is not None:
                     rnd.first_done = True
                     self.firsts = (self.firsts + [max(0.0, min(soonest) - rnd.start_time())])[-cfg["cycle_keep"]:]
+                ball = ball or (None if cold or cfg["watch"] else self.pop_plan(rnd, now, delay + lead, pick.t))
+                pick = ball or pick
                 submit = None if pick.t is None else pick.t - delay          # 出手（点一下，或松开）的时刻
                 commit = None if submit is None else submit - lead           # 动手的时刻：先按下的话要提前这么多
                 wait = commit is not None and commit - now > grab_cost + cfg["commit_slack"]
@@ -3190,7 +3424,7 @@ class Operator:
                     t_down, t_held, t_submit, t_done, ok = io.press(submit, cfg["press_hold"])
                     self.press_costs = (self.press_costs + [t_held - t_down])[-cfg["delay_keep"]:]
                     pressed = {"down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4), "want": _r(submit - begin, 4)}
-                stats["taps"] += 1
+                stats["balls" if pick.zone == "ball" else "taps"] += 1
                 stats["blind"] += rnd.blind is not None or "clock" in line
                 rnd.tapped = True
                 if pick.zone == "yellow":
