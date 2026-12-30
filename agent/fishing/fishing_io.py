@@ -311,7 +311,8 @@ class MaaIO:
 
     def press(self, t_up, hold, pos=None, watch=False):
         """先按下，至少按住 hold 秒，等到 t_up 再松开。返回 (按下提交, 按下完成, 松开提交, 松开完成, 成没成)。
-        watch：按住的时候接着取帧（只进录像，不认）。
+        watch：在录像的话，按住的时候接着取帧（只进录像，不认）。不录像就不取：取了没处放，取一帧慢的机器还会因此松晚
+        （2026-12-30 模拟绿区，一帧 170 毫秒：接着取帧的 63 次只成 7 次，不取的 77 次全成）。
         出手时刻算松开那一刻：游戏在松开时才判定（提竿是这样，用户 12-12；小游戏里是按时间对账推的，见 fishing_operator.py 的 press_hold）。
         框架的 post_click 在 Win32 上是 touch_down（里面固定等 21 毫秒才发按下）→ 睡 50 毫秒 → touch_up（一进去就发松开）：
         拆开调，按下那一步提前做完，松开只剩一次进程间来回（MaaFramework v5.14.3 的 ControllerAgent::handle_click、MessageInput）。
@@ -322,9 +323,10 @@ class MaaIO:
         t_held = time.perf_counter()
         t_submit = t_held
         try:
-            t_up, t = max(t_up, t_held + hold), t_held
-            while watch and t_up - t > 0.03:             # 取一帧十几毫秒，留够它的时间
-                t = self.grab()[2]
+            t_up, t, cost = max(t_up, t_held + hold), t_held, 0.0
+            while watch and self.reel is not None and t_up - t > max(0.03, 2.0 * cost):      # 剩下的时间够再取一帧才取，别耽误松开
+                _, t_req, t = self.grab()
+                cost = t - t_req
             self.sleep_until(t_up)
         finally:
             t_submit = time.perf_counter()

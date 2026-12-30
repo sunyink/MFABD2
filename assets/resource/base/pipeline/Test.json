@@ -143,7 +143,7 @@
         "focus": "测试钓鱼：收技能样本（整段录下来）"
     },
     "test_fishing_loop_skill_hold": {
-        "desc": "收技能样本的第二步：开绿区试手，再进 Fishing_Loop。绿区是布兰什、大白鲨、鲸鲨、独角鲸有的那两块亮绿：照游戏帮助，游标走到左边那块时按住，走到右边那块时松开，打中伤害双倍。只有这个入口开（hold_try），正式任务碰到绿区照旧不点。日志里每条鱼那行会写「绿区按住松开 N 次，CRITICAL M」，留痕里是 k=hold 的行。不想试就把上一个节点的 next 改回 Fishing_Loop。需启动Agent；PC端加载base+pc资源。",
+        "desc": "收技能样本的第二步：登记绿区按住松开（hold_try），再进 Fishing_Loop。绿区是布兰什、大白鲨、鲸鲨、独角鲸有的那两块亮绿：照游戏帮助，游标走到左边那块时按住，走到右边那块时松开，打中伤害双倍。安卓 2026-12-30 起在 Agt_FishOperator_Cfg 里就开着，正式任务也按；PC 没试过、那边关着，走这个入口才开。日志里每条鱼那行会写「绿区按住松开 N 次，CRITICAL M」，留痕里是 k=hold 的行。PC 上不想试，就把上一个节点的 next 改回 Fishing_Loop。需启动Agent；PC端加载base+pc资源。",
         "pre_delay": 0,
         "action": "Custom",
         "custom_action": "FishingOperator",

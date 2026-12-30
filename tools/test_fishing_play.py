@@ -306,7 +306,8 @@ class FishingPlayTests(unittest.TestCase):
         self.assertIsNotNone(game.gone)
 
     def test_a_long_press_keeps_looking_until_it_lets_go(self):
-        """绿区要按住四分之一秒：这一段正是要看的，按住的时候接着取帧（进录像），到点松开；取帧出了错也要松开。"""
+        """绿区要按住四分之一秒：在录像的话这一段正是要看的，按住的时候接着取帧，到点松开；取帧出了错也要松开。
+        不录像就不取帧，取一帧要 0.17 秒的机器录着像也不因此松晚。"""
         context, controller, _ = self.fish()
         self.clock.io.grab_cost = (0.017, 0.001)
         reel = {"frames": [], "req": [], "got": [], "box": None, "begin": None}
@@ -317,6 +318,10 @@ class FishingPlayTests(unittest.TestCase):
         self.assertAlmostEqual(t_up, until, delta=0.01)
         self.assertGreaterEqual(len([t for t in reel["got"] if t_held <= t <= t_up]), 10)
         self.assertEqual((len(controller.downs), controller.ups), (1, 1))
+        self.clock.io.grab_cost = (0.17, 0.02)
+        seen, until = len(reel["got"]), io.now() + 0.25
+        self.assertAlmostEqual(io.press(until, 0.0, watch=True)[2], until, delta=0.01)
+        self.assertEqual(len(reel["got"]), seen + 1)
 
         def boom():
             raise RuntimeError("停")
@@ -324,7 +329,28 @@ class FishingPlayTests(unittest.TestCase):
         io.grab = boom
         with self.assertRaises(RuntimeError):
             io.press(io.now() + 1.0, 0.0, watch=True)
-        self.assertEqual((len(controller.downs), controller.ups), (2, 2))
+        self.assertEqual((len(controller.downs), controller.ups), (3, 3))
+        io.reel, until = None, io.now() + 0.25
+        self.assertAlmostEqual(io.press(until, 0.0, watch=True)[2], until, delta=0.01)      # 没在录像：一帧都没取，不然就炸了
+
+    def test_the_hold_zone_is_on_for_android_and_off_for_pc(self):
+        """绿区按住松开：安卓的节点里开着，正式任务不录像也照样按。PC 没试过，明写 false——attach 按键合并，不写就沿用安卓的 true。"""
+        from fishing import fishing_species
+        base, pc = (json.loads((ROOT / f"assets/resource/{pack}/pipeline/Fishing.json").read_text(encoding="utf-8"))[self.io.CFG_NODE]["attach"]
+                    for pack in ("base", "pc"))
+        night = types.SimpleNamespace(time=lambda: 3600.0 * 9 + 2400)                # 布兰什只在夜里出
+        for task, attach, opened in ((7, {**base, **pc, "hold_try": base["hold_try"]}, True), (8, {**base, **pc}, False)):       # 模拟器的画面是 PC 的几何
+            self.attach = attach
+            context, controller, game = self.fish(hp=9999, seconds=22.3, fish_hp=6200, speed=0.75 * 1.06 * (sim.HI - sim.LO), width=(108, 108),
+                                                  yellow=(18, 20), hold=0.5, miss_cost=1.7)
+            self.clock.io.grab_cost = (0.03, 0.003)
+            context.run_recognition = lambda name, image: types.SimpleNamespace(all_results=[types.SimpleNamespace(text="6200CM")])
+            with patch.object(fishing_species, "time", night):
+                self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv(task_id=task)))
+            fish = [line for line in self.trail() if line["k"] == "end"][-1]
+            held = [what for _, what in game.log].count("held")
+            self.assertEqual((fish["holds"] > 0, held > 0), (opened, opened), (fish, held))
+            self.assertGreaterEqual(held, fish["holds"] - 1)
 
     def test_press_lets_go_even_when_the_wait_blows_up(self):
         """按下之后框架不会自己松开（PC 抢鼠标的方式按住期间还锁着真实键鼠）：等的那一下出了错也要松开。"""

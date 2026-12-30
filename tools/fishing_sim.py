@@ -704,11 +704,10 @@ class SimIO:
         self.t += self.up_block
 
     def press(self, t_up, hold, pos=None, watch=False):
+        """watch 只在录像时才有用（见 MaaIO.press），这里不录。"""
         t_down = self.t
         self.touch_down()
         t_held = self.t
-        while watch and t_up - self.t > 0.03:
-            self.grab()
         self.sleep_until(max(t_up, t_held + hold))
         t_submit = self.t
         self.touch_up()

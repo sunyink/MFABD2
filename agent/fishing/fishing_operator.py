@@ -239,7 +239,8 @@ DEFAULTS = {
     "wave_gap": 12,
     "wave_min": 24,
     # 绿区（游戏里叫「維持命中區」）：这一回合没有黄区，换成两块亮绿夹着一段暗绿。游戏的帮助：在一头按住，到另一头时松开，伤害双倍。
-    # hold_try 是 True 才去按住、松开；默认不开。安卓实机试过（2026-12-29、30 天空岛布兰什 24 次：21 次 CRITICAL，2 次松手时鱼已经没了，1 次松晚了），PC 没试过。整段照旧不许点。
+    # hold_try 是 True 才去按住、松开；这里不开，各端在节点里定：安卓开（2026-12-29、30 天空岛布兰什上按了 24 次：21 次 CRITICAL，2 次松手时鱼已经没了，1 次松晚了），
+    # PC 没试过、关着。整段照旧不许点。
     # 两块各多宽、正中相距多远，都按折返行程的比例（安卓 2026-12-29 录像 682 帧：33、71.5 px，行程 374 px；别的 5 种鱼 3.7 万帧没有误认）。
     # 晚了 hold_late 秒以内还按（过一块亮绿要 0.11 秒）
     "hold_try": False,
@@ -1324,7 +1325,7 @@ class Wave(Unit):
 
 
 class Hold(Unit):
-    """绿区：两块亮绿。在场时返回左、右两块的列区间；按住、松开由主循环做（见 hold_try）。认出这条鱼会这一招、又开了试手才看。"""
+    """绿区：两块亮绿。在场时返回左、右两块的列区间；按住、松开由主循环做（见 hold_try）。认出这条鱼会这一招、又开着 hold_try 才看。"""
 
     name = "hold"
     expect = False
@@ -3113,7 +3114,7 @@ class Operator:
                 now = io.now()
                 cold = len(self.delay.samples) < cfg["delay_warm"] or 0 < cfg["cold_after"] <= self.idle
 
-                # —— 绿区（试手，见 hold_try）：来得及就按住、松开，这一回合别的不点 ——
+                # —— 绿区（见 hold_try）：来得及就按住、松开，这一回合别的不点 ——
                 rnd.green = view.units.get("hold", rnd.green)
                 plan = None if cold or cfg["watch"] or not cfg["hold_try"] else self.hold_plan(rnd, view, now, delay)
                 if plan:
@@ -3126,7 +3127,7 @@ class Operator:
                     if io.stopping():
                         return done("stopped")
                     sample(img, "hold", t)
-                    t_down, t_held, t_submit, t_done, ok = io.press(off, 0.0, watch=True)      # 按住的时候接着取帧：录像里正好要看这一段
+                    t_down, t_held, t_submit, t_done, ok = io.press(off, 0.0, watch=True)      # 在录像的话，按住的时候接着取帧：正好要看这一段
                     stats["holds"] += 1
                     rnd.tapped = True
                     aim = t_submit + touch
