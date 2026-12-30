@@ -458,19 +458,18 @@
         ]
     },
     "SeasonEvent_NormlBattle": {
-        "desc": "无自动战斗时,常规战斗会出现在ROI中被识别.注意普通战斗点击无AP确认框,直接进入战斗",
+        "desc": "关卡页底部的「战斗」按钮。字的位置随「有没有快速战斗 × 通没通关」变，共四种，框拉到按钮整行一并罩住 | 前面最多容一个字：放过图标被读成的 X，挡住「快速战斗」「自动战斗」。注意普通战斗点击无AP确认框,直接进入战斗",
         "recognition": "OCR",
         "roi": [
-            891,
-            635,
-            38,
-            27
+            765,
+            625,
+            395,
+            50
         ],
         "expected": [
-            "战斗",
-            "戰鬥"
+            "^.?战斗",
+            "^.?戰鬥"
         ],
-        "only_rec": true,
         "anchor": "Ocr_clr",
         "next": [
             "SeasonEvent_TabTo_Nomarl",
@@ -2237,12 +2236,12 @@
             "SeasonEvent_TabTo_Nomarl"
         ],
         "next": [
-            "Event_Battle_TabAutoBattle_Battle_ButChallenge"
+            "Event_Battle_TabAutoBattle_Battle"
         ],
         "focus": "难度为:挑战"
     },
     "Event_Battle_TabAutoBattle_Battle": {
-        "desc": "点击手动战斗",
+        "desc": "点击手动战斗，普通、挑战共用",
         "max_hit": 8,
         "recognition": "And",
         "all_of": [
@@ -2256,21 +2255,6 @@
             "[JumpBack]Global_WaitingForLoading",
             "Event_NoHaveAP",
             "Event_Battle_TabAutoBattle_Battle"
-        ],
-        "focus": "点击非快速战斗按钮"
-    },
-    "Event_Battle_TabAutoBattle_Battle_ButChallenge": {
-        "desc": "点击手动战斗。挑战难度增加一个自动战斗识别。免得用户选错起始难度",
-        "recognition": "And",
-        "all_of": [
-            "SeasonEvent_NormlBattle"
-        ],
-        "action": "Click",
-        "post_delay": 2000,
-        "next": [
-            "Event_FastNormalBattle",
-            "AutoBattle_Entry",
-            "Event_NoHaveAP"
         ],
         "focus": "点击非快速战斗按钮"
     },
