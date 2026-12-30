@@ -24,7 +24,7 @@ _ROWS: deque = deque(maxlen=400)
 
 
 def record(entry: str, task_id: int, event: str, now: float | None = None) -> None:
-    """event：start / succeeded / failed。
+    """event：start / succeeded / failed / cancelled。
 
     框架只对投递的任务报这类事件，动作里嵌套跑的子任务不报（2026-11 实跑日志：任务号被子任务占掉、事件只有顶层的）。
     新任务开始时上一行还没收到结束，就按此刻补上，免得一次漏报把后面的间隔全算错。
@@ -76,9 +76,7 @@ class TaskJournalSink(TaskerEventSink):
         try:
             if noti_type == NotificationType.Starting:
                 record(detail.entry, detail.task_id, "start")
-            elif noti_type == NotificationType.Succeeded:
-                record(detail.entry, detail.task_id, "succeeded")
-            elif noti_type == NotificationType.Failed:
-                record(detail.entry, detail.task_id, "failed")
+            else:  # MaaFw 6.0 起，中途停掉的任务报 Cancelled；5.x 没有这个成员，所以不逐个点名
+                record(detail.entry, detail.task_id, noti_type.name.lower())
         except Exception as exc:  # 监听里出错不能影响任务
             print(f"[TaskJournal] 记录任务起止失败：{exc}", flush=True)
