@@ -13,6 +13,7 @@
 龙卷与麻痹的变速、分身指针、毒海浪照 2026-12-28 安卓天空岛的留痕与录像写：从判定条出来算，歇几秒、持续几秒周而复始，和打没打中无关；
 机器忙、游戏跑不满时有两种慢法：整个一起慢，或者只有游标和蓝区慢（见 SimIO 的 hitch、coast）；
 点在毒海浪上，它当场消失，扣 3 秒，不出字。
+弗拉维亚的墨团照 2026-12-28、29 安卓的录像写：盖好几秒、跨回合不挪，边是斜的，能只遮住色区的下半截；牙口画在它上面。
 这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
 SimIO 用虚拟时钟，取帧耗时、画面滞后、点击生效延迟都按给定的均值与抖动抽；画面真的画成 1280×720 的图。
@@ -55,8 +56,10 @@ ICE_COOLDOWN, ICE_PALE = 0.15, 0.135               # 认了一下之后这么久
 ICE_FORMS = ((0.075, "still"), (0.295, "swirl"), (0.365, "ball"), (0.54, "white"))
 ICE_ARM = (255, 250, 110)                          # 转圈的旋臂：青白
 OVER = 12                                          # 牙口的上颚、冰晶的尖顶伸到色区带上方这么多行
-BORDER_RED, CURSOR_RED, SWIRL = (60, 60, 230), (140, 120, 250), (215, 210, 205)     # 龙卷：条槽边框、红色细线游标、旋涡
+BORDER_RED, CURSOR_RED, SWIRL = (152, 141, 225), (140, 120, 250), (215, 210, 205)   # 龙卷：条槽边框、红色细线游标、旋涡
+BORDER_VIVID = (60, 60, 230)                       # 边框红在天空岛很淡（上面那个，饱和度 95），第一片海域浓得多
 SWIRL_HALF = 28
+BLOT_SLANT = 30                                    # 墨团两头斜着的那一截有多宽
 RING_GREEN, RING_RED, RING_DARK = (158, 255, 61), (92, 76, 182), (30, 25, 20)
 GLOW = {"crit": (40, 150, 255), "hit": (255, 100, 100), "fail": (50, 40, 230), "miss": None}
 DECOR = (723, 742)                 # 条里两处固定的白色装饰，比游标矮
@@ -72,7 +75,7 @@ class Game:
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
                  yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None,
-                 tempo=None, clones=None, wave=None, hold=0.0):
+                 tempo=None, clones=None, wave=None, hold=0.0, blots=None):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -84,7 +87,7 @@ class Game:
         halo：黄区的判定范围比画出来的每头宽出多少像素（实机约 4–5）。
         ghost：(判定条出现后几秒起, 一次看不见几秒, 隔几秒再来一次或 None[, 露面几秒])。到了时候，从下一次刷新回合那一刻起游标看不见；
         给了第四项，就是新回合开头先露面这么一小会儿再消失。
-        tempo：(歇几秒, 持续几秒, 几倍快)，游标定时变速；clones：(歇几秒, 持续几秒, 几根)，分身指针；wave：(歇几秒, 持续几秒)，毒海浪。
+        tempo：(歇几秒, 持续几秒, 几倍快)，游标定时变速，变快的那几段画成龙卷；blots：(歇几秒, 持续几秒, 几团)，跨回合的墨团；clones：(歇几秒, 持续几秒, 几根)，分身指针；wave：(歇几秒, 持续几秒)，毒海浪。
         hold：一个回合换成绿区的概率。绿区的回合没有黄区；照游戏的帮助，在一头按住、到另一头松开算打中，伤害双倍，别的按法都算点空。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
@@ -130,6 +133,8 @@ class Game:
         self.fakes = [(on, off, [(float(rng.uniform(0, 2 * (HI - LO))), 1.2 * speed) for _ in range(clones[2])]) for on, off in self._spells(clones)]
         self.waves = [[on, off, float(rng.uniform(LO + 20, HI - 70))] for on, off in self._spells(wave)]
         self.tipped = bool(clones or wave)         # 画不画条上方的尖头
+        self.whirls = self._spells(tempo) if tempo and tempo[2] > 1.0 else []
+        self.blots = [(on, off, [(a, a + float(rng.uniform(70, 110))) for a in rng.uniform(LO - 20, HI - 60, blots[2])]) for on, off in self._spells(blots)]
         self.hold, self.green, self.pressed = hold, None, None       # 绿区这一回合在哪（左块的左沿）；上一次按下是几时
         self.stalls = []                           # 游标和蓝区停着的那几段：(几时起, 多久)。计时（停顿、技能、倒计时）照走，见 SimIO 的 coast
         self._round(t_bar)
@@ -433,7 +438,8 @@ class Game:
         if t < self.t_bar or (self.gone is not None and t >= self.gone):
             return None
         scene = {"ring": not (self.flash and t < self.flash), "left": self.t_end - t, "odd": self.odd,
-                 "tornado": bool(self.tornado and self.tornado[0] <= t < self.tornado[1]),
+                 "tornado": any(on <= t < off for on, off in self.whirls + ([self.tornado] if self.tornado else [])),
+                 "blots": next((spans for on, off, spans in self.blots if on <= t < off), []),
                  "text": self.text[1] if self.text and self.text[0] <= t < self.text[0] + self.text_for else None,
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
                  "ice": self._ice_look(t), "gleam": self.gleam, "shells": self.covered(t), "art": self.shells,
@@ -595,6 +601,12 @@ def paint(frame, scene, decor=True):
     if scene["ink"]:
         a, b = span(*scene["ink"])
         band[:, a:b] = INK
+    for lo, hi in scene.get("blots") or []:            # 墨团：正中整列盖住，两头往下斜着盖，越往外遮得越少；牙口画在它上面
+        for i in range(max(0, int(lo) - x0), min(w, int(hi) - x0)):
+            band[h - int(round(h * min(1.0, (i + x0 - lo) / BLOT_SLANT, (hi - i - x0) / BLOT_SLANT))):, i] = INK
+    if scene.get("blots") and scene["teeth"]:
+        a, b = span(*scene["teeth"])
+        band[:, a:b] = TEETH
     for left in scene.get("shells") or []:             # 贝壳：几乎不透明，只有通高的白线（游标）和黄区透得出来，留两成五
         art = np.pad(scene["art"], ((0, 0), (3, 3), (0, 0)), "edge")         # 贴图只取了中间清楚的一截，两边各补几列才和真贝壳一样宽
         a = int(round(left)) - x0 - 1

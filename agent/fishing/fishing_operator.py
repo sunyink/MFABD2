@@ -69,7 +69,8 @@ DEFAULTS = {
         # 技能警示牌（鱼标上的红底「!!!」）的深红：饱和度 200 以上、色相偏橙。FAIL 字的红光晕饱和度都在 200 以下，别的字没有这种颜色
         "badge": [[2, 200, 200], [10, 255, 255]],
         # 龙卷：条槽边框的红；套在游标外面那团半透明旋涡的白（压在底色上发灰白，压在蓝区上是褪了色的蓝）
-        "border_red": [[[172, 110, 110], [180, 255, 255]], [[0, 110, 110], [6, 255, 255]]],
+        # 天空岛的红边比第一片海域淡（底下透着浅蓝的水面），饱和度只有 95 上下：照原来的 110 收，龙卷在的时候只认得出两成的帧（2026-12-28、29 安卓）
+        "border_red": [[[168, 60, 110], [180, 255, 255]], [[0, 60, 110], [6, 255, 255]]],
         "swirl": [[0, 0, 140], [180, 110, 255]],
     },
     "cursor_rows": 0.9,              # 一列里这么大比例的行是白的才算游标（条里的白色装饰没这么高）
@@ -93,7 +94,8 @@ DEFAULTS = {
     "text_fail_glow": 0.006,         # FAIL 的红光晕至少占这么多（真 FAIL 第三章白天最少 0.0083；淡出的字旁边沾了警示牌一点红的是 0.003）
     "text_wide": 0.02,               # 两翼的白到这么多、整体的白又够（见下）：八个字母那么宽，只有 CRITICAL（HIT、MISS、FAIL、BLOCK 两翼 0.011 以下）。
     "text_wide_white": 0.06,         # 这么宽的字只要还剩一点橙红光晕就认 CRITICAL；一点都不剩的不认（水花的白光也这么宽），交给游标去核
-    "text_crit_glow": 0.012,         # 不够宽（被警示牌遮了一半）的 CRITICAL：橙红光晕要到这么多、白也要够多
+    "text_crit_glow": 0.012,         # 不够宽（被警示牌遮了一半）的 CRITICAL：橙红光晕要到这么多，再加上白够多、或者两翼有字（text_wing）。
+                                     # 四轮天空岛、一轮 PC 有 80 来击是白不够多、两翼有字，全是打中的 CRITICAL；三百来次真点空的光晕没有一次到这么多又有两翼
     "text_short": 0.085,             # 有红光晕时，白色占比不到这么多才可能是 FAIL（四个字母）。安卓实测：FAIL 0.06 以下，CRITICAL 0.12 以上
     "text_core": 0.4,                # FAIL 四个字母只占字区正中这么宽的一段；这一段以外是「两翼」
     "text_wing": 0.005,              # 两翼的白色不到这么多才可能是 FAIL：四个字母只在正中。真 FAIL 328 帧最多 0.002；CRITICAL 被警示牌压着的 87 次最少 0.0108（两端 2026-12）
@@ -211,10 +213,16 @@ DEFAULTS = {
     "ink_pad": 8,                    # 墨团的边是毛的：两头各多挡这么多列，紧挨着它的色区边不算看得清
     "ink_reach": 12,                 # 离墨团这么近以内的列，黄区可能被它的毛边啃掉一部分：黄的行不够整列也认（见 ink_eaten）
     "ink_eaten": 0.2,                # ……只要黄的行有这么大比例、其余的行是墨的暗色（合起来够 solid_rows）
+    # 墨团斜着盖住、或者正在化开时，只遮了一列里的一部分，色区会在那儿断掉，断口不是它真的边，能离墨团四十来列。
+    # 一列里墨的行到 ink_part 就算挡住的；墨在场、或散掉不到 ink_fade 秒时，色区的边外面五到八列得是条槽的底色（各通道差不到 ink_stain）才算看得清
+    # （天空岛弗拉维亚 17 条：两头都说看得清、宽度却窄了 12 px 以上的 430 帧，这样认出 429 帧，真的边丢一成）
+    "ink_part": 0.15,
+    "ink_fade": 0.4,
+    "ink_stain": 35,
     "block_near": 14,                # 落点离不许点的区间（牙口、贝壳、不明的列）这么近以内、又没打中：算点在它上面了（出的是 BLOCK）
     "tornado_above": 8,              # 条槽的上边框在色区带上方这么多行以内（各端差一两行）：取其中最红的一行
     "tornado_inset": 30,             # 量边框时两头各让开这么多列（圆角）
-    "tornado_border": 0.3,           # 那一行里红色占到这么多算边框变红了（安卓实测：龙卷时 0.59 以上，平时 0.05 以下）
+    "tornado_border": 0.25,          # 那一行里红色占到这么多算边框变红了（安卓实测：第一片海域龙卷时 0.59 以上，天空岛 99% 的帧 0.36 以上；十三轮录像里不会龙卷的鱼最多 0.05）
     "tornado_rows": 0.25,            # 一列里这么大比例的行发白才算旋涡
     "tornado_gap": 4,
     "tornado_min": 36,               # 发白的列连成这么宽才算旋涡（实测 40–76 px）
@@ -231,7 +239,7 @@ DEFAULTS = {
     "wave_gap": 12,
     "wave_min": 24,
     # 绿区（游戏里叫「維持命中區」）：这一回合没有黄区，换成两块亮绿夹着一段暗绿。游戏的帮助：在一头按住，到另一头时松开，伤害双倍。
-    # hold_try 是 True 才去按住、松开；还没在实机上试过，正式任务不开。整段照旧不许点。
+    # hold_try 是 True 才去按住、松开；默认不开。安卓实机试过（2026-12-29、30 天空岛布兰什 24 次：21 次 CRITICAL，2 次松手时鱼已经没了，1 次松晚了），PC 没试过。整段照旧不许点。
     # 两块各多宽、正中相距多远，都按折返行程的比例（安卓 2026-12-29 录像 682 帧：33、71.5 px，行程 374 px；别的 5 种鱼 3.7 万帧没有误认）。
     # 晚了 hold_late 秒以内还按（过一块亮绿要 0.11 秒）
     "hold_try": False,
@@ -390,6 +398,7 @@ DEFAULTS = {
 
 CHANGERS = frozenset(("tornado", "slow"))     # 会让游标变速的技能：龙卷（1.5–1.8 倍）、麻痹（0.4–0.5 倍）
 COVERS = frozenset(("blind", "shell", "ink"))  # 只挡视线的技能：游标照走、蓝区照收
+HIDERS = frozenset(("blind", "freeze"))       # 游标看不见时另有说法的技能：隐形、冰冻（它钉在原地没走，停顿几时完的也说不准）
 
 
 def _hsv(bgr):
@@ -451,7 +460,7 @@ class Look:
         self._hsv = _hsv(self.band) if self.ok else None
         self._mask = {}
         self._over = {}
-        self._tips = None
+        self._tips = self._mean = None
         self.at = None                                   # 这一帧的时刻（主循环给；离线单张认图时没有）
         self.badge = None                                # 字区里技能警示牌占的列区间（read_text 认到时填）
         self.locked = False                              # 这一帧锁定在不在场（锁定单元填，别的单元看）
@@ -459,6 +468,7 @@ class Look:
         self.through = []                                # 透过贝壳看见的游标：(多亮, 在哪——整屏 x)，贝壳单元填
         self.shells = []                                 # 这一帧认到的贝壳（牙口单元顺手认的，贝壳单元取）
         self.inked = None                                # 墨在场时：离墨团不远的列（墨单元填）。黄区在这些列里可能只露出一部分行
+        self.stained = False                             # 墨在场，或者刚散掉（墨单元填）：色区断掉的地方可能是被它遮了半截
         self.hidden = np.zeros(self.w, dtype=bool)       # 被挡住、底下有什么看不见的列
         self.claimed = np.zeros(self.w, dtype=bool)      # 已经有单元认领的列
 
@@ -467,6 +477,15 @@ class Look:
         if name not in self._mask:
             self._mask[name] = _inside(self._hsv, self.cfg["colors"][name]).sum(axis=0)
         return self._mask[name] >= max(1, int(round(self.rows * share)))
+
+    def off_ground(self, known, dist):
+        """哪些列的平均颜色离条槽底色这么远以上。底色随场景变，取没认出来的列的中位数；这样的列太少就说不出底色，返回 None。"""
+        rest = ~known
+        if rest.sum() < 8:
+            return None
+        if self._mean is None:
+            self._mean = self.band.reshape(self.rows, self.w, 3).mean(axis=0)
+        return np.abs(self._mean - np.median(self._mean[rest], axis=0)).max(axis=1) > dist
 
     def spans(self, cols, min_width):
         return [(self.x0 + a, self.x0 + b) for a, b in _runs(cols) if b - a >= min_width]
@@ -601,7 +620,7 @@ def read_text(look, hold=None):
             kind = "crit"                                 # 两翼有字（八个字母）、还剩一点橙红：CRITICAL。它的光晕淡得快，门槛放低
         elif red >= cfg["text_fail_glow"] and white < cfg["text_short"] and wing < cfg["text_wing"]:
             kind = "fail"                                 # 红光晕重、字少、只在正中（四个字母）
-        elif orange + red >= cfg["text_crit_glow"] and white >= cfg["text_short"]:
+        elif orange + red >= cfg["text_crit_glow"] and (white >= cfg["text_short"] or wing >= cfg["text_wing"]):
             kind = "crit"                                 # 被警示牌遮了一半、不够宽，但橙红光晕足
         else:
             kind = "miss"                                 # 只有白：MISS、BLOCK，或者光晕淡没了的 HIT／CRITICAL、被警示牌遮得只剩几个字母的 CRITICAL——后几种主循环靠游标停没停分出来
@@ -687,12 +706,18 @@ class Ink(Unit):
     """喷墨：墨团盖住的地方什么都看不见。色区靠没被盖住的边补全，游标靠模型推。"""
 
     name = "ink"
+    seen = None                          # 上一次认到墨团的时刻
+
+    def reset(self):
+        self.seen = None
 
     def sense(self, look):
         cols = look.cols("ink", look.cfg["solid_rows"])
         spans = look.spans(cols, look.cfg["zone_min"])
         if not spans:
+            look.stained = None not in (look.at, self.seen) and look.at - self.seen <= look.cfg["ink_fade"]
             return None
+        self.seen, look.stained = look.at, True
         look.hidden |= cols
         look.claimed |= cols
         pad = look.cfg["ink_pad"]        # 墨团的边是毛的，够黑的列之外还有一圈半遮着的：紧挨着它的色区边读到的是墨的边，不是色区的
@@ -701,6 +726,8 @@ class Ink(Unit):
         for a, b in spans:
             look.hidden[max(0, a - look.x0 - pad):b - look.x0 + pad] = True
             look.inked[max(0, a - look.x0 - reach):b - look.x0 + reach] = True
+        for a, b in _runs(look.cols("ink", look.cfg["ink_part"])):
+            look.hidden[max(0, a - 2):b + 2] = True
         return spans
 
 
@@ -1400,12 +1427,14 @@ def _read_band(look, view):
         yel_wide[max(0, yel[0] - cfg["edge_yellow"] + 2):yel[1] + cfg["edge_yellow"] - 2] = True
         view.yellow = (x0 + yel[0], x0 + yel[1])
         view.yellow_edges = clear(*yel)
-        view.yellow_clear = all(view.yellow_edges)
     blu = _zone(blue, hidden | yel_near, cfg["zone_gap"], cfg["zone_min"])
     if blu:
         view.blue = (x0 + blu[0], x0 + blu[1])
         # 黄区画在蓝区上面：蓝区的边收到黄区底下就看不见了，读数会停在黄区边上（差两三列），其实它还在往里走
         view.blue_clear = clear(blu[0], blu[1], yel_wide)
+    if look.stained:
+        view.yellow_edges, view.blue_clear = _unstained(look, blue | yel_cols | hidden | look.claimed, ((yel, view.yellow_edges, blue), (blu, view.blue_clear, None)))
+    view.yellow_clear = all(view.yellow_edges)
 
     known = blue | yel_cols | near | hidden | look.claimed
     if blu:
@@ -1427,6 +1456,19 @@ def _read_band(look, view):
             view.blue_clear = (view.blue_clear[0] and not touched(blu[0]), view.blue_clear[1] and not touched(blu[1]))
 
 
+def _unstained(look, known, zones):
+    """墨在场（或刚散掉）时，再核一遍色区的边是不是真的：边外面五到八列得是条槽的底色（见 ink_stain）。
+    zones：[(列区间, 两头原来算不算看得清, 外面是这些列也行——黄区常挨着蓝区)]，返回两头各自还算不算。"""
+    foul = look.off_ground(known, look.cfg["ink_stain"])
+    out = []
+    for zone, clear, fine in zones:
+        if zone and any(clear):
+            bad = np.ones(look.w, dtype=bool) if foul is None else foul if fine is None else foul & ~fine
+            clear = (clear[0] and not bad[max(0, zone[0] - 8):max(0, zone[0] - 4)].any(), clear[1] and not bad[zone[1] + 4:zone[1] + 8].any())
+        out.append(clear)
+    return out
+
+
 def _beside(line, zones, edge):
     """这根竖线是不是贴着黄区的边（离哪一头不到 edge 列）。"""
     x = (line[0] + line[1] - 1) / 2.0
@@ -1443,14 +1485,9 @@ def _crisp(look, zone, hidden):
 
 
 def _odd_columns(look, known):
-    """既不是认得的东西、颜色又明显不是条槽底色的列。底色随场景变，取没认出来的列的中位数当底色。"""
-    rest = ~known
-    if rest.sum() < 8:
-        return np.zeros(look.w, dtype=bool)
-    mean = look.band.reshape(look.rows, look.w, 3).mean(axis=0)          # 每列的平均颜色
-    ground = np.median(mean[rest], axis=0)
-    far = np.abs(mean - ground).max(axis=1) > look.cfg["unknown_dist"]
-    return far & rest
+    """既不是认得的东西、颜色又明显不是条槽底色的列。"""
+    far = look.off_ground(known, look.cfg["unknown_dist"])
+    return np.zeros(look.w, dtype=bool) if far is None else far & ~known
 
 
 def _fold(s, span):
@@ -1554,6 +1591,7 @@ class Carry:
         self.fish = []                   # 这条鱼各回合自己量到的 (速度, 它的误差)，没和别的回合合并过的；换了鱼清空
         self.known = None                # 按鱼表这条鱼的游标多快：(px/s, 可能差多少)；不知道是 None
         self.sure = False                # known 是认出了哪条鱼才写的（不是照这片海域的普通鱼猜的）
+        self.regular = False             # 认出了、又不会隐形和冰冻：每回合几时开始说得准，看不清的就照起点推
         self.paces = []                  # 近几个回合游戏实际跑得有多快：量到的速度 ÷ 鱼表的。平时是 1，机器忙的时候小一些
         self.crawled = False             # 上一回合慢得离谱（见 keep）
         self.ratio = None                # 游标每走 1 px 蓝区收窄几 px：拿蓝区当钟用（见 blue_clock）；这条鱼用不上是 None
@@ -1712,6 +1750,8 @@ class Round:
         self.tapped = False       # 本回合出过手没有
         self.starved = False      # 本回合有没有因为余量留不出而够不着
         self.origin = None        # 这一回合几时开始的估计 (时刻, 可能差多少秒)，主循环在换回合时填；填不出是 None
+        self.told = None          # 这一回合几时开始的，有凭据的才记：打中后的停顿走完了，或者出了 FAIL；只看色区换了位置猜的不算
+        self.fore = None          # 头一次读到的游标比照 origin 推的靠前太多：先记着 (时刻, 位置)，见 early
         self.glint = None         # 本回合认出来的黄区反光在哪（见 gleam）
         self.gauge = None         # 拿蓝区当钟：上一次信得过的 (时刻, 蓝区多宽)；回合开头是 origin 那一刻、该有的起始宽
         self.cores = []           # 拿蓝区当钟：两头都看得清、又信得过的那些帧里蓝区的正中
@@ -1832,6 +1872,10 @@ class Round:
             return self.t_first
         return self.unclock(self.clock(self.t_first) - max(0.0, self.x_first - self.lo) / v)
 
+    def begun(self):
+        """这一回合几时开始的，算蓝区用：有凭据就用它，没有就照游标倒推。"""
+        return self.told if self.told is not None and self.carry.regular else self.start_time()
+
     def add(self, view, t):
         """收一帧。返回 'still' 表示游标在原地待了一阵（停顿里，或被冻住），这时不出手。"""
         self.frames += 1
@@ -1842,6 +1886,9 @@ class Round:
         p, c = view.cursor - self.lo, self.clock(t)
         self.seen, self.seen_t = p, t
         same = 3.0 if view.coarse else 1.0
+        if not self.cur and self.early(p, t):
+            self.hold = None
+            return None
         if not self.cur:                 # 新回合头一帧：先当它从出发点向右（第二帧再核方向）
             self.cur = [(c, p)]
             self._walk(c, p, view)
@@ -1923,6 +1970,17 @@ class Round:
                 self.carry.pairs = (self.carry.pairs + [(view.blue[1] - view.blue[0], s)])[-200:]
         self._refit()
         return None
+
+    def early(self, p, t):
+        """这一回合头一次读到的游标，比照 origin 推的还靠前 jump_back 像素以上：多半是白牙、特效。先不信，下一帧它真照游标的快慢往前走了才算
+        （2026-12-29 一条弗拉维亚，牙口散掉时剩下的白牙停在那儿不动，被当成游标，整回合的预测差一百多像素）。"""
+        x = self.expect(t) if self.told is not None and self.carry.regular else None
+        if x is None or p <= x - self.lo + self.cfg["jump_back"]:
+            return False
+        was, self.fore = self.fore, (t, p)
+        prior = self.carry.prior()
+        ran = (prior[0] if prior else self.carry.speed) * (self.clock(t) - self.clock(was[0])) if was else 0.0
+        return not (ran > 0.0 and 0.5 * ran <= p - was[1] <= 1.5 * ran)
 
     def _walk(self, t, p, view):
         """头一程里又往右走到了 p。折返之后（往回走了）不再记；拿旋涡正中、贝壳底下估的位置不记。"""
@@ -2097,7 +2155,7 @@ class Round:
             if all(view.blue_clear):
                 self.mids.append((view.blue[0] + view.blue[1]) / 2.0)
                 self.mid = float(np.median(self.mids))
-                rate, begun = self.rate(), self.start_time()
+                rate, begun = self.rate(), self.begun()
                 if not self.sized and self.whole and rate is not None and begun is not None and self.speed()[0] is not None:
                     self.sized = True    # 折回回合开始那一刻有多宽：留给这条鱼后面的回合用
                     self.carry.widths.append((view.blue[1] - view.blue[0]) + 2.0 * rate * max(0.0, t - begun))
@@ -2144,7 +2202,7 @@ class Round:
         拿这条鱼的起始宽度和看得清的那条边倒推：回合开始时一样宽、两边同速收，半宽是算得出来的。"""
         if self.mid is not None:
             return self.mid
-        width, rate, begun = self.carry.width0(), self.rate(), self.start_time()
+        width, rate, begun = self.carry.width0(), self.rate(), self.begun()
         if width is None or rate is None or begun is None or not self.whole:
             return None
         for side, sign in ((0, 1.0), (1, -1.0)):
@@ -2197,8 +2255,22 @@ class Round:
                     out[side] = pos + sign * rate * (ts - t_seen)
         return out
 
+    def closing(self):
+        """蓝区这会儿每边每秒该收多少：它和游标走的是同一个钟（见 blue_clock），游标多快就知道它多快，不用看它的边。"""
+        v, known = self.speed()[0], self.carry.known if self.carry.sure else None
+        return 0.5 * self.cfg["blue_clock"] * self.span * (v / known[0] if v and known else self.carry.pace())
+
+    def full_time(self):
+        """同一条鱼每回合的蓝区一开始一样宽：照它从头收到没要多久，这一回合该几时判 FAIL。宽度、回合几时开始的还说不准就是 None。"""
+        begun, wide = self.begun(), self.carry.width0()
+        if begun is None or not wide or not self.carry.regular or not self.cfg["blue_clock"]:
+            return None
+        return begun + wide / (2.0 * self.closing()) + self.cfg["fail_lag"]
+
     def fail_time(self, now):
-        """本回合几时判 FAIL：蓝区真实宽度（压在黄区底下的也算）收到 0 再加一点。蓝区不收就没有期限。"""
+        """本回合几时判 FAIL：蓝区真实宽度（压在黄区底下的也算）收到 0 再加一点。蓝区不收就没有期限。
+        蓝区常被墨、牙口、绿块盖着、只露出一截，照看得见的算会以为回合快完了，和 full_time 取晚的那个
+        （天空岛三轮弗拉维亚没出手就 FAIL 的 30 个回合，11 个是这样少算了，多的少算将近一秒，黄区明明够得着也不打）。"""
         edges = self.edges_at(np.array([now, now + 1.0]))
         if edges is None:
             return None
@@ -2206,7 +2278,8 @@ class Round:
         closing = width - (edges[1][1] - edges[0][1])
         if closing < 1.0:
             return None
-        return now + max(0.0, width) / closing + self.cfg["fail_lag"]
+        full, lag = self.full_time(), self.cfg["fail_lag"]
+        return now + max(0.0, width) / closing + lag if full is None else max(full, now + width / closing + lag)
 
     def restarted(self, view, stop_x, then=None, dark=False):
         """命中后的停顿里：这一帧是不是新回合已经开始了。只认两样——色区换了位置，或者游标回到了出发点一带
@@ -2457,6 +2530,7 @@ class Operator:
             self.carry.known, self.carry.sure = (self.nominal(fish.speed), 0.01 * self.nominal(fish.speed)), True
         else:                            # 还没认出来、认不出：照这片海域的普通鱼算，可能差多少按这片海域最快最慢的鱼留
             self.carry.known, self.carry.sure = usual and (self.nominal(usual[0]), 0.5 * self.nominal(usual[1])), False
+        self.carry.regular = fish is not None and not fish.skills & HIDERS
         self.tempo = self.timetable(fish)
         clock = self.cfg["blue_clock"]
         usable = clock and fish is not None and fish.speed and "blind" in fish.skills and fish.skills <= COVERS
@@ -2524,14 +2598,7 @@ class Operator:
         touch = delay - (float(np.median(self.tap_costs)) if cfg["press_hold"] is None and self.tap_costs else 0.0)
         x0, x1 = ((a + b - 1) / 2.0 for a, b in rnd.green)
         on = rnd.coming(x0, now + touch - cfg["hold_late"])
-        off, fail = rnd.coming(x1, on), rnd.fail_time(now)
-        # 蓝区常压在绿块底下、只露出一截，照看得见的算会以为回合快完了。这条鱼每回合的蓝区一开始一样宽：按它收没要多久算，两样取晚的
-        # 收多快按游标折：两样走的是同一个钟（见 blue_clock）。露出来的边太少、量不出来时，上一回合留下的数在游戏忽快忽慢时对不上
-        start, wide, rate = rnd.start_time(), self.carry.width0(), rnd.rate()
-        if cfg["blue_clock"] and self.fish is not None and self.fish.speed:
-            rate = rnd.speed()[0] * cfg["blue_clock"] / (2.0 * cfg["speed_unit"] * self.fish.speed)
-        if start is not None and wide and rate:
-            fail = max(fail or 0.0, start + wide / (2.0 * rate) + cfg["fail_lag"])
+        off, fail = rnd.coming(x1, on), rnd.fail_time(now) or rnd.full_time()       # 蓝区整个压在绿块底下、一眼没露过的，照它该有多宽算
         waves = view.units.get("wave", [])
         if fail is None or off > fail - 0.02 or any(a - 8 <= x <= b + 8 for a, b in waves for x in (x0, x1)):
             return None
@@ -2890,6 +2957,7 @@ class Operator:
                     # （平常就是上一帧；游标隐形、色区又被贝壳盖着时，换了回合要过一阵才看得出来，或者等满 pause_max 也没看出来）
                     began = min(t, max(sure, stop_t + (float(np.median(self.pauses)) if self.pauses else cfg["hit_pause"])))
                     new_round((began, cfg["blind_start_err"]))
+                    rnd.told = began
                     check_gleam()
                     by_clock()
                     rnd.add(view, t)
@@ -2902,6 +2970,7 @@ class Operator:
                     # FAIL 的字出来、或色区换了位置的这一帧，新回合刚开始。同一个 FAIL 的字闪了一下又认到一次的，沿用头一次估的
                     again = event == "fail" and rnd is not None and rnd.origin is not None and t - rnd.origin[0] < 0.4
                     new_round(rnd.origin if again else None if rnd is None else between(t))
+                    rnd.told = rnd.origin[0] if event == "fail" and rnd.origin else None
 
                 # —— 上一击的结果：只看判定字 ——
                 if click:
@@ -2945,7 +3014,12 @@ class Operator:
                         line["text_wait"] = "miss"
                         missed = False
                     elif doubt is not None:
-                        missed = (view.cursor is not None and abs(view.cursor - doubt[1]) > 3.0) or t - doubt[0] > cfg["doubt_wait"]
+                        moved = view.cursor is not None and abs(view.cursor - doubt[1]) > 3.0
+                        if moved and "tornado" in view.units:
+                            # 龙卷里停着的游标，会一下读在旋涡这边、一下读在那边（2026-12-29 一击 CRITICAL 就这样记成了点空）：挪了窝还要接着在走才算
+                            was, click["moved"] = click.get("moved"), view.cursor
+                            moved = was is not None and abs(view.cursor - was) > 1.0
+                        missed = moved or t - doubt[0] > cfg["doubt_wait"]
                     else:
                         missed = event == "miss"
                     if missed:
@@ -3002,18 +3076,20 @@ class Operator:
                              "meas": rnd.measured, "shrink": [_r(r, 1) for r in rnd.rates()], "mid": _r(rnd.middle(), 1),
                              "w0": _r(self.carry.width0(), 1),
                              "lost": bool(rnd.lost),
+                             **({"fore": _r(rnd.lo + rnd.fore[1], 1)} if rnd.fore and not rnd.cur else {}),      # 头一眼读到的游标靠前太多，没信（见 early）
                              **({"vr": _r(rnd.raw[0], 1)} if cfg["speed_blend"] and rnd.raw else {}),
                              "miss": _r(self.carry.miss, 1)})
                 if rnd.yellow_filled:
                     line["yfill"] = [_r(rnd.yellow[0], 1), _r(rnd.yellow[1], 1)]   # 黄区只看到一头，按这条鱼的宽度补全的
 
-                # —— 游标看不见、又没被挡着（隐形指针）：改成盲推 ——
-                if cfg["blind_after"] is not None and (self.skills is None or "blind" in self.skills) and view.cursor is None and rnd.blind is None and view.bar:
+                # —— 游标看不见、又没被挡着（隐形指针）：改成盲推。别的鱼，回合一开头就被墨、牙口盖着、一眼没见到的，知道几时开始就也按它推 ——
+                unmet = not rnd.cur and rnd.told is not None and self.carry.regular
+                if cfg["blind_after"] is not None and (self.skills is None or "blind" in self.skills or unmet) and view.cursor is None and rnd.blind is None and view.bar:
                     since = rnd.seen_t if rnd.cur else rnd.origin[0] if rnd.origin else None
                     x = rnd.expect(t)
                     if since is not None and x is not None and t - since >= cfg["blind_after"]:
                         cover = [s for name in ("ink", "shell", "teeth", "freeze", "tornado") for s in view.units.get(name, [])]
-                        if not any(a - 8 <= x <= b + 8 for a, b in cover + list(view.unknown)):
+                        if unmet or not any(a - 8 <= x <= b + 8 for a, b in cover + list(view.unknown)):
                             rnd.go_blind()
                 if rnd.blind is not None:
                     line["blind"] = _r(rnd.blind, 1)     # 盲推中：起点不准折成的像素（0 是本回合见过游标、从那几帧接着推的）
