@@ -10,6 +10,8 @@
 冻住的头半秒冰晶还没长出来：先是游标停着，再转圈、收成白团、长成白色结晶，0.54 秒才是大冰晶「3」；这期间点下去就算数，画面直接跳到「2」。
 每点一下，新数字先发白 0.135 秒才有红边。命中后的停顿里到了时候，就在停顿结束那一刻、上一击停住的位置冻上，色区照常刷新（2026-12-26 安卓整段录像）。
 隐形指针也照实跑的留痕写：到了时候，下一次刷新回合起游标整根看不见一两秒，别的照常（色区照收，游标照常从左端起步、照常能点中）。
+龙卷与麻痹的变速、分身指针、毒海浪照 2026-12-28 安卓天空岛的留痕与录像写：从判定条出来算，歇几秒、持续几秒周而复始，和打没打中无关；
+点在毒海浪上，它当场消失，扣 3 秒，不出字。
 这里自己定的：一条鱼要几击、FAIL 扣秒的概率、色区怎么摆、各种东西画成什么颜色。
 
 SimIO 用虚拟时钟，取帧耗时、画面滞后、点击生效延迟都按给定的均值与抖动抽；画面真的画成 1280×720 的图。
@@ -40,6 +42,7 @@ BLUE, BLUE_DARK = (255, 176, 50), (255, 150, 20)
 YELLOW, WHITE, HALO, INK = (100, 215, 255), (255, 255, 255), (150, 180, 190), (20, 20, 20)
 DIMMED = (130, 217, 239)                           # 打中黄区后，停顿里它暗成这样，读不出是黄区（51 段安卓录像：亮度 255 → 239 上下）
 GRAY, GRAY_DARK, TEETH, ODD = (150, 150, 150), (120, 120, 120), (40, 30, 220), (200, 60, 200)
+CLONE, CLONE_TIP, PURPLE = ((236, 232, 228), (205, 200, 195)), (205, 195, 185), (160, 60, 130)   # 假游标的线（有的白得够当游标，有的不够）、它的尖头（红通道低于真的）；毒海浪的紫
 ICE, ICE_DIGIT = (255, 222, 155), (40, 30, 230)    # 冰晶：亮的青蓝（色相 100）；上面数字的红边
 ICE_BODY, ICE_TIP = (17, 12), (8, 9)               # 冰晶在色区带里左右各多宽；伸到条槽上方的尖顶左右各多宽（照 PC 样本）
 ICE_SMALL, ICE_LINGER = 7, 0.3                     # 只剩「1」时的小冰晶左右各多宽；解开后它连同「0」再留几秒
@@ -56,6 +59,7 @@ SWIRL_HALF = 28
 RING_GREEN, RING_RED, RING_DARK = (158, 255, 61), (92, 76, 182), (30, 25, 20)
 GLOW = {"crit": (40, 150, 255), "hit": (255, 100, 100), "fail": (50, 40, 230), "miss": None}
 DECOR = (723, 742)                 # 条里两处固定的白色装饰，比游标矮
+WAVE = 42                          # 毒海浪多宽（安卓实测 51 px 上下，按 0.83 缩）
 
 
 class Game:
@@ -64,7 +68,8 @@ class Game:
     def __init__(self, rng, t_bar=0.0, speed=209.0, hp=3, crit_power=2, fail_cost=0.67, miss_cost=1.0, seconds=15.0,
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
-                 yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None):
+                 yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None,
+                 tempo=None, clones=None, wave=None):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -76,6 +81,7 @@ class Game:
         halo：黄区的判定范围比画出来的每头宽出多少像素（实机约 4–5）。
         ghost：(判定条出现后几秒起, 一次看不见几秒, 隔几秒再来一次或 None[, 露面几秒])。到了时候，从下一次刷新回合那一刻起游标看不见；
         给了第四项，就是新回合开头先露面这么一小会儿再消失。
+        tempo：(歇几秒, 持续几秒, 几倍快)，游标定时变速；clones：(歇几秒, 持续几秒, 几根)，分身指针；wave：(歇几秒, 持续几秒)，毒海浪。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
@@ -114,7 +120,24 @@ class Game:
         self.bite = None           # 牙口：(左, 右, 出现时刻, 到期时刻)
         self.bite_at = t_bar + rng.uniform(0.3, 1.5) if teeth else None
         self.log = []              # (时刻, 'hit'/'crit'/'miss'/'fail'/'void'/'bitten')
+        self.base, self.turns = speed, []          # 定时变速：[(时刻, 从这一刻起几倍快)…]
+        for on, off in self._spells(tempo):
+            self.turns += [(on, tempo[2]), (off, 1.0)]
+        self.fakes = [(on, off, [(float(rng.uniform(0, 2 * (HI - LO))), 1.2 * speed) for _ in range(clones[2])]) for on, off in self._spells(clones)]
+        self.waves = [[on, off, float(rng.uniform(LO + 20, HI - 70))] for on, off in self._spells(wave)]
+        self.tipped = bool(clones or wave)         # 画不画条上方的尖头
         self._round(t_bar)
+
+    def _spells(self, plan):
+        """歇 plan[0] 秒、持续 plan[1] 秒，周而复始（起、止各等到下一帧）：[(起, 止)…]"""
+        if not plan:
+            return []
+        long = plan[0] + plan[1] + 2 / 60
+        return [(self.t_bar + plan[0] + k * long, self.t_bar + plan[0] + plan[1] + 1 / 60 + k * long) for k in range(int(60 / long))]
+
+    def wave_at(self, t):
+        """这一刻的毒海浪；没有是 None。"""
+        return next((one for one in self.waves if one[0] <= t < one[1]), None)
 
     # —— 回合 ——
     def _round(self, t):
@@ -210,6 +233,8 @@ class Game:
                 events.append((self.clicks[0], "click"))
             if self.change:
                 events.append((self.change[0], "change"))
+            if self.turns:
+                events.append((self.turns[0][0], "turn"))
             if self.bite_at is not None and self.result is None:
                 events.append((self.bite_at, "bite"))
             if self.bite:
@@ -244,6 +269,11 @@ class Game:
                     self.ref = (when, s_ref + self.speed * (when - t_ref))
                 self.speed *= self.change[1]
                 self.change = None
+            elif what == "turn":                         # 龙卷、麻痹：到点就换快慢，停顿里也一样
+                if not self.frozen and not self.ice:
+                    t_ref, s_ref = self.ref
+                    self.ref = (when, s_ref + self.speed * (when - t_ref))
+                self.speed = self.base * self.turns.pop(0)[1]
             elif what == "bite":
                 a = self.rng.uniform(LO + 30, HI - 70)
                 self.bite, self.bite_at = (a, a + 34.0, when, when + 5.0), None
@@ -323,6 +353,13 @@ class Game:
             self.log.append((t, "block"))
             self.text, self.glare = (t, "miss"), (hit, t + GLARE)
             return
+        wave = self.wave_at(t)
+        if wave and wave[2] <= x <= wave[2] + WAVE:      # 点在毒海浪上：它当场没了，扣 3 秒，什么字都不出
+            self.log.append((t, "wave"))
+            wave[1] = t
+            self.t_end -= 3.0
+            self._dazzle(t)
+            return
         if self.bite and self.bite[0] <= x <= self.bite[1]:
             self.log.append((t, "void"))                 # 点在牙口上：无效，什么字都不出
             return
@@ -358,7 +395,9 @@ class Game:
                  "teeth": self.bite[:2] if self.bite else None, "yellow": self.yellow, "ink": None,
                  "ice": self._ice_look(t), "gleam": self.gleam, "shells": self.covered(t), "art": self.shells,
                  "ghost": bool(self.ghost_until is not None and self.ghost_from <= t < self.ghost_until and not self.peek[0] <= t < self.peek[1]),
-                 "gray": self.is_locked(t)}
+                 "gray": self.is_locked(t), "tips": self.tipped, "wave": self.wave_at(t),
+                 "clones": [LO + (m if m <= HI - LO else 2 * (HI - LO) - m) for on, off, many in self.fakes if on <= t < off
+                            for m in ((s + v * (t - on)) % (2 * (HI - LO)) for s, v in many)]}
         if self.glare and t < self.glare[1]:
             scene.update(shells=[a for a in scene["shells"] if a != self.glare[0]], glare=self.glare[0] + 20.0)
         if self.frozen:
@@ -443,7 +482,18 @@ def paint(frame, scene, decor=True):
         a, b = span(*scene["teeth"])
         band[:, a:b] = TEETH
         frame[y0 - OVER:y0 - 2, x0 + a:x0 + b] = WHITE   # 上颚那排白牙伸到条槽上方
+    if scene.get("wave"):                              # 毒海浪：紫色的底，两成五的行是白浪花
+        a, b = span(scene["wave"][2], scene["wave"][2] + WAVE)
+        band[:, a:b] = np.where((np.arange(h) % 4 == 0)[:, None, None], WHITE, PURPLE)
     c = int(round(scene["cursor"])) - x0
+    for i, one in enumerate(scene.get("clones") or []):      # 分身：灰白的细线连一圈光晕，光晕把底下的色区染灰；上方也有尖头，没有真的亮
+        k = int(round(one)) - x0
+        a, b = max(0, k - 5), min(w, k + 6)
+        band[:, a:b] = (0.55 * band[:, a:b] + 0.45 * np.array((150, 140, 130))).astype(np.uint8)
+        band[:, max(0, k - 1):k + 2] = CLONE[i % 2]
+        frame[y0 - 9:y0 - 4, x0 + max(0, k - 1):x0 + k + 2] = CLONE_TIP
+    if scene.get("tips") and not scene.get("ghost"):
+        frame[y0 - 9:y0 - 4, x0 + max(0, c - 1):x0 + c + 2] = WHITE
     if scene.get("ghost"):                             # 隐形指针：游标整根不画
         pass
     elif tornado:                                      # 红色细线，外面一团半透明的旋涡：盖住八成的行，底下的颜色读不出来

@@ -17,7 +17,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 sys.path.insert(0, str(ROOT / "tools"))
-from fishing.fishing_operator import (DEFAULTS, UNITS, Carry, Delay, Limits, Operator, Round, View,  # noqa: E402
+from fishing.fishing_operator import (CHANGERS, DEFAULTS, UNITS, Carry, Delay, Limits, Operator, Round, Tempo, View,  # noqa: E402
                                     read_frame)
 import fishing_sim as sim  # noqa: E402
 
@@ -847,6 +847,24 @@ class Choose(unittest.TestCase):
         self.assertEqual((out.zone, out.tier, out.squeezed), ("yellow", "wide", False))
         self.assertTrue(606.0 - 4 + out.margin_yellow <= out.x <= 620.0 + 4 - out.margin_yellow)
 
+    def test_wide_yellow_is_aimed_deeper(self):
+        """黄区宽得有富余就别贴着最靠前的边打：往里多瞄，但不越过正中；窄的黄区本来就瞄着正中，不受影响。"""
+        def aim(yellow, deep, limits=None):
+            rnd, t = model(yellow=yellow)
+            rnd.cfg.update(yellow_halo=4, yellow_deep=deep)
+            return pick(rnd, t, limits=limits or Limits(margin_yellow=1.2), spread=0.005)
+        near, deep = aim((612.0, 644.0), None), aim((612.0, 644.0), 2.0)
+        self.assertEqual((near.zone, near.tier, deep.zone, deep.tier), ("yellow", "wide", "yellow", "wide"))
+        self.assertAlmostEqual(deep.margin_yellow / near.margin_yellow, 2.0 / 1.2, delta=0.05)     # 余量从 1.2 倍留到 2 倍
+        self.assertAlmostEqual(deep.x - near.x, deep.margin_yellow - near.margin_yellow, delta=1.0)
+        slim = aim((612.0, 620.0), 9.0)                              # 要留的比半宽还多：瞄正中为止
+        self.assertEqual((slim.zone, slim.tier), ("yellow", "wide"))
+        self.assertAlmostEqual(slim.x, 616.0, delta=1.5)
+        locked = aim((612.0, 644.0), 2.0, Limits(blue=False, margin=1.0))                         # 锁定时余量放宽到 1 倍，也照样往里瞄
+        self.assertAlmostEqual(locked.margin_yellow, deep.margin_yellow, delta=0.3)
+        half = aim((612.0, 644.0), 2.0, Limits(margin_yellow=1.2, outer=0.5))                     # 外沿只算一半：再往里 2 px
+        self.assertAlmostEqual(half.x - deep.x, 2.0, delta=1.0)
+
     def test_narrow_yellow_that_comes_later_can_be_waited_for(self):
         """squeeze_wait：落点够准的端，瞄正中的黄区比蓝区晚到时也按 k 个回合周期算值不值得等，和宽档一样。"""
         late, t = model(yellow=(790.0, 798.0))                   # 黄区在蓝区右边，蓝区先到
@@ -1273,6 +1291,37 @@ class Model(unittest.TestCase):
         plain.yellow_result(False)
         plain.yellow_result(False)
         self.assertEqual(risks(plain), (None, None, 1.2))
+
+    def test_the_outer_edge_is_counted_less_after_a_miss(self):
+        """判定外沿估多了会打在外面（用户 2026-12-28）：自认余量够却没打中黄区，一次收一级、再往里瞄；跨鱼记着，连着 3 条鱼没再打空才放回一级。"""
+        def outer(op):
+            limits = Limits()
+            op.yellow_risks(limits)
+            return limits.outer
+
+        plain = Operator()
+        plain.outer_result("wide", False)                        # 没开「往里多瞄」的端不管这个
+        self.assertEqual(outer(plain), 1.0)
+        op = Operator({"yellow_deep": 2.0})
+        self.assertEqual(outer(op), 1.0)
+        op.outer_result("narrow", False)                         # 本来就留不出余量、硬瞄正中的：打空了不怪外沿
+        op.outer_result("wide", True)
+        self.assertEqual(outer(op), 1.0)
+        op.outer_result("wide", False)
+        self.assertEqual(outer(op), 0.5)
+        op.outer_result("wide", False)
+        op.outer_result("wide", False)                           # 收到底就不再收
+        self.assertEqual(outer(op), 0.0)
+        seen = []
+        for _ in range(8):
+            op.outer_next()
+            seen.append(outer(op))
+        self.assertEqual(seen, [0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 1.0, 1.0])
+        op.outer_result("wide", False)
+        op.outer_next()
+        op.outer_next()
+        op.outer_result("wide", False)                           # 还没攒够又打空：重新攒
+        self.assertEqual([outer(op)] + [op.outer_next() or outer(op) for _ in range(4)], [0.0, 0.0, 0.0, 0.0, 0.5])
 
     def test_squeeze_goes_away_with_the_loosening(self):
         op = Operator()
@@ -2844,6 +2893,199 @@ class Press(unittest.TestCase):
         self.assertGreater(tap.value() - press.value(), 0.06)
         taps = sum(out["taps"] for out in outs)
         self.assertLessEqual(sum(out["bad"] for out in outs), 0.05 * taps)
+
+
+class SkyIsland(unittest.TestCase):
+    """天空岛那几招（2026-12-28 安卓录到的）：定时变速照时刻表折算、分身指针、毒海浪；认准了是哪种鱼，就不因为 FAIL 退回什么都防。"""
+
+    DAY, NIGHT = KnowTheFish.DAY, KnowTheFish.NIGHT
+
+    def test_the_table_says_when_the_cursor_changes_speed(self):
+        from fishing.fishing_species import Book, table
+        book = Book(here=7)
+        self.assertEqual(book.look(4600, self.DAY).tempo, (3.0, 1.0, 0.4))                       # 雷鳗鱼：麻痹
+        self.assertEqual(book.look(6100, self.DAY).tempo, (4.0, 4.0, 1.5))                       # 弗拉维亚：龙卷
+        self.assertIsNone(book.look(5000, self.DAY).tempo)
+        for fish in table()["fish"]:
+            self.assertEqual("tempo" in fish, bool(CHANGERS & set(fish["skills"])), fish["name"])
+
+    def test_on_the_tempo_clock_the_cursor_is_steady(self):
+        tempo = Tempo(10.0, (3.0, 1.0, 0.4))
+        t = np.arange(9.0, 40.0, 0.01)
+        np.testing.assert_allclose(tempo.back(tempo.at(t)), t, atol=1e-6)
+        self.assertAlmostEqual(float(tempo.at(12.9)), 12.9)                                      # 头一次变慢之前，就是原来的时刻
+        slow = t[1:][np.diff(tempo.at(t)) < 0.009]
+        begins = [float(x) for x in slow[np.concatenate(([True], np.diff(slow) > 1.0))]]
+        for got, want in zip(begins, (13.01, 17.04, 21.08, 25.11)):                              # 实测的周期是 4.034 秒
+            self.assertAlmostEqual(got, want, delta=0.02)
+        self.assertEqual([float(tempo.speed(x)) for x in (12.0, 13.5, 14.5)], [1.0, 0.4, 1.0])
+        self.assertEqual([int(n) for n in tempo.turns(12.9, np.array([12.95, 13.05, 14.1]))], [0, 1, 2])
+        self.assertAlmostEqual(float(Tempo(0.0, (3.0, 1.0, 0.4), pace=0.5).back(6.0)), 6.0, delta=0.05)      # 游戏只跑到一半快：时刻跟着放长
+
+    def walk(self, tempo, since, until, dt=0.02, speed=240.0):
+        """游标在 since 那一刻从左端出发，照真的时刻表（歇 3、持续 1、0.4 倍，从 0 秒算）走到 until。返回 (回合, 真的在哪)。"""
+        real = Tempo(0.0, (3.0, 1.0, 0.4))
+        cfg = dict(DEFAULTS, speed_blend=True, fit_frames=24)
+        carry = Carry(cfg)
+        carry.known, carry.sure = (speed, 2.4), True
+        rnd = Round(cfg, carry, Delay(cfg))
+        rnd.steady, rnd.tempo = tempo is not None, tempo
+        where = lambda t: float(rnd.lo + speed * (real.at(t) - real.at(since)))
+        for t in np.arange(since + dt, until + 1e-9, dt):
+            rnd.add(View(ring=True, cursor=where(t)), float(t))
+        return rnd, where
+
+    def test_a_slow_spell_is_foreseen(self):
+        """雷鳗鱼点空，多半是出手到落点那 0.1 秒里正好开始变慢：照时刻表就推得到，恢复之后也不用重新量。"""
+        for until, ahead, off in ((2.96, 0.12, 6.0), (3.98, 0.12, 6.0), (4.06, 0.1, 1.5)):       # 快要变慢、快要恢复、刚恢复
+            known, where = self.walk(Tempo(0.0, (3.0, 1.0, 0.4)), 2.5, until)
+            blind, _ = self.walk(None, 2.5, until)
+            self.assertAlmostEqual(known.where(until + ahead), where(until + ahead), delta=1.0)
+            self.assertGreater(abs(blind.where(until + ahead) - where(until + ahead)), off, until)      # 不照表：等它变了再重新量
+            self.assertAlmostEqual(known.when(where(until + ahead), until), until + ahead, delta=0.01)
+            self.assertAlmostEqual(float(known.start_time()), 2.5, delta=0.02)
+        self.assertEqual(known.hitches, 0)
+
+    def test_the_margin_knows_the_speed_at_landing(self):
+        """变慢时落点时刻差一点，位置差得也少；中间隔着变速的时刻，那一刻自己有出入，另加一份。"""
+        rnd, _ = self.walk(Tempo(0.0, (3.0, 1.0, 0.4)), 2.5, 2.9)
+        rnd.carry.miss = 0.0
+        plain, across, slow = rnd.unsure(np.array([2.95, 3.03, 3.3]), 0.02, 0.2)
+        self.assertGreater(plain, slow)
+        self.assertGreater(across, slow - 0.5)
+        rnd.cfg["tempo_err"] = 0.0
+        self.assertLess(rnd.unsure(np.array([3.03]), 0.02, 0.2)[0], across)
+
+    def test_a_timetable_can_be_taken_up_or_dropped_midway(self):
+        tempo = Tempo(0.0, (3.0, 1.0, 0.4))
+        rnd, where = self.walk(None, 2.0, 2.6)
+        rnd.retime(tempo)                                                                        # 走到一半认出了鱼
+        self.assertAlmostEqual(rnd.where(3.4), where(3.4), delta=2.5)
+        known, where = self.walk(tempo, 2.5, 3.5)
+        x = known.where(3.5)
+        known.retime(None)                                                                       # 表不要了：从最后一帧起重新量，头一眼也不会猜偏
+        self.assertAlmostEqual(known.where(3.5), x, delta=1.0)
+        self.assertEqual((len(known.cur), known.measured), (1, False))
+        self.assertAlmostEqual(known.cur[0][0], 3.5, delta=0.001)
+
+    def play(self, hp, count=6, seed=20261228, know=True, cfg=None, fish=9999, **game):
+        """连着打 count 条天空岛的鱼（血量给成打不完，看倒计时走完之前打掉几份）。返回合计：份数、各种结果、每条鱼时刻表用没用上、留痕。"""
+        from fishing.fishing_species import Book
+        rng, book = np.random.default_rng(seed), Book(here=7) if know else None
+        if book:
+            book.look = lambda hp, now=None, look=book.look: look(hp, self.NIGHT if hp in (4800, 6200) else self.DAY)
+        op = Operator({"press_hold": 0.05, "margin_yellow": 1.2, "yellow_halo": 4.0, "speed_blend": True, "fit_frames": 24, "frame_at": 0.5, **(cfg or {})}, book=book)
+        total = dict(share=0, miss=0, crit=0, wave=0, tempo=[], lines=[], outer=[])
+        for _ in range(count):
+            made = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=fish, seconds=22.3, rounds=None, width=(108, 108), miss_cost=1.7,
+                            fish_hp=hp, speed=table_speed(hp, sea=7), **{"yellow": (18, 20), "halo": 4.0, **game})
+            io = sim.SimIO(made, rng, **PROFILES["pc_1212"])
+            out = op.play(io)
+            self.assertEqual(out["result"], "ended")
+            made.advance(io.now() + 1.0)
+            logs = [what for _, what in made.log]
+            total["share"] += 2 * logs.count("crit") + logs.count("hit")
+            for what in ("miss", "crit", "wave"):
+                total[what] += logs.count(what)
+            total["tempo"].append(out["tempo"])
+            total["outer"].append(out["outer"])
+            total["lines"] += io.lines
+        return total
+
+    def test_paralysed_fish_are_missed_less_with_the_timetable(self):
+        game = dict(tempo=(3.0, 1.0, 0.4))
+        on, off = self.play(4600, **game), self.play(4600, cfg={"tempo": False}, **game)
+        self.assertEqual((set(on["tempo"]), set(off["tempo"])), ({"on"}, {None}))
+        self.assertLessEqual(2 * on["miss"], off["miss"])
+        self.assertGreater(on["share"], 1.03 * off["share"])
+
+    def test_a_wrong_timetable_is_given_up(self):
+        """游戏改了数值、表没跟上：一条鱼里对不上满 5 次就弃用，连着两条都这样，这次任务不再用。"""
+        total = self.play(4600, count=5, tempo=(3.6, 1.0, 0.4))
+        self.assertEqual(total["tempo"], ["off", "off", None, None, None])
+
+    def test_an_outer_edge_counted_too_wide_is_taken_back(self):
+        """黄区的判定其实没有宽出那么多：不收外沿，一路打在外面；收了就好。"""
+        cfg = {"yellow_halo": 6.0, "yellow_deep": 1.5}
+        on, off = self.play(2600, halo=0.0, cfg=cfg), self.play(2600, halo=0.0, cfg={**cfg, "outer_steps": [1.0]})
+        self.assertGreater(max(on["outer"]), 0)
+        self.assertLess(on["miss"], 0.6 * off["miss"])
+        self.assertGreater(on["share"], off["share"])
+
+    def test_a_fish_known_for_sure_is_not_doubted(self):
+        """海域读到了、血量又在表里：连着 FAIL 也不当成认错了鱼。海域没定的照旧退回什么都防。"""
+        from fishing.fishing_species import Book
+        for here, doubted in ((3, False), (None, True)):
+            rng, book = np.random.default_rng(5), Book(here=here)
+            book.look = lambda hp, now=None, look=book.look: look(hp, self.DAY)
+            op = Operator(book=book)
+            game = sim.Game(rng, hp=9, rounds=None, fish_hp=1740, odd=(sim.LO - 20, sim.HI + 20))                 # 整条都盖着认不得的东西：一下也出不了手
+            io = sim.SimIO(game, rng, **PROFILES["fast"])
+            out = op.play(io)
+            self.assertGreaterEqual(out["fail"], 2)
+            self.assertEqual((op.fish.sure, any(line.get("doubt") for line in io.lines), op.skills is None), (not doubted, doubted, doubted))
+
+    def units(self, *names):
+        made = [u() for u in UNITS]
+        for unit in made:
+            if unit.name in names:
+                unit.expect = True
+        return made
+
+    def test_fakes_are_told_by_their_tips(self):
+        """分身：条里的白线一样宽，分不出来；条上方的尖头只有真的够亮。假的压在黄区上，底下照样当黄区。"""
+        image = scene(cursor=640.0, blue=(560, 700), yellow=(716, 750), clones=[600.0, 733.0, 780.0], tips=True)
+        plain, view = read_frame(image, DEFAULTS, self.units()), read_frame(image, DEFAULTS, self.units("clones"))
+        self.assertGreater(abs(plain.cursor - 640.0), 3.0)
+        self.assertNotEqual(plain.unknown, [])
+        self.assertAlmostEqual(view.cursor, 640.0, delta=1.0)
+        self.assertEqual(len(view.units["clones"]), 3)
+        self.assertEqual((view.yellow, view.unknown), ((716, 750), []))
+        limits = Limits()
+        for unit in self.units("clones"):
+            unit.rule(view.units.get(unit.name), limits) if unit.name == "clones" else None
+        self.assertEqual(limits.blocked, [])                                                     # 假指针底下照样能点
+        crossing = scene(cursor=640.0, blue=(560, 700), yellow=(716, 750), clones=[641.0, 780.0], tips=True)
+        self.assertAlmostEqual(read_frame(crossing, DEFAULTS, self.units("clones")).cursor, 640.0, delta=1.5)
+        alone = scene(cursor=640.0, blue=(560, 700), yellow=(716, 750), tips=True)
+        self.assertNotIn("clones", read_frame(alone, DEFAULTS, self.units("clones")).units)      # 只有一根：没有分身
+
+    def test_the_wave_is_off_limits_and_the_cursor_shows_above_it(self):
+        image = scene(cursor=560.0, blue=(600, 720), yellow=(740, 766), wave=(0.0, 9.0, 640.0), tips=True)
+        units = self.units("wave")
+        view = read_frame(image, DEFAULTS, units)
+        (a, b), = view.units["wave"]
+        self.assertTrue(abs(a - 640) <= 2 and abs(b - 640 - sim.WAVE) <= 2)
+        self.assertEqual((view.blue, view.yellow), ((600, 720), (740, 766)))                     # 压在浪底下的蓝区接得起来
+        limits = Limits()
+        for unit in units:
+            if unit.name in view.units:
+                unit.rule(view.units[unit.name], limits)
+        self.assertEqual(limits.blocked, view.units["wave"])
+        inside = scene(cursor=660.0, blue=(600, 720), yellow=(740, 766), wave=(0.0, 9.0, 640.0), tips=True)
+        self.assertAlmostEqual(read_frame(inside, DEFAULTS, units).cursor, 660.0, delta=1.0)      # 走进浪里：条里认不出，看尖头
+        self.assertNotIn("wave", read_frame(image, DEFAULTS, self.units()).units)
+
+    def test_the_wave_keeps_its_widest_reading(self):
+        """浪不挪窝，压在蓝区上的那半截常常认不全：认到过多宽就按多宽挡。"""
+        units = self.units("wave")
+        wave = next(u for u in units if u.name == "wave")
+        whole = scene(cursor=560.0, blue=None, yellow=(740, 766), wave=(0.0, 9.0, 640.0), tips=True)
+        half = whole.copy()
+        half[sim.BAND[1]:sim.BAND[1] + sim.BAND[3], 640:655] = sim.BLUE
+        self.assertEqual(read_frame(whole, DEFAULTS, units, at=1.0).units["wave"], read_frame(half, DEFAULTS, units, at=1.1).units["wave"])
+        late = read_frame(half, DEFAULTS, units, at=3.0).units["wave"]                           # 隔久了：是另一团
+        self.assertGreater(late[0][0], 650)
+        wave.reset()
+        self.assertIsNone(wave.spot)
+
+    def test_a_legend_with_fakes_and_waves(self):
+        """布兰什：分身叠着毒海浪。认得它们之后打中的多得多；还点在浪上的，只剩出手到落点之间浪才冒出来的那几下。"""
+        game = dict(clones=(3.0, 3.0, 3), wave=(2.5, 3.0))
+        on, off = self.play(6200, **game), self.play(6200, know=False, **game)
+        self.assertGreater(on["share"], 1.2 * off["share"])
+        self.assertLessEqual(on["miss"], 2)
+        self.assertLessEqual(on["wave"], 2)
 
 
 if __name__ == "__main__":

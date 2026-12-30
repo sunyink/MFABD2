@@ -92,7 +92,7 @@ def _yellow_note(out):
         return ""
     width = "" if out.get("yw") is None else f" {out['yw']:g}px"
     aimed = f"，正中 {out['squeezed']} 中 {out['squeezed_ok']}" if out.get("squeezed") else ""
-    dropped = f"，降档 {out['ydrop']}" if out.get("ydrop") else ""
+    dropped = (f"，降档 {out['ydrop']}" if out.get("ydrop") else "") + (f"，外沿少算 {out['outer']} 级" if out.get("outer") else "")
     return f"｜黄区 {name}{width}{aimed}{dropped}"
 
 
@@ -135,6 +135,8 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
         out["species"] = operator.fish.text() if operator.fish else ""
         known = operator.fish is not None and operator.fish.sure
         out["skills"] = sorted(operator.fish.skills) if known else None      # 会什么技能；没认准是哪种鱼是 None
+        if out.get("tempo") == "off" and operator.tempo_bad == 2:
+            mfaalog.warning("[Fishing] 连着两条鱼的变速时刻和鱼表对不上，游戏可能改过数值：这次任务改回边看边量")
         _tally(task_id, operator, out, resumed)
         if mode["echo"]:
             io.draw(context)
@@ -160,6 +162,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
                  + _yellow_note(out)
                  + (f"｜冰冻，解冻点了 {out['unit_taps']} 下" if out.get("unit_taps") else "")
                  + (f"｜隐形指针，盲打 {out['blind']} 击" if out.get("blind") else "")
+                 + {"on": "｜变速照时刻表", "off": "｜变速时刻表对不上，改回现量"}.get(out.get("tempo"), "")
                  + (f"｜这条用的 {arm}" if arm else ""))
     return out
 

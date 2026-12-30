@@ -1,4 +1,4 @@
-"""认鱼：开局距离（CM）加昼夜，查鱼表（agent/data/fish_table.json，取自游戏的静态表），知道是哪种鱼、会什么技能、游标多快。
+"""认鱼：开局距离（CM）加昼夜，查鱼表（agent/data/fish_table.json，取自游戏的静态表），知道是哪种鱼、会什么技能、游标多快、几时变速。
 也认海域：待机画面左上角「更改」左边写着它的名字。只有纯逻辑，不碰 maa。
 
 昼夜按现实时间：每小时前 30 分钟白天、后 30 分钟夜晚（游戏的 FishingTimeTable）。离切换不到一分钟的两边都算。
@@ -31,6 +31,7 @@ class Species:
     special: bool                        # 稀有、传说（海域定下来了才算数）
     sure: bool                           # 海域定下来了没有：没定时别的海域同血量的鱼也混在里面，只拿来防技能，不报名字
     speed: float | None = None           # 游标多快（鱼表的 speed）；几种鱼不一样快就是 None
+    tempo: tuple | None = None           # 会让游标变速的技能：(歇几秒, 持续几秒, 变成几倍快)；不会、或几种鱼不一样是 None
 
     def text(self):
         """给人看的一句：七鳃鳗（1180CM，会冰冻）。普通鱼同血量的常有两种，分不出就都写上；海域没定只写血量。"""
@@ -93,9 +94,11 @@ class Book:
             self.maps = (self.maps & here if self.maps else here) or here
             found = [f for f in found if f["map"] in self.maps]
         speeds = {f["speed"] for f in found}
+        tempos = {tuple(f.get("tempo") or ()) for f in found}
         return Species(hp, tuple(dict.fromkeys(f["name"] for f in found)), frozenset(s for f in found for s in f["skills"]),
                        len(self.maps) == 1 and any(f["grade"] > 1 for f in found), len(self.maps) == 1,
-                       speeds.pop() if len(speeds) == 1 else None)
+                       speeds.pop() if len(speeds) == 1 else None,
+                       (tempos.pop() or None) if len(tempos) == 1 else None)
 
     def usual(self):
         """还没认出是哪条鱼时，游标该多快：(这片海域普通鱼的 speed, 别的鱼最多差多少)。海域没定是 None。"""
