@@ -352,12 +352,29 @@ class FishingPlayTests(unittest.TestCase):
             self.assertEqual((fish["holds"] > 0, held > 0), (opened, opened), (fish, held))
             self.assertGreaterEqual(held, fish["holds"] - 1)
 
+    def test_balls_are_popped_on_android_and_left_alone_on_pc(self):
+        """顺路点破泡泡球：安卓的节点里开着，正式任务不录像也照样点，点的都破。PC 没试过，明写 false——不写就沿用安卓的 true；关着时只是让开它。"""
+        from fishing import fishing_species
+        base, pc = (json.loads((ROOT / f"assets/resource/{pack}/pipeline/Fishing.json").read_text(encoding="utf-8"))[self.io.CFG_NODE]["attach"]
+                    for pack in ("base", "pc"))
+        night = types.SimpleNamespace(time=lambda: 3600.0 * 9 + 2400)                # 桶眼鱼只在夜里出
+        for task, attach, opened in ((7, {**base, **pc, "bubble_pop": base["bubble_pop"]}, True), (8, {**base, **pc}, False)):   # 模拟器的画面是 PC 的几何
+            self.attach = attach
+            context, controller, game = self.fish(hp=9999, seconds=22.3, fish_hp=2600, speed=0.98 * 1.06 * (sim.HI - sim.LO), bubble=(2.0, 5.0, 1.1))
+            self.clock.io.grab_cost = (0.03, 0.003)
+            context.run_recognition = lambda name, image: types.SimpleNamespace(all_results=[types.SimpleNamespace(text="2600CM")])
+            with patch.object(fishing_species, "time", night):
+                self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv(task_id=task)))
+            fish = [line for line in self.trail() if line["k"] == "end"][-1]
+            popped = [what for _, what in game.log].count("pop")
+            self.assertEqual((fish["balls"] > 0, popped > 0), (opened, opened), (fish, popped))
+            self.assertEqual(fish["balls_ok"], fish["balls"])
+
     def test_what_is_still_on_trial_is_only_on_at_the_sample_entry(self):
-        """顺路点破泡泡球、压着球按绿区：两端的节点里都不开，只有收技能样本的入口登记了它们（连同 PC 上还没试过的绿区）。"""
+        """压着球按绿区：两端的节点里都不开，只有收技能样本的入口登记了它，连同 PC 上还没试过的绿区、点泡泡球。"""
         load = lambda pack, name: json.loads((ROOT / f"assets/resource/{pack}/pipeline/{name}.json").read_text(encoding="utf-8"))
         for pack in ("base", "pc"):
-            for name in ("bubble_pop", "hold_ball"):
-                self.assertFalse(load(pack, "Fishing")[self.io.CFG_NODE]["attach"].get(name, False), (pack, name))
+            self.assertFalse(load(pack, "Fishing")[self.io.CFG_NODE]["attach"].get("hold_ball", False), pack)
         self.assertEqual(load("base", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"], {"hold_try": [True], "bubble_pop": [True], "hold_ball": [True]})
 
     def test_press_lets_go_even_when_the_wait_blows_up(self):
