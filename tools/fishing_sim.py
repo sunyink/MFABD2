@@ -799,6 +799,9 @@ class SimIO:
         self.true_delays.append(lag + self._age)
         self.t += self.up_block
 
+    def align(self):
+        """挪窗口：这里没有窗口。"""
+
     def press(self, t_up, hold, pos=None, watch=False):
         """watch 只在录像时才有用（见 MaaIO.press），这里不录。"""
         t_down = self.t

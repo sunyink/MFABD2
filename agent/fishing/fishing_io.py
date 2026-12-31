@@ -51,6 +51,7 @@ TRAIL_MAX_BYTES = 8 * 1024 * 1024
 DRAW_LIMIT = 12                  # 一条鱼最多给这么多帧出调试图
 DEBUG_DIR = Path(__file__).resolve().parents[2] / "debug"
 KEEP_DIR = DEBUG_DIR / "fishing_operator"
+WINDOW_MOVES = (128, 256)         # 「挪窗口」的两种点法（MaaWin32InputMethod 的 SendMessageWithWindowPos、PostMessageWithWindowPos）
 REEL_MAX = 1500                  # 一段最多录这么多帧（一帧约 0.2 MB，封顶约 300 MB 内存；一条鱼十几秒是五六百帧）
 FULL_FRAME = ("watch", "gave_up", "lost")    # 这几种样本存整帧，别的只存色区带到字区那一条
 BRIEF_KINDS = ("fish", "end", "cast", "round")
@@ -280,6 +281,9 @@ class MaaIO:
         self.lines = []
         self.kept = []               # (原因, 整帧, 附注)
         self.moved = None            # 最近一次按下到松开，真实鼠标挪了多远 (右, 下)；没挪、问不到是 None
+        self.jump = None             # 最近一次按下时，窗口要比上一回对准时挪多远 (右, 下)；不用挪、头一回、问不到是 None
+        self.at = None               # 上一回对准时窗口该在哪（真实鼠标的位置减出手点）
+        self.follow = None           # 用的是不是「挪窗口」的点法、又开了 mouse_follow；头一次用到时才问控制器
 
     @property
     def controller(self):
@@ -321,6 +325,30 @@ class MaaIO:
         ok = self.controller.post_click(int(x), int(y)).wait().succeeded
         return t_submit, time.perf_counter(), ok
 
+    def aim(self, x, y):
+        """记下这一回要把窗口对到哪，返回比上一回要挪多远。"""
+        mouse = mouse_at()
+        last, self.at = self.at, (mouse[0] - x, mouse[1] - y) if mouse else None
+        jump = (self.at[0] - last[0], self.at[1] - last[1]) if self.at and last else None
+        return mouse, jump if jump and any(jump) else None
+
+    def follows(self):
+        """要不要自己把窗口对到鼠标底下。只有「挪窗口」的点法才行：抢鼠标的那几种一发移动就真把鼠标挪走了，不还回去。"""
+        if self.follow is None:
+            try:
+                self.follow = bool(self.cfg.get("mouse_follow")) and (self.controller.info or {}).get("mouse_method") in WINDOW_MOVES
+            except Exception as e:
+                mfaalog.debug(f"[Fishing] 控制器用的哪种点法读不了: {e!r}")
+                self.follow = False
+        return self.follow
+
+    def align(self, pos=None):
+        """不按下，只把游戏窗口挪到真实鼠标底下、对准出手点（框架的 touch_move：挪窗口，再告诉游戏鼠标在哪）。"""
+        if self.follows():
+            x, y = pos or self.tap_point
+            self.aim(x, y)
+            self.controller.post_touch_move(int(x), int(y)).wait()
+
     def press(self, t_up, hold, pos=None, watch=False):
         """先按下，至少按住 hold 秒，等到 t_up 再松开。返回 (按下提交, 按下完成, 松开提交, 松开完成, 成没成)。
         watch：在录像的话，按住的时候接着取帧（只进录像，不认）。不录像就不取：取了没处放，取一帧慢的机器还会因此松晚
@@ -330,8 +358,9 @@ class MaaIO:
         拆开调，按下那一步提前做完，松开只剩一次进程间来回（MaaFramework v5.14.3 的 ControllerAgent::handle_click、MessageInput）。
         按下之后框架不会自己松开；PC「抢鼠标」的两种方式按住期间还锁着真实键鼠，所以松开放在 finally 里。"""
         x, y = pos or self.tap_point
-        # PC 上游戏按真实鼠标的位置认点击，「挪窗口」的点法只在按下时对准一次：按住的时候鼠标被挪开，这一下多半就没了。记下挪了多远，好查（安卓不相干）
-        mouse = None if self.cfg.get("press_hold") is None else mouse_at()
+        # PC 上游戏按真实鼠标的位置认点击，「挪窗口」的点法只在按下时对准一次。按下时窗口要挪多远、按住时鼠标又挪了多远，都记下来：
+        # 要挪的那一击多半会早打（2026-12-31 PC）；安卓不相干
+        mouse, self.jump = (None, None) if self.cfg.get("press_hold") is None else self.aim(x, y)
         t_down = time.perf_counter()
         ok = self.controller.post_touch_down(int(x), int(y)).wait().succeeded
         t_held = time.perf_counter()
@@ -341,6 +370,10 @@ class MaaIO:
             while watch and self.reel is not None and t_up - t > max(0.03, 2.0 * cost):      # 剩下的时间够再取一帧才取，别耽误松开
                 _, t_req, t = self.grab()
                 cost = t - t_req
+                self.align((x, y))
+            while self.follows() and t_up - time.perf_counter() > 0.015:       # 快松开时就别再挪了，免得松晚
+                self.align((x, y))
+                time.sleep(0.005)
             self.sleep_until(t_up)
         finally:
             t_submit = time.perf_counter()

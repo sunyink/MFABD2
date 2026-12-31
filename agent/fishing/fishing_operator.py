@@ -12,7 +12,8 @@
 
 io 要提供：now() 秒、sleep_until(t)、grab() -> (图或 None, 请求时刻, 返回时刻)、
 tap(pos=None) -> (提交时刻, 完成时刻, 成没成)、stopping() -> bool、trail(dict)、sample(图, 原因, 附注=None)；
-开了 press_hold 的端另要 press(松开时刻, 至少按住多久) -> (按下提交, 按下完成, 松开提交, 松开完成, 成没成)。
+开了 press_hold 的端另要 press(松开时刻, 至少按住多久) -> (按下提交, 按下完成, 松开提交, 松开完成, 成没成)；
+开了 mouse_follow 的端另要 align()。
 """
 
 from __future__ import annotations
@@ -384,6 +385,10 @@ DEFAULTS = {
     # 它自己不让落点更准：各击 delay 的出入（十来毫秒）是预测带出来的，不是点击（见 speed_blend、frame_at），而从动手到落点要往后推的时长没变
     "press_hold": None,
     "press_cost": 0.04,              # 「按下」这一步要多久的起步值（秒）；之后取最近几次实测里最长的
+    # PC「挪窗口」的点法（PC客户端）专用，别的点法写了也不生效：离动手不到这么多秒了，每看一帧就先把窗口对到真实鼠标底下，按住的时候也一直跟着鼠标对。None 是不做。
+    # 框架只在按下那一刻对一次，发出去也不等它挪完：窗口要挪一大截时，游戏先看到按下、再看到鼠标跳了几百像素，多半当成拖动、提前当松开算（推的）。
+    # 2026-12-31 PC：换了点位的头一击 71 击里 48 击早打或点空，鼠标在动的有 13%，都没动的只有 1%。治不治得了没试过，先只在测试入口里隔一条鱼开一次
+    "mouse_follow": None,
     # 出手
     "margin": 2.0,                   # 误差余量 = 预计落点可能偏的像素 × 这个倍数
     "margin_yellow": None,           # 黄区单独用的倍数（不写就和上面一样）。黄区窄，按蓝区的倍数常留不出；写小一点就是更敢打黄区
@@ -3004,6 +3009,16 @@ class Operator:
             self.yellow_drop += 1
             self.yellow_misses = 0
 
+    def approach(self, io, when):
+        """离动手不远了：开了 mouse_follow 的先把窗口对到鼠标底下（见默认值旁的说明）。"""
+        if self.cfg["mouse_follow"] and when - io.now() < self.cfg["mouse_follow"]:
+            io.align()
+
+    @staticmethod
+    def window(io):
+        """PC 上查点击早了、没送到用：jump 按下时窗口要挪多远才对得准，mouse 按住的时候真实鼠标又挪了多远。没挪的不记。"""
+        return {key: value for key, value in (("jump", getattr(io, "jump", None)), ("mouse", getattr(io, "moved", None))) if value}
+
     def play(self, io, resumed=False, hooked=False):
         """resumed：这次是收场链认到「判定条还在」又回来的，不是新的一条鱼。
         hooked：外面刚提的竿，判定条是眼看着出来的——哪怕第一帧它就已经在了。"""
@@ -3489,6 +3504,7 @@ class Operator:
                 if plan and not ball:
                     on, off, touch, x0, x1, over = plan
                     line["hold"] = [_r(on - begin, 4), _r(off - begin, 4)]
+                    self.approach(io, on)
                     if on - now > grab_cost + cfg["commit_slack"]:
                         line["wait"] = "hold"
                         continue
@@ -3503,7 +3519,7 @@ class Operator:
                     aim = t_submit + touch
                     queue.append({"k": "hold", "want": [_r(on - begin, 4), _r(off - begin, 4)], "down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4),
                                   "up": _r(t_submit - begin, 4), "done": _r(t_done - begin, 4), "ok": bool(ok), "ends": rnd.green, "x": [_r(x0, 1), _r(x1, 1)], **({"over": True} if over else {}),
-                                  **({"mouse": io.moved} if getattr(io, "moved", None) else {})})
+                                  **self.window(io)})
                     click = {"submit": t_submit, "aim": aim, "zone": "hold", "over": over, "x": x1, "loose": False, "shot": None, "barred": [], "squeezed": False,
                              "tier": None, "steady": False, "until": aim + cfg["text_wait"] * spread + cfg["text_for"] + grab_cost}
                     io.sleep_until(aim + 0.5 * cfg["text_for"] - cfg["frame_at"] * grab_cost)
@@ -3544,6 +3560,8 @@ class Operator:
                               **({"outer": limits.outer} if limits.outer < 1.0 else {}),
                               **({"margin_y": pick.margin_y} if pick.margin_y != pick.margin_x else {}),
                               **({"margin_x": pick.margin_x} if loose else {})})
+                if then in ("look", "tap"):
+                    self.approach(io, commit)
                 if then != "tap":
                     continue
                 io.sleep_until(commit)
@@ -3565,7 +3583,7 @@ class Operator:
                     t_down, t_held, t_submit, t_done, ok = io.press(submit, cfg["press_hold"])
                     self.press_costs = (self.press_costs + [t_held - t_down])[-cfg["delay_keep"]:]
                     pressed = {"down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4), "want": _r(submit - begin, 4),
-                               **({"mouse": io.moved} if getattr(io, "moved", None) else {})}        # 按住的时候真实鼠标挪了多远：查点击没送到用
+                               **self.window(io)}
                 stats["balls" if pick.zone == "ball" else "taps"] += 1
                 stats["blind"] += rnd.blind is not None or "clock" in line
                 rnd.tapped = True

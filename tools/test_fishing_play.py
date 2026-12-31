@@ -43,6 +43,7 @@ class Controller:
 
     def __init__(self, io):
         self.io, self.clicks, self.downs, self.ups = io, [], [], 0
+        self.log = []                # 按下、移动、松开各在几时
 
     def post_screencap(self):
         image = self.io.grab()[0]
@@ -55,11 +56,17 @@ class Controller:
 
     def post_touch_down(self, x, y):
         self.downs.append((x, y))
+        self.log.append(("down", self.io.t, (x, y)))
         self.io.touch_down()
+        return Job(None)
+
+    def post_touch_move(self, x, y):
+        self.log.append(("move", self.io.t, (x, y)))
         return Job(None)
 
     def post_touch_up(self):
         self.ups += 1
+        self.log.append(("up", self.io.t, None))
         self.io.touch_up()
         return Job(None)
 
@@ -375,21 +382,23 @@ class FishingPlayTests(unittest.TestCase):
         load = lambda pack, name: json.loads((ROOT / f"assets/resource/{pack}/pipeline/{name}.json").read_text(encoding="utf-8"))
         for pack in ("base", "pc"):
             self.assertFalse(load(pack, "Fishing")[self.io.CFG_NODE]["attach"].get("hold_ball", False), pack)
-        trial, spots = ({"hold_try": [True], "bubble_pop": [True], "hold_ball": [True]}, load("pc", "Fishing")[self.io.CFG_NODE]["attach"]["tap_point"])
+        trial = {"hold_try": [True], "bubble_pop": [True], "hold_ball": [True]}
         self.assertEqual(load("base", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"], trial)
-        plan = load("pc", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"]     # PC 多试一样：出手点哪儿，一条鱼换一次，头一条照旧点抛竿键
-        self.assertEqual(plan, {**trial, "tap_point": [spots, [640, 360]]})
-        for fish, spot in enumerate((spots, [640, 360], spots)):
+        plan = load("pc", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"]     # PC 多试一样：先把窗口对到鼠标底下再按，隔一条鱼开一次，头一条不开
+        self.assertEqual(plan, {**trial, "mouse_follow": [None, 0.15]})
+        for fish, early in enumerate((None, 0.15, None)):
             context, controller, _ = self.fish()
+            controller.info = {"mouse_method": 256}                                              # 「PC客户端」的点法
             self.attach = load("pc", "Fishing")[self.io.CFG_NODE]["attach"]
             if not fish:
                 self.play.plan_fish(7, plan)
             self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
-            self.assertEqual(set(controller.downs), {tuple(spot)})
-            self.assertEqual([line for line in self.trail() if line["k"] == "fish"][-1]["arm"]["tap_point"], spot)
+            self.assertEqual(set(controller.downs), {tuple(self.attach["tap_point"])})
+            self.assertEqual("move" in [what for what, _, _ in controller.log], bool(early))
+            self.assertEqual([line for line in self.trail() if line["k"] == "fish"][-1]["arm"]["mouse_follow"], early)
 
     def test_how_far_the_mouse_moved_during_a_press_is_noted(self):
-        """PC 上按住的时候真实鼠标被挪开，这一下多半没了：挪了多远记在出手那一行，没挪、问不到的不记。"""
+        """PC 上按住的时候真实鼠标挪了多远，记在出手那一行（查这一击早没早打用）；没挪、问不到的不记。"""
         for where, moved in (([(10, 10), (40, 6)], [30, -4]), ([(10, 10), (10, 10)], None), ([None, None], None)):
             self.attach = {"press_hold": 0.05}
             context, _, _ = self.fish()
@@ -398,8 +407,43 @@ class FishingPlayTests(unittest.TestCase):
                 self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
             taps = [line for line in self.trail() if line["k"] == "tap"]
             self.assertEqual(taps[-1].get("mouse"), moved)
+            self.assertEqual(taps[-1].get("jump"), None)                                           # 每一击按下时鼠标都在老地方：窗口不用挪
         with patch.object(self.io, "ctypes", types.SimpleNamespace(c_long=int)):                   # 安卓上没有 windll
             self.assertIsNone(self.io.mouse_at())
+
+    def test_the_window_is_lined_up_under_the_mouse_before_and_during_a_press(self):
+        """PC「挪窗口」的点法：开了 mouse_follow，按下之前先对一次（只移动、不按下），按住的时候一直跟着对，松开不因此晚。没开的、抢鼠标的点法都不发移动。"""
+        for method, early, moves in ((256, 0.15, True), (128, 0.15, True), (32, 0.15, False), (256, None, False)):
+            self.attach = {"press_hold": 0.05, "mouse_follow": early}
+            context, controller, _ = self.fish(hp=9)
+            self.clock.io.grab_cost = (0.03, 0.003)
+            controller.info = {"mouse_method": method}
+            self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+            log = controller.log
+            self.assertEqual("move" in [what for what, _, _ in log], moves, (method, early))
+            if not moves:
+                continue
+            ahead = []
+            for i, (what, t, at) in enumerate(log):
+                if what == "down":
+                    self.assertEqual((log[i - 1][0], log[i - 1][2]), ("move", at))                 # 前一步就是对准，对的是同一个点
+                    ahead.append(max(t - when for kind, when, _ in log if kind == "move" and 0 <= t - when < 0.2))
+                    until = next(j for j in range(i, len(log)) if log[j][0] == "up")
+                    self.assertGreaterEqual(until - i, 4)                                          # 按住五十毫秒，中间对了三次以上
+                    self.assertGreater(log[until][1] - log[until - 1][1], 0.004)                   # 快松开时不再挪
+            self.assertGreaterEqual(float(np.median(ahead)), 0.03)                                 # 头一次对准离按下隔着两帧以上，窗口早挪到位了
+            self.assertLess(max(line["submit"] - line["want"] for line in self.trail() if line["k"] == "tap"), 0.02)
+
+    def test_how_far_the_window_has_to_jump_is_noted(self):
+        """按下时窗口要挪多远才对得准，记在出手那一行：上一击之后鼠标挪到了别处，这一下就要挪。"""
+        self.attach = {"press_hold": 0.05}
+        context, _, _ = self.fish(hp=9)
+        where = iter([(500, 500), (500, 500)] + [(800, 420)] * 500)                               # 头一击按下、松开都在老地方，之后挪走了
+        with patch.object(self.io, "mouse_at", lambda: next(where)):
+            self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+        taps = [line for line in self.trail() if line["k"] == "tap"]
+        self.assertGreater(len(taps), 2)
+        self.assertEqual([line.get("jump") for line in taps[:3]], [None, [300, -80], None])
 
     def test_press_lets_go_even_when_the_wait_blows_up(self):
         """按下之后框架不会自己松开（PC 抢鼠标的方式按住期间还锁着真实键鼠）：等的那一下出了错也要松开。"""
