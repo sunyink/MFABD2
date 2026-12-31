@@ -390,14 +390,14 @@ class Round:
     def keep_reels(self, outcome):
         """这一竿走完了（多半已经回到待机），定录像留不留：带冰冻的、盲打过的、没钓上的留，普通钓上的丢掉。
         没钓上的一律留，防的是冰冻压根没认出来——那正是最要查的一种。压缩写盘要几秒，所以放在这里、不放在小游戏里。
-        这次任务登记了 reels=skill 的换一种留法（为什么见 fishing_io.py）：会技能的、没认准是哪种鱼的、没打完的。
+        这次任务登记了 reels=skill 的换一种留法（为什么见 fishing_io.py）：会技能的、没认准是哪种鱼的、没打完的、没钓上的。
         登记了 reels_each 的，每种理由留够这么多条鱼就不再留；一条鱼占着几种，有一种没留够就还留。"""
         reels, self.reels = [r for r in self.reels or [] if r["frames"] and r["result"] != "no_bar"], None
-        why = [text for text, hit in (("冰冻", any("freeze" in r["units"] for r in reels)), ("盲打", any(r["blind"] for r in reels)),
-                                      ("没钓上", outcome not in ("caught", "stopped"))) if hit]
+        lost = ["没钓上"] if outcome not in ("caught", "stopped") else []
+        why = [text for text, hit in (("冰冻", any("freeze" in r["units"] for r in reels)), ("盲打", any(r["blind"] for r in reels))) if hit] + lost
         if self.sess.settings.get("reels") == "skill":
             why = ["没认准是哪种鱼"] if self.skills is None else [SKILL_NAMES.get(s, s) for s in self.skills]
-            why += ["没打完"] if any(r["result"] != "ended" for r in reels) else []
+            why += (["没打完"] if any(r["result"] != "ended" for r in reels) else []) + lost
         if not why or not reels:
             return
         each, kept = int(limit_of(self.sess.settings.get("reels_each"))), self.sess.reels

@@ -645,7 +645,7 @@ class ReelTests(FlowCase):
         self.assertEqual(self.lines(folder, "round")[-1]["steps"][-1]["why"], ["没钓上"])
 
     def test_collecting_skills_keeps_the_fish_that_have_them(self):
-        """reels=skill：会技能的钓上也留，普通鱼跑了也不留，没认准的留。"""
+        """reels=skill：会技能的钓上也留，没认准的、没钓上的留，普通鱼钓上了不留。"""
         self.spot, self.hp = "天空島變更", "4,600CM"                             # 雷鳗鱼：昼夜都有，会麻痹
         context, boat = self.world()
         self.assertTrue(self.round(context, set={"debug": "reel", "folder": "skill", "reels": "skill"}))
@@ -653,15 +653,18 @@ class ReelTests(FlowCase):
         kept = lambda: len(list(folder.glob("*_reel.npz")))
         self.round(context)
         self.assertEqual((boat.fish, kept(), self.lines(folder, "round")[-1]["steps"][-1]["why"]), (["caught"], 1, ["麻痹"]))
-        self.hp, boat.hp, boat.seconds = "2,600CM", 500, 2.5                      # 天空岛的普通鱼
+        self.hp = "2,600CM"                                                       # 天空岛的普通鱼
         self.round(context)
-        self.assertEqual((boat.fish[-1], kept()), ("lost", 1))
+        self.assertEqual((boat.fish[-1], kept()), ("caught", 1))
+        boat.hp, boat.seconds = 500, 2.5
+        self.round(context)
+        self.assertEqual((boat.fish[-1], kept(), self.lines(folder, "round")[-1]["steps"][-1]["why"]), ("lost", 2, ["没钓上"]))
         self.hp = "看不清"
         self.round(context)
-        self.assertEqual((boat.fish[-1], kept(), self.lines(folder, "round")[-1]["steps"][-1]["why"]), ("lost", 2, ["没认准是哪种鱼"]))
+        self.assertEqual((boat.fish[-1], kept(), self.lines(folder, "round")[-1]["steps"][-1]["why"]), ("lost", 3, ["没认准是哪种鱼", "没钓上"]))
 
     def test_enough_reels_of_a_skill_and_no_more(self):
-        """reels_each：每种技能留够就不再留，别的技能照留；普通鱼每一击的小图也不留。"""
+        """reels_each：每种技能留够就不再留，别的技能照留；没钓上的单算一种，技能的名额满了也还留。普通鱼每一击的小图也不留。"""
         self.spot, self.hp = "天空島變更", "4,600CM"                             # 雷鳗鱼：麻痹
         said = []
         self.log.info = said.append
@@ -679,6 +682,10 @@ class ReelTests(FlowCase):
         self.round(context)
         self.assertEqual((boat.fish, kept()), (["caught"] * 4, 3))
         self.assertEqual(list(folder.glob("*_tap.png")), [])
+        self.hp, boat.hp, boat.seconds = "4,600CM", 500, 2.5
+        for count in (4, 5, 5):
+            self.round(context)
+            self.assertEqual((boat.fish[-1], kept()), ("lost", count))
 
     def test_an_error_in_the_middle_still_leaves_the_frames_and_the_trail(self):
         errors = []

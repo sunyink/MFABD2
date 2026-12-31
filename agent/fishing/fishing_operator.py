@@ -246,14 +246,17 @@ DEFAULTS = {
     # 两块各多宽、正中相距多远，都按折返行程的比例（安卓 2026-12-29 录像 682 帧：33、71.5 px，行程 374 px；别的 5 种鱼 3.7 万帧没有误认）。
     # 晚了 hold_late 秒以内还按（过一块亮绿要 0.11 秒）。
     # 它从按下那一刻起算：在一块亮绿里按下，就得到另一块里松开；到别处才松开算点空，扣一样多的时间，也不出 HIT 的字，伤害倒照给。点一下也要按住五十毫秒，
-    # 游标走十几个像素——打绿区右边的蓝区，按下时还在绿块里的 13 次全扣了，按下时已经出来 29 px 以上的 6 次都没扣（天空岛布兰什、深渊巨口鲸鲨，
-    # 看倒计时圆圈核的）。所以蓝区和泡泡球都挑按下时不在绿块里的时刻；这一回合里实在没有，才照样打：等到 FAIL 扣的一样多，还白丢一份。
-    # hold_ball：泡泡球压着头一块时照样按。球只看松开的那一下：打它右边的色区，按下时在球里的 17 次都照常打中、球也没破。绿区这样按还没试过，
+    # 游标走十几个像素——打绿区右边的蓝区，按下时还在绿块里的 13 次全扣了，按下时已经出来 27 px 以上的 8 次都没扣（天空岛布兰什、深渊巨口鲸鲨，
+    # 看倒计时圆圈核的）。所以蓝区和泡泡球都挑按下时已经离开绿块 hold_edge（按折返行程的比例，安卓 10 px）以上的时刻：算出来刚离开 4 px 的一次照样扣了
+    # （2026-12-31 深渊巨口）——黄区、球的判定都比画出来的宽五六个像素，按下、松开又各要等到游戏的下一帧，差得到 5 px。
+    # 这一回合里实在没有，就挑离绿块最远的那一刻照样打：等到 FAIL 扣的一样多，还白丢一份。留痕里 away 是按下时离绿块多远
+    # hold_ball：泡泡球压着头一块时照样按。球只看松开的那一下：打它右边的色区，按下时在球里的 17 次都照常打中、球也没破。绿区这样按只碰上过一次（2026-12-31），成了，
     # 各端在节点里定；压着后一块（松开的地方）的不按。连着两次没成，这次任务就不再试
     "hold_try": False,
-    "hold_wide": [0.064, 0.107],
-    "hold_apart": [0.171, 0.211],
+    "hold_wide": [0.064, 0.113],
+    "hold_apart": [0.171, 0.212],
     "hold_late": 0.03,
+    "hold_edge": 0.027,
     "hold_ball": False,
     # 反弹壁：一道顶满条槽的灰白竖条。游标碰到它就折返，它随即缩没；没人碰待 5 秒，没了 3 秒多再来一道，在哪不一定。
     # wall_rows、wall_wide：一列里这么大比例的行是它的颜色、连成多少列宽（最窄、最宽，按折返行程的比例）。安卓 2026-12-30 深渊巨口 17 条：
@@ -1891,7 +1894,8 @@ class Choice:
     margin_x: float = 0.0                # 这次用的余量倍数
     margin_y: float = 0.0                # 黄区用的余量倍数
     backed: bool = False                 # 黄区这一击靠的是「偏出去也还在蓝区里」：黄区里没留足两头的余量
-    gripped: bool = False                # 蓝区这一击按下时还在绿块里，要扣时间：这一回合没有干净的可打了（见 hold_try）
+    away: float | None = None            # 有绿区的回合，蓝区这一击按下时离绿块多远；在里面是负的
+    gripped: bool = False                # ……不够远（见 hold_edge），多半要扣时间：这一回合没有更远的可打了
     squeezed: bool = False               # 只剩黄区可打、余量留不出，改瞄的黄区正中（margin_y 记的是半宽折成的倍数）
     tier: str | None = None              # 黄区够得着时按哪一档算的：wide 留足余量 / narrow 瞄正中 / thin 更窄的瞄正中；挨着蓝区的不分档
 
@@ -2631,10 +2635,11 @@ class Round:
         free = np.ones(len(ts), dtype=bool)
         for a, b in limits.blocked:
             free &= (x <= a - margin) | (x >= b + margin)
-        clean = free                                             # 瞄蓝区：按下那一刻也不能落在绿块里（见 hold_try）
+        clean = free                                             # 瞄蓝区：按下那一刻也得离开绿块够远（见 hold_edge）
         if limits.grips:
             down = self.where(ts - limits.held)
-            clean = free & np.all([(down <= a - margin) | (down >= b + margin) for a, b in limits.grips], axis=0)
+            away = np.min([np.maximum(a - down, down - b) for a, b in limits.grips], axis=0)
+            clean = free & (away >= cfg["hold_edge"] * self.span + margin)
         yellow = self.yellow if limits.yellow else None
         edges = self.edges_at(ts) if limits.blue else None
 
@@ -2666,10 +2671,8 @@ class Round:
             yel_fit = (x >= yellow[0] - halo + margin_y) & (x <= yellow[1] + halo - margin_y)
 
         ib, out.miss_blue = first(blue_in, blue_fit, clean)
-        if ib is None and limits.grips:                         # 这一回合剩下的时间里没有干净的：照样打
-            clean = free
-            ib, out.miss_blue = first(blue_in, blue_fit, clean)
-            out.gripped = ib is not None
+        if ib is None and limits.grips and blue_fit is not None and (blue_fit & free).any():    # 这一回合剩下的时间里没有干净的：挑离绿块最远的那一刻
+            ib, out.miss_blue, out.gripped = int(np.argmax(np.where(blue_fit & free, away, -np.inf))), None, True
         iy, out.miss_yellow = first(yel_in, yel_fit, free)
         if iy is None and yel_in is not None and edges is not None:
             # 黄区里留不出两头的余量。但它外面挨着蓝区的那一头，偏出去也只是 HIT、不会点空：那一头不用留。
@@ -2703,12 +2706,13 @@ class Round:
                     iy, out.miss_yellow, out.squeezed, out.tier = j, None, True, tier
                     out.margin_y = round(ratio, 2)
                     margin_y = np.full(len(ts), half)
-        if cold and ib is not None:      # 头一趟经过蓝区的那一段里，取离两边最远的那一刻
+        if cold and ib is not None and not out.gripped:          # 头一趟经过蓝区的那一段里，取离两边最远的那一刻
             ok = blue_fit & clean
             stop = ib + int(np.argmin(ok[ib:])) if not ok[ib:].all() else len(ok)
             ib += int(np.argmax(np.minimum(x - left, right - x)[ib:stop]))
         if ib is not None:
             out.t_blue, out.margin_blue, out.width_blue = float(ts[ib]), float(margin[ib]), float(width[ib])
+            out.away = float(away[ib]) if limits.grips else None
         if iy is not None:
             out.t_yellow, out.margin_yellow, out.width_yellow = float(ts[iy]), float(margin_y[iy]), float(yellow[1] - yellow[0])
 
@@ -2888,8 +2892,8 @@ class Operator:
             return None
         x, wide = rnd.where(ts), 2.0 * rnd.unsure(ts, self.delay.spread(), self.carry.reach)
         ok = np.abs(x - at[0]) <= ball.reach - wide
-        if rnd.green:                        # 按下时也不能在绿块里：球照破，绿区那边照扣（2026-12-30 夜里竿 103 就差这一下）
-            down = rnd.where(ts - self.held())
+        if rnd.green:                        # 按下时也得离开绿块够远：不然球照破，绿区那边照扣（2026-12-30 夜里竿 103 就差这一下）
+            down, wide = rnd.where(ts - self.held()), wide + cfg["hold_edge"] * rnd.span
             ok &= np.all([(down <= a - wide) | (down >= b + wide) for a, b in rnd.green], axis=0)
         if not ok.any():
             return None
@@ -3189,6 +3193,7 @@ class Operator:
                         line["doubt"] = True
                     sample(img, "fail", t)           # FAIL 不常见、又容易被别的红色骗到：认成 FAIL 的那一帧留着，事后能看
                     if click:                        # 这一击还没见分晓回合就结束了
+                        self.over_fails += bool(click.get("over"))
                         keep_shot(click)
                         queue.append({"k": "res", "got": line["got"], "text": "fail", "zone": click["zone"],
                                       "verdict": None, "aim_x": _r(click["x"], 1)})
@@ -3479,6 +3484,7 @@ class Operator:
                               **({"lead": _r(lead, 4)} if lead else {}),
                               **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
                               **({"squeezed": True} if pick.squeezed else {}),
+                              **({"away": _r(pick.away, 1)} if pick.away is not None and pick.zone == "blue" else {}),
                               **({"gripped": True} if pick.gripped and pick.zone == "blue" else {}),
                               **({"tier": pick.tier} if pick.tier else {}),
                               **({"outer": limits.outer} if limits.outer < 1.0 else {}),

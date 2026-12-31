@@ -3717,14 +3717,18 @@ class Abyss(unittest.TestCase):
         green, (rnd, now) = [(580, 607), (639, 666)], model(blue=(640.0, 760.0), yellow=None)
         near = pick(rnd, now, Limits(blocked=[(580, 666)]), spread=0.001)
         far = pick(rnd, now, Limits(blocked=[(580, 666)], grips=green, held=0.08), spread=0.001)
+        edge = DEFAULTS["hold_edge"] * (sim.HI - sim.LO)
         self.assertLess(near.x - 0.08 * 200, 666)
-        self.assertGreater(far.x - 0.08 * 200, 666 + 2)
-        self.assertLess(far.x, near.x + 20)
-        self.assertEqual((far.zone, far.gripped, near.gripped), ("blue", False, False))
-        rnd, now = model(blue=(640.0, 690.0), yellow=None, rates=(0.0, 0.0))                      # 右边只剩一小截，回来的时候也没了
+        self.assertGreater(far.x - 0.08 * 200, 666 + edge + 2)                                   # 刚离开几个像素的也不要
+        self.assertLess(far.x, 666 + edge + 0.08 * 200 + far.margin_blue + 2)
+        self.assertEqual((far.zone, far.gripped, near.gripped, near.away), ("blue", False, False, None))
+        self.assertAlmostEqual(far.away, far.x - 0.08 * 200 - 666, delta=1)
+        rnd, now = model(blue=(640.0, 694.0), yellow=None, rates=(0.0, 0.0))                      # 右边只剩一小截，回来的时候也没了：挑里面离绿块最远的那一刻
         rnd.fail_time = lambda now: 1.2
-        last = pick(rnd, now, Limits(blocked=[(580, 666)], grips=green, held=0.08), spread=0.001)
-        self.assertEqual((last.zone, last.gripped), ("blue", True))
+        for cold in (False, True):
+            last = rnd.choose(now, 0.1, 0.001, Limits(blocked=[(580, 666)], grips=green, held=0.08), 1.0, 1.0, cold=cold)
+            self.assertEqual((last.zone, last.gripped), ("blue", True))
+            self.assertAlmostEqual(last.x, 694 - last.margin_blue, delta=1.5)
 
     def test_a_wall_or_ball_over_the_yellow_is_not_a_new_round(self):
         """打中后的停顿里它们冒出来盖住了黄区：黄区没换地方，只是看不见了。"""
@@ -3783,8 +3787,13 @@ class Abyss(unittest.TestCase):
         self.assertIsNone(plan(2.95))
         ball.spot = [640.0 - 482, 2.3, 2.5, 5]
         early = plan(None).x
-        rnd.green = [(590, 617), (649, 676)]                                                     # 球压在绿区上：按下时得已经出了左边那块（点一下走 10 px）
-        self.assertGreater(plan(None).x, max(early, 617 + 10 + 2))
+        rnd.green = [(590, 617), (669, 696)]                                                     # 球压在绿区上：按下时得已经离开左边那块（点一下走 10 px）
+        far = plan(None).x
+        op.cfg["hold_edge"] = 0.0
+        near = plan(None).x
+        self.assertGreater(near, max(early, 617 + 10 + 2))
+        op.cfg["hold_edge"] = DEFAULTS["hold_edge"]
+        self.assertAlmostEqual(far - near, DEFAULTS["hold_edge"] * (sim.HI - sim.LO), delta=1.5)
         rnd.green = [(590, 660), (690, 760)]
         self.assertIsNone(plan(2.95))
         rnd.green = None
@@ -3868,12 +3877,18 @@ class Abyss(unittest.TestCase):
                 return
             click(game, t)
 
-        for name, broken in (("press", shut), ("_click", lost)):
+        def ended(game, t):                                                                      # 在球上按下的，一松开这一回合就 FAIL 了
+            if game.pressed is not None and t - game.pressed > 0.12 and on_ball(game, game.pressed):
+                game.t_fail = t + 0.02
+                return
+            click(game, t)
+
+        for name, broken in (("press", shut), ("_click", lost), ("_click", ended)):
             with unittest.mock.patch.object(sim.Game, name, broken):
                 total = self.play(3900, count=16, cfg=cfg, hold=0.4, **self.BALL)
-            went = [line["text"] == "crit" for line in total["lines"] if line["k"] == "res" and line["zone"] == "hold"]
+            went = [line for line in total["lines"] if line["k"] == "res" and line["zone"] == "hold"]
             over = [bool(line.get("over")) for line in total["lines"] if line["k"] == "hold"]
-            went = [ok for ok, one in zip(went, over) if one]
+            went = [line["text"] == "crit" for line, one in zip(went, over) if one and line.get("by") != "end"]       # 鱼打完了、没见到结果的不算
             twice = [i for i in range(1, len(went)) if not went[i] and not went[i - 1]]
             self.assertEqual(twice, [len(went) - 1], (name, went))                                # 连着两次没成，后面就没有了（正赶上球到点没了的那几次照样成，重新数）
 

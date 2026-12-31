@@ -67,6 +67,7 @@ GLOW = {"crit": (40, 150, 255), "hit": (255, 100, 100), "fail": (50, 40, 230), "
 DECOR = (723, 742)                 # 条里两处固定的白色装饰，比游标矮
 WAVE = 42                          # 毒海浪多宽（安卓实测 51 px 上下，按 0.83 缩）
 HOLD = (27, 59)                    # 绿区：一块亮绿多宽、两块正中相距多远（安卓实测 33、71.5 px，按 0.83 缩）
+HOLD_NEAR = 4                      # 按下时离亮绿这么近也算按在里面（安卓 2026-12-31 离开 3–4 px 的一次照样扣了；黄区、球的判定都比画的宽 5.5 px）
 HOLD_LIT, HOLD_DIM = (111, 213, 90), (50, 105, 45)
 WALL, WALL_GROW, WALL_FADE = 7, 0.15, 0.22         # 反弹壁多宽（安卓实测 8–9 px，按 0.83 缩）、几秒长全、几秒缩没
 BALL, BALL_REACH, BALL_GROW, BALL_FADE = 20, 25, 0.3, 0.3      # 泡泡球画出来的半径、判定的半径（实测 24.5、30 px）、几秒长全、到点后几秒散完
@@ -451,8 +452,8 @@ class Game:
             return
         down, here, crit = None, None, self.yellow[0] - self.halo <= x <= self.yellow[1] + self.halo
         if self.green is not None:                       # 绿区：按下时在哪一头，松开时在哪一头
-            down, here = (next((i for i, (a, b) in enumerate(self.ends()) if a <= one <= b), None)
-                          for one in (self.cursor(self.pressed) if self.pressed is not None and self.t0 <= self.pressed <= t else -1.0, x))
+            down, here = (next((i for i, (a, b) in enumerate(self.ends()) if a - near <= one <= b + near), None)
+                          for one, near in ((self.cursor(self.pressed) if self.pressed is not None and self.t0 <= self.pressed <= t else -1.0, HOLD_NEAR), (x, 0)))
             crit = None not in (down, here) and down != here
         slipped = down is not None and here is None
         ball = next((one for one in self.balls if one[0] <= t < (one[1] if one[3] is None else one[3])), None)
