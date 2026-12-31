@@ -340,13 +340,13 @@ class FishingPlayTests(unittest.TestCase):
         io.reel, until = None, io.now() + 0.25
         self.assertAlmostEqual(io.press(until, 0.0, watch=True)[2], until, delta=0.01)      # 没在录像：一帧都没取，不然就炸了
 
-    def test_the_hold_zone_is_on_for_android_and_off_for_pc(self):
-        """绿区按住松开：安卓的节点里开着，正式任务不录像也照样按。PC 没试过，明写 false——attach 按键合并，不写就沿用安卓的 true。"""
+    def test_the_hold_zone_is_pressed_at_both_ends_unless_switched_off(self):
+        """绿区按住松开：两端的节点里都开着（PC 不另写，沿用安卓的），正式任务不录像也照样按；关掉就一次都不按。"""
         from fishing import fishing_species
         base, pc = (json.loads((ROOT / f"assets/resource/{pack}/pipeline/Fishing.json").read_text(encoding="utf-8"))[self.io.CFG_NODE]["attach"]
                     for pack in ("base", "pc"))
         night = types.SimpleNamespace(time=lambda: 3600.0 * 9 + 2400)                # 布兰什只在夜里出
-        for task, attach, opened in ((7, {**base, **pc, "hold_try": base["hold_try"]}, True), (8, {**base, **pc}, False)):       # 模拟器的画面是 PC 的几何
+        for task, attach, opened in ((7, {**base, **pc}, True), (8, {**base, **pc, "hold_try": False}, False)):       # 模拟器的画面是 PC 的几何
             self.attach = attach
             context, controller, game = self.fish(hp=9999, seconds=22.3, fish_hp=6200, speed=0.75 * 1.06 * (sim.HI - sim.LO), width=(108, 108),
                                                   yellow=(18, 20), hold=0.5, miss_cost=1.7)
@@ -359,13 +359,13 @@ class FishingPlayTests(unittest.TestCase):
             self.assertEqual((fish["holds"] > 0, held > 0), (opened, opened), (fish, held))
             self.assertGreaterEqual(held, fish["holds"] - 1)
 
-    def test_balls_are_popped_on_android_and_left_alone_on_pc(self):
-        """顺路点破泡泡球：安卓的节点里开着，正式任务不录像也照样点，点的都破。PC 没试过，明写 false——不写就沿用安卓的 true；关着时只是让开它。"""
+    def test_balls_are_popped_at_both_ends_unless_switched_off(self):
+        """顺路点破泡泡球：两端的节点里都开着（PC 不另写，沿用安卓的），正式任务不录像也照样点，点的都破；关掉就只是让开它。"""
         from fishing import fishing_species
         base, pc = (json.loads((ROOT / f"assets/resource/{pack}/pipeline/Fishing.json").read_text(encoding="utf-8"))[self.io.CFG_NODE]["attach"]
                     for pack in ("base", "pc"))
         night = types.SimpleNamespace(time=lambda: 3600.0 * 9 + 2400)                # 桶眼鱼只在夜里出
-        for task, attach, opened in ((7, {**base, **pc, "bubble_pop": base["bubble_pop"]}, True), (8, {**base, **pc}, False)):   # 模拟器的画面是 PC 的几何
+        for task, attach, opened in ((7, {**base, **pc}, True), (8, {**base, **pc, "bubble_pop": False}, False)):   # 模拟器的画面是 PC 的几何
             self.attach = attach
             context, controller, game = self.fish(hp=9999, seconds=22.3, fish_hp=2600, speed=0.98 * 1.06 * (sim.HI - sim.LO), bubble=(2.0, 5.0, 1.1))
             self.clock.io.grab_cost = (0.03, 0.003)
@@ -378,11 +378,12 @@ class FishingPlayTests(unittest.TestCase):
             self.assertEqual(fish["balls_ok"], fish["balls"])
 
     def test_what_is_still_on_trial_is_only_on_at_the_sample_entry(self):
-        """压着球按绿区：两端的节点里都不开，只有收技能样本的入口登记了它，连同 PC 上还没试过的绿区、点泡泡球。"""
+        """压着球按绿区：两端的节点里都不开，只有收技能样本的入口登记了它；PC 的入口另试一样「先把窗口对到鼠标底下再按」。"""
         load = lambda pack, name: json.loads((ROOT / f"assets/resource/{pack}/pipeline/{name}.json").read_text(encoding="utf-8"))
         for pack in ("base", "pc"):
-            self.assertFalse(load(pack, "Fishing")[self.io.CFG_NODE]["attach"].get("hold_ball", False), pack)
-        trial = {"hold_try": [True], "bubble_pop": [True], "hold_ball": [True]}
+            attach = load(pack, "Fishing")[self.io.CFG_NODE]["attach"]
+            self.assertFalse(attach.get("hold_ball", False) or attach.get("mouse_follow", None), pack)
+        trial = {"hold_ball": [True]}
         self.assertEqual(load("base", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"], trial)
         plan = load("pc", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"]     # PC 多试一样：先把窗口对到鼠标底下再按，隔一条鱼开一次，头一条不开
         self.assertEqual(plan, {**trial, "mouse_follow": [None, 0.15]})
