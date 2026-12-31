@@ -30,6 +30,7 @@ debug/fishing_operator/<开始时刻>_<folder>/，留痕叫 trail.jsonl、不轮
 换了任务自动回到平常的位置。
 """
 
+import ctypes
 import json
 from pathlib import Path
 import time
@@ -116,6 +117,15 @@ def load_art(name, packs):
 
 def stamp():
     return time.strftime("%Y%m%d_%H%M%S")
+
+
+def mouse_at():
+    """真实鼠标在屏幕哪儿；不是 Windows、远程桌面断开时问不到，是 None。"""
+    try:
+        point = (ctypes.c_long * 2)()
+        return tuple(point) if ctypes.windll.user32.GetCursorPos(ctypes.byref(point)) else None
+    except Exception:
+        return None
 
 
 def enter_task(task_id):
@@ -269,6 +279,7 @@ class MaaIO:
         self.tap_point = tuple(cfg.get("tap_point") or TAP_POINT)
         self.lines = []
         self.kept = []               # (原因, 整帧, 附注)
+        self.moved = None            # 最近一次按下到松开，真实鼠标挪了多远 (右, 下)；没挪、问不到是 None
 
     @property
     def controller(self):
@@ -319,6 +330,8 @@ class MaaIO:
         拆开调，按下那一步提前做完，松开只剩一次进程间来回（MaaFramework v5.14.3 的 ControllerAgent::handle_click、MessageInput）。
         按下之后框架不会自己松开；PC「抢鼠标」的两种方式按住期间还锁着真实键鼠，所以松开放在 finally 里。"""
         x, y = pos or self.tap_point
+        # PC 上游戏按真实鼠标的位置认点击，「挪窗口」的点法只在按下时对准一次：按住的时候鼠标被挪开，这一下多半就没了。记下挪了多远，好查（安卓不相干）
+        mouse = None if self.cfg.get("press_hold") is None else mouse_at()
         t_down = time.perf_counter()
         ok = self.controller.post_touch_down(int(x), int(y)).wait().succeeded
         t_held = time.perf_counter()
@@ -332,7 +345,9 @@ class MaaIO:
         finally:
             t_submit = time.perf_counter()
             ok = self.controller.post_touch_up().wait().succeeded and ok
-        return t_down, t_held, t_submit, time.perf_counter(), ok
+        t_done, now = time.perf_counter(), mouse and mouse_at()
+        self.moved = (now[0] - mouse[0], now[1] - mouse[1]) if now and now != mouse else None
+        return t_down, t_held, t_submit, t_done, ok
 
     def read_hp(self, image):
         """开局那一帧上鱼的距离（CM）。文字识别，经框架；认不出返回 None。"""

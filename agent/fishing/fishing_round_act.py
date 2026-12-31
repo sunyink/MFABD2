@@ -78,12 +78,13 @@ ROUND_DEFAULTS = {
     "dismiss_max": 12,                       # ……最多点这么多下，之后只看不点。钓上的 628 竿里 619 竿点 2–4 下、最多 8 下；认不出的画面不一定是游戏的，别一直点
     "settle_max": 20.0,                      # 收场最多这么久，还回不到待机就算认不出画面
     "sell_back": 4.0,                        # 卖完鱼之后等这么久回到待机
+    "sold_by": "SellFish_ActionButt_Ck",     # 卖鱼链走过这个节点（点了出售的「确认」）才算卖了。写空就只看回没回到待机
     "stuck_after": 3,                        # 连着这么多竿没走完（没抛出去、没咬钩、认不出画面、出错）就报 stuck，别再试了
     # 要拐出钓鱼循环时各去哪个节点（见文件头）。某一项写空，那种情形就不拐、照常再钓一竿
     "detour": {"stop": "Fishing_End", "nobite": "Fishing_Round_NoBite", "stuck": "Fishing_Round_Stuck"},
 }
 MOVE = ("nobite", "void", "inboard")          # 这几种结局：挪一步再钓（detour 的 nobite）
-OUTCOME_NAMES = {"caught": "钓上了", "escaped": "鱼跑了", "sold": "背包满了，卖了一次鱼", "void": "竿没抛出去", "nobite": "一直没咬钩",
+OUTCOME_NAMES = {"caught": "钓上了", "escaped": "鱼跑了", "sold": "背包满了，卖了一次鱼", "unsold": "背包满了，没卖成", "void": "竿没抛出去", "nobite": "一直没咬钩",
                  "inboard": "站在船中间，抛不了竿",
                  "lost": "画面认不出来", "error": "出错了", "stuck": "连着几竿走不完，停下"}
 
@@ -326,7 +327,8 @@ class Round:
 
     def sell(self):
         """背包满了：从卖鱼组件的入口节点开始跑一遍卖鱼链。入口的识别刚在本地帧上认到过（那行字只留一两秒，等框架再认一遍可能已经没了），
-        所以这一遍让它直接放行。卖完回到待机算 sold，回不到待机算 lost。"""
+        所以这一遍让它直接放行。点过出售的确认、又回到待机的算 sold；回到了待机、却没走到确认的算 unsold（没进店、没有能卖的鱼），和没走完的竿一起数，
+        连着几回就停（2026-12-31 PC 窗口中途缩小，店一直没进去，每回都记成卖了，空转 59 竿）；回不到待机算 lost。"""
         node = self.cfg["bag_full"]
         try:
             detail = self.context.run_task(node, {node: {"recognition": "DirectHit"}})
@@ -335,10 +337,13 @@ class Round:
             detail = None
         names = [n.name for n in (getattr(detail, "nodes", None) or []) if getattr(n, "name", "")]
         self.step("sell", nodes=names)
-        if self.until_standby(tapping_from=None, limit=self.cfg["sell_back"]) == "standby":
-            return "sold"
-        self.warn(f"卖鱼链走完没回到待机（走过的节点：{names}）")
-        return "lost"
+        if self.until_standby(tapping_from=None, limit=self.cfg["sell_back"]) != "standby":
+            self.warn(f"卖鱼链走完没回到待机（走过的节点：{names}）")
+            return "lost"
+        if self.cfg["sold_by"] and self.cfg["sold_by"] not in names:
+            self.warn(f"背包满了，却没卖成（走过的节点：{names}）")
+            return "unsold"
+        return "sold"
 
     def reel_in(self):
         """一直没咬钩：按一下抛竿键把线收回来，回到待机。"""

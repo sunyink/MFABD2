@@ -51,10 +51,10 @@ def _tally(task_id, operator, out, resumed):
     """把这条鱼的数记进这次任务的账。"""
     if task_id not in _HEALTH:
         _HEALTH.clear()
-        _HEALTH[task_id] = {"fish": 0, "taps": 0, "yel": 0, "yel_crit": 0, "miss": 0, "fail": 0, "grabs": [], "paces": [], "delays": []}
+        _HEALTH[task_id] = {"fish": 0, "taps": 0, "yel": 0, "yel_crit": 0, "miss": 0, "fail": 0, "no_text": 0, "grabs": [], "paces": [], "delays": []}
     tally = _HEALTH[task_id]
     tally["fish"] += not resumed
-    for key in ("taps", "yel", "yel_crit", "miss", "fail"):
+    for key in ("taps", "yel", "yel_crit", "miss", "fail", "no_text"):
         tally[key] += out.get(key, 0)
     if out.get("frames"):
         tally["grabs"].append(operator.delay.grab)
@@ -72,7 +72,7 @@ def health_note(task_id):
     grab = float(np.median(tally["grabs"])) if tally["grabs"] else None
     delay, spread = np.median(tally["delays"], axis=0) * 1000        # 各条鱼的中位：只看最后一条的话，正赶上卡顿就吓人一跳
     text = (f"小游戏 {tally['fish']} 条：出手 {tally['taps']} 击（瞄黄区 {tally['yel']} 击，出 CRITICAL {tally['yel_crit']} 击），"
-            f"点空 {tally['miss']}、FAIL {tally['fail']}"
+            f"点空 {tally['miss']}、FAIL {tally['fail']}、点了没反应 {tally['no_text']}"
             + (f"；截一帧 {grab * 1000:.0f} 毫秒" if grab is not None else "")
             + f"，出手延迟 {delay:.0f}±{spread:.0f} 毫秒")
     hints = []

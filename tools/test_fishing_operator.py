@@ -3499,9 +3499,62 @@ class Abyss(unittest.TestCase):
             if x > 600:
                 self.assertAlmostEqual(read_frame(image, DEFAULTS, self.units(but=("wall",))).cursor, x + 3.0, delta=2.0)
         self.assertNotIn("wall", read_frame(scene(), DEFAULTS, self.units()).units)
-        small = scene(cursor=600.0, blue=(640, 740), wall=(690.0, 0.5))                          # 正长出来、缩回去的那一截：不当墙，也不当游标
-        self.assertNotIn("wall", read_frame(small, DEFAULTS, self.units()).units)
-        self.assertAlmostEqual(read_frame(small, DEFAULTS, self.units()).cursor, 600.0, delta=1.0)
+
+    SIZES = (0.1, 0.25, 0.45, 0.6, 0.75, 0.88, 1.0, 1.0, 0.85, 0.7, 0.55, 0.4)                   # 反弹壁长出来、又缩回去，每 0.02 秒一帧
+
+    def test_a_wall_counts_while_it_grows_and_not_while_it_shrinks(self):
+        """没长满就会把游标弹回去：长到四成高就算它在了，位置按长满算。缩着的不算在。两头都不当游标，也不把色区切断。"""
+        for x in (560.0, 690.0, 768.0):                                                          # 底色上、蓝区里、黄区里
+            units, seen = self.units(), []
+            for i, size in enumerate(self.SIZES):
+                view = read_frame(scene(cursor=580.0 + 4 * i, blue=(640, 740), yellow=(760, 786), wall=(x, size)), DEFAULTS, units, at=1.0 + 0.02 * i)
+                self.assertAlmostEqual(view.cursor, 580.0 + 4 * i, delta=1.0, msg=(x, size))
+                self.assertEqual((view.blue, view.yellow, view.unknown), ((640, 740), (760, 786), []), (x, size))
+                seen.append("wall" in view.units)
+                if seen[-1]:
+                    (a, b), = view.units["wall"]
+                    self.assertTrue(abs(a - x) <= 1 and abs(b - x - sim.WALL) <= 1, (x, size, a, b))
+            self.assertEqual(seen, [False] * 2 + [True] * 6 + [False] * 4, x)
+        units = self.units()
+        read_frame(scene(blue=(640, 740), wall=(690.0, 0.6)), DEFAULTS, units, at=1.0)           # 没长满就被碰了，一直没见它长满过：隔了一阵再看还是半截的，是在缩
+        self.assertNotIn("wall", read_frame(scene(blue=(640, 740), wall=(690.0, 0.6)), DEFAULTS, units, at=1.2).units)
+
+    def test_a_growing_wall_is_not_a_new_round(self):
+        """它在蓝区里冒头，会把蓝区切成两截、下一帧又接回去：看着像边往外跳了，其实没换回合（2026-12-31 PC 两次这样重来，照着误读的游标出了手）。"""
+        def broken(but=()):
+            rnd, units = Round(dict(DEFAULTS), Carry(DEFAULTS), Delay(DEFAULTS)), self.units(but=but)
+            for i, size in enumerate(self.SIZES):
+                t = 1.0 + 0.02 * i
+                view = read_frame(scene(cursor=560.0 + 4 * i, blue=(640, 740), yellow=(-500, -490), wall=(700.0, size)), DEFAULTS, units, at=t)
+                if i and rnd.changed(view, t):
+                    return True
+                rnd.add(view, t)
+            return False
+
+        self.assertFalse(broken())
+        self.assertTrue(broken(but=("wall",)))
+
+    def test_half_a_wall_is_told_from_other_bits_of_white(self):
+        """半截墙是上下居中的一小条白。黄蓝交界的缝也有一截发白，不居中；泡泡球里的数字、反光居中，旁边有海草的绿色（鱼还没认出来时，球不归泡泡球单元管）。"""
+        y0, h = sim.BAND[1], sim.BAND[3]
+
+        def seen(top, **more):
+            image = scene(cursor=540.0, blue=(620, 760), **more)
+            image[y0 + top:y0 + top + 11, 659:662] = (235, 235, 235)
+            return "wall" in read_frame(image, DEFAULTS, self.units(), at=1.0).units
+
+        self.assertTrue(seen((h - 11) // 2))
+        self.assertFalse(seen(4))
+        self.assertFalse(seen((h - 11) // 2, ball=(668.0, 1.0, 3)))
+
+    def test_white_beyond_the_ends_is_not_the_cursor(self):
+        """打中时的闪光会在条的两头留一道白，比停着的游标宽：折返两端以外的不算。"""
+        for x in (497, 838):
+            image = scene(cursor=700.0, blue=(650, 760))
+            y0, h = sim.BAND[1], sim.BAND[3]
+            image[y0:y0 + h, x:x + 5] = 255
+            self.assertAlmostEqual(read(image).cursor, 700.0, delta=1.0)
+        self.assertAlmostEqual(read(scene(cursor=821.0, blue=(650, 760))).cursor, 821.0, delta=1.0)
 
     def test_the_cursor_is_still_read_when_it_touches_the_wall(self):
         units = self.units()
@@ -3578,7 +3631,10 @@ class Abyss(unittest.TestCase):
         self.assertGreater(held(600.0, 0.02), 0.09)
         self.assertGreater(held(800.0, 0.02), 0.09)                                              # 离右端 21 px
         self.assertEqual(held(819.0, 0.02, many=1), 0.0)
-        self.assertEqual(held(600.0, 0.02, wall=(600.0 + 5 - 510, 600.0 + 12 - 510), many=1), 0.0)
+        for off in (3, 5, 9):                                                                    # 挨着反弹壁停下的：来回一趟用不了那么久，待得更久就是真停了
+            wall = (600.0 + off - 510, 600.0 + off + 7 - 510)
+            self.assertEqual(held(600.0, 0.02, wall=wall, many=1), 0.0)
+            self.assertGreater(held(600.0, 0.02, wall=wall, many=7), 0.13)
 
     def play(self, hp, count=8, seed=20261230, cfg=None, units=None, know=True, io=None, **game):
         """连着打 count 条深渊巨口的鱼（血量给成打不完）。返回合计。"""
@@ -3787,7 +3843,7 @@ class Abyss(unittest.TestCase):
         self.assertIsNone(plan(2.95))
         ball.spot = [640.0 - 482, 2.3, 2.5, 5]
         early = plan(None).x
-        rnd.green = [(590, 617), (669, 696)]                                                     # 球压在绿区上：按下时得已经离开左边那块（点一下走 10 px）
+        rnd.green = [(530, 557), (590, 617)]                                                     # 球挨着绿区：按下时得已经离开那块（点一下走 10 px）
         far = plan(None).x
         op.cfg["hold_edge"] = 0.0
         near = plan(None).x
@@ -3796,9 +3852,30 @@ class Abyss(unittest.TestCase):
         self.assertAlmostEqual(far - near, DEFAULTS["hold_edge"] * (sim.HI - sim.LO), delta=1.5)
         rnd.green = [(590, 660), (690, 760)]
         self.assertIsNone(plan(2.95))
+        rnd.unsure = lambda ts, spread, reach: np.full(len(ts), 1.0)                             # 推得再准，松开时挨着右边那块也不行：球照破，绿区照扣
+        rnd.green = [(570, 597), (658, 685)]
+        self.assertLess(plan(None).x, 658 - 2 - DEFAULTS["hold_edge"] * (sim.HI - sim.LO) + 0.01)
+        rnd.green = [(590, 617), (645, 672)]
+        self.assertIsNone(plan(None))
+        del rnd.unsure
         rnd.green = None
         op.cfg["bubble_pop"] = False
         self.assertIsNone(plan(2.95))
+
+    def test_where_it_stopped_outranks_the_word(self):
+        """游标停在黄区里、按住松开之后停在绿区右块里，就是 CRITICAL：警示牌贴着字时光晕会认成 HIT，不照字记。"""
+        real = fo.read_text
+
+        def misread(look, hold=None):
+            kind, share = real(look, hold)
+            return "hit" if kind == "crit" else kind, share
+
+        with unittest.mock.patch.object(fo, "read_text", misread):
+            fish = self.play(3080, count=3, cfg={"hold_try": True}, hold=0.4)
+        outs, crits = fish["outs"], fish["logs"].count("crit")
+        self.assertGreater(sum(out["holds"] for out in outs), 5)
+        self.assertGreaterEqual(sum(out["holds_ok"] for out in outs), sum(out["holds"] for out in outs) - 2)
+        self.assertGreaterEqual(sum(out["crit"] for out in outs), 0.9 * crits)
 
     def test_fish_with_balls(self):
         """桶眼鱼：顺路点破，到点加距离的就少；点破之后马上接着打，不当成点空。不开就一个都不特意点，只是让开。"""

@@ -69,7 +69,8 @@ WAVE = 42                          # 毒海浪多宽（安卓实测 51 px 上下
 HOLD = (27, 59)                    # 绿区：一块亮绿多宽、两块正中相距多远（安卓实测 33、71.5 px，按 0.83 缩）
 HOLD_NEAR = 4                      # 按下时离亮绿这么近也算按在里面（安卓 2026-12-31 离开 3–4 px 的一次照样扣了；黄区、球的判定都比画的宽 5.5 px）
 HOLD_LIT, HOLD_DIM = (111, 213, 90), (50, 105, 45)
-WALL, WALL_GROW, WALL_FADE = 7, 0.15, 0.22         # 反弹壁多宽（安卓实测 8–9 px，按 0.83 缩）、几秒长全、几秒缩没
+WALL, WALL_GROW, WALL_FADE = 7, 0.17, 0.22         # 反弹壁多宽（安卓实测 8–9 px，按 0.83 缩）、几秒长全、几秒缩没
+WALL_BITE = 0.04                                   # 冒出来多久就会把游标弹回去：不用等长全（安卓 2026-12-31，露面 0.02–0.07 秒就弹）
 BALL, BALL_REACH, BALL_GROW, BALL_FADE = 20, 25, 0.3, 0.3      # 泡泡球画出来的半径、判定的半径（实测 24.5、30 px）、几秒长全、到点后几秒散完
 BALL_YOUNG, BALL_BURST = 0.6, 0.75                 # 冒出来这么多秒以内点它：算破了，到冒出后这么多秒才散
 BALL_SKIN, BALL_LEAF, BALL_DIGIT = (170, 175, 100), (35, 170, 150), (40, 30, 230)       # 球身、右边那片海草叶子、数字的红边
@@ -146,7 +147,7 @@ class Game:
         self.whirls = self._spells(tempo) if tempo and tempo[2] > 1.0 else []
         self.blots = [(on, off, [(a, a + float(rng.uniform(70, 110))) for a in rng.uniform(LO - 20, HI - 60, blots[2])]) for on, off in self._spells(blots)]
         self.hold, self.green, self.pressed = hold, None, None       # 绿区这一回合在哪（左块的左沿）；上一次按下是几时
-        self.wall_plan, self.wall, self.walls = wall, None, []      # 反弹壁：条上这一道 [左沿, 几时长全, 几时没]；历来各道（画它长出来、缩回去用）
+        self.wall_plan, self.wall, self.walls = wall, None, []      # 反弹壁：条上这一道 [左沿, 从几时起会弹, 几时没]；历来各道（画它长出来、缩回去用）
         self.wall_at = None if wall is None else t_bar + wall[0]     # 下一道几时开始冒出来
         self.balls = [[on, off, float(rng.uniform(LO + BALL_REACH, HI - BALL_REACH)), None] for on, off in
                       (((t_bar + bubble[0] + k * (bubble[0] + bubble[1])), t_bar + (k + 1) * (bubble[0] + bubble[1])) for k in range(8))] if bubble else []
@@ -359,7 +360,7 @@ class Game:
                 self.speed = self.base * self.turns.pop(0)[1]
             elif what == "wall":                         # 反弹壁冒出来
                 x = float(self.rng.uniform(LO + 28, HI - 28 - WALL))
-                self.wall, self.wall_at = [x, when + WALL_GROW, when + self.wall_plan[1]], None
+                self.wall, self.wall_at = [x, when + WALL_BITE, when + self.wall_plan[1]], None
                 self.walls.append((x, when, self.wall))
             elif what in ("bump", "unwall"):             # 碰到就折返；碰了、或到点了，它就没了，再歇一阵来下一道
                 if what == "bump":
@@ -517,8 +518,9 @@ class Game:
                  "red": self.speed < self.base,                 # 麻痹：游标变红
                  "clones": [LO + (m if m <= HI - LO else 2 * (HI - LO) - m) for on, off, many in self.fakes if on <= t < off
                             for m in ((s + v * (t - on)) % (2 * (HI - LO)) for s, v in many)]}
-        for x, born, (_, full, gone) in self.walls:            # 反弹壁：长出来、缩回去时又窄又矮
-            size = min(1.0, (t - born) / WALL_GROW, 1.0 if t < gone else 1.0 - (t - gone) / WALL_FADE)
+        for x, born, (_, _, gone) in self.walls:               # 反弹壁：长出来、缩回去时又窄又矮
+            size = min(1.0, (min(t, gone) - born) / WALL_GROW)
+            size = size if t < gone else size - (t - gone) / WALL_FADE
             if t >= born and size > 0.0:
                 scene["wall"] = (x, size)
         for on, off, x, popped in self.balls:

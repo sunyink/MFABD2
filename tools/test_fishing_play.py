@@ -375,7 +375,31 @@ class FishingPlayTests(unittest.TestCase):
         load = lambda pack, name: json.loads((ROOT / f"assets/resource/{pack}/pipeline/{name}.json").read_text(encoding="utf-8"))
         for pack in ("base", "pc"):
             self.assertFalse(load(pack, "Fishing")[self.io.CFG_NODE]["attach"].get("hold_ball", False), pack)
-        self.assertEqual(load("base", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"], {"hold_try": [True], "bubble_pop": [True], "hold_ball": [True]})
+        trial, spots = ({"hold_try": [True], "bubble_pop": [True], "hold_ball": [True]}, load("pc", "Fishing")[self.io.CFG_NODE]["attach"]["tap_point"])
+        self.assertEqual(load("base", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"], trial)
+        plan = load("pc", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"]     # PC 多试一样：出手点哪儿，一条鱼换一次，头一条照旧点抛竿键
+        self.assertEqual(plan, {**trial, "tap_point": [spots, [640, 360]]})
+        for fish, spot in enumerate((spots, [640, 360], spots)):
+            context, controller, _ = self.fish()
+            self.attach = load("pc", "Fishing")[self.io.CFG_NODE]["attach"]
+            if not fish:
+                self.play.plan_fish(7, plan)
+            self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+            self.assertEqual(set(controller.downs), {tuple(spot)})
+            self.assertEqual([line for line in self.trail() if line["k"] == "fish"][-1]["arm"]["tap_point"], spot)
+
+    def test_how_far_the_mouse_moved_during_a_press_is_noted(self):
+        """PC 上按住的时候真实鼠标被挪开，这一下多半没了：挪了多远记在出手那一行，没挪、问不到的不记。"""
+        for where, moved in (([(10, 10), (40, 6)], [30, -4]), ([(10, 10), (10, 10)], None), ([None, None], None)):
+            self.attach = {"press_hold": 0.05}
+            context, _, _ = self.fish()
+            spots = iter(where * 500)
+            with patch.object(self.io, "mouse_at", lambda: next(spots)):
+                self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+            taps = [line for line in self.trail() if line["k"] == "tap"]
+            self.assertEqual(taps[-1].get("mouse"), moved)
+        with patch.object(self.io, "ctypes", types.SimpleNamespace(c_long=int)):                   # 安卓上没有 windll
+            self.assertIsNone(self.io.mouse_at())
 
     def test_press_lets_go_even_when_the_wait_blows_up(self):
         """按下之后框架不会自己松开（PC 抢鼠标的方式按住期间还锁着真实键鼠）：等的那一下出了错也要松开。"""
@@ -404,6 +428,7 @@ class FishingPlayTests(unittest.TestCase):
         self.assertIn(f"瞄黄区 {sum(line['yel'] for line in ends)} 击", note)
         self.assertIn("截一帧", note)
         self.assertIn("换回窗口模式", hint)                  # 这个测试档位取一帧要 174 毫秒
+        self.assertIn("点了没反应 ", note)
         self.assertEqual(self.play.health_note(8), ("", ""))     # 别的任务没打过鱼
 
     def test_no_hint_when_frames_come_fast(self):

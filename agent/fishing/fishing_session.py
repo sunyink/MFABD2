@@ -10,7 +10,8 @@
   caught   钓上了        escaped  鱼跑了        sold  背包满了，卖了一次鱼（这一竿没钓）
   void     竿没抛出去    nobite   一直没咬钩    lost  画面认不出来    error  代码出错
   inboard  竿没抛出去，抛竿键是灰的：人站在船中间，够不着船边（头一回进钓点、转场之后会这样）
-  stuck    上面第二、三行的结局连着出现到上限：别再试了。它只对外报，不单独记数
+  unsold   背包满了，去卖却没卖成
+  stuck    上面第二到四行的结局连着出现到上限：别再试了。它只对外报，不单独记数。刚卖完又满的 sold 也算在里面：链走完了，鱼其实没卖掉
 """
 
 from __future__ import annotations
@@ -43,11 +44,9 @@ class Session:
         """记下这一竿的结局，返回对外报的结局。"""
         self.rounds += 1
         if outcome in DONE:
+            setattr(self, outcome, getattr(self, outcome) + 1)
+        if outcome in DONE and not outcome == self.last == "sold":
             self.streak = 0
-            if outcome == "sold":
-                self.sold += 1
-            else:
-                setattr(self, outcome, getattr(self, outcome) + 1)
         else:
             self.streak += 1
             if stuck_after and self.streak >= stuck_after:

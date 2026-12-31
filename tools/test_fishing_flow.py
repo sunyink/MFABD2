@@ -209,7 +209,7 @@ class FlowCase(unittest.TestCase):
                 module.time = self.clock
         self.rng = np.random.default_rng(5)
         self.attach = {}
-        self.sold_by = []
+        self.sold = ("SellFish_Start", "SellFish_ActionButt_Ck", "SellFish_End")         # 卖鱼链走过哪些节点
 
     def world(self, **boat_args):
         """摆好一条船，返回 (context, boat)。"""
@@ -234,9 +234,9 @@ class FlowCase(unittest.TestCase):
 
         def run_task(entry, pipeline_override=None):
             self.tasks.append((entry, pipeline_override))
-            boat.full = False                                        # 卖完了
+            boat.full = "SellFish_ActionButt_Ck" not in self.sold    # 卖完了
             boat.step(6.0)
-            return types.SimpleNamespace(nodes=[types.SimpleNamespace(name=n) for n in (entry, "SellFish_Start", "SellFish_End")])
+            return types.SimpleNamespace(nodes=[types.SimpleNamespace(name=n) for n in (entry, *self.sold)])
 
         tasker = AgentTasker(BoatController(boat))
         def set_anchor(name, node):
@@ -363,6 +363,16 @@ class RoundTests(FlowCase):
         self.assertEqual(boat.clicks, [CAST, CAST])                              # 抛竿一下、补按一下
         self.assertTrue(self.round(context))                                     # 卖完下一竿照常钓
         self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
+
+    def test_a_sale_that_did_not_go_through_is_not_a_sale(self):
+        """回到了待机，却没走到出售的确认（店没进去、没有能卖的鱼）：不算卖了，连着三回就停（2026-12-31 PC 空转了 59 竿）。"""
+        self.sold = ("Global_Null",)
+        context, _ = self.world(full=True)
+        for told in ("unsold", "unsold", "stuck"):
+            self.assertTrue(self.round(context))
+            self.assertEqual((self.account().last, self.account().sold), (told, 0))
+        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_Round_Stuck")])
+        self.assertTrue(any("没卖成" in text for text in self.said))
 
     def test_bag_full_is_ignored_when_no_sell_entry_is_configured(self):
         self.attach = {"Agt_FishRound_Cfg": {"bag_full": ""}}
@@ -1068,6 +1078,9 @@ class SessionTests(unittest.TestCase):
         self.assertEqual((one.caught, one.escaped, one.sold, one.rounds, one.streak), (1, 1, 1, 7, 2))
         self.assertEqual(one.note("void", 3), "stuck")
         self.assertEqual(one.note("void", 0), "void")                            # 上限写 0：不报 stuck
+        again = self.sessions.Session(2, started=0.0)                            # 刚卖完又满了：链走完了，鱼其实没卖掉，也算没走完
+        self.assertEqual([again.note("sold", 3) for _ in range(4)], ["sold", "sold", "sold", "stuck"])
+        self.assertEqual([again.note(o, 3) for o in ("caught", "sold", "caught", "sold")] + [again.streak], ["caught", "sold", "caught", "sold", 0])
         self.assertIn("钓上 1 条、跑了 1 条，卖鱼 1 次", one.summary(now=90.0))
         self.assertIn("钓上 1 条", self.sessions.stop_reason(one, {"count": 1, "minutes": 1}, now=30.0))        # 两条里先到的那条
         self.assertIn("分钟", self.sessions.stop_reason(one, {"count": 0, "minutes": 1}, now=90.0))
