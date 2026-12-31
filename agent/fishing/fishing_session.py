@@ -11,7 +11,8 @@
   void     竿没抛出去    nobite   一直没咬钩    lost  画面认不出来    error  代码出错
   inboard  竿没抛出去，抛竿键是灰的：人站在船中间，够不着船边（头一回进钓点、转场之后会这样）
   unsold   背包满了，去卖却没卖成
-  stuck    上面第二到四行的结局连着出现到上限：别再试了。它只对外报，不单独记数。刚卖完又满的 sold 也算在里面：链走完了，鱼其实没卖掉
+  ashore   人被送回码头了（在一片海域待满 6 小时）：回去接着钓，不算没走完。回去以后一条都没打完又被送回来的才算
+  stuck    没走完的结局（上面第二行起，除了 ashore）连着出现到上限：别再试了。它只对外报，不单独记数。刚卖完又满的 sold 也算在里面：链走完了，鱼其实没卖掉
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ class Session:
     readings: dict = field(default_factory=dict)     # 最近读到的等级、钓鱼币
     spot: int | None = None          # 在哪片海域钓（鱼表里的编号），待机时从画面左上角读的；没读到是 None
     spot_looks: int = 0              # 读过几次了
+    ashore_at: int = -1              # 上回被送回码头时已经打完几条鱼
     reels: dict = field(default_factory=dict)        # 录像留了多少条鱼，按留下的理由分开数（登记了 reels_each 才看）
 
     def note(self, outcome, stuck_after):
@@ -45,8 +47,11 @@ class Session:
         self.rounds += 1
         if outcome in DONE:
             setattr(self, outcome, getattr(self, outcome) + 1)
+        done = self.caught + self.escaped
         if outcome in DONE and not outcome == self.last == "sold":
             self.streak = 0
+        elif outcome == "ashore" and done > self.ashore_at:
+            self.streak, self.ashore_at = 0, done
         else:
             self.streak += 1
             if stuck_after and self.streak >= stuck_after:

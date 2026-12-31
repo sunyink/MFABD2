@@ -8,9 +8,10 @@
   管路给进来的  画面在钓点上（待机、线在水里、判定条在、弹窗没关都认，从认到的那一步接着做）
   交回管路的    动作返回 true，画面回到待机；这一竿的结局记在这次任务的账上（fishing_session.py）。
                 下一步去哪也在这里定：平常什么都不设，管路照静态的 next 再钓一竿；要拐出去时把锚点 FishLoop_Detour
-                指到该去的节点（分派口 Fishing_Loop 的 next 头一项就是它），三种情形——
+                指到该去的节点（分派口 Fishing_Loop 的 next 头一项就是它），四种情形——
                   stop    截止条件到了（开钓前、每钓完一竿各问一遍）    → 收尾
                   nobite  这一竿一直没咬钩，或竿没抛出去（含人站在船中间） → 往船边挪一步再钓
+                  ashore  人被送回码头了（一片海域最多待 6 小时）        → 从入口重新走一遍，回到原来的海域接着钓
                   stuck   连着几竿走不完                                → 停下
                 各去哪个节点写在 Agt_FishRound_Cfg 的 detour 里；被指到的节点自己负责把锚点清掉。
                 不用识别节点来分路：自定义识别每问一次，调试模式下框架也存一张图（实测每条鱼多 4 张）。
@@ -52,6 +53,7 @@ from .fishing_species import SKILL_NAMES, parse_spot, table
 ROUND_NODE = "Agt_FishRound_Cfg"
 STOP_NODE = "Agt_FishStop_Cfg"
 DETOUR_ANCHOR = "FishLoop_Detour"            # 钓鱼循环分派口 next 头一项消费的锚点
+BACK_ANCHOR = "FishSpot_Back"                # 码头「开始钓鱼」点完以后去哪片海域：被送回码头时指到原来那片的进场节点
 STOP_DEFAULTS = {"count": 0, "minutes": 0, "level": 0, "coins": 0, "level_read": "", "coins_read": ""}
 ROUND_DEFAULTS = {
     "packs": ["base"],                       # 当前加载的资源包，覆盖包排前面：找模板图用（覆盖包在自己的同名节点里把自己加到前头）
@@ -79,13 +81,15 @@ ROUND_DEFAULTS = {
     "settle_max": 20.0,                      # 收场最多这么久，还回不到待机就算认不出画面
     "sell_back": 4.0,                        # 卖完鱼之后等这么久回到待机
     "sold_by": "SellFish_ActionButt_Ck",     # 卖鱼链走过这个节点（点了出售的「确认」）才算卖了。写空就只看回没回到待机
+    "ashore": [],                            # 画面认不出来时再拿这几个节点各认一次，认到哪个都算人被送回码头了。写空就不问
+    "spots": {},                             # 被送回码头以后，各片海域（鱼表里的编号）走哪个节点回去；没写的、没认出在哪片的，照界面选的去
     "stuck_after": 3,                        # 连着这么多竿没走完（没抛出去、没咬钩、认不出画面、出错）就报 stuck，别再试了
     # 要拐出钓鱼循环时各去哪个节点（见文件头）。某一项写空，那种情形就不拐、照常再钓一竿
-    "detour": {"stop": "Fishing_End", "nobite": "Fishing_Round_NoBite", "stuck": "Fishing_Round_Stuck"},
+    "detour": {"stop": "Fishing_End", "nobite": "Fishing_Round_NoBite", "ashore": "Fishing_Round_Ashore", "stuck": "Fishing_Round_Stuck"},
 }
 MOVE = ("nobite", "void", "inboard")          # 这几种结局：挪一步再钓（detour 的 nobite）
 OUTCOME_NAMES = {"caught": "钓上了", "escaped": "鱼跑了", "sold": "背包满了，卖了一次鱼", "unsold": "背包满了，没卖成", "void": "竿没抛出去", "nobite": "一直没咬钩",
-                 "inboard": "站在船中间，抛不了竿",
+                 "inboard": "站在船中间，抛不了竿", "ashore": "被送回码头了",
                  "lost": "画面认不出来", "error": "出错了", "stuck": "连着几竿走不完，停下"}
 
 
@@ -345,6 +349,30 @@ class Round:
             return "unsold"
         return "sold"
 
+    def ashore(self):
+        """画面认不出来时再问一句：人是不是被送回码头了。在一片海域待满 6 小时，游戏就把人送回码头、弹一句提示，这一竿没有收场
+        （2026-12-31 PC：连着三竿认不出画面，停了）。经框架各认一次（文字识别），只在认不出画面时才问。"""
+        for node in self.cfg["ashore"] if self.last_image is not None else []:
+            try:
+                detail = self.context.run_recognition(str(node), self.last_image)
+            except Exception as e:
+                mfaalog.debug(f"[Fishing] 认码头出错（{node}）: {e!r}")
+                continue
+            if detail is not None and detail.hit:
+                self.step("ashore", by=node)
+                return True
+        return False
+
+    def way_back(self):
+        """从码头该回哪片海域：锚点 BACK_ANCHOR 指到原来那片的进场节点。没认出在哪片、那片没配的清空，照界面选的去；进去以后再认一次海域名。"""
+        node = str((self.cfg["spots"] or {}).get(str(self.sess.spot), ""))
+        self.sess.spot_looks = 0
+        try:
+            if not self.context.set_anchor(BACK_ANCHOR, node):
+                self.oops(f"锚点 {BACK_ANCHOR} 没设上（要去 {node}）", None)
+        except Exception as e:
+            self.oops(f"锚点 {BACK_ANCHOR} 没设上（要去 {node}）", e)
+
     def reel_in(self):
         """一直没咬钩：按一下抛竿键把线收回来，回到待机。"""
         self.press(self.point)
@@ -538,6 +566,8 @@ class FishingRoundAction(CustomAction):
                 mfaalog.info(f"[Fishing] 截止：{reason}")
                 return one.detour("stop")            # 拐不出去就让动作失败：宁可停在这里，也不要空转
             outcome = one.run()
+            if outcome == "lost" and one.ashore():
+                outcome = "ashore"
         except Exception as e:
             errors.append(f"这一竿出错: {e!r}")
             mfaalog.error(f"[Fishing] {errors[-1]}")
@@ -546,13 +576,13 @@ class FishingRoundAction(CustomAction):
             one.keep_reels(outcome)
         if outcome == "stopped":
             return False
-        if one is not None and outcome == "lost" and one.mode["samples"] and one.last_image is not None:
-            save_png(one.last_image, f"{one.tag}_lost.png")      # 认不出的画面留一张整帧
+        if one is not None and outcome in ("lost", "ashore") and one.mode["samples"] and one.last_image is not None:
+            save_png(one.last_image, f"{one.tag}_{outcome}.png")     # 认不出的画面留一张整帧
         told = sess.note(outcome, stuck_after)
         mfaalog.info(f"[Fishing] 第 {sess.rounds} 竿：{OUTCOME_NAMES.get(outcome, outcome)}{' ' + one.fish if one is not None and one.fish and outcome in ('caught', 'escaped') else ''}"
                      + (f"；{OUTCOME_NAMES['stuck']}" if told == "stuck" else "")
                      + f"（累计钓上 {sess.caught}、跑了 {sess.escaped}）")
-        route = "stuck" if told == "stuck" else "nobite" if outcome in MOVE else ""
+        route = "stuck" if told == "stuck" else "nobite" if outcome in MOVE else "ashore" if outcome == "ashore" else ""
         if one is not None:
             try:
                 reason = one.stop_reason() if outcome in DONE else ""    # 钓完（或卖完）再问一遍
@@ -562,6 +592,8 @@ class FishingRoundAction(CustomAction):
             if reason and not route:
                 mfaalog.info(f"[Fishing] 截止：{reason}")
                 route = "stop"
+            if route == "ashore":
+                one.way_back()
             turned = one.detour(route) if route else True
             write_trail([{**one.line, "outcome": outcome, "told": told, "route": route,
                           "caught": sess.caught, "escaped": sess.escaped, "sold": sess.sold,

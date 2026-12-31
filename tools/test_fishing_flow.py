@@ -8,6 +8,7 @@ Run: python -B -m unittest tools.test_fishing_flow -v
 
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import types
@@ -37,6 +38,10 @@ NODES = {                                        # get_node_data 给的就是这
         "roi": [1057, 483, 162, 175], "roi_offset": [0, 0, 0, 0], "template": ["Fish/LineOut.png"], "threshold": [0.7], "green_mask": True, "method": 5}}},
 }
 SPLASH_AT = (1095, 525)                          # 线在水里时抛竿键上的水花图标贴在哪
+
+
+def pipeline(pack):
+    return json.loads((ROOT / f"assets/resource/{pack}/pipeline/Fishing.json").read_text(encoding="utf-8"))
 
 
 def template(name):
@@ -966,6 +971,115 @@ class StopTests(FlowCase):
         self.assertFalse(any("回合，出手" in text for text in self.said))       # 每条鱼的诊断行不上界面
 
 
+class AshoreTests(FlowCase):
+    """在一片海域待满 6 小时，游戏把人送回码头：认出来，指好回去的路，账接着算（2026-12-31 PC 停在了那个弹窗上）。"""
+
+    def setUp(self):
+        super().setUp()
+        self.attach = {"Agt_FishRound_Cfg": {**pipeline("base")["Agt_FishRound_Cfg"]["attach"], "settle_max": 2}}
+
+    def ashore(self, boat, *seen):
+        """船没了：怎么点都回不到待机；seen 是这时候哪几个节点认得到。"""
+        boat.state, boat.popup_left = "popup", 10 ** 6
+        self.texts.update({name: "" for name in seen})
+        self.anchors.clear()
+
+    def test_sent_ashore_the_way_back_leads_to_the_same_sea(self):
+        self.spot = "深淵岔口 更改"
+        context, boat = self.world()
+        self.assertTrue(self.round(context))                                     # 头一竿认出了在哪片海域
+        self.ashore(boat, "Fishing_TimeUp", "Fishing_InMap")
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.anchors, [("FishSpot_Back", "Fishing_EnterFishingSpot_Abyss"), ("FishLoop_Detour", "Fishing_Round_Ashore")])
+        line = self.trail("round")[-1]
+        self.assertEqual((line["outcome"], line["told"], line["route"], line["steps"][-1]["by"]), ("ashore", "ashore", "ashore", "Fishing_TimeUp"))
+        self.assertEqual((self.account().streak, self.account().caught), (0, 1))
+        self.assertTrue(list(self.io.KEEP_DIR.glob("*_ashore.png")))             # 没见过的画面留一张整帧
+        boat.state = "standby"                                                   # 管路把人送回去了
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.account().caught), ("caught", 2))
+
+    def test_the_dock_counts_even_when_the_popup_is_already_closed(self):
+        context, boat = self.world()
+        self.ashore(boat, "Fishing_InMap")
+        self.assertTrue(self.round(context))
+        self.assertEqual(self.account().last, "ashore")
+        self.assertEqual(self.anchors, [("FishSpot_Back", ""), ("FishLoop_Detour", "Fishing_Round_Ashore")])     # 不知道原来在哪片：照界面选的去
+
+    def test_any_other_screen_is_still_lost(self):
+        context, boat = self.world()
+        self.ashore(boat)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.account().streak, self.anchors), ("lost", 1, []))
+        self.assertEqual(self.recognized, ["Fishing_TimeUp", "Fishing_InMap"])   # 只在认不出画面之后才问，各问一次
+        self.recognized.clear()
+        self.attach["Agt_FishRound_Cfg"]["ashore"] = []
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.recognized), ("lost", []))
+
+    def test_being_sent_ashore_again_and_again_is_stuck(self):
+        """回去以后一条都没打完又被送回来，连着三回就停，别一直来回跑。"""
+        context, boat = self.world()
+        self.ashore(boat, "Fishing_TimeUp")
+        for told in ("ashore", "ashore", "ashore", "stuck"):
+            self.assertTrue(self.round(context))
+            self.assertEqual(self.account().last, told)
+        self.assertEqual(self.anchors[-1], ("FishLoop_Detour", "Fishing_Round_Stuck"))
+
+
+class SpotNodeTests(unittest.TestCase):
+    """选海域页那几个节点：排错了次序、漏核对，就会隔着弹窗一直点，或者去错海域。"""
+
+    def setUp(self):
+        self.base, self.pc = pipeline("base"), pipeline("pc")
+        self.cfg = self.base["Agt_FishRound_Cfg"]["attach"]
+        self.maps = json.loads((ROOT / "agent/data/fish_table.json").read_text(encoding="utf-8"))["maps"]
+
+    def test_every_sea_has_its_own_way_back_and_every_detour_clears_the_anchor(self):
+        self.assertEqual(set(self.cfg["spots"]), set(self.maps))
+        self.assertEqual(len(set(self.cfg["spots"].values())), len(self.maps))
+        for name in (*self.cfg["spots"].values(), *self.cfg["ashore"], *self.cfg["detour"].values()):
+            self.assertIn(name, self.base)
+        for name in self.cfg["detour"].values():
+            self.assertEqual(self.base[name]["anchor"], {"FishLoop_Detour": ""}, name)
+
+    def test_popups_are_looked_for_before_the_button_behind_them(self):
+        for pack in ("base", "playcover"):
+            entry = pipeline(pack)["Fishing_Entry"]["next"]
+            self.assertLess(entry.index("[JumpBack]Fishing_TimeUp"), entry.index("Fishing_InMap"), pack)
+        sail = self.base["Fishing_SetSail"]["next"]
+        self.assertLess(sail.index("[JumpBack]Fishing_SetSail_LowLevel"), sail.index("Fishing_SetSail"))
+        self.assertEqual(self.base["Fishing_InMap"]["next"], ["Fishing_InMap", "[Anchor]FishSpot_Back", "Fishing_MapNavigate"])
+        for name in ("Fishing_TimeUp", "Fishing_InMap", "Fishing_SetSail"):      # 会一直重点的，都有死循环闸
+            self.assertGreaterEqual(self.base[name]["max_hit"], 20, name)
+
+    def test_the_seas_on_the_left_are_checked_by_name_before_setting_sail(self):
+        for number, key in (("4", "Abyss"), ("5", "Atlantis"), ("7", "Sky")):
+            enter = f"Fishing_EnterFishingSpot_{key}"
+            self.assertEqual((self.cfg["spots"][number], self.base[enter]["action"], self.base[enter]["next"]), (enter, "Swipe", [f"{enter}_Pick"]))
+            self.assertEqual(self.base[f"{enter}_Pick"]["next"], [f"{enter}_Ck", enter, "Fishing_SpotMiss"])
+            check = self.base[f"{enter}_Ck"]
+            self.assertEqual((check["next"], check["custom_action"], check["custom_action_param"]), (["Fishing_SetSail"], "ClearNodeHitCount", {"node_name": enter}))
+            named = {n for n, names in self.maps.items() for name in names if any(re.search(one, name) for one in check["expected"])}
+            self.assertEqual(named, {number})                                    # 只认得出这一片
+            self.assertTrue(all(any(re.search(one, name) for one in check["expected"]) for name in self.maps[number]))       # 简繁都认得
+            self.assertGreaterEqual(self.base[enter]["max_hit"], 8)              # 点击会丢：PC 实机点图标 24 次丢过 8 次
+            for pack, right in ((self.base, 830), (self.pc, 905)):               # 点在地图上，没点到右栏去
+                x, y, w, h = pack[f"{enter}_Pick"]["target"]
+                self.assertTrue(0 < x and x + w < right and 0 < y and y + h < 640, (key, right))
+
+    def test_the_seas_in_plain_sight_are_checked_too_but_never_blocked(self):
+        """浅岸、寒霜海峡：点了没选中就再点，不然会去默认的烟波湖；一直对不上照旧出航，别把原来走得通的卡住。"""
+        for number, key in (("2", "Shallow"), ("3", "Frost")):
+            enter = f"Fishing_EnterFishingSpot_{key}"
+            self.assertEqual((self.cfg["spots"][number], self.base[enter]["next"]), (enter, [f"{enter}_Ck", enter, "Fishing_SetSail"]))
+            check = self.base[f"{enter}_Ck"]
+            self.assertEqual((check["next"], check["custom_action_param"]), (["Fishing_SetSail"], {"node_name": enter}))
+            named = {n for n, names in self.maps.items() for name in names if any(re.search(one, name) for one in check["expected"])}
+            self.assertEqual(named, {number})
+            self.assertTrue(all(any(re.search(one, name) for one in check["expected"]) for name in self.maps[number]))
+
+
 class SeeTests(unittest.TestCase):
     def setUp(self):
         self.see = load_fishing(types.SimpleNamespace(info=print, warning=print, error=print, debug=lambda m: None))["see"]
@@ -1081,6 +1195,9 @@ class SessionTests(unittest.TestCase):
         again = self.sessions.Session(2, started=0.0)                            # 刚卖完又满了：链走完了，鱼其实没卖掉，也算没走完
         self.assertEqual([again.note("sold", 3) for _ in range(4)], ["sold", "sold", "sold", "stuck"])
         self.assertEqual([again.note(o, 3) for o in ("caught", "sold", "caught", "sold")] + [again.streak], ["caught", "sold", "caught", "sold", 0])
+        dock = self.sessions.Session(3, started=0.0)                             # 被送回码头不算没走完，前面攒的也清掉；一条都没打完又被送回来的才算
+        self.assertEqual([dock.note(o, 3) for o in ("void", "void", "ashore", "inboard", "inboard", "caught", "ashore", "ashore", "ashore", "ashore")],
+                         ["void", "void", "ashore", "inboard", "inboard", "caught", "ashore", "ashore", "ashore", "stuck"])
         self.assertIn("钓上 1 条、跑了 1 条，卖鱼 1 次", one.summary(now=90.0))
         self.assertIn("钓上 1 条", self.sessions.stop_reason(one, {"count": 1, "minutes": 1}, now=30.0))        # 两条里先到的那条
         self.assertIn("分钟", self.sessions.stop_reason(one, {"count": 0, "minutes": 1}, now=90.0))

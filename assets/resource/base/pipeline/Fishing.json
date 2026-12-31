@@ -125,7 +125,7 @@
         }
     },
     "Agt_FishRound_Cfg": {
-        "desc": "【py 独占，勿挂进管路】一竿（FishingRound）的参数：读它的 attach，盖在 agent/fishing/fishing_round_act.py 的默认值上，没写的项用默认值。standby=待机借哪个节点的识别（抛竿键上的鱼钩）；bite=咬钩借哪个节点的（感叹号）——这两个节点的 roi、template、threshold、green_mask 由 py 读去、在本地按框架同一种算法算，改它们就是改 py 认什么；bite_boxes=咬钩的辅助判据：抛竿键外那圈白环在 12 点左右紧挨着的两个小框 [[左 x, y, 宽, 高], [右 x, y, 宽, 高]]，框横跨环线（白环咬钩时出现、从 12 点顺时针往回缩约 2.4 秒；py 看左框纯白、右框不白，感叹号没认到时它也算咬钩），这里是用户 12-12 原设计的安卓坐标（环圆心 (1135,570)、半径 87.5，夜间录帧量的），写空就只认感叹号。2026-12-17 从沿弧取点改回这两个框：沿弧那版左段伸到 12 点左边 20°，12-16 PC 抛竿后一道青色反光扫过那里时凑出了「左白右不白」；多白算白、几成算数可以用 ring_white／ring_lit／ring_dark 覆盖（默认值与含义见 agent/fishing/fishing_see.py 的 RING_DEFAULTS），现场微调不用改 py；提竿后也复用这个判据：按下去 rehook_after 秒判定条没出来、感叹号或白环还在就再按，最多 rehook_max 下；line=线在水里借哪个节点的识别（抛竿键上的水花图标；认到就不点屏幕、直接等咬钩）；spot=待机画面左上角的海域名用哪个节点认（每个任务认出一次为止，没写用 py 默认的 Rec_FishSpot_Name_Ocr；写空字符串就不认，照钓到的鱼推在哪片海域）；bag_full=背包满了从哪个节点起跑卖鱼链（它的识别认「背包已满」那行字），写空字符串就不管背包；detour=要拐出钓鱼循环时各去哪个节点（stop 截止条件到了／nobite 这一竿没咬钩或没抛出去／stuck 连着几竿走不完），py 把锚点 FishLoop_Detour 指过去；packs=当前加载的资源包、覆盖包排前面，py 找模板图用（覆盖包在自己的同名节点里写成 [\"pc\", \"base\"] 这样）；dismiss=收场时点哪；bite_wait=等咬钩最多多少秒；hook_lit=竿没抛出去时，抛竿键图标的亮度不到这么多就算灰的（人站在船中间，够不着船边），不补按、直接去挪（没写用 py 默认的 185：亮着 228 以上，灰的 137）；stuck_after=连着几竿走不完就停。其余时限见 py 默认值旁的说明。",
+        "desc": "【py 独占，勿挂进管路】一竿（FishingRound）的参数：读它的 attach，盖在 agent/fishing/fishing_round_act.py 的默认值上，没写的项用默认值。standby=待机借哪个节点的识别（抛竿键上的鱼钩）；bite=咬钩借哪个节点的（感叹号）——这两个节点的 roi、template、threshold、green_mask 由 py 读去、在本地按框架同一种算法算，改它们就是改 py 认什么；bite_boxes=咬钩的辅助判据：抛竿键外那圈白环在 12 点左右紧挨着的两个小框 [[左 x, y, 宽, 高], [右 x, y, 宽, 高]]，框横跨环线（白环咬钩时出现、从 12 点顺时针往回缩约 2.4 秒；py 看左框纯白、右框不白，感叹号没认到时它也算咬钩），这里是用户 12-12 原设计的安卓坐标（环圆心 (1135,570)、半径 87.5，夜间录帧量的），写空就只认感叹号。2026-12-17 从沿弧取点改回这两个框：沿弧那版左段伸到 12 点左边 20°，12-16 PC 抛竿后一道青色反光扫过那里时凑出了「左白右不白」；多白算白、几成算数可以用 ring_white／ring_lit／ring_dark 覆盖（默认值与含义见 agent/fishing/fishing_see.py 的 RING_DEFAULTS），现场微调不用改 py；提竿后也复用这个判据：按下去 rehook_after 秒判定条没出来、感叹号或白环还在就再按，最多 rehook_max 下；line=线在水里借哪个节点的识别（抛竿键上的水花图标；认到就不点屏幕、直接等咬钩）；spot=待机画面左上角的海域名用哪个节点认（每个任务认出一次为止，没写用 py 默认的 Rec_FishSpot_Name_Ocr；写空字符串就不认，照钓到的鱼推在哪片海域）；bag_full=背包满了从哪个节点起跑卖鱼链（它的识别认「背包已满」那行字），写空字符串就不管背包；detour=要拐出钓鱼循环时各去哪个节点（stop 截止条件到了／nobite 这一竿没咬钩或没抛出去／ashore 人被送回码头了／stuck 连着几竿走不完），py 把锚点 FishLoop_Detour 指过去；ashore=画面认不出来时再拿哪几个节点各认一次，认到哪个都算人被送回码头了（在一片海域待满 6 小时游戏就送人回去：头一个认那句提示，后一个认码头的「开始钓鱼」），写空就不问；spots=被送回码头以后，各片海域（鱼表 agent/data/fish_table.json 里的编号）走哪个节点回去，py 把锚点 FishSpot_Back 指过去，没认出在哪片海域就清空、照界面「钓鱼地点」选的去；packs=当前加载的资源包、覆盖包排前面，py 找模板图用（覆盖包在自己的同名节点里写成 [\"pc\", \"base\"] 这样）；dismiss=收场时点哪；bite_wait=等咬钩最多多少秒；hook_lit=竿没抛出去时，抛竿键图标的亮度不到这么多就算灰的（人站在船中间，够不着船边），不补按、直接去挪（没写用 py 默认的 185：亮着 228 以上，灰的 137）；stuck_after=连着几竿走不完就停。其余时限见 py 默认值旁的说明。",
         "enabled": false,
         "attach": {
             "packs": [
@@ -154,9 +154,22 @@
             ],
             "bite_wait": 30,
             "stuck_after": 3,
+            "ashore": [
+                "Fishing_TimeUp",
+                "Fishing_InMap"
+            ],
+            "spots": {
+                "1": "Fishing_EnterFishingSpot_Lake",
+                "2": "Fishing_EnterFishingSpot_Shallow",
+                "3": "Fishing_EnterFishingSpot_Frost",
+                "4": "Fishing_EnterFishingSpot_Abyss",
+                "5": "Fishing_EnterFishingSpot_Atlantis",
+                "7": "Fishing_EnterFishingSpot_Sky"
+            },
             "detour": {
                 "stop": "Fishing_End",
                 "nobite": "Fishing_Round_NoBite",
+                "ashore": "Fishing_Round_Ashore",
                 "stuck": "Fishing_Round_Stuck"
             }
         }
@@ -382,6 +395,8 @@
         ]
     },
     "Fishing_EnterFishingSpot_Frost": {
+        "desc": "选海域页去寒霜海峡（繁中「冰霜海峽」）：默认画面里就看得到，直接点它的图标，右栏标题对上了再去启航（Fishing_EnterFishingSpot_Frost_Ck）。点击丢了的话还停在默认选中的烟波湖，所以没对上就再点；点满 5 回还对不上照旧去启航。次数核对过了清零。",
+        "max_hit": 5,
         "action": "Click",
         "target": [
             221,
@@ -389,6 +404,33 @@
             27,
             29
         ],
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Frost_Ck",
+            "Fishing_EnterFishingSpot_Frost",
+            "Fishing_SetSail"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Frost_Ck": {
+        "desc": "选海域页去寒霜海峡：右栏标题写着它的名字，才算选中。顺手把点图标的次数清零。识别区两端共用（见 Fishing_EnterFishingSpot_Abyss_Ck）。",
+        "recognition": "OCR",
+        "roi": [
+            855,
+            95,
+            240,
+            65
+        ],
+        "expected": [
+            "海峡",
+            "海峽"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Fishing_EnterFishingSpot_Frost"
+        },
+        "post_delay": 0,
         "next": [
             "Fishing_SetSail"
         ]
@@ -406,6 +448,8 @@
         ]
     },
     "Fishing_EnterFishingSpot_Shallow": {
+        "desc": "选海域页去浅岸（繁中「淺海沿岸」）：默认画面里就看得到，直接点它的图标，右栏标题对上了再去启航（Fishing_EnterFishingSpot_Shallow_Ck）。点击丢了的话还停在默认选中的烟波湖，所以没对上就再点；点满 5 回还对不上照旧去启航。次数核对过了清零。",
+        "max_hit": 5,
         "action": "Click",
         "target": [
             369,
@@ -413,6 +457,206 @@
             22,
             25
         ],
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Shallow_Ck",
+            "Fishing_EnterFishingSpot_Shallow",
+            "Fishing_SetSail"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Shallow_Ck": {
+        "desc": "选海域页去浅岸：右栏标题写着它的名字，才算选中。顺手把点图标的次数清零。识别区两端共用（见 Fishing_EnterFishingSpot_Abyss_Ck）。",
+        "recognition": "OCR",
+        "roi": [
+            855,
+            95,
+            240,
+            65
+        ],
+        "expected": [
+            "浅岸",
+            "沿岸"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Fishing_EnterFishingSpot_Shallow"
+        },
+        "post_delay": 0,
+        "next": [
+            "Fishing_SetSail"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Abyss": {
+        "desc": "选海域页去深渊巨口（繁中「深淵岔口」）·第一步：手指往右上拖，把地图停到左下角。从码头进来默认选中烟波湖、地图停在它那边（刚从深渊巨口被送回来也一样，2026-12-31 PC），深渊巨口在左边看不全。左右、上下都拖到头，停的位置每次一样，下一步才点得准。三步走不通就再来，最多 8 回，还不行去 Fishing_SpotMiss：2026-12-31 PC 上经 MaaMCP（挪光标的点法）点图标，24 次里丢了 8 次。次数由第三步核对过了清零（一个任务里每 6 小时要走一遍，次数跨这几遍累计）。",
+        "max_hit": 8,
+        "action": "Swipe",
+        "begin": [
+            100,
+            450
+        ],
+        "end": [
+            800,
+            250
+        ],
+        "duration": 800,
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Abyss_Pick"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Abyss_Pick": {
+        "desc": "选海域页去深渊巨口·第二步：点它的图标。位置是地图拖到左端、贴着下沿时的：由 PC 实测的位置乘 1.2 换算（安卓的界面正好是 PC 的 1.2 倍，三个露在默认画面里的图标两端都有真图，换算差不到 1 px）。安卓没实机点过。",
+        "action": "Click",
+        "target": [
+            322,
+            248,
+            16,
+            16
+        ],
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Abyss_Ck",
+            "Fishing_EnterFishingSpot_Abyss",
+            "Fishing_SpotMiss"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Abyss_Ck": {
+        "desc": "选海域页去深渊巨口·第三步：右栏标题写着它的名字才算选中，才去点「启航」。没解锁的海域右栏写的是「未解锁」，走不到这里。顺手把第一步的命中次数清零。识别区两端共用（标题安卓在 x 870、y 129 起，PC 在 x 938、y 108 起）。",
+        "recognition": "OCR",
+        "roi": [
+            855,
+            95,
+            240,
+            65
+        ],
+        "expected": [
+            "巨口",
+            "岔口"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Fishing_EnterFishingSpot_Abyss"
+        },
+        "post_delay": 0,
+        "next": [
+            "Fishing_SetSail"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Atlantis": {
+        "desc": "选海域页去亚特兰蒂斯（繁中「亞特蘭蒂斯」）·第一步：手指往右上拖，把地图停到左下角。从码头进来默认选中烟波湖、地图停在它那边（刚从深渊巨口被送回来也一样，2026-12-31 PC），亚特兰蒂斯在左边看不全。左右、上下都拖到头，停的位置每次一样，下一步才点得准。三步走不通就再来，最多 8 回，还不行去 Fishing_SpotMiss：2026-12-31 PC 上经 MaaMCP（挪光标的点法）点图标，24 次里丢了 8 次。次数由第三步核对过了清零（一个任务里每 6 小时要走一遍，次数跨这几遍累计）。",
+        "max_hit": 8,
+        "action": "Swipe",
+        "begin": [
+            100,
+            450
+        ],
+        "end": [
+            800,
+            250
+        ],
+        "duration": 800,
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Atlantis_Pick"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Atlantis_Pick": {
+        "desc": "选海域页去亚特兰蒂斯·第二步：点它的图标。位置是地图拖到左端、贴着下沿时的：由 PC 实测的位置乘 1.2 换算（安卓的界面正好是 PC 的 1.2 倍，三个露在默认画面里的图标两端都有真图，换算差不到 1 px）。安卓没实机点过。",
+        "action": "Click",
+        "target": [
+            477,
+            492,
+            16,
+            16
+        ],
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Atlantis_Ck",
+            "Fishing_EnterFishingSpot_Atlantis",
+            "Fishing_SpotMiss"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Atlantis_Ck": {
+        "desc": "选海域页去亚特兰蒂斯·第三步：右栏标题写着它的名字才算选中，才去点「启航」。没解锁的海域右栏写的是「未解锁」，走不到这里。顺手把第一步的命中次数清零。识别区两端共用（标题安卓在 x 870、y 129 起，PC 在 x 938、y 108 起）。",
+        "recognition": "OCR",
+        "roi": [
+            855,
+            95,
+            240,
+            65
+        ],
+        "expected": [
+            "兰蒂斯",
+            "蘭蒂斯"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Fishing_EnterFishingSpot_Atlantis"
+        },
+        "post_delay": 0,
+        "next": [
+            "Fishing_SetSail"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Sky": {
+        "desc": "选海域页去天空岛（繁中「天空島」）·第一步：手指往右上拖，把地图停到左下角。从码头进来默认选中烟波湖、地图停在它那边（刚从深渊巨口被送回来也一样，2026-12-31 PC），天空岛在左边看不全。左右、上下都拖到头，停的位置每次一样，下一步才点得准。推荐钓鱼等级 31，等级不够时点「启航」会多弹一个确认（Fishing_SetSail_LowLevel）。三步走不通就再来，最多 8 回，还不行去 Fishing_SpotMiss：2026-12-31 PC 上经 MaaMCP（挪光标的点法）点图标，24 次里丢了 8 次。次数由第三步核对过了清零（一个任务里每 6 小时要走一遍，次数跨这几遍累计）。",
+        "max_hit": 8,
+        "action": "Swipe",
+        "begin": [
+            100,
+            450
+        ],
+        "end": [
+            800,
+            250
+        ],
+        "duration": 800,
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Sky_Pick"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Sky_Pick": {
+        "desc": "选海域页去天空岛·第二步：点它的图标。位置是地图拖到左端、贴着下沿时的：由 PC 实测的位置乘 1.2 换算（安卓的界面正好是 PC 的 1.2 倍，三个露在默认画面里的图标两端都有真图，换算差不到 1 px）。安卓没实机点过。",
+        "action": "Click",
+        "target": [
+            154,
+            416,
+            16,
+            16
+        ],
+        "post_delay": 1000,
+        "next": [
+            "Fishing_EnterFishingSpot_Sky_Ck",
+            "Fishing_EnterFishingSpot_Sky",
+            "Fishing_SpotMiss"
+        ]
+    },
+    "Fishing_EnterFishingSpot_Sky_Ck": {
+        "desc": "选海域页去天空岛·第三步：右栏标题写着它的名字才算选中，才去点「启航」。没解锁的海域右栏写的是「未解锁」，走不到这里。顺手把第一步的命中次数清零。识别区两端共用（标题安卓在 x 870、y 129 起，PC 在 x 938、y 108 起）。",
+        "recognition": "OCR",
+        "roi": [
+            855,
+            95,
+            240,
+            65
+        ],
+        "expected": [
+            "天空"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": "Fishing_EnterFishingSpot_Sky"
+        },
+        "post_delay": 0,
         "next": [
             "Fishing_SetSail"
         ]
@@ -423,6 +667,7 @@
             "Env_AgentLost_Stop",
             "Fishing_Already_Setsail",
             "Fishing_Entry_LineOut",
+            "[JumpBack]Fishing_TimeUp",
             "Fishing_InMap",
             "[JumpBack]Fishing_InMap_TalkSkip",
             "[JumpBack]Fishing_Entry_InShop",
@@ -451,6 +696,45 @@
             "SellFish_End"
         ],
         "focus": "钓鱼：人在鱼店里，先退出来"
+    },
+    "Fishing_TimeUp": {
+        "desc": "在一片海域待满 6 小时，游戏把人送回码头，弹一个只有「确认」键的小窗：「游戏时间结束，已返回码头。」（繁中「超過使用時間，已返回碼頭。」，文本库 LocalTextTable 38072，简繁开头不同，所以只认后半句）。这句话和「确认」都认到才点「确认」。必须排在 Fishing_InMap 前面：弹窗后面变暗的「开始钓鱼」照样读得到，先认到它就会隔着弹窗一直点。FishingRound 在画面认不出来时也借本节点的识别来判断人是不是被送回码头了（Agt_FishRound_Cfg 的 ashore）。识别区两端共用：PC 2026-12-31 实机点过，位置是当时截图量的（那句话在 [543,344,189,17]、「確認」在 [620,394,37,21]）；安卓的界面正好是 PC 的 1.2 倍、弹窗居中，照这个推出来也在区里，没在安卓上见过。",
+        "max_hit": 50,
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "TimeUp_Msg",
+                "recognition": "OCR",
+                "roi": [
+                    500,
+                    325,
+                    280,
+                    55
+                ],
+                "expected": [
+                    "已返回码头",
+                    "已返回碼頭"
+                ]
+            },
+            {
+                "sub_name": "TimeUp_Ok",
+                "recognition": "OCR",
+                "roi": [
+                    560,
+                    385,
+                    160,
+                    55
+                ],
+                "expected": [
+                    "确认",
+                    "確認"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000,
+        "focus": "钓鱼：在这片海域待满 6 小时，被送回码头了"
     },
     "Fishing_QuickCart": {
         "desc": "在箱庭（认得到快速卡带按钮）时设锚点 QCPack → Fishing_PackIn，交给快速卡带生活玩法页签链去点钓鱼卡带。最多 2 次：人已在钓鱼卡带、却不在码头时，点当前卡带只会关掉列表、不重新加载，封顶免得来回打转。",
@@ -524,7 +808,8 @@
         }
     },
     "Fishing_InMap": {
-        "desc": "进入地图选择界面",
+        "desc": "码头页的「开始钓鱼」，点了进选海域页。next 里先看锚点 FishSpot_Back：钓着钓着被送回码头时，由 FishingRound 指到原来那片海域的进场节点；没设就照界面「钓鱼地点」选的去（Fishing_MapNavigate）。max_hit 是死循环闸：点了没反应会一直重点。",
+        "max_hit": 50,
         "recognition": "OCR",
         "roi": [
             1097,
@@ -540,6 +825,7 @@
         "post_delay": 2000,
         "next": [
             "Fishing_InMap",
+            "[Anchor]FishSpot_Back",
             "Fishing_MapNavigate"
         ]
     },
@@ -609,6 +895,8 @@
         ]
     },
     "Fishing_SetSail": {
+        "desc": "选海域页右下的「启航」（繁中「出航」）。只认这两个字：没解锁的海域同一个位置是「购买进入许可证」，要花钓鱼币。next 末尾带自己：点了没反应就再点；它排在等级不够的确认框后面，因为框后面变暗的「启航」照样读得到。max_hit 是死循环闸。",
+        "max_hit": 50,
         "recognition": "OCR",
         "roi": [
             1040,
@@ -623,10 +911,60 @@
         "action": "Click",
         "post_delay": 2000,
         "next": [
+            "[JumpBack]Fishing_SetSail_LowLevel",
             "[JumpBack]Global_WaitingForLoading",
             "[JumpBack]Fishing_InMap_TutorialSkip",
-            "Fishing_Start"
+            "Fishing_Start",
+            "Fishing_SetSail"
         ]
+    },
+    "Fishing_SetSail_LowLevel": {
+        "desc": "钓鱼等级比海域的推荐等级低时，点「启航」先弹一个确认框：「当前钓鱼等级不建议前往该区域。鱼逃脱的概率较高。是否确认出航？」（文本库 LocalTextTable 38190；各海域推荐等级 1、7、12、19、22、31）。这句话和确认键都认到才点，点的是认到的字。没见过这个框的画面：识别区把正中的单键、右边的双键都包进去了（同类弹窗两种都有），确认键上写的是「确认」还是「启航」也没核，两种都认。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "sub_name": "LowLevel_Msg",
+                "recognition": "OCR",
+                "roi": [
+                    400,
+                    200,
+                    480,
+                    280
+                ],
+                "expected": [
+                    "不建议前往",
+                    "不建議進入"
+                ]
+            },
+            {
+                "sub_name": "LowLevel_Ok",
+                "recognition": "OCR",
+                "roi": [
+                    560,
+                    380,
+                    320,
+                    200
+                ],
+                "expected": [
+                    "^确认$",
+                    "^確認$",
+                    "^启航$",
+                    "^出航$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000,
+        "focus": "钓鱼：钓鱼等级低于这片海域的推荐等级，照样出航"
+    },
+    "Fishing_SpotMiss": {
+        "desc": "选海域页没选中要去的海域（试了八回，右栏都没出现它的名字：图标位置对不上、点击没送到，或还没解锁）：不出航，报一下钓了多少，停在这里。不能将就着点「启航」：默认选中的是烟波湖，会去错地方。不写 next：单独跑的任务就此结束，周常那边退栈回去、不记完成。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "FishingReport",
+        "post_delay": 0,
+        "focus": "[WRN]钓鱼：没选中要去的海域，没有出航，停止钓鱼"
     },
     "Fishing_Start": {
         "desc": "已在钓点的船上（钓鱼 UI 在）：先清一次包（Fishing_InitialSell_Switch，每个任务一次），再进钓鱼循环。选了蓄满抛竿时先经 Fishing_Loop_Charge 登记。PlayCover 在覆盖包里把 next 指回旧链 Custom_Fishing_Task（PC 12-12 起跟 base 走）。",
@@ -673,7 +1011,7 @@
         ]
     },
     "Fishing_Loop": {
-        "desc": "钓鱼循环的分派口（不看画面，只调度）：平常钓一竿（Fishing_Round），钓完回到这里。要拐出去时由 FishingRound 把锚点 FishLoop_Detour 指到该去的节点——截止条件到了去 Fishing_End、这一竿没咬钩或没抛出去就去 Fishing_Round_NoBite、连着几竿走不完去 Fishing_Round_Stuck（各去哪写在 Agt_FishRound_Cfg 的 detour 里），那几个节点各自把锚点清掉。不用识别节点分路：开着调试模式时识别每问一次存一张图，这里一圈一张都不出。人已在钓点待机时，测试入口 test_fishing_loop 也从这里进。",
+        "desc": "钓鱼循环的分派口（不看画面，只调度）：平常钓一竿（Fishing_Round），钓完回到这里。要拐出去时由 FishingRound 把锚点 FishLoop_Detour 指到该去的节点——截止条件到了去 Fishing_End、这一竿没咬钩或没抛出去就去 Fishing_Round_NoBite、人被送回码头了去 Fishing_Round_Ashore、连着几竿走不完去 Fishing_Round_Stuck（各去哪写在 Agt_FishRound_Cfg 的 detour 里），那几个节点各自把锚点清掉。不用识别节点分路：开着调试模式时识别每问一次存一张图，这里一圈一张都不出。人已在钓点待机时，测试入口 test_fishing_loop 也从这里进。",
         "pre_delay": 0,
         "post_delay": 0,
         "rate_limit": 0,
@@ -726,6 +1064,18 @@
             "Fishing_Loop"
         ],
         "focus": "钓鱼：竿没抛出去或没等到咬钩，往船边挪一步再钓"
+    },
+    "Fishing_Round_Ashore": {
+        "desc": "人被送回码头了（在一片海域待满 6 小时）：FishingRound 在画面认不出来时多问一句，是这种情形就经锚点 FishLoop_Detour 指到这里，并把锚点 FishSpot_Back 指到原来那片海域的进场节点。这里清掉 FishLoop_Detour，从入口重新走一遍：关掉提示（Fishing_TimeUp）→ 点「开始钓鱼」（Fishing_InMap）→ 选回原来的海域 → 启航 → 接着钓。账和截止条件都接着算。",
+        "pre_delay": 0,
+        "anchor": {
+            "FishLoop_Detour": ""
+        },
+        "post_delay": 0,
+        "next": [
+            "Fishing_Entry"
+        ],
+        "focus": "钓鱼：人回到码头了，重新进渔场接着钓"
     },
     "Fishing_End": {
         "desc": "钓鱼收尾（截止条件到了，FishingRound 经锚点 FishLoop_Detour 指到这里）：报这次钓了多少，卖一次鱼（Fishing_FinalSell_Switch，每个任务一次），再走出口。进来时刚收完最后一条鱼，顶栏卖鱼图标还在淡入；清包与出口认的都是这个图标，一起等它亮出来（见 Fishing_Exit）。",
@@ -1047,7 +1397,7 @@
         "focus": "出售鱼获完毕,返回钓鱼"
     },
     "SellFish_SellModOn": {
-        "desc": "点「一键出售」进出售模式。进去之后右下角变成全选开关和 ✓ 键、不再有这几个字，所以 next 末尾带自己重试不会把已经打开的出售模式点回去：全选、出售两项都认不到而按钮还在，就是这一下没点进游戏（12-16 PC 实跑：点击报成功、画面没变，等满 20 秒退栈，鱼留在包里），再点。每卖一次最多点 3 下（max_hit），次数由 SellFish_Shop 每次进店时清零；3 下都没进去就照旧等超时退栈。",
+        "desc": "点「一键出售」进出售模式。进去之后右下角变成全选开关和 ✓ 键、不再有这几个字，所以 next 末尾带自己重试不会把已经打开的出售模式点回去：全选、出售两项都认不到而按钮还在，就是这一下没点进游戏（12-16 PC 实跑：点击报成功、画面没变，等满 20 秒退栈，鱼留在包里），再点。只认后三个字：2026-12-31 PC 点了没进去，之后 10 秒那几个字都读成「鍵販售」，少了「一」，照全文认就补不了这一下。每卖一次最多点 3 下（max_hit），次数由 SellFish_Shop 每次进店时清零；3 下都没进去就照旧等超时退栈。",
         "max_hit": 3,
         "recognition": "OCR",
         "roi": [
@@ -1057,8 +1407,8 @@
             48
         ],
         "expected": [
-            "一键出售",
-            "一鍵販售"
+            "键出售",
+            "鍵販售"
         ],
         "action": "Click",
         "post_delay": 2000,
