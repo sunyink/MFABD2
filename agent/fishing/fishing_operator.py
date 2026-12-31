@@ -244,11 +244,17 @@ DEFAULTS = {
     # hold_try 是 True 才去按住、松开；这里不开，各端在节点里定：安卓开（2026-12-29、30 天空岛布兰什上按了 24 次：21 次 CRITICAL，2 次松手时鱼已经没了，1 次松晚了），
     # PC 没试过、关着。整段照旧不许点。
     # 两块各多宽、正中相距多远，都按折返行程的比例（安卓 2026-12-29 录像 682 帧：33、71.5 px，行程 374 px；别的 5 种鱼 3.7 万帧没有误认）。
-    # 晚了 hold_late 秒以内还按（过一块亮绿要 0.11 秒）
+    # 晚了 hold_late 秒以内还按（过一块亮绿要 0.11 秒）。
+    # 它从按下那一刻起算：在一块亮绿里按下，就得到另一块里松开；到别处才松开算点空，扣一样多的时间，也不出 HIT 的字，伤害倒照给。点一下也要按住五十毫秒，
+    # 游标走十几个像素——打绿区右边的蓝区，按下时还在绿块里的 13 次全扣了，按下时已经出来 29 px 以上的 6 次都没扣（天空岛布兰什、深渊巨口鲸鲨，
+    # 看倒计时圆圈核的）。所以蓝区和泡泡球都挑按下时不在绿块里的时刻；这一回合里实在没有，才照样打：等到 FAIL 扣的一样多，还白丢一份。
+    # hold_ball：泡泡球压着头一块时照样按。球只看松开的那一下：打它右边的色区，按下时在球里的 17 次都照常打中、球也没破。绿区这样按还没试过，
+    # 各端在节点里定；压着后一块（松开的地方）的不按。连着两次没成，这次任务就不再试
     "hold_try": False,
     "hold_wide": [0.064, 0.107],
     "hold_apart": [0.171, 0.211],
     "hold_late": 0.03,
+    "hold_ball": False,
     # 反弹壁：一道顶满条槽的灰白竖条。游标碰到它就折返，它随即缩没；没人碰待 5 秒，没了 3 秒多再来一道，在哪不一定。
     # wall_rows、wall_wide：一列里这么大比例的行是它的颜色、连成多少列宽（最窄、最宽，按折返行程的比例）。安卓 2026-12-30 深渊巨口 17 条：
     # 987 帧认到 975，宽 7–8 列。它半透明，不会是纯白，上下又几乎一个颜色：wall_pure、wall_even 是一段里纯白最多占几成、上下平均起伏最多多少级
@@ -268,9 +274,10 @@ DEFAULTS = {
     # 和打没打中、点没点破都没关系；球心不挪，跨回合也在原处。到点还没点破，鱼的距离加 130–255CM；点在它上面就破，不出字、游标照走，
     # 那一击被它吃掉、这回合接着打（安卓 2026-12-30 深渊巨口 15 条、31 个球）。
     # 认它靠球里右边那片叶子：一列里占的行在 bubble_rows 之间、连成 bubble_leaf 宽，正中在球心右边 bubble_off（后面几样都按折返行程的比例）：
-    # 冒出来 0.3 秒后到到点，中间最长断 0.11 秒，位置差不到 1.5 px。bubble_wide 是画出来的半径，
+    # 冒出来 0.3 秒后到到点，中间最长断 0.11 秒，位置差不到 1.5 px；球里左边也有一缕，偶尔够宽，取最右边那片。bubble_wide 是画出来的半径，
     # bubble_reach 是判定的半径——瞄旁边的色区离球心 25–33 px 的 6 击被它吃掉了，30–32 px 的 6 击照常打中。
-    # bubble_pop：顺路点破它。游标经过球时，离接下来要打的那一下还有 bubble_gap 秒以上才点，一下换少追 130–255CM；不顺路就不点。各端在节点里定
+    # bubble_pop：顺路点破它。游标经过球时，离接下来要打的那一下还有 bubble_gap 秒以上才点，一下换少追 130–255CM，不扣时间；不顺路就不点。各端在节点里定。
+    # 冒出来不到 bubble_young 秒的还在长：点它照样算破，只是要等长成（冒出 0.7–0.9 秒）才散（2026-12-30 夜里 5 次，两次是瞄黄区时它正好冒出来，把那一击吃掉了）
     "bubble_plan": [2.0, 5.0],
     "bubble_rows": [0.21, 0.68],
     "bubble_leaf": [0.016, 0.036],
@@ -279,6 +286,7 @@ DEFAULTS = {
     "bubble_reach": 0.0802,
     "bubble_pop": False,
     "bubble_gap": 0.25,
+    "bubble_young": 0.62,
     "unknown_dist": 60,              # 一列的平均颜色离条槽底色这么远、又不是任何认得的东西，算不明
     "unknown_min": 8,                # 不明的列连成这么宽才算数
     # 运动模型
@@ -502,6 +510,7 @@ class Look:
         self.shells = []                                 # 这一帧认到的贝壳（牙口单元顺手认的，贝壳单元取）
         self.inked = None                                # 墨在场时：离墨团不远的列（墨单元填）。黄区在这些列里可能只露出一部分行
         self.stained = False                             # 墨在场，或者刚散掉（墨单元填）：色区断掉的地方可能是被它遮了半截
+        self.ball = None                                 # 泡泡球挡住的列 (起, 止)（泡泡球单元填，绿区单元看）
         self.hidden = np.zeros(self.w, dtype=bool)       # 被挡住、底下有什么看不见的列
         self.claimed = np.zeros(self.w, dtype=bool)      # 已经有单元认领的列
 
@@ -701,6 +710,8 @@ class Limits:
     outer: float = 1.0                               # 瞄黄区时，判定外沿（yellow_halo）算几成（主循环按 outer_steps 填）
     squeeze_yellow: float | None = None              # 蓝区也可打时，窄黄区改瞄正中的门槛（主循环按配置 yellow_squeeze 填）
     squeeze_thin: float | None = None                # 更窄的一档的门槛（配置 yellow_thin）
+    grips: list = field(default_factory=list)        # 这一回合绿区的两块亮绿：瞄蓝区时，按下那一刻不许在里面（主循环填，见 hold_try）
+    held: float = 0.0                                # 点一下，从按下到松开多久
 
 
 class Unit:
@@ -1357,28 +1368,51 @@ class Wave(Unit):
 
 
 class Hold(Unit):
-    """绿区：两块亮绿。在场时返回左、右两块的列区间；按住、松开由主循环做（见 hold_try）。认出这条鱼会这一招、又开着 hold_try 才看。"""
+    """绿区：两块亮绿。在场时返回左、右两块的列区间；按住、松开由主循环做（见 hold_try）。开着 hold_try 才看；没认出是什么鱼时也看——
+    开局头一回合就可能是它，那会儿鱼还没认出来（512 段录像 24.9 万帧，不会这一招的鱼一帧都没误认）。"""
 
     name = "hold"
-    expect = False
 
     def sense(self, look):
         cfg = look.cfg
-        if not (self.expect and cfg["hold_try"]):
+        if not cfg["hold_try"]:
             return None
         span, bridge, line = cfg["turn"][1] - cfg["turn"][0], look.hidden.copy(), look.main_line()
+        if look.ball:                        # 球底下是什么说不准，不拿它接：两块会隔着球连成一长条
+            bridge[look.ball[0]:look.ball[1]] = False
         if line is not None:                 # 游标压着的那几列：两边都是亮绿就接起来
             x = int(round(line - look.x0))
             bridge[max(0, x - 2 * cfg["cursor_halo"]):x + 2 * cfg["cursor_halo"] + 1] = True
         (low, high), (near, far) = ([v * span for v in cfg[name]] for name in ("hold_wide", "hold_apart"))
         lit = [r for r in _merged(look.cols("hold", cfg["solid_rows"]), bridge, cfg["zone_gap"]) if low <= r[1] - r[0] <= high]
         pairs = [(a, b) for i, a in enumerate(lit) for b in lit[i + 1:] if near <= (sum(b) - sum(a)) / 2.0 <= far]
+        if not pairs and look.ball:
+            pairs = self.beneath(look, int(round((low + high) / 2.0)), int(round((near + far) / 2.0)), line)
         if not pairs:
             return None
         a, b = max(pairs, key=lambda two: sum(r[1] - r[0] for r in two))
         look.claimed[a[0]:b[1]] |= ~look.cols("cursor", cfg["cursor_rows"])[a[0]:b[1]]      # 游标走在里面时照样要读得到
         look.hidden[max(0, a[0] - cfg["zone_gap"]):b[1] + cfg["zone_gap"]] = True      # 蓝区钻在它底下：挨着它的那条边是被切出来的，不能拿来量蓝区多宽
         return [(look.x0 + a[0], look.x0 + a[1]), (look.x0 + b[0], look.x0 + b[1])]
+
+    @staticmethod
+    def beneath(look, wide, apart, line):
+        """泡泡球盖住了绿区的一截、凑不齐两块时：两块各宽 wide、左沿相距 apart，挪到露着的列都对得上的地方。对不上、或者不止一处对得上（另一块正被游标压着），是空的。"""
+        lit, seen, cols = look.cols("hold", look.cfg["solid_rows"]), ~look.hidden, np.arange(look.w)
+        if line is not None:
+            seen &= np.abs(cols - (line - look.x0)) > 2 * look.cfg["cursor_halo"]
+        fits = []
+        for a, b in _runs(lit & seen):
+            for start in (a, b - wide, a - apart, b - wide - apart) if b - a >= 6 else ():
+                body = (cols >= start) & (cols < start + apart + wide) & ((cols - start) % apart < wide)
+                core = body & ((cols - start) % apart >= 3) & ((cols - start) % apart < wide - 3)
+                good, bad = int((lit & seen & body).sum()), int((lit & seen & ~body).sum() + (~lit & seen & core).sum())
+                if good >= 0.5 * wide and bad <= 6:
+                    fits.append((good - bad, start))
+        if not fits or max(f[1] for f in fits) - min(f[1] for f in fits) > 10:
+            return []
+        start = max(fits)[1]
+        return [((start, start + wide), (start + apart, start + apart + wide))]
 
     def rule(self, state, limits):
         limits.blocked.append((state[0][0], state[1][1]))
@@ -1428,17 +1462,30 @@ class Bubble(Unit):
     name = "bubble"
     expect = False
     start = None                         # 第一回合游标几时出发（主循环填）；不知道是 None
-    spot = None                          # 看见的这一个：[球心在第几列, 头一眼几时, 最近一眼几时, 认到几次]
+    spot = None                          # 看见的这一个：[球心在第几列, 头一眼几时, 最近一眼几时, 位置没变地认到几次]
+    shot = None                          # 最近一下点击：(几时, 瞄的哪一列)
     reach = 30.0                         # 判定的半径（像素）
     x0 = 0
     plan = (2.0, 5.0)
+    grow = 0.62                          # 冒出来几秒以内还在长（见 bubble_young）
 
     def reset(self):
-        self.spot = self.start = None
+        self.spot = self.shot = self.start = None
 
     def struck(self, t, x, aim):
-        if self.spot and abs(aim - self.x0 - self.spot[0]) <= self.reach:
-            self.spot = None             # 点在它上面了：再看见它才算还在
+        self.shot = (t, aim - self.x0)
+
+    def born(self):
+        """看见的这一个几时冒出来的。不知道第一回合几时开始的，照头一眼往前推。"""
+        return self.spot[1] - 0.3 if self.start is None else self.due(self.spot[2]) - self.plan[1]
+
+    def hit(self):
+        """看见的这一个有没有被点过：那一下落在它的判定范围里——瞄别处、它正好冒出来的也算。"""
+        return self.shot is not None and self.shot[0] > self.born() - 0.15 and abs(self.shot[1] - self.spot[0]) <= self.reach
+
+    def young(self, t):
+        """t 那一刻点在它上面，是不是还没长成：算破了，要等长成才散。"""
+        return self.spot is not None and t < self.born() + self.grow
 
     def due(self, t):
         """这一个几时到点。不知道第一回合几时开始的，照头一眼算（冒出来到认得出，要零点三到零点七秒）。"""
@@ -1451,7 +1498,7 @@ class Bubble(Unit):
         cfg = look.cfg
         if not self.expect or look.at is None:
             return None
-        span, self.plan, self.x0 = cfg["turn"][1] - cfg["turn"][0], cfg["bubble_plan"], look.x0
+        span, self.plan, self.grow, self.x0 = cfg["turn"][1] - cfg["turn"][0], cfg["bubble_plan"], cfg["bubble_young"], look.x0
         self.reach = cfg["bubble_reach"] * span
         if self.start is not None and (look.at - self.start) % sum(self.plan) < self.plan[0]:
             self.spot = None             # 上一个到点了，下一个还没来：正在散掉的不算
@@ -1459,17 +1506,18 @@ class Bubble(Unit):
         low, high = (v * span for v in cfg["bubble_leaf"])
         few, many = cfg["bubble_rows"]
         found = [(a + b - 1) / 2.0 - cfg["bubble_off"] * span for a, b in _runs(look.cols("leaf", few) & ~look.cols("leaf", many)) if low <= b - a <= high]
-        same = [x for x in found if self.spot and abs(x - self.spot[0]) <= 2.0]
-        if same:
+        if found and self.spot and abs(found[-1] - self.spot[0]) <= 2.0:
             self.spot[2:] = [look.at, self.spot[3] + 1]
-        elif found and (self.spot is None or self.spot[3] < 2 or look.at - self.spot[2] > 0.15):
-            self.spot = [found[0], look.at, look.at, 1]
-        elif self.spot and look.at - self.spot[2] > 0.15:         # 断一两帧还当它在
+        elif found:                      # 刚冒出来时比长成的大一圈，读出来偏右几个像素：一变就换新的，次数重新数
+            same = self.spot and abs(found[-1] - self.spot[0]) <= self.reach
+            self.spot = [found[-1], self.spot[1] if same else look.at, look.at, 1]
+        elif self.spot and look.at - self.spot[2] > (0.0 if self.hit() else 0.15):         # 断一两帧还当它在；点过了的，看不见就是破了
             self.spot = None
         if self.spot is None:
             return None
         wide, half = 1.15 * self.reach, cfg["bubble_wide"] * span
-        look.hidden[max(0, int(round(self.spot[0] - wide))):int(round(self.spot[0] + wide)) + 1] = True       # 球外面还有一圈暗边，挨着它的黄区少认六七列
+        look.ball = (max(0, int(round(self.spot[0] - wide))), min(look.w, int(round(self.spot[0] + wide)) + 1))
+        look.hidden[look.ball[0]:look.ball[1]] = True       # 球外面还有一圈暗边，挨着它的黄区少认六七列
         a, b = max(0, int(round(self.spot[0] - half))), min(look.w, int(round(self.spot[0] + half)) + 1)
         look.claimed[a:b] = True
         return [(look.x0 + a, look.x0 + b)]
@@ -1479,11 +1527,13 @@ class Bubble(Unit):
         limits.blocked.append((mid - self.reach, mid + self.reach))
 
     def target(self, t):
-        """能点的球：(球心——整屏 x, 几时到点)；没有、还没看准是 None。"""
-        return (self.x0 + self.spot[0], self.due(t)) if self.spot and self.spot[3] >= 2 else None
+        """能点的球：(球心——整屏 x, 几时到点)；没有、还没看准、点过了正等它散是 None。"""
+        if not self.spot or self.spot[3] < 2 or self.hit() and t < max(self.born() + 1.0, self.shot[0] + 0.5):
+            return None
+        return self.x0 + self.spot[0], self.due(t)
 
 
-UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado, Clones, Wave, Hold, Wall, Bubble)
+UNITS = (Ink, Lock, Shell, Freeze, Teeth, Tornado, Clones, Wave, Bubble, Hold, Wall)        # 泡泡球在绿区前面：绿区要知道哪几列被球盖着
 
 
 def read_frame(frame, cfg, units=(), hold=None, need_ring=False, at=None):
@@ -1841,6 +1891,7 @@ class Choice:
     margin_x: float = 0.0                # 这次用的余量倍数
     margin_y: float = 0.0                # 黄区用的余量倍数
     backed: bool = False                 # 黄区这一击靠的是「偏出去也还在蓝区里」：黄区里没留足两头的余量
+    gripped: bool = False                # 蓝区这一击按下时还在绿块里，要扣时间：这一回合没有干净的可打了（见 hold_try）
     squeezed: bool = False               # 只剩黄区可打、余量留不出，改瞄的黄区正中（margin_y 记的是半宽折成的倍数）
     tier: str | None = None              # 黄区够得着时按哪一档算的：wide 留足余量 / narrow 瞄正中 / thin 更窄的瞄正中；挨着蓝区的不分档
 
@@ -2580,10 +2631,14 @@ class Round:
         free = np.ones(len(ts), dtype=bool)
         for a, b in limits.blocked:
             free &= (x <= a - margin) | (x >= b + margin)
+        clean = free                                             # 瞄蓝区：按下那一刻也不能落在绿块里（见 hold_try）
+        if limits.grips:
+            down = self.where(ts - limits.held)
+            clean = free & np.all([(down <= a - margin) | (down >= b + margin) for a, b in limits.grips], axis=0)
         yellow = self.yellow if limits.yellow else None
         edges = self.edges_at(ts) if limits.blue else None
 
-        def first(inside, fits):
+        def first(inside, fits, free):
             """这个区最早稳能点中的时刻；够不着就说原因。"""
             if inside is None:
                 return None, "off"
@@ -2610,8 +2665,12 @@ class Round:
             yel_in = (x >= yellow[0] - halo) & (x <= yellow[1] + halo)
             yel_fit = (x >= yellow[0] - halo + margin_y) & (x <= yellow[1] + halo - margin_y)
 
-        ib, out.miss_blue = first(blue_in, blue_fit)
-        iy, out.miss_yellow = first(yel_in, yel_fit)
+        ib, out.miss_blue = first(blue_in, blue_fit, clean)
+        if ib is None and limits.grips:                         # 这一回合剩下的时间里没有干净的：照样打
+            clean = free
+            ib, out.miss_blue = first(blue_in, blue_fit, clean)
+            out.gripped = ib is not None
+        iy, out.miss_yellow = first(yel_in, yel_fit, free)
         if iy is None and yel_in is not None and edges is not None:
             # 黄区里留不出两头的余量。但它外面挨着蓝区的那一头，偏出去也只是 HIT、不会点空：那一头不用留。
             # 两头都挨着蓝区就瞄黄区正中；只有一头挨着，就在「另一头留足余量」的那一段里瞄正中
@@ -2645,7 +2704,7 @@ class Round:
                     out.margin_y = round(ratio, 2)
                     margin_y = np.full(len(ts), half)
         if cold and ib is not None:      # 头一趟经过蓝区的那一段里，取离两边最远的那一刻
-            ok = blue_fit & free
+            ok = blue_fit & clean
             stop = ib + int(np.argmin(ok[ib:])) if not ok[ib:].all() else len(ok)
             ib += int(np.argmax(np.minimum(x - left, right - x)[ib:stop]))
         if ib is not None:
@@ -2696,6 +2755,7 @@ class Operator:
         self.rough = []           # 近几条不变速的鱼，一条里读数对不上几次：机器忙的时候本来就有
         self.leg0 = []            # 这条鱼第一回合头一程的读数：倒推游标几时出发，时刻表从那儿算起
         self.units = [u() for u in (UNITS if units is None else units)]
+        self.bubble = next((unit for unit in self.units if unit.name == "bubble"), None)
         self.delay = Delay(self.cfg)
         self.mode = "tap"         # 现在用哪种出手动作：tap 点一下 / press 先按下到点松开
         self.delays = {"tap": self.delay}     # 两种动作的 delay 差着七八十毫秒，各记各的（对比试验一条鱼换一次）
@@ -2714,6 +2774,7 @@ class Operator:
         self.outer_good = 0       # 收了之后，连着几条鱼没再打空
         self.returns = 0          # 这条鱼已经从收场链回来过几次
         self.ball_fails = 0       # 连着几下往泡泡球上点、没点破（见 pop_plan）
+        self.over_fails = 0       # 连着几次头一块压着泡泡球、照样按了绿区却没成（见 hold_ball）
 
     def know(self, fish):
         """认出这条鱼了（None 是还不知道）：只防它会的技能。"""
@@ -2790,7 +2851,7 @@ class Operator:
         return min([self.cfg["hit_pause"]] + self.pauses)
 
     def hold_plan(self, rnd, view, now, delay):
-        """绿区这一趟几时按下、几时松开：(动手按下, 动手松开, 动手到生效差多久, 按下时游标该在哪, 松开时该在哪)，瞄的是两块亮绿的正中。
+        """绿区这一趟几时按下、几时松开：(动手按下, 动手松开, 动手到生效差多久, 按下时游标该在哪, 松开时该在哪, 按下的那块压没压着球)，瞄的是两块亮绿的正中。
         来不及的是 None：左边那块已经过了、蓝区先收没（那时就 FAIL 了）、几时收没还说不准，或者落点上盖着毒海浪、泡泡球。
         点一下是松开才判定，delay 里含着框架按住的那一段；按下、松开分开做的，各自只滞后剩下的部分。"""
         if not (rnd.green and rnd.ready() and rnd.blind is None):
@@ -2800,15 +2861,23 @@ class Operator:
         x0, x1 = ((a + b - 1) / 2.0 for a, b in rnd.green)
         on = rnd.coming(x0, now + touch - cfg["hold_late"])
         off, fail = rnd.coming(x1, on), rnd.fail_time(now) or rnd.full_time()       # 蓝区整个压在绿块底下、一眼没露过的，照它该有多宽算
-        waves = view.units.get("wave", []) + view.units.get("bubble", [])
-        if fail is None or off > fail - 0.02 or any(a - 8 <= x <= b + 8 for a, b in waves for x in (x0, x1)):
+        under = [(span, x) for span in view.units.get("wave", []) for x in (x0, x1)]
+        balls, dare = view.units.get("bubble", []), cfg["hold_ball"] and self.over_fails < 2
+        under += [(span, x) for span in balls for x in ((x1,) if dare else (x0, x1))]
+        if fail is None or off > fail - 0.02 or any(a - 8 <= x <= b + 8 for (a, b), x in under):
             return None
-        return on - touch, off - touch, touch, x0, x1
+        return on - touch, off - touch, touch, x0, x1, any(a - 8 <= x0 <= b + 8 for a, b in balls)
+
+    def held(self):
+        """点一下，从按下到松开多久。"""
+        if self.cfg["press_hold"] is not None:
+            return self.cfg["press_hold"]
+        return float(np.median(self.tap_costs)) if self.tap_costs else 0.05
 
     def pop_plan(self, rnd, now, delay, before):
         """顺路点破泡泡球（见 bubble_pop）：游标头一次经过它的那一刻，当成一次选择返回。before 是接下来要打的那一下几时落下（没有是 None）。
         得赶在它前面 bubble_gap 秒、球到点前 0.15 秒、这一回合 FAIL 之前；没有合适的是 None。连着两下没点破，这次任务就不再点。"""
-        cfg, ball = self.cfg, next((unit for unit in self.units if unit.name == "bubble"), None)
+        cfg, ball = self.cfg, self.bubble
         at = ball.target(now) if ball is not None and cfg["bubble_pop"] and self.ball_fails < 2 else None
         if at is None or not rnd.ready() or rnd.blind is not None:
             return None
@@ -2817,8 +2886,11 @@ class Operator:
         ts = np.arange(start, min(ends), 0.004)
         if not len(ts):
             return None
-        x = rnd.where(ts)
-        ok = np.abs(x - at[0]) <= ball.reach - 2.0 * rnd.unsure(ts, self.delay.spread(), self.carry.reach)
+        x, wide = rnd.where(ts), 2.0 * rnd.unsure(ts, self.delay.spread(), self.carry.reach)
+        ok = np.abs(x - at[0]) <= ball.reach - wide
+        if rnd.green:                        # 按下时也不能在绿块里：球照破，绿区那边照扣（2026-12-30 夜里竿 103 就差这一下）
+            down = rnd.where(ts - self.held())
+            ok &= np.all([(down <= a - wide) | (down >= b + wide) for a, b in rnd.green], axis=0)
         if not ok.any():
             return None
         i = int(np.argmax(ok))
@@ -2906,6 +2978,7 @@ class Operator:
                  "yel": 0, "yel_crit": 0,           # 瞄黄区出了几击、其中出 CRITICAL 的几击
                  "unit_taps": 0,                    # 技能单元接管时自己点的（解冻），不算在 taps 里：它们不出判定字
                  "holds": 0, "holds_ok": 0,         # 绿区按住松开几次、其中出 CRITICAL 的几次，也不算在 taps 里
+                 "overs": 0, "overs_ok": 0,         # 其中头一块压着泡泡球的几次、出 CRITICAL 的几次（见 hold_ball）
                  "balls": 0, "balls_ok": 0,         # 往泡泡球上点了几下、点破了几个，也不算在 taps 里
                  "bumps": 0,                        # 游标碰了几次反弹壁
                  "blind": 0}                        # 看不见游标时出的手（隐形指针：照蓝区算的，或盲推的），算在 taps 里
@@ -3215,6 +3288,9 @@ class Operator:
                         stats[event] += 1
                         stats[verdict] += 1
                         stats["holds_ok"] += click["zone"] == "hold" and event == "crit"
+                        if click.get("over"):
+                            stats["overs_ok"] += event == "crit"
+                            self.over_fails = 0 if event == "crit" else self.over_fails + 1
                         if click["zone"] == "yellow":
                             self.yellow_result(True)
                             self.outer_result(click["tier"], event == "crit", click["steady"])
@@ -3230,8 +3306,8 @@ class Operator:
                         line["wait"] = "pause"
                         io.sleep_until(stop_t + self.pause() - cfg["frame_at"] * grab_cost)   # 下一帧的画面正好落在新回合开头
                         continue
-                    if click["zone"] == "ball" and event is None and t > click["aim"] and "bubble" not in view.units:
-                        stats["balls_ok"] += 1       # 球没了，也没出字：点破了，这一帧接着打
+                    if click["zone"] == "ball" and event is None and t > click["aim"] and ("bubble" not in view.units or self.bubble.young(click["aim"])):
+                        stats["balls_ok"] += 1       # 没出字，球没了、或者还没长成（长成了才散）：点破了，这一帧接着打
                         self.ball_fails = 0
                         queue.append({"k": "res", "got": line["got"], "text": "pop", "zone": "ball", "verdict": None, "aim_x": _r(click["x"], 1)})
                         click = None
@@ -3265,6 +3341,7 @@ class Operator:
                             stats[verdict] += 1
                         self.loose_misses += bool(click["loose"])
                         self.ball_fails += click["zone"] == "ball"
+                        self.over_fails += bool(click.get("over"))
                         if click["zone"] == "yellow" and said == "miss":
                             self.yellow_result(False)
                             self.outer_result(click["tier"], False, click["steady"])
@@ -3280,6 +3357,7 @@ class Operator:
                                       "verdict": None, "aim_x": _r(click["x"], 1)})
                         self.loose_misses += bool(click["loose"])
                         self.ball_fails += click["zone"] == "ball"
+                        self.over_fails += bool(click.get("over"))
                         keep_shot(click)
                         io.sample(img, "no_text")
                         click = None
@@ -3347,10 +3425,11 @@ class Operator:
 
                 # —— 绿区（见 hold_try）：来得及就按住、松开，这一回合别的不点 ——
                 rnd.green = view.units.get("hold", rnd.green)
+                limits.grips, limits.held = rnd.green or [], self.held()
                 plan = None if cold or cfg["watch"] or not cfg["hold_try"] else self.hold_plan(rnd, view, now, delay)
                 ball = self.pop_plan(rnd, now, delay + lead, plan[0] + plan[2]) if plan else None       # 按下之前顺路点得破泡泡球就先点它
                 if plan and not ball:
-                    on, off, touch, x0, x1 = plan
+                    on, off, touch, x0, x1, over = plan
                     line["hold"] = [_r(on - begin, 4), _r(off - begin, 4)]
                     if on - now > grab_cost + cfg["commit_slack"]:
                         line["wait"] = "hold"
@@ -3361,11 +3440,12 @@ class Operator:
                     sample(img, "hold", t)
                     t_down, t_held, t_submit, t_done, ok = io.press(off, 0.0, watch=True)      # 在录像的话，按住的时候接着取帧：正好要看这一段
                     stats["holds"] += 1
+                    stats["overs"] += over
                     rnd.tapped = True
                     aim = t_submit + touch
                     queue.append({"k": "hold", "want": [_r(on - begin, 4), _r(off - begin, 4)], "down": _r(t_down - begin, 4), "held": _r(t_held - begin, 4),
-                                  "up": _r(t_submit - begin, 4), "done": _r(t_done - begin, 4), "ok": bool(ok), "ends": rnd.green, "x": [_r(x0, 1), _r(x1, 1)]})
-                    click = {"submit": t_submit, "aim": aim, "zone": "hold", "x": x1, "loose": False, "shot": None, "barred": [], "squeezed": False,
+                                  "up": _r(t_submit - begin, 4), "done": _r(t_done - begin, 4), "ok": bool(ok), "ends": rnd.green, "x": [_r(x0, 1), _r(x1, 1)], **({"over": True} if over else {})})
+                    click = {"submit": t_submit, "aim": aim, "zone": "hold", "over": over, "x": x1, "loose": False, "shot": None, "barred": [], "squeezed": False,
                              "tier": None, "steady": False, "until": aim + cfg["text_wait"] * spread + cfg["text_for"] + grab_cost}
                     io.sleep_until(aim + 0.5 * cfg["text_for"] - cfg["frame_at"] * grab_cost)
                     continue
@@ -3399,6 +3479,7 @@ class Operator:
                               **({"lead": _r(lead, 4)} if lead else {}),
                               **({"backed": True} if pick.backed and pick.zone == "yellow" else {}),
                               **({"squeezed": True} if pick.squeezed else {}),
+                              **({"gripped": True} if pick.gripped and pick.zone == "blue" else {}),
                               **({"tier": pick.tier} if pick.tier else {}),
                               **({"outer": limits.outer} if limits.outer < 1.0 else {}),
                               **({"margin_y": pick.margin_y} if pick.margin_y != pick.margin_x else {}),

@@ -70,6 +70,7 @@ HOLD = (27, 59)                    # 绿区：一块亮绿多宽、两块正中�
 HOLD_LIT, HOLD_DIM = (111, 213, 90), (50, 105, 45)
 WALL, WALL_GROW, WALL_FADE = 7, 0.15, 0.22         # 反弹壁多宽（安卓实测 8–9 px，按 0.83 缩）、几秒长全、几秒缩没
 BALL, BALL_REACH, BALL_GROW, BALL_FADE = 20, 25, 0.3, 0.3      # 泡泡球画出来的半径、判定的半径（实测 24.5、30 px）、几秒长全、到点后几秒散完
+BALL_YOUNG, BALL_BURST = 0.6, 0.75                 # 冒出来这么多秒以内点它：算破了，到冒出后这么多秒才散
 BALL_SKIN, BALL_LEAF, BALL_DIGIT = (170, 175, 100), (35, 170, 150), (40, 30, 230)       # 球身、右边那片海草叶子、数字的红边
 
 
@@ -80,7 +81,7 @@ class Game:
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
                  yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None,
-                 tempo=None, clones=None, wave=None, hold=0.0, blots=None, wall=None, bubble=None):
+                 tempo=None, clones=None, wave=None, hold=0.0, blots=None, wall=None, bubble=None, fail_long=1.0):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -94,10 +95,12 @@ class Game:
         给了第四项，就是新回合开头先露面这么一小会儿再消失。
         tempo：(歇几秒, 持续几秒, 几倍快)，游标定时变速，变快的那几段画成龙卷；blots：(歇几秒, 持续几秒, 几团)，跨回合的墨团；clones：(歇几秒, 持续几秒, 几根)，分身指针；wave：(歇几秒, 持续几秒)，毒海浪。
         wall：(歇几秒, 没人碰的话待几秒)，反弹壁；bubble：(歇几秒, 几秒到点, 到点加几份血)，泡泡球。
-        hold：一个回合换成绿区的概率。绿区的回合没有黄区；照游戏的帮助，在一头按住、到另一头松开算打中，伤害双倍，别的按法都算点空。
+        hold：一个回合换成绿区的概率。绿区的回合没有黄区；在一头按住、到另一头松开算打中，伤害双倍；在一头按住、到两头以外松开算点空，
+        底下正好是蓝区的伤害照给，但不出字。两头都没按到、或者在同一头里按下又松开的，和平常点一下一样。
+        fail_long：FAIL 一次扣几秒（按 fail_cost 的概率扣）。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
-        self.fail_cost, self.miss_cost, self.text_for = fail_cost, miss_cost, text_for
+        self.fail_cost, self.miss_cost, self.text_for, self.fail_long = fail_cost, miss_cost, text_for, fail_long
         self.ink, self.lock, self.teeth, self.odd, self.ring_flash = ink, lock, teeth, odd, ring_flash
         self.rounds, self.width, self.yellow_width = rounds, width, yellow
         self.t_bar, self.t_end = t_bar, t_bar + seconds
@@ -385,7 +388,7 @@ class Game:
                 self.text = (when, "fail")
                 self._dazzle(when)
                 if self.rng.random() < self.fail_cost:
-                    self.t_end -= 1.0
+                    self.t_end -= self.fail_long
                 self._round(when)
             elif what == "timeout":
                 self.result, self.gone = self.result or "lost", when
@@ -446,10 +449,21 @@ class Game:
             self.log.append((t, "block"))
             self.text, self.glare = (t, "miss"), (hit, t + GLARE)
             return
-        ball = self.ball_at(t)
-        if ball and abs(x - ball[2]) <= BALL_REACH:      # 点在泡泡球上：它破了，什么字都不出，游标照走
-            self.log.append((t, "pop"))
-            ball[3] = t
+        down, here, crit = None, None, self.yellow[0] - self.halo <= x <= self.yellow[1] + self.halo
+        if self.green is not None:                       # 绿区：按下时在哪一头，松开时在哪一头
+            down, here = (next((i for i, (a, b) in enumerate(self.ends()) if a <= one <= b), None)
+                          for one in (self.cursor(self.pressed) if self.pressed is not None and self.t0 <= self.pressed <= t else -1.0, x))
+            crit = None not in (down, here) and down != here
+        slipped = down is not None and here is None
+        ball = next((one for one in self.balls if one[0] <= t < (one[1] if one[3] is None else one[3])), None)
+        if ball and abs(x - ball[2]) <= BALL_REACH:      # 点在泡泡球上：它破了，游标照走，绿区没按成照扣；还没长成的，长成了才散
+            if ball[3] is None:
+                self.log.append((t, "pop"))
+                ball[3] = t if t >= ball[0] + BALL_YOUNG else ball[0] + BALL_BURST
+            if slipped or down is not None and here != down:
+                self.log.append((t, "slip"))
+                self.text, self.t_end = (t, "miss"), self.t_end - self.miss_cost
+                self._dazzle(t)
             return
         wave = self.wave_at(t)
         if wave and wave[2] <= x <= wave[2] + WAVE:      # 点在毒海浪上：它当场没了，扣 3 秒，什么字都不出
@@ -461,11 +475,7 @@ class Game:
         if self.bite and self.bite[0] <= x <= self.bite[1]:
             self.log.append((t, "void"))                 # 点在牙口上：无效，什么字都不出
             return
-        crit = self.yellow[0] - self.halo <= x <= self.yellow[1] + self.halo
         if self.green is not None:
-            at = [next((i for i, (a, b) in enumerate(self.ends()) if a <= one <= b), None)
-                  for one in (self.cursor(self.pressed) if self.pressed is not None and self.t0 <= self.pressed <= t else -1.0, x)]
-            crit = None not in at and at[0] != at[1]
             self.log.append((t, "held" if crit else "green"))
         in_blue = bool(blue and blue[0] <= x <= blue[1]) and not self.is_locked(t)
         if not crit and not in_blue:
@@ -476,7 +486,10 @@ class Game:
             return
         kind = "crit" if crit else "hit"
         self.log.append((t, kind))
-        self.text = None if self.rng.random() < self.hide_text else (t, kind)
+        self.text = None if slipped or self.rng.random() < self.hide_text else (t, kind)
+        if slipped:
+            self.log.append((t, "slip"))
+            self.t_end -= self.miss_cost
         if self.late_text:
             self.text = (t + self.late_text[1], self.late_text[0])
         self.bite = None

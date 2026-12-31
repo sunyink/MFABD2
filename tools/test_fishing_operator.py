@@ -3391,7 +3391,7 @@ class SkyIsland(unittest.TestCase):
                down=(0.002, 0.0005), up=(0.006, 0.002), up_block=0.002)                          # 安卓：点一下是按住 50 毫秒再松开，拆开做各两毫秒
 
     def test_the_hold_zone_is_two_bright_blocks(self):
-        """绿区：认两块亮绿。游标压着一块也认得到；没开试手、鱼不会这一招就不认，照旧当不明的列、不许点。"""
+        """绿区：认两块亮绿。游标压着一块也认得到，没认出是什么鱼也认；没开试手就不认，照旧当不明的列、不许点。"""
         on = {**DEFAULTS, "hold_try": True}
         for cursor in (520.0, 612.0, 640.0, 672.0):
             view = read_frame(scene(cursor=cursor, blue=(560, 640), yellow=(-500, -490), hold=self.GREEN), on, self.units("hold"))
@@ -3404,10 +3404,10 @@ class SkyIsland(unittest.TestCase):
         next(u for u in self.units("hold") if u.name == "hold").rule(view.units["hold"], limits)
         self.assertEqual(limits.blocked, [(view.units["hold"][0][0], view.units["hold"][1][1])])
         image = scene(cursor=520.0, blue=(560, 640), yellow=(-500, -490), hold=self.GREEN)
-        for cfg, units in ((DEFAULTS, self.units("hold")), (on, self.units())):
-            view = read_frame(image, cfg, units)
-            self.assertNotIn("hold", view.units)
-            self.assertTrue(any(a <= 610 <= b for a, b in view.unknown))
+        self.assertIn("hold", read_frame(image, on, self.units()).units)
+        view = read_frame(image, DEFAULTS, self.units("hold"))
+        self.assertNotIn("hold", view.units)
+        self.assertTrue(any(a <= 610 <= b for a, b in view.unknown))
         self.assertNotIn("hold", read_frame(scene(), on, self.units("hold")).units)
 
     def held(self, cfg, count=8, **game):
@@ -3642,6 +3642,90 @@ class Abyss(unittest.TestCase):
         beside = read_frame(scene(cursor=540.0, blue=(560, 640), yellow=(707, 729), ball=(680.0, 1.0, 4)), DEFAULTS, self.units("bubble"), at=1.0)
         self.assertEqual((beside.yellow, beside.yellow_edges), ((707, 729), (False, True)))       # 球外面有一圈暗边，挨着它的那头不算看得清
 
+    def test_the_ball_is_placed_by_its_right_leaf(self):
+        """球里左边也有一缕叶子，偶尔够宽：取最右边那片。读数变了就重新数，连着两眼对得上才拿来点。"""
+        units = self.units("bubble")
+        ball = next(u for u in units if u.name == "bubble")
+        ball.start = 0.0
+        image, off = scene(cursor=540.0, blue=(600, 760), ball=(680.0, 1.0, 4)), scene(cursor=540.0, blue=(600, 760), ball=(686.0, 1.0, 4))
+        y0 = sim.BAND[1]
+        image[y0 + 4:y0 + 15, 662:670] = sim.BALL_LEAF
+        (a, b), = read_frame(image, DEFAULTS, units, at=2.4).units["bubble"]
+        self.assertAlmostEqual((a + b - 1) / 2.0, 680.0, delta=1.5)
+        read_frame(off, DEFAULTS, units, at=2.42)                                                # 刚冒出来的那几帧偏右几个像素
+        read_frame(off, DEFAULTS, units, at=2.44)
+        self.assertAlmostEqual(ball.target(2.44)[0], 686.0, delta=1.5)
+        read_frame(image, DEFAULTS, units, at=2.46)
+        self.assertIsNone(ball.target(2.46))
+        read_frame(image, DEFAULTS, units, at=2.48)
+        self.assertAlmostEqual(ball.target(2.48)[0], 680.0, delta=1.5)
+
+    def test_a_ball_clicked_while_it_grows_is_as_good_as_popped(self):
+        """冒出来 0.6 秒以内点它，它要等长成才散：不再点第二下，散了马上认账；过了该散的时候还在，才又拿来点。瞄着别处、它正好冒出来吃掉那一击的，也算。"""
+        units = self.units("bubble")
+        ball = next(u for u in units if u.name == "bubble")
+        image, empty = scene(cursor=540.0, blue=(600, 760), ball=(680.0, 1.0, 4)), scene(cursor=540.0, blue=(600, 760))
+        seen = lambda picture, t: "bubble" in read_frame(picture, DEFAULTS, units, at=t).units
+
+        def fresh():
+            ball.reset()
+            ball.start = 10.0                                                                    # 12.0 冒出来
+        for when, aim, taken in ((12.4, 664.0, True), (11.95, 690.0, True), (12.4, 640.0, False), (11.7, 680.0, False)):
+            fresh()
+            if when < 12.3:
+                ball.struck(when, 600.0, aim)
+            self.assertTrue(seen(image, 12.35) and seen(image, 12.37))
+            if when > 12.3:
+                self.assertIsNotNone(ball.target(12.37))
+                ball.struck(when, 600.0, aim)
+            self.assertTrue(seen(image, 12.55) and seen(image, 12.57))
+            self.assertEqual(ball.target(12.57) is None, taken, (when, aim))
+            self.assertTrue(ball.young(12.5) and not ball.young(12.7))
+            self.assertEqual(seen(empty, 12.62), not taken)                                      # 点过的，看不见就是破了；没点过的，断一两帧还当它在
+            self.assertTrue(seen(image, 13.1) and seen(image, 13.12))
+            self.assertIsNotNone(ball.target(13.12))
+        fresh()
+        self.assertTrue(seen(image, 13.4) and seen(image, 13.42))
+        ball.struck(13.45, 600.0, 670.0)                                                         # 长成了的：点完半秒还在，就是没破
+        self.assertTrue(seen(image, 13.6) and seen(image, 13.62))
+        self.assertIsNone(ball.target(13.62))
+        self.assertTrue(seen(image, 14.0))
+        self.assertIsNotNone(ball.target(14.0))
+
+    def test_the_green_zone_is_pieced_together_behind_a_ball(self):
+        """泡泡球盖住绿区的一截：照露着的补全，盖住哪一头、中间都行。另一块被游标压着、说不准是哪边的，宁可这一帧不认。"""
+        on = {**DEFAULTS, "hold_try": True}
+        look = lambda **more: read_frame(scene(blue=(700, 760), yellow=(-500, -490), hold=SkyIsland.GREEN, **more), on, self.units("bubble"), at=1.0).units
+        for x in (596.0, 606.0, 620.0, 643.0, 666.0, 680.0, 690.0):
+            units = look(cursor=540.0, ball=(x, 1.0, 4))
+            self.assertIn("hold", units, x)
+            for got, want in zip(units["hold"], SkyIsland.GREEN):
+                self.assertTrue(all(abs(g - w) <= 4 for g, w in zip(got, want)), (x, got))
+        for x in (555.0, 731.0):                                                                 # 球在旁边，游标从绿区上面走过去：不会把绿区认到球那边去
+            for cursor in range(590, 700, 3):
+                for got, want in zip(look(cursor=float(cursor), ball=(x, 1.0, 4)).get("hold", []), SkyIsland.GREEN):
+                    self.assertTrue(all(abs(g - w) <= 10 for g, w in zip(got, want)), (x, cursor, got))
+        self.assertNotIn("hold", read_frame(scene(yellow=(-500, -490), ball=(640.0, 1.0, 4)), on, self.units("bubble"), at=1.0).units)
+        glow = scene(cursor=672.0, blue=(700, 760), yellow=(-500, -490), hold=SkyIsland.GREEN, ball=(555.0, 1.0, 4))
+        y0, h = sim.BAND[1], sim.BAND[3]
+        for a, b in ((655, 670), (675, 690)):                                                    # 实机游标两边的暗光很宽，整块绿的都看不出来：缺的那块也可能在球底下
+            glow[y0:y0 + h, a:b] = sim.HALO
+        self.assertNotIn("hold", read_frame(glow, on, self.units("bubble"), at=1.0).units)
+
+    def test_blue_beside_the_green_waits_until_the_press_is_clear_of_it(self):
+        """绿区按下起算：点一下要按住五十毫秒，按下时还在绿块里的扣一次点空的时间。往后等到按下时已经出来了再打；这一回合里等不到才照打，留痕里标出来。"""
+        green, (rnd, now) = [(580, 607), (639, 666)], model(blue=(640.0, 760.0), yellow=None)
+        near = pick(rnd, now, Limits(blocked=[(580, 666)]), spread=0.001)
+        far = pick(rnd, now, Limits(blocked=[(580, 666)], grips=green, held=0.08), spread=0.001)
+        self.assertLess(near.x - 0.08 * 200, 666)
+        self.assertGreater(far.x - 0.08 * 200, 666 + 2)
+        self.assertLess(far.x, near.x + 20)
+        self.assertEqual((far.zone, far.gripped, near.gripped), ("blue", False, False))
+        rnd, now = model(blue=(640.0, 690.0), yellow=None, rates=(0.0, 0.0))                      # 右边只剩一小截，回来的时候也没了
+        rnd.fail_time = lambda now: 1.2
+        last = pick(rnd, now, Limits(blocked=[(580, 666)], grips=green, held=0.08), spread=0.001)
+        self.assertEqual((last.zone, last.gripped), ("blue", True))
+
     def test_a_wall_or_ball_over_the_yellow_is_not_a_new_round(self):
         """打中后的停顿里它们冒出来盖住了黄区：黄区没换地方，只是看不见了。"""
         rnd, _ = model(blue=(600.0, 680.0), yellow=(700.0, 712.0))
@@ -3697,7 +3781,14 @@ class Abyss(unittest.TestCase):
         self.assertIsNone(plan(None))
         ball.start, ball.spot = 0.0, [560.0 - 482, 2.3, 2.5, 5]                                  # 已经走过去了，回来要等很久：下一击在它前面
         self.assertIsNone(plan(2.95))
-        op.cfg["bubble_pop"], ball.spot = False, [640.0 - 482, 2.3, 2.5, 5]
+        ball.spot = [640.0 - 482, 2.3, 2.5, 5]
+        early = plan(None).x
+        rnd.green = [(590, 617), (649, 676)]                                                     # 球压在绿区上：按下时得已经出了左边那块（点一下走 10 px）
+        self.assertGreater(plan(None).x, max(early, 617 + 10 + 2))
+        rnd.green = [(590, 660), (690, 760)]
+        self.assertIsNone(plan(2.95))
+        rnd.green = None
+        op.cfg["bubble_pop"] = False
         self.assertIsNone(plan(2.95))
 
     def test_fish_with_balls(self):
@@ -3715,6 +3806,7 @@ class Abyss(unittest.TestCase):
         pops = [line for line in on["lines"] if line["k"] == "res" and line["text"] == "pop"]
         self.assertEqual(len(pops), popped)
         self.assertEqual({line["zone"] for line in pops}, {"ball"})
+        self.assertEqual(on["logs"].count("pop"), popped)                                        # 还在长的那几个也算点破了，没有点第二下的
         aims = [line["aim"] for line in on["lines"] if line["k"] == "tap" and line["zone"] == "ball"]
         self.assertLess(np.median([min(line["got"] - aim for aim in aims if aim < line["got"]) for line in pops]), 0.14)     # 看见它没了就收账，不多等
 
@@ -3733,13 +3825,14 @@ class Abyss(unittest.TestCase):
         self.assertEqual(sum(out["balls_ok"] for out in total["outs"]), 0)
 
     def test_whales_hold_and_pop(self):
-        """鲸鲨：绿区和泡泡球都会。球盖在绿块上就不按；按下之前顺路点得破就先点它。"""
-        total = self.play(3900, cfg={"bubble_pop": True, "hold_try": True}, hold=0.3, **self.BALL)
+        """鲸鲨：绿区和泡泡球都会。球盖在绿块上就不按；按下之前顺路点得破就先点它。点绿区旁边的蓝区、压在绿区上的球，按下时都不在绿块里。"""
+        total = self.play(3900, count=16, cfg={"bubble_pop": True, "hold_try": True}, hold=0.4, **self.BALL)
         holds = sum(out["holds"] for out in total["outs"])
-        self.assertGreaterEqual(holds, 12)
+        self.assertGreaterEqual(holds, 40)
         self.assertGreaterEqual(total["logs"].count("held"), 0.9 * holds)
-        self.assertGreaterEqual(sum(out["balls_ok"] for out in total["outs"]), 8)
-        self.assertLessEqual(total["logs"].count("miss"), 3)
+        self.assertGreaterEqual(sum(out["balls_ok"] for out in total["outs"]), 16)
+        self.assertLessEqual(total["logs"].count("miss"), 6)
+        self.assertLessEqual(total["logs"].count("slip"), 3)                                     # 不看按下在哪的话，十六条里有七八次
         kept = [what for what in total["logs"] if what in ("pop", "held", "hit", "crit", "fail")]
         self.assertGreaterEqual(sum(a == "pop" and b == "held" for a, b in zip(kept, kept[1:])), 2)       # 同一回合里先点破、再按住松开
 
@@ -3751,6 +3844,44 @@ class Abyss(unittest.TestCase):
         self.assertIsNotNone(op.hold_plan(rnd, View(), now, 0.1))
         for span, fine in (((640, 680), False), ((715, 755), False), ((740, 780), True)):
             self.assertEqual(op.hold_plan(rnd, View(units={"bubble": [span]}), now, 0.1) is not None, fine, span)
+        op.cfg["hold_ball"] = True                                                               # 试手：压着左边那块的照按，压着右边那块的还是不按
+        over = lambda span: op.hold_plan(rnd, View(units={"bubble": [span]}), now, 0.1)
+        self.assertEqual((over((640, 680))[5], over((715, 755)), over((740, 780))[5]), (True, None, False))
+        op.over_fails = 2
+        self.assertIsNone(over((640, 680)))
+
+    def test_pressing_on_a_ball_stops_after_two_failures(self):
+        """压着球按：成了就接着试；要是球连按下也挡，连着两次没成，这次任务就不再这么按。"""
+        cfg = {"bubble_pop": True, "hold_try": True, "hold_ball": True}
+        fine = self.play(3900, count=16, cfg=cfg, hold=0.4, **self.BALL)
+        overs, done = (sum(out[key] for out in fine["outs"]) for key in ("overs", "overs_ok"))
+        self.assertGreaterEqual(overs, 5)
+        self.assertGreaterEqual(done, 0.8 * overs)
+        press, click = sim.Game.press, sim.Game._click
+        on_ball = lambda game, t: bool(game.ball_at(t)) and abs(game.cursor(t) - game.ball_at(t)[2]) <= sim.BALL_REACH + 5
+
+        def shut(game, t):                                                                       # 在球上按下的不算数
+            press(game, -1.0 if on_ball(game, t) else t)
+
+        def lost(game, t):                                                                       # 在球上按下的，松开时什么反应都没有
+            if game.pressed is not None and t - game.pressed > 0.12 and on_ball(game, game.pressed):
+                return
+            click(game, t)
+
+        for name, broken in (("press", shut), ("_click", lost)):
+            with unittest.mock.patch.object(sim.Game, name, broken):
+                total = self.play(3900, count=16, cfg=cfg, hold=0.4, **self.BALL)
+            went = [line["text"] == "crit" for line in total["lines"] if line["k"] == "res" and line["zone"] == "hold"]
+            over = [bool(line.get("over")) for line in total["lines"] if line["k"] == "hold"]
+            went = [ok for ok, one in zip(went, over) if one]
+            twice = [i for i in range(1, len(went)) if not went[i] and not went[i - 1]]
+            self.assertEqual(twice, [len(went) - 1], (name, went))                                # 连着两次没成，后面就没有了（正赶上球到点没了的那几次照样成，重新数）
+
+    def test_a_green_first_round_is_held_before_the_fish_is_known(self):
+        """头一回合鱼还没认出来，绿区照认照按：不然瞄着它旁边的蓝区，按下时在绿块里，白扣一次时间。"""
+        total = self.play(3900, know=False, cfg={"hold_try": True}, hold=0.5)
+        self.assertGreaterEqual(total["logs"].count("held"), 15)
+        self.assertLessEqual(total["logs"].count("slip"), 2)
 
 
 if __name__ == "__main__":
