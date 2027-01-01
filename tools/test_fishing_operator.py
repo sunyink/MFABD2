@@ -3473,8 +3473,10 @@ class SkyIsland(unittest.TestCase):
         self.assertTrue(any(a <= 610 <= b for a, b in view.unknown))
         self.assertNotIn("hold", read_frame(scene(), on, self.units("hold")).units)
 
-    def held(self, cfg, count=8, **game):
-        """连着打布兰什，照安卓的出手方式。返回 (各条的结果, 各条游戏记下的事)。"""
+    PC = dict(grab=(0.014, 0.001), stale=0.007, shot_at=(0.3, 0.7), down=(0.07, 0.005), up=(0.006, 0.002), up_block=0.022)     # PC 挪光标的点法：按下要 50–75 毫秒才做完
+
+    def held(self, cfg, count=8, io=None, **game):
+        """连着打布兰什，照安卓的出手方式（io 换成别的）。返回 (各条的结果, 各条游戏记下的事)。"""
         from fishing.fishing_species import Book
         rng, book, outs, logs = np.random.default_rng(5), Book(here=7), [], []
         book.look = lambda hp, now=None, look=book.look: look(hp, self.NIGHT)
@@ -3482,11 +3484,11 @@ class SkyIsland(unittest.TestCase):
         for _ in range(count):
             made = sim.Game(rng, t_bar=float(rng.uniform(0, 5)), hp=9999, seconds=22.3, rounds=None, width=(108, 108), miss_cost=1.7,
                             fish_hp=6200, speed=table_speed(6200, sea=7), yellow=(18, 20), halo=4.0, hold=0.3, **game)
-            io = sim.SimIO(made, rng, **self.ADB)
-            outs.append(op.play(io))
-            made.advance(io.now() + 1.0)
+            hand = sim.SimIO(made, rng, **(io or self.ADB))
+            outs.append(op.play(hand))
+            made.advance(hand.now() + 1.0)
             logs += [what for _, what in made.log]
-            for line in io.lines:
+            for line in hand.lines:
                 if line["k"] == "hold":
                     self.assertGreater(line["up"] - line["held"], 0.12)                          # 真按住了一阵，不是点一下
         return outs, logs, op
@@ -3503,6 +3505,28 @@ class SkyIsland(unittest.TestCase):
             old, before, _ = self.held({}, **game)
             self.assertEqual((sum(out["holds"] for out in old), before.count("held")), (0, 0))   # 没开试手：一次都不按
             self.assertGreater(2 * logs.count("crit") + logs.count("hit"), 2 * before.count("crit") + before.count("hit"))
+
+    def test_a_press_that_takes_its_time_is_sent_early(self):
+        """PC 上「按下」做完才算，挪光标的点法要 50–75 毫秒：一提交就当它算数，按完时游标已经贴着头一块的右边缘，六次里一次游戏不认（2027-01-01）。"""
+        outs, logs, op = self.held({"hold_try": True, "press_hold": 0.05, "frame_at": 0.5, "delay_start": None}, io=self.PC)
+        holds = sum(out["holds"] for out in outs)
+        self.assertGreaterEqual(holds, 25)
+        self.assertGreaterEqual(logs.count("held"), 0.93 * holds)                                # 差的那一两次是松开之前倒计时就走完了
+        self.assertLessEqual(logs.count("miss"), 1)                                              # 按下时不在头一块里，松开算点空
+
+        def plan(**cfg):
+            op = Operator({"speed_blend": True, "frame_at": 0.5, **cfg})
+            op.press_costs = [0.055, 0.06, 0.2]                                                  # 偶尔卡一下的不算
+            rnd = Round(op.cfg, op.carry, op.delay)
+            rnd.steady, rnd.green = True, [(640, 667), (699, 726)]
+            for i in range(12):
+                rnd.add(View(ring=True, cursor=rnd.lo + 240.0 * 0.014 * i, yellow=None, blue=(560 + 0.58 * i, 660 - 0.58 * i), blue_clear=(True, True)), 0.014 * i)
+            return op.hold_plan(rnd, View(), 0.16, 0.014)
+        phone, pc = plan(), plan(press_hold=0.05)
+        self.assertAlmostEqual(phone[0] - pc[0], 0.06, delta=0.001)                              # 按下提前按下那一步的耗时，松开不变
+        self.assertAlmostEqual(phone[1], pc[1], delta=0.001)
+        self.assertAlmostEqual(phone[-1], pc[-1], delta=0.001)
+        self.assertAlmostEqual(phone[0] + phone[2], phone[-1], delta=0.001)
 
     def test_a_slow_game_leaves_the_blue_zone_longer(self):
         """绿块压着蓝区，这一回合量不出它收多快：按游标这会儿多快折。拿上一回合（那时跑得满）的数，会以为来不及、整回合不按

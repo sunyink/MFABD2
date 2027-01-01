@@ -247,6 +247,9 @@ DEFAULTS = {
     # PC 2026-12-31 深渊巨口两轮按了 162 次，成 160）。关着的话整段照旧不许点。
     # 两块各多宽、正中相距多远，都按折返行程的比例（安卓 2026-12-29 录像 682 帧：33、71.5 px，行程 374 px；别的 5 种鱼 3.7 万帧没有误认）。
     # 晚了 hold_late 秒以内还按（过一块亮绿要 0.11 秒）。
+    # 按下几时算数：安卓和点一下一样。PC 上「按下」这一步做完才算——框架先等 21 毫秒再发，「PC客户端(Cursor)」还要等游戏收完才回来，前后 50–75 毫秒
+    # （「PC客户端」约 35）。2027-01-01 以前当它一提交就算，挪光标的按完时游标已经在头一块的右边缘上：录到的 68 次里 12 次头一块没亮起来：
+    # 按完时已经出去了的 17 次里占 10 次，没出去的 51 次里只有 2 次。所以照近几次实测的耗时提前按
     # 它从按下那一刻起算：在一块亮绿里按下，就得到另一块里松开；到别处才松开算点空，扣一样多的时间，也不出 HIT 的字，伤害倒照给。点一下也要按住五十毫秒，
     # 游标走十几个像素——打绿区右边的蓝区，按下时还在绿块里的 13 次全扣了，按下时已经出来 27 px 以上的 8 次都没扣（天空岛布兰什、深渊巨口鲸鲨，
     # 看倒计时圆圈核的）。所以蓝区和泡泡球都挑按下时已经离开绿块 hold_edge（按折返行程的比例，安卓 10 px）以上的时刻：算出来刚离开 4 px 的一次照样扣了
@@ -2961,22 +2964,23 @@ class Operator:
         return min([self.cfg["hit_pause"]] + self.pauses)
 
     def hold_plan(self, rnd, view, now, delay):
-        """绿区这一趟几时按下、几时松开：(动手按下, 动手松开, 动手到生效差多久, 按下时游标该在哪, 松开时该在哪, 按下的那块压没压着球)，瞄的是两块亮绿的正中。
+        """绿区这一趟几时按下、几时松开：(动手按下, 动手松开, 松开到生效差多久, 按下时游标该在哪, 松开时该在哪, 按下的那块压没压着球, 按下几时算数)，瞄的是两块亮绿的正中。
         来不及的是 None：左边那块已经过了、蓝区先收没（那时就 FAIL 了）、几时收没还说不准，或者落点上盖着毒海浪、泡泡球。
-        点一下是松开才判定，delay 里含着框架按住的那一段；按下、松开分开做的，各自只滞后剩下的部分。"""
+        点一下是松开才判定，delay 里含着框架按住的那一段；按下、松开分开做的，各自只滞后剩下的部分。PC 的按下另要等那一步做完（见 hold_late 旁）。"""
         if not (rnd.green and rnd.ready() and rnd.blind is None):
             return None
         cfg = self.cfg
         touch = delay - (float(np.median(self.tap_costs)) if cfg["press_hold"] is None and self.tap_costs else 0.0)
+        sink = touch + (float(np.median(self.press_costs)) if cfg["press_hold"] is not None and self.press_costs else 0.0)
         x0, x1 = ((a + b - 1) / 2.0 for a, b in rnd.green)
-        on = rnd.coming(x0, now + touch - cfg["hold_late"])
+        on = rnd.coming(x0, now + sink - cfg["hold_late"])
         off, fail = rnd.coming(x1, on), rnd.fail_time(now) or rnd.full_time()       # 蓝区整个压在绿块底下、一眼没露过的，照它该有多宽算
         under = [(span, x) for span in view.units.get("wave", []) for x in (x0, x1)]
         balls, dare = view.units.get("bubble", []), cfg["hold_ball"] and self.over_fails < 2
         under += [(span, x) for span in balls for x in ((x1,) if dare else (x0, x1))]
         if fail is None or off > fail - 0.02 or any(a - 8 <= x <= b + 8 for (a, b), x in under):
             return None
-        return on - touch, off - touch, touch, x0, x1, any(a - 8 <= x0 <= b + 8 for a, b in balls)
+        return on - sink, off - touch, touch, x0, x1, any(a - 8 <= x0 <= b + 8 for a, b in balls), on
 
     def held(self):
         """点一下，从按下到松开多久。"""
@@ -3568,9 +3572,9 @@ class Operator:
                 rnd.green = view.units.get("hold", rnd.green)
                 limits.grips, limits.held = rnd.green or [], self.held()
                 plan = None if cold or cfg["watch"] or not cfg["hold_try"] else self.hold_plan(rnd, view, now, delay)
-                ball = self.pop_plan(rnd, now, delay + lead, plan[0] + plan[2]) if plan else None       # 按下之前顺路点得破泡泡球就先点它
+                ball = self.pop_plan(rnd, now, delay + lead, plan[-1]) if plan else None       # 按下之前顺路点得破泡泡球就先点它
                 if plan and not ball:
-                    on, off, touch, x0, x1, over = plan
+                    on, off, touch, x0, x1, over, _ = plan
                     line["hold"] = [_r(on - begin, 4), _r(off - begin, 4)]
                     self.approach(io, on)
                     if on - now > grab_cost + cfg["commit_slack"]:
