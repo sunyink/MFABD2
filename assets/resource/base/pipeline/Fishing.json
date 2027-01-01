@@ -1381,7 +1381,7 @@
         "threshold": 0.85
     },
     "SellFish_Start": {
-        "desc": "卖鱼链入口:人在船上待机(顶栏卖鱼图标、鱼饵包任一认得到)就点卖鱼图标的固定坐标进商店。另加鱼饵包是用户 12-12 提议的:图标是半透明的,白天背景亮时认不稳,鱼饵包和它一起显隐、卡面不透明。十字键也试过,底板半透明,天空岛白天满屏白云时只有 0.635,用户 12-12 定去掉。开局清包(Fishing_InitialSell_Switch)、收尾清包、出口(Fishing_Exit)都借本节点的识别等「待机 UI 出来了」。与 py 定期、收尾卖鱼共用本节点,所以不写 max_hit —— 协议默认即不限次;写成有限值会让同一任务里第二次起直接空返回。也不能写 0:实测 0 是一次都不命中。next 带自己重试:点了商店没开、待机 UI 还在就再点一下(12-12 PC 收尾清包有一次点了没开,商店页等满 20 秒退栈,鱼留在包里;同样的时机另一次就开了,原因没查到)。",
+        "desc": "卖鱼链入口：人在船上待机（顶栏卖鱼图标、鱼饵包任一认得到）就点卖鱼图标的固定坐标进商店 | 这条链每一步只往前走；等几秒没等到下一步，就去 SellFish_Hub 看现在停在哪、从那里接着做。本节点不写 max_hit：同一个任务里要卖好几次（开局、背包满了、收尾），重来的次数统一数在 Hub 上。开局清包、收尾清包、出口（Fishing_Exit）都借本节点的识别等「待机 UI 出来了」。另加鱼饵包是用户 12-12 提议的：图标半透明，白天背景亮时认不稳，鱼饵包和它一起显隐、卡面不透明。",
         "recognition": "Or",
         "any_of": [
             "Rec_Fishing_SellIco_Tpl",
@@ -1395,13 +1395,38 @@
             38
         ],
         "post_delay": 2000,
+        "timeout": 4000,
         "next": [
+            "SellFish_Shop"
+        ],
+        "on_error": [
+            "SellFish_Hub",
+            "SellFish_Left",
+            "SellFish_End",
+            "Global_Null"
+        ]
+    },
+    "SellFish_Hub": {
+        "desc": "卖鱼走不下去时都到这里：看现在停在哪一步，从那一步接着做 | 点击丢了就是原来那一步，再点一次；画面慢、刚判超时才跟上来的，就是下一步，接着走。不在每一步里重点自己：画面其实已经变了时，重点会点到别的键上（全选来回翻、确认框被点掉）。先认确认框，再认出售模式（全选关着先点全选），最后才认店名：后面几样在前面的画面上也认得到。一次卖鱼最多进来 10 回，用完就离店收场（SellFish_End），这次不算卖成；次数由 SellFish_Left 清零。",
+        "max_hit": 10,
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 8000,
+        "next": [
+            "SellFish_ActionButt_Ck",
+            "SellFish_SwichAll",
+            "SellFish_ActionButt",
             "SellFish_Shop",
             "SellFish_Start"
+        ],
+        "on_error": [
+            "SellFish_Left",
+            "SellFish_End",
+            "Global_Null"
         ]
     },
     "SellFish_Shop": {
-        "desc": "进了商店页（标题「商店」）：有鱼就去点「一键出售」，没鱼走 SellFish_Step2_NoFish。顺手把 SellFish_SellModOn 的命中次数清零：它每卖一次最多点 3 下，而卖鱼链在同一个任务里要走好几遍，命中次数跨这几遍累计，不清的话第二次卖鱼起就点不动了。",
+        "desc": "进了商店页（标题「商店」）：有鱼就去点「一键出售」，没鱼走 SellFish_Step2_NoFish",
         "recognition": "OCR",
         "roi": [
             194,
@@ -1412,33 +1437,42 @@
         "expected": [
             "商店"
         ],
-        "action": "Custom",
-        "custom_action": "ClearNodeHitCount",
-        "custom_action_param": {
-            "node_name": "SellFish_SellModOn"
-        },
+        "timeout": 4000,
         "next": [
             "SellFish_Step2_NoFish",
             "SellFish_SellModOn"
+        ],
+        "on_error": [
+            "SellFish_Hub",
+            "SellFish_Left",
+            "SellFish_End",
+            "Global_Null"
         ]
     },
     "SellFish_ActionButt": {
-        "recognition": "ColorMatch",
-        "roi": [
-            1012,
-            656,
-            12,
-            11
-        ],
-        "lower": [
-            161,
-            195,
-            225
-        ],
-        "upper": [
-            201,
-            225,
-            255
+        "desc": "全选点过了：点右下的 ✓ 键，选上了鱼就弹出售确认框 | 开关没开起来也照点（any_of 第二项）：一条都没选上时，游戏会回「请选择道具后重新尝试。」，说明点击送到了；连这句都没有，才是点丢了。点完等 1 秒就看：那句话点下约 0.15 秒出来、2.6 秒消失。",
+        "recognition": "Or",
+        "any_of": [
+            {
+                "recognition": "ColorMatch",
+                "roi": [
+                    1012,
+                    656,
+                    12,
+                    11
+                ],
+                "lower": [
+                    161,
+                    195,
+                    225
+                ],
+                "upper": [
+                    201,
+                    225,
+                    255
+                ]
+            },
+            "SellFish_SwichAll"
         ],
         "action": "Click",
         "target": [
@@ -1447,33 +1481,123 @@
             48,
             49
         ],
-        "post_delay": 2000,
+        "post_delay": 1000,
+        "timeout": 4000,
         "next": [
             "SellFish_ActionButt_Ck",
-            "SellFish_ActionButt"
+            "SellFish_NonePicked",
+            "SellFish_AllLocked"
+        ],
+        "on_error": [
+            "SellFish_Hub",
+            "SellFish_Left",
+            "SellFish_End",
+            "Global_Null"
         ],
         "focus": "出售按钮"
     },
+    "SellFish_NonePicked": {
+        "desc": "点了 ✓，一条都没选上（「请选择道具后重新尝试。」）：回去再点一次全选 | 要么点全选那一下丢了，要么剩下的鱼都锁着。再来 2 回还是这样，就由 SellFish_AllLocked 看是不是真的全锁着；次数由 SellFish_Left 清零。文字取自文本库 LocalTextTable 46023。识别区两端共用，避开上面那行 NPC 对话。",
+        "max_hit": 2,
+        "recognition": "OCR",
+        "roi": [
+            500,
+            140,
+            280,
+            50
+        ],
+        "expected": [
+            "道具后重新尝试",
+            "道具後重新嘗試"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 4000,
+        "next": [
+            "SellFish_SwichAll",
+            "SellFish_ActionButt"
+        ],
+        "on_error": [
+            "SellFish_Hub",
+            "SellFish_Left",
+            "SellFish_End",
+            "Global_Null"
+        ]
+    },
+    "SellFish_AllLocked": {
+        "desc": "连着 3 回都一条选不上，头一条鱼的卡片又盖着锁：剩下的鱼都锁着，没得卖，回船上 | 3 回都看到了游戏的回话，说明 ✓ 点得到；但光凭这个不够：PC 上点全选 3 下都丢、点 ✓ 3 下都送到，遇到过（2027-01-02，两条都没锁，只数回数就当成了全锁着）。出售模式里锁着的鱼整张卡片变暗，左上角灰度约 116，没锁的约 200，两端一样；头一条没锁就不算，去 Hub 接着点全选。开局清包时常走这里：想留的鱼锁在包里，别的上次都卖光了。",
+        "recognition": "And",
+        "all_of": [
+            "SellFish_NonePicked",
+            {
+                "sub_name": "FirstCard_Locked",
+                "recognition": "ColorMatch",
+                "roi": [
+                    304,
+                    206,
+                    40,
+                    8
+                ],
+                "method": 6,
+                "lower": [
+                    95
+                ],
+                "upper": [
+                    128
+                ],
+                "count": 160
+            }
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "SellFish_End"
+        ],
+        "focus": "剩下的鱼都锁着，没有能卖的"
+    },
     "SellFish_ActionButt_Ck": {
+        "desc": "出售确认框：点「确认」，等中央出「没有可出售的道具」 | **这里不能认返回键**：框后面变暗的返回键照样认得到，点过去只会把框关掉，鱼一条没卖、人还在店里（2027-01-01 安卓试过；2026-12-31 PC 有一回每步都报成功、30 条鱼却还全选着，多半就是它）。识别区上沿要让开按钮上面那行「是否确认出售……」：切进去半截会读成「确认售……」，点到字上去。",
         "recognition": "OCR",
         "roi": [
             662,
-            399,
+            415,
             153,
-            94
+            70
         ],
         "expected": [
-            "确认",
-            "確認"
+            "^确认$",
+            "^確認$"
         ],
         "action": "Click",
         "post_delay": 2000,
+        "timeout": 6000,
         "next": [
+            "SellFish_Sold"
+        ],
+        "on_error": [
+            "SellFish_Hub",
+            "SellFish_Left",
             "SellFish_End",
-            "SellFish_ActionButt_Ck"
+            "Global_Null"
         ]
     },
+    "SellFish_Sold": {
+        "desc": "卖掉了：点过「确认」之后，列表中央显示「没有可出售的道具」（用户 2027-01-01 定的凭据） | 店里还剩锁着的鱼时中央没有这行字，那就看「一键出售」：卖成了会自动退出出售模式，它又出来了。FishingRound 拿走没走过本节点判断这一次卖没卖成（Agt_FishRound_Cfg 的 sold_by）。",
+        "recognition": "Or",
+        "any_of": [
+            "SellFish_Step2_NoFish",
+            "SellFish_SellModOn"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "SellFish_End"
+        ],
+        "focus": "鱼卖掉了"
+    },
     "SellFish_End": {
+        "desc": "离开鱼店：点左上返回键，看到回了船上才算完 | 没退出去就再点，最多 8 下；确认框开着时头一下只会关掉框。",
+        "max_hit": 8,
         "recognition": "TemplateMatch",
         "roi": [
             120,
@@ -1486,11 +1610,37 @@
         ],
         "action": "Click",
         "post_delay": 2000,
-        "focus": "出售鱼获完毕,返回钓鱼"
+        "timeout": 4000,
+        "next": [
+            "SellFish_Left"
+        ],
+        "on_error": [
+            "SellFish_End",
+            "Global_Null"
+        ],
+        "focus": "离开鱼店"
+    },
+    "SellFish_Left": {
+        "desc": "卖鱼链的终点：人已经不在店里（船上待机，或从码头进的店回到了码头） | 把重来的次数清零，下一次卖鱼从头算。不写 next，退回调用方。卖没卖成都走这里，看走没走过 SellFish_Sold。",
+        "recognition": "Or",
+        "any_of": [
+            "Fishing_Already_Setsail",
+            "Fishing_InMap"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "SellFish_Hub",
+                "SellFish_NonePicked",
+                "SellFish_End"
+            ]
+        },
+        "post_delay": 0
     },
     "SellFish_SellModOn": {
-        "desc": "点「一键出售」进出售模式。进去之后右下角变成全选开关和 ✓ 键、不再有这几个字，所以 next 末尾带自己重试不会把已经打开的出售模式点回去：全选、出售两项都认不到而按钮还在，就是这一下没点进游戏（12-16 PC 实跑：点击报成功、画面没变，等满 20 秒退栈，鱼留在包里），再点。只认后三个字：2026-12-31 PC 点了没进去，之后 10 秒那几个字都读成「鍵販售」，少了「一」，照全文认就补不了这一下。每卖一次最多点 3 下（max_hit），次数由 SellFish_Shop 每次进店时清零；3 下都没进去就照旧等超时退栈。",
-        "max_hit": 3,
+        "desc": "点「一键出售」进出售模式，右下角换成全选开关、✕、✓ | 点的是按钮上对着 ✕ 和 ✓ 空当的那一小块：画面慢、多点了一下时，不会点到 ✕ 又退出去。只认后三个字：2026-12-31 PC 有 10 秒都读成「鍵販售」，少了「一」。",
         "recognition": "OCR",
         "roi": [
             981,
@@ -1503,15 +1653,28 @@
             "鍵販售"
         ],
         "action": "Click",
+        "target": [
+            1113,
+            652,
+            12,
+            16
+        ],
         "post_delay": 2000,
+        "timeout": 4000,
         "next": [
-            "[JumpBack]SellFish_SwichAll",
-            "SellFish_ActionButt",
-            "SellFish_SellModOn"
+            "SellFish_SwichAll",
+            "SellFish_ActionButt"
+        ],
+        "on_error": [
+            "SellFish_Hub",
+            "SellFish_Left",
+            "SellFish_End",
+            "Global_Null"
         ],
         "focus": "开始出售鱼获"
     },
     "SellFish_Step2_NoFish": {
+        "desc": "店里没有能卖的鱼（列表中央「没有可出售的道具」）：直接回船上 | 卖成之后也是这行字，SellFish_Sold 借它的识别。",
         "recognition": "OCR",
         "roi": [
             585,
@@ -1520,7 +1683,8 @@
             118
         ],
         "expected": [
-            "^(?=.*[没有])(?=.*[可出售])(?=.*[的道具]).{5,10}$"
+            "没有可出售",
+            "沒有可販售"
         ],
         "next": [
             "SellFish_End"
@@ -1528,7 +1692,7 @@
         "focus": "没有鱼获"
     },
     "SellFish_SwichAll": {
-        "desc": "全选开关处于「关」时点开它;已经是开就不命中,由 SellFish_ActionButt(它的识别就是「全选已开」)接手。点完不写 next,退回 SellFish_SellModOn 重新认一次开关状态 —— 旧写法不认状态、点了就走,next 里又带着自己,开关会在开/关之间来回翻。关态判据:开关右半边轨道为灰色。",
+        "desc": "全选开关关着就点开 | 关态判据：开关右半边轨道为灰色。剩下的鱼全锁着时点不开，也没有任何提示（2027-01-02 安卓实机），看着和「点丢了」一样；所以点完不等它开，直接去点 ✓（SellFish_ActionButt），看游戏怎么回。",
         "recognition": "ColorMatch",
         "roi": [
             1026,
@@ -1555,7 +1719,17 @@
             43,
             25
         ],
-        "post_delay": 2000,
+        "post_delay": 1000,
+        "timeout": 4000,
+        "next": [
+            "SellFish_ActionButt"
+        ],
+        "on_error": [
+            "SellFish_Hub",
+            "SellFish_Left",
+            "SellFish_End",
+            "Global_Null"
+        ],
         "focus": "全选"
     },
     "Agt_FishCast_Cfg": {

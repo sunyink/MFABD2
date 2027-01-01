@@ -222,7 +222,7 @@ class FlowCase(unittest.TestCase):
                 module.time = self.clock
         self.rng = np.random.default_rng(5)
         self.attach = {}
-        self.sold = ("SellFish_Start", "SellFish_ActionButt_Ck", "SellFish_End")         # 卖鱼链走过哪些节点
+        self.sold = ("SellFish_Start", "SellFish_ActionButt_Ck", "SellFish_Sold", "SellFish_End", "SellFish_Left")       # 卖鱼链走过哪些节点
 
     def world(self, **boat_args):
         """摆好一条船，返回 (context, boat)。"""
@@ -247,7 +247,7 @@ class FlowCase(unittest.TestCase):
 
         def run_task(entry, pipeline_override=None):
             self.tasks.append((entry, pipeline_override))
-            boat.full = "SellFish_ActionButt_Ck" not in self.sold    # 卖完了
+            boat.full = not {"SellFish_Sold", "SellFish_Step2_NoFish"} & set(self.sold)      # 卖完了
             boat.step(6.0)
             return types.SimpleNamespace(nodes=[types.SimpleNamespace(name=n) for n in (entry, *self.sold)])
 
@@ -378,14 +378,24 @@ class RoundTests(FlowCase):
         self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
 
     def test_a_sale_that_did_not_go_through_is_not_a_sale(self):
-        """回到了待机，却没走到出售的确认（店没进去、没有能卖的鱼）：不算卖了，连着三回就停（2026-12-31 PC 空转了 59 竿）。"""
-        self.sold = ("Global_Null",)
-        context, _ = self.world(full=True)
-        for told in ("unsold", "unsold", "stuck"):
-            self.assertTrue(self.round(context))
-            self.assertEqual((self.account().last, self.account().sold), (told, 0))
-        self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_Round_Stuck")])
+        """回到了待机，却没看到卖成的凭据：不算卖了，连着三回就停（2026-12-31 PC 空转了 59 竿）。
+        点过「确认」不算凭据：那一下可能丢了，鱼还全选着（2026-12-31 PC、2027-01-01 两端试过）。"""
+        for task, sold in enumerate((("Global_Null",), ("SellFish_Start", "SellFish_ActionButt_Ck", "SellFish_End", "SellFish_Left"), ("SellFish_Start", "SellFish_NonePicked", "SellFish_AllLocked", "SellFish_End", "SellFish_Left")), 20):
+            self.sold = sold
+            context, _ = self.world(full=True)
+            for told in ("unsold", "unsold", "stuck"):
+                self.assertTrue(self.round(context, task_id=task))
+                account = self.sessions.session(task)
+                self.assertEqual((account.last, account.sold), (told, 0), sold)
+            self.assertEqual(self.anchors, [("FishLoop_Detour", "Fishing_Round_Stuck")])
         self.assertTrue(any("没卖成" in text for text in self.said))
+
+    def test_an_empty_shop_counts_as_sold(self):
+        """店里写着「没有可出售的道具」就是包清掉了：画面慢，卖成的那一眼没赶上，回头重进店才看到，也算卖了。"""
+        self.sold = ("SellFish_Start", "SellFish_ActionButt_Ck", "SellFish_Hub", "SellFish_Shop", "SellFish_Step2_NoFish", "SellFish_End", "SellFish_Left")
+        context, _ = self.world(full=True)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, self.account().sold), ("sold", 1))
 
     def test_bag_full_is_ignored_when_no_sell_entry_is_configured(self):
         self.attach = {"Agt_FishRound_Cfg": {"bag_full": ""}}
@@ -1141,6 +1151,87 @@ class SpotNodeTests(unittest.TestCase):
             named = {n for n, names in self.maps.items() for name in names if any(re.search(one, name) for one in check["expected"])}
             self.assertEqual(named, {number})
             self.assertTrue(all(any(re.search(one, name) for one in check["expected"]) for name in self.maps[number]))
+
+
+class SellNodeTests(unittest.TestCase):
+    """卖鱼链：哪一下点击丢了都接得回来，次数有限，最后总能回到船上。整条链带丢点击、慢画面的推演在 priv 的 verify/sell_chain。"""
+
+    STEPS = ("SellFish_Start", "SellFish_Shop", "SellFish_SellModOn", "SellFish_SwichAll", "SellFish_ActionButt", "SellFish_ActionButt_Ck")
+
+    def setUp(self):
+        self.base = pipeline("base")
+        self.sell = {k: v for k, v in self.base.items() if k.startswith("SellFish_")}
+
+    def test_a_step_that_gets_nowhere_is_picked_up_from_where_the_screen_is(self):
+        """每一步只往前走；没等到下一步就去 Hub 看现在停在哪。不许自己重点自己：画面其实已经变了时，会点到别的键上。"""
+        for name in self.STEPS:
+            node = self.sell[name]
+            self.assertEqual(node["on_error"][0], "SellFish_Hub", name)
+            self.assertNotIn(name, node["next"])
+            self.assertTrue(2000 <= node["timeout"] <= 10000, name)              # 默认的 20 秒太久
+            self.assertNotIn("max_hit", node, name)                              # 同一个任务里要卖好几次，次数只数在 Hub 上
+        hub = self.sell["SellFish_Hub"]
+        self.assertEqual(set(hub["next"]), {*self.STEPS} - {"SellFish_SellModOn"})       # 每种画面都有人接（有没有鱼由 Shop 分）
+        self.assertTrue(3 <= hub["max_hit"] <= 20)
+        self.assertEqual(self.sell["SellFish_Left"]["custom_action_param"]["node_name"], [n for n, d in self.sell.items() if "max_hit" in d])
+        self.assertNotIn("next", self.sell["SellFish_Left"])                     # 链尾：退回调用方
+
+    def test_what_shows_through_a_popup_is_looked_for_after_the_popup(self):
+        """确认框后面变暗的店名、返回键照样认得到：先认到返回键就会把框点掉，鱼一条没卖、人还在店里。"""
+        order = self.sell["SellFish_Hub"]["next"]
+        self.assertEqual(order[0], "SellFish_ActionButt_Ck")
+        self.assertLess(order.index("SellFish_SwichAll"), order.index("SellFish_ActionButt"))        # 后者开关关着也认得到：排反了就一直不去点全选
+        self.assertGreater(order.index("SellFish_Shop"), max(order.index(n) for n in ("SellFish_ActionButt", "SellFish_SwichAll")))
+        self.assertEqual(self.sell["SellFish_ActionButt_Ck"]["next"], ["SellFish_Sold"])
+        for name, node in self.sell.items():
+            if "SellFish_End" in node.get("next", []):
+                self.assertIn(name, ("SellFish_Sold", "SellFish_Step2_NoFish", "SellFish_AllLocked"))
+
+    def test_locked_fish_are_told_from_a_lost_click_by_what_the_game_answers(self):
+        """剩下的鱼全锁着时「全选」点不开，也没有任何提示，看着和点丢了一样：原来绕满 10 圈、75 秒才离店（2027-01-01 安卓实机）。
+        改成开没开都点 ✓，看游戏回不回「请选择道具后重新尝试」。光数 3 回不够：2027-01-02 PC 上两条都没锁，点全选 3 下都丢、点 ✓ 3 下都送到了；
+        所以还要看头一条鱼的卡片是不是盖着锁（左上角灰度：锁着 116，没锁 200，选中 138，两端实机量的）。"""
+        ok, none, locked = (self.sell[f"SellFish_{n}"] for n in ("ActionButt", "NonePicked", "AllLocked"))
+        self.assertEqual(self.sell["SellFish_SwichAll"]["next"], ["SellFish_ActionButt"])
+        for pack in (self.base, pipeline("pc")):
+            self.assertEqual(pack["SellFish_ActionButt"]["any_of"][1:], ["SellFish_SwichAll"])       # 开关关着也点
+        self.assertEqual(ok["next"], ["SellFish_ActionButt_Ck", "SellFish_NonePicked", "SellFish_AllLocked"])
+        self.assertEqual((none["max_hit"], none["next"]), (2, ["SellFish_SwichAll", "SellFish_ActionButt"]))
+        self.assertEqual(locked["next"], ["SellFish_End"])
+        for pack in (self.base, pipeline("pc")):
+            said, card = pack["SellFish_AllLocked"]["all_of"]
+            self.assertEqual((said, card["recognition"], card["method"]), ("SellFish_NonePicked", "ColorMatch", 6))
+            self.assertTrue(card["lower"][0] < 110 and 121 < card["upper"][0] < 136, card)         # 锁着的认，没锁的、选中的都不认
+            self.assertTrue(0.3 < card["count"] / (card["roi"][2] * card["roi"][3]) < 0.7, card)
+        self.assertLessEqual(ok["post_delay"], 1500)                             # 那句话点下 2.6 秒后就没了，得在这之前看两眼
+
+    def test_the_confirm_key_is_not_mistaken_for_the_line_above_it(self):
+        """「……是否确认出售所有所选道具？」那行安卓下沿在 y 405：识别区切进去半截，会读成「确认售……」，点到字上去（2027-01-01 离线碰到过）。"""
+        node = self.sell["SellFish_ActionButt_Ck"]
+        self.assertGreaterEqual(node["roi"][1], 410)
+        for text, hit in (("确认", True), ("確認", True), ("确认售月开远道", False), ("是否确认出售所有所选道具？", False)):
+            self.assertEqual(any(re.search(one, text) for one in node["expected"]), hit, text)
+
+    def test_every_sale_ends_off_the_shop_and_no_route_is_listed_twice(self):
+        for name, node in self.sell.items():
+            self.assertFalse(set(node.get("next", [])) & set(node.get("on_error", [])), name)         # 项目规矩：next 与 on_error 不指同一个目标
+            for one in node.get("next", []) + node.get("on_error", []):
+                self.assertTrue(one in self.base or one == "Global_Null", one)
+        for name in self.STEPS[1:] + ("SellFish_Hub",):                          # 次数用完：离店
+            self.assertIn("SellFish_End", self.sell[name]["on_error"], name)
+        for pack in ("pc", "playcover"):                                         # 覆盖包只换位置、模板、文字，不改走法
+            for name, node in pipeline(pack).items():
+                if name.startswith("SellFish_"):
+                    self.assertFalse({"next", "on_error", "max_hit", "timeout"} & set(node), (pack, name))
+        from_py = load_fishing(types.SimpleNamespace())["round_act"].ROUND_DEFAULTS["sold_by"]
+        self.assertTrue(from_py and set(from_py) <= set(self.sell))
+
+    def test_the_shop_texts_are_read_in_both_scripts(self):
+        for name, texts, others in (("SellFish_Step2_NoFish", ("没有可出售的道具。", "沒有可販售的道具。"), ("販售所有選定的道具？", "请选择要出售的道具。")),
+                                    ("SellFish_NonePicked", ("请选择道具后重新尝试。", "請選擇道具後重新嘗試。"), ("请选择要出售的道具。", "請選擇欲販售的道具。"))):
+            words = self.sell[name]["expected"]
+            self.assertTrue(all(any(re.search(one, text) for one in words) for text in texts), name)
+            self.assertFalse(any(re.search(one, text) for one in words for text in others), name)
 
 
 class SeeTests(unittest.TestCase):

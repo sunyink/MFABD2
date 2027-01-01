@@ -82,7 +82,7 @@ ROUND_DEFAULTS = {
     "line_after": 6.0,                       # 收场过了这么久、抛竿键上却是水花：倒计时走完那一瞬间，最后一击按在了刚变回来的抛竿键上，又抛了一竿
                                              # （2026-12-31 PC 687 条里 2 次，各空等 20 秒、记成认不出画面）。鱼没钓上，线留给下一竿接着等。正常收场最长 4.2 秒
     "sell_back": 4.0,                        # 卖完鱼之后等这么久回到待机
-    "sold_by": "SellFish_ActionButt_Ck",     # 卖鱼链走过这个节点（点了出售的「确认」）才算卖了。写空就只看回没回到待机
+    "sold_by": ["SellFish_Sold", "SellFish_Step2_NoFish"],   # 卖鱼链走过其中一个才算卖了：卖成了，或者店里显示「没有可出售的道具」（包已经清空）。写空就只看回没回到待机
     "ashore": [],                            # 画面认不出来时再拿这几个节点各认一次，认到哪个都算人被送回码头了。写空就不问
     "spots": {},                             # 被送回码头以后，各片海域（鱼表里的编号）走哪个节点回去；没写的、没认出在哪片的，照界面选的去
     "stuck_after": 3,                        # 连着这么多竿没走完（没抛出去、没咬钩、认不出画面、出错）就报 stuck，别再试了
@@ -333,7 +333,8 @@ class Round:
 
     def sell(self):
         """背包满了：从卖鱼组件的入口节点开始跑一遍卖鱼链。入口的识别刚在本地帧上认到过（那行字只留一两秒，等框架再认一遍可能已经没了），
-        所以这一遍让它直接放行。点过出售的确认、又回到待机的算 sold；回到了待机、却没走到确认的算 unsold（没进店、没有能卖的鱼），和没走完的竿一起数，
+        所以这一遍让它直接放行。丢点击、画面慢都由卖鱼链自己重来（SellFish_Hub，有次数上限），这里只看结果：
+        走过 sold_by 里任何一个、又回到待机的算 sold；回到了待机、却一个都没走过的算 unsold（店没进去、剩下的鱼都锁着），和没走完的竿一起数，
         连着几回就停（2026-12-31 PC 窗口中途缩小，店一直没进去，每回都记成卖了，空转 59 竿）；回不到待机算 lost。"""
         node = self.cfg["bag_full"]
         try:
@@ -346,7 +347,9 @@ class Round:
         if self.until_standby(tapping_from=None, limit=self.cfg["sell_back"]) != "standby":
             self.warn(f"卖鱼链走完没回到待机（走过的节点：{names}）")
             return "lost"
-        if self.cfg["sold_by"] and self.cfg["sold_by"] not in names:
+        sold_by = self.cfg["sold_by"]
+        sold_by = [sold_by] if isinstance(sold_by, str) and sold_by else sold_by
+        if sold_by and not any(one in names for one in sold_by):
             self.warn(f"背包满了，却没卖成（走过的节点：{names}）")
             return "unsold"
         return "sold"
