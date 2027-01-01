@@ -144,6 +144,10 @@ class WindowsAPI:
         running = any(exe in (GAME_EXE, STARTER_EXE) for exe in processes.values())
         return games, running, tuple(sorted(set(dialogs)))
 
+    def game_running(self):
+        """游戏本体进程还在不在；不看启动器，也不管有没有窗口。"""
+        return GAME_EXE in self._processes().values()
+
     def launch(self, *, check):
         import winreg
         from .pc_install import discover_installations, file_issue, select_installation

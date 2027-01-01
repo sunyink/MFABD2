@@ -2165,7 +2165,7 @@
         "focus": "DS.[WRN]等待条约 60 秒没走完，判定游戏卡死，重启游戏"
     },
     "DailySettle_Restart": {
-        "desc": "等待条卡死时重启游戏 | 识别借 DailySettle_Running：重启完退栈回到 Running_Out 重判列表时等待条已经没了，这里不会再命中，不会连着重启。先清掉等待次数和「填次数」两段的次数，重做时才能再等、再填；关卡设过一次游戏会记住，不用重设。重启交给 Global_Null_Panic（一个任务最多 3 次，和复位链共用），用完或被禁用就落到 Stuck。",
+        "desc": "等待条卡死时重启游戏 | 识别借 DailySettle_Running：重启完退栈回到 Running_Out 重判列表时等待条已经没了，这里不会再命中，不会连着重启。先清掉等待次数和「填次数」两段的次数，重做时才能再等、再填；关卡设过一次游戏会记住，不用重设。重启交给 Global_Null_Panic（一个任务最多 3 次，和复位链共用），用完或被禁用就落到 Stuck。PC 由覆盖包换成 Global_RestartGame_PC。",
         "recognition": "Or",
         "any_of": [
             "DailySettle_Running"

@@ -357,6 +357,29 @@ class PCTests(ContractTest):
         self.assertEqual(sum("本轮不发送启动请求" in text for text in self.messages), 1)
         self.assertTrue(any("选择唯一有效安装 10000002" in text for text in self.messages))
 
+    def test_relaunch_waits_for_the_old_process_and_ignores_a_resident_launcher(self):
+        # 启动器一直留在后台：开队列时的准备见到它就不发启动请求，中途重启必须照发，否则白等到超时。
+        api = NativeAPI([([], True, ["Starter"]), ([9], True, [])])
+        alive = [True, True, False]
+        api.game_running = lambda: alive.pop(0)
+        self.assertEqual(pc.relaunch(api, self.budget()), 9)
+        self.assertEqual((api.launches, alive), (1, []))
+        self.assertAlmostEqual(self.clock.now, 0.5 * 2 + 2 + pc.SETTLE_AFTER_LAUNCH)
+
+    def test_relaunch_timeout_names_the_launcher_window(self):
+        api = NativeAPI([([], True, ["Starter ERROR"])])
+        api.game_running = lambda: False
+        with self.assertRaisesRegex(PreparationError, "等待新的游戏窗口（启动器窗口：Starter ERROR）"):
+            pc.relaunch(api, self.budget(timeout=20))
+        self.assertEqual(api.launches, 1)
+
+    def test_relaunch_keeps_waiting_when_the_window_vanishes_before_ready(self):
+        api = NativeAPI([([8], True, []), ([9], True, [])])
+        api.game_running = lambda: False
+        api.is_game = lambda hwnd: hwnd == 9
+        self.assertEqual(pc.relaunch(api, self.budget()), 9)
+        self.assertEqual(api.launches, 1)
+
     def test_failed_discovery_is_not_retried(self):
         api = NativeAPI([([], False, [])])
         attempts = []
@@ -516,6 +539,22 @@ class PCTests(ContractTest):
 
 
 class GuardTests(ContractTest):
+    def test_realign_prepares_the_rebound_window_within_the_same_task(self):
+        # sink 每个任务只整理首节点那一次；中途换绑后要对新窗口再来一遍，而且不再走「同一任务已做过」的短路。
+        seen = []
+        controller = Controller(kind="win32")
+        instance = guard.StartupGuard(self.messages.append, self.messages.append, budget_factory=self.guard_budget,
+                                      pc_prepare=lambda c, info, budget, options: seen.append(info["hwnd"]) or Prepared())
+        context = Context(controller)
+        instance.ensure(context)
+        controller.info["hwnd"] = 9
+        instance.ensure(context)
+        instance.realign(context)
+        self.assertEqual(seen, [7, 9])
+
+    def guard_budget(self, report, cancelled, **kwargs):
+        return self.budget(report, cancelled, **{k: v for k, v in kwargs.items() if k == "timeout"})
+
     def test_pending_resize_continues_without_minimize_and_next_task_rechecks(self):
         api = NativeAPI(size=(1920, 1080))
         attempts = []

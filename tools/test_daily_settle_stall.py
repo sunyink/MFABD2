@@ -29,7 +29,7 @@ def load_pack(name: str) -> dict[str, dict]:
     return nodes
 
 
-BASE = load_pack("base")
+BASE, PC = load_pack("base"), load_pack("pc")
 
 
 class SettleStallStaticTests(unittest.TestCase):
@@ -51,6 +51,17 @@ class SettleStallStaticTests(unittest.TestCase):
         cleared = BASE["DailySettle_Restart"]["custom_action_param"]["node_name"]
         self.assertIn("DailySettle_Running", cleared)
         self.assertNotIn("DailySettle_Open", cleared)
+
+    def test_pc_uses_its_own_restart(self):
+        self.assertFalse(PC["Global_Null_Panic"]["enabled"])
+        self.assertEqual(PC["DailySettle_Restart"]["next"], ["Global_RestartGame_PC", "DailySettle_Stuck"])
+        self.assertEqual(PC["Global_RestartGame_PC"]["custom_action"], "PC_RestartGame")
+
+    def test_no_pack_contains_bind_target(self):
+        # BindTarget 是 MaaFw 6.0 的动作，5.x 内核（如 VS Code 插件自带的）读到会整包加载失败，只能在 agent 里临时覆盖。
+        for pack in ("base", "pc", "playcover", "android_native"):
+            for name, node in load_pack(pack).items():
+                self.assertNotEqual(node.get("action") if isinstance(node, dict) else None, "BindTarget", name)
 
 
 try:
@@ -170,7 +181,7 @@ class SettleStallNativeTests(unittest.TestCase):
             Library.open(Path(binary_path))
         Toolkit.init_option(Path(cls.logs.name), {"logging": False, "stdout_level": 0, "save_on_error": False, "save_draw": False})
         cls.resources = {}
-        for label, packs in (("ADB", ("base",)),):
+        for label, packs in (("ADB", ("base",)), ("PC", ("base", "pc"))):
             resource = cls.resources[label] = Resource()
             for pack in packs:
                 assert resource.post_bundle(RESOURCE / pack).wait().succeeded, pack
@@ -196,13 +207,14 @@ class SettleStallNativeTests(unittest.TestCase):
             "DailySettle_Running": {"post_delay": 0, "max_hit": self.WAITS, "timeout": 3000},
             "DailySettle_Reward": {"post_delay": 0},
             "DailySettle_Challenge_Open": {"next": []},
-            "Global_Null_Panic": restart,
+            "Global_Null_Panic" if label == "ADB" else "Global_RestartGame_PC": restart,
         }).wait()
         names = [node.name for node in tasker.get_task_detail(job.job_id).nodes]
-        return ["重启" if n == "Global_Null_Panic" else n.removeprefix("DailySettle_") for n in names if n != "test_settle_caller"]
+        short = {"Global_Null_Panic": "重启", "Global_RestartGame_PC": "重启"}
+        return [short.get(n, n.removeprefix("DailySettle_")) for n in names if n != "test_settle_caller"]
 
     def each(self):
-        for label in ("ADB",):
+        for label in ("ADB", "PC"):
             with self.subTest(label):
                 yield label
 

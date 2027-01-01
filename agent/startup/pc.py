@@ -331,6 +331,28 @@ def launch_and_confirm(api, budget):
         budget.pause(2)
 
 
+def relaunch(api, budget):
+    """任务中途重启：游戏窗口已由调用方关掉，等旧进程退干净再拉起官方启动器，返回新窗口。
+
+    不复用 launch_and_confirm：它见到启动器进程就不发启动请求（可能正在更新），而启动器可能
+    一直留在后台。这里游戏刚刚还在跑，不会有更新到一半的启动器，所以只看游戏进程。
+    """
+    budget.phase = "等待旧的游戏进程退出"
+    while api.game_running():
+        budget.pause(0.5)
+    budget.phase = "重新启动游戏"
+    for message in api.launch(check=budget.check).diagnostics:
+        budget.report(f"[PC重启] {message}")
+    budget.report("[PC重启] 已调用官方启动器，等待新的游戏窗口")
+    while True:
+        windows, _, dialogs = api.scan()
+        if windows and settle_after_launch(api, windows[0], budget):
+            return windows[0]
+        # 超时的报错会带上 phase，启动器停在更新或报错窗口时能直接看出来。
+        budget.phase = "等待新的游戏窗口" + (f"（启动器窗口：{', '.join(dialogs)}）" if dialogs else "")
+        budget.pause(2)
+
+
 def prepare(api, budget, hwnd=None, options=None):
     # A connected controller must keep its original HWND; never silently rebind.
     if hwnd is not None:
