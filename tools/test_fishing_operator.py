@@ -3295,6 +3295,23 @@ class SkyIsland(unittest.TestCase):
         self.assertFalse(self.watched((3.0, 1.0, 0.4)).tempo_wrong(9))
         self.assertTrue(self.watched((2.0, 1.0, 0.4)).tempo_wrong(9))
 
+    def test_a_choppy_sixty_frames_does_not_condemn_a_good_table(self):
+        """60 帧的机器上游标一跳四五个像素，对的表算出来也差一截，照样留着；错的表还是认得出（2027-01-01）。"""
+        real = Tempo(0.0, (3.0, 1.0, 0.4))
+
+        def watched(plan):
+            op, t, rng = Operator(), 2.3, np.random.default_rng(3)
+            op.beat.start(Tempo(0.0, plan))
+            while t < 12.3:
+                shown = np.floor(t * 60.0) / 60.0                                                 # 画面上是上一帧的位置
+                op.beat.add(t, 510.0 + 240.0 * float(real.at(shown) - real.at(2.3)) + float(rng.normal(0.0, 0.7)), 240.0)
+                t += float(rng.choice([0.014, 0.021, 0.028]))
+            return op
+        good, bad = watched((3.0, 1.0, 0.4)), watched((3.2, 1.0, 0.4))
+        self.assertGreater(good.beat.fits, 0.5 * good.beat.flat)
+        self.assertFalse(good.tempo_wrong(9))
+        self.assertTrue(bad.tempo_wrong(9))
+
     def test_a_cursor_that_stops_or_turns_says_nothing_about_the_table(self):
         """停着、折返、断档的前后两眼不放在一起比：差得再多也不是表的事。"""
         beat = Beat(DEFAULTS)

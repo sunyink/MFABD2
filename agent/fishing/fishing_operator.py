@@ -1833,8 +1833,10 @@ class Beat:
         return True
 
     def holds(self):
-        """照表算比当它匀速准得多：表是对的，读数对不上是别的缘故（墨、牙口、旋涡把游标读歪了）。"""
-        return self.flat - self.fits > 40.0 and self.fits < 0.5 * self.flat
+        """照表算比当它匀速准得多：表是对的，读数对不上是别的缘故（墨、牙口、旋涡把游标读歪了）。
+        照表算也差不到零：60 帧的机器上游标一跳四五个像素，对的表多半是匀速的 0.5–0.8 倍（144 帧 0.1–0.55）；雷鳗鱼配一张错的表，最低 0.89
+        （2027-01-01，PC、安卓五轮 92 条）。原来要不到一半才留，PC 60 帧的弗拉维亚两条误停了一条。"""
+        return self.flat - self.fits > 40.0 and self.fits < 0.75 * self.flat
 
 
 class Delay:
