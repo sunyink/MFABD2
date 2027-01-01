@@ -411,6 +411,16 @@ class RoundTests(FlowCase):
         line = self.trail("round")[-1]
         self.assertEqual((line["outcome"], line["route"]), ("void", "stuck"))
 
+    def test_a_cast_key_that_will_not_go_down_points_at_admin_rights(self):
+        """抛竿键按不下去：提示要说到「没有管理员权限」，不能只怪输入方式（2027-01-01 PC，前台是管理员身份开的窗口）。"""
+        context, boat = self.world()
+        context.tasker.real.post_touch_down = lambda x, y: Job(None, False)
+        self.assertTrue(self.round(context))
+        self.assertEqual((self.account().last, boat.clicks), ("void", []))
+        warn, = self.trail("round")[-1]["warn"]
+        self.assertIn("没有管理员权限", warn)
+        self.assertIn(f"[Fishing] {warn}", self.said)
+
     def test_a_grey_cast_key_goes_straight_to_the_move_without_pressing_again(self):
         context, boat = self.world(inboard=1)                                    # 人站在船中间
         self.assertTrue(self.round(context))

@@ -284,6 +284,7 @@ class MaaIO:
         self.jump = None             # 最近一次按下时，窗口要比上一回对准时挪多远 (右, 下)；不用挪、头一回、问不到是 None
         self.at = None               # 上一回对准时窗口该在哪（真实鼠标的位置减出手点）
         self.follow = None           # 用的是不是「挪窗口」的点法、又开了 mouse_follow；头一次用到时才问控制器
+        self.refused = 0             # 有几下框架报没按下去（PC 上多半是没有管理员权限，见 fishing_cast.py 的 NO_PRESS）。和「点了没反应」是两回事：那种框架报成功
 
     @property
     def controller(self):
@@ -323,6 +324,7 @@ class MaaIO:
         x, y = pos or self.tap_point
         t_submit = time.perf_counter()
         ok = self.controller.post_click(int(x), int(y)).wait().succeeded
+        self.refused += not ok
         return t_submit, time.perf_counter(), ok
 
     def aim(self, x, y):
@@ -378,6 +380,7 @@ class MaaIO:
         finally:
             t_submit = time.perf_counter()
             ok = self.controller.post_touch_up().wait().succeeded and ok
+            self.refused += not ok
         t_done, now = time.perf_counter(), mouse and mouse_at()
         self.moved = (now[0] - mouse[0], now[1] - mouse[1]) if now and now != mouse else None
         return t_down, t_held, t_submit, t_done, ok

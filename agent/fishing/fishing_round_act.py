@@ -43,7 +43,7 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 from utils import mfaalog
-from .fishing_cast import CAST_DEFAULTS, CAST_NODE, cast_crop, cast_note, cast_once
+from .fishing_cast import CAST_DEFAULTS, CAST_NODE, NO_PRESS, cast_crop, cast_note, cast_once
 from .fishing_io import debug_mode, enter_task, node_attach, open_folder, operator_config, params_of, save_png, save_reel, stamp, task_id_of, write_trail
 from .fishing_play_act import health_note, play_fish
 from .fishing_see import Seer
@@ -232,7 +232,7 @@ class Round:
         shots = [] if self.mode["cast"] else None
         info = cast_once(self.tasker, self.cast_cfg, self.sess.settings.get("level"), shots)
         if info is None:
-            self.warn("抛竿键按不下去（这种输入方式可能不支持按住）")
+            self.warn(NO_PRESS)
             return None
         note = cast_note(info)
         if note:
@@ -628,7 +628,7 @@ class FishingCastAction(CustomAction):
             shots, tag = ([] if params.get("keep") else None), stamp()
             info = cast_once(context.tasker, cfg, params.get("level", sess.settings.get("level")), shots)
             if info is None:
-                mfaalog.info("[Fishing] 抛竿键按不下去（这种输入方式可能不支持按住）")
+                mfaalog.info(f"[Fishing] {NO_PRESS}")
                 return False
             note = cast_note(info)
             if note:

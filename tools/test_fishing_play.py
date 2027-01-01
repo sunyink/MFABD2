@@ -312,6 +312,19 @@ class FishingPlayTests(unittest.TestCase):
         self.assertTrue(all(line["submit"] - line["held"] >= 0.05 - 2e-4 for line in taps))     # 留痕里看得出按住了多久
         self.assertIsNotNone(game.gone)
 
+    def test_the_line_of_a_fish_says_how_many_presses_were_refused(self):
+        """框架报没按下去的（PC 上没有管理员权限、前台又是管理员窗口时全被拒），收尾那句说得出有几下；原来只看得见出手数对不上。"""
+        for hold, post in ((0.05, "post_touch_down"), (None, "post_click")):
+            for refused in (0, 3):
+                self.attach, told = {"press_hold": hold}, []
+                self.log.debug = told.append
+                context, controller, _ = self.fish(hp=6)
+                works, turns = getattr(controller, post), iter([False] * refused)
+                setattr(controller, post, lambda x, y: works(x, y) if next(turns, True) else Job(None, False))
+                self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
+                line, = (text for text in told if "回合，出手" in text)
+                self.assertEqual(("没按下去" in line, "没按下去 3 下" in line), (refused > 0, refused > 0), (hold, line))
+
     def test_a_long_press_keeps_looking_until_it_lets_go(self):
         """绿区要按住四分之一秒：在录像的话这一段正是要看的，按住的时候接着取帧，到点松开；取帧出了错也要松开。
         不录像就不取帧，取一帧要 0.17 秒的机器录着像也不因此松晚。"""

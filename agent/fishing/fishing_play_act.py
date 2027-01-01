@@ -160,6 +160,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
     # 每条鱼的这一行是诊断用的，只进日志文件（任务开了调试显示才上界面）；给用户看的是任务收尾时 health_note 的那一句
     mfaalog.debug(f"[Fishing] {out['result']}：{out['rounds']} 回合，出手 {out['taps']}（对 {out['ok']}／偏 {out['near']}／错 {out['bad']}"
                  f"，没见到字 {out['no_text']}，按游标停住算打中 {out.get('by_stop', 0)}），FAIL {out['fail']}，delay {out['delay']}±{out['delay_spread']}"
+                 + (f"｜没按下去 {io.refused} 下，系统或输入方式不让按" if io.refused else "")
                  + _yellow_note(out)
                  + (f"｜冰冻，解冻点了 {out['unit_taps']} 下" if out.get("unit_taps") else "")
                  + (f"｜隐形指针，盲打 {out['blind']} 击" if out.get("blind") else "")
