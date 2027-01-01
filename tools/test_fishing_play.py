@@ -378,25 +378,22 @@ class FishingPlayTests(unittest.TestCase):
             self.assertEqual(fish["balls_ok"], fish["balls"])
 
     def test_what_is_still_on_trial_is_only_on_at_the_sample_entry(self):
-        """压着球按绿区：两端的节点里都不开，只有收技能样本的入口登记了它；PC 的入口另试一样「先把窗口对到鼠标底下再按」。"""
+        """压着球按绿区：两端的节点里都不开，只有收技能样本的入口登记了它。「先把窗口对到鼠标底下再按」试完了：PC 的节点里开着，只对挪窗口的点法生效。"""
         load = lambda pack, name: json.loads((ROOT / f"assets/resource/{pack}/pipeline/{name}.json").read_text(encoding="utf-8"))
         for pack in ("base", "pc"):
             attach = load(pack, "Fishing")[self.io.CFG_NODE]["attach"]
-            self.assertFalse(attach.get("hold_ball", False) or attach.get("mouse_follow", None), pack)
+            self.assertFalse(attach.get("hold_ball", False), pack)
+            self.assertEqual(attach.get("mouse_follow"), {"base": None, "pc": 0.15}[pack])
         trial = {"hold_ball": [True]}
         self.assertEqual(load("base", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"], trial)
-        plan = load("pc", "Test")["test_fishing_loop_skill_hold"]["custom_action_param"]["plan"]     # PC 多试一样：先把窗口对到鼠标底下再按，隔一条鱼开一次，头一条不开
-        self.assertEqual(plan, {**trial, "mouse_follow": [None, 0.15]})
-        for fish, early in enumerate((None, 0.15, None)):
+        self.assertNotIn("test_fishing_loop_skill_hold", load("pc", "Test"))
+        for method, moves in ((256, True), (32, False)):                                         # 「PC客户端」挪窗口、「PC客户端(Cursor)」挪光标
             context, controller, _ = self.fish()
-            controller.info = {"mouse_method": 256}                                              # 「PC客户端」的点法
+            controller.info = {"mouse_method": method}
             self.attach = load("pc", "Fishing")[self.io.CFG_NODE]["attach"]
-            if not fish:
-                self.play.plan_fish(7, plan)
             self.assertTrue(self.play.FishingOperatorAction().run(context, self.argv()))
             self.assertEqual(set(controller.downs), {tuple(self.attach["tap_point"])})
-            self.assertEqual("move" in [what for what, _, _ in controller.log], bool(early))
-            self.assertEqual([line for line in self.trail() if line["k"] == "fish"][-1]["arm"]["mouse_follow"], early)
+            self.assertEqual("move" in [what for what, _, _ in controller.log], moves)
 
     def test_how_far_the_mouse_moved_during_a_press_is_noted(self):
         """PC 上按住的时候真实鼠标挪了多远，记在出手那一行（查这一击早没早打用）；没挪、问不到的不记。"""
