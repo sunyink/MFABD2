@@ -70,7 +70,7 @@ class Boat:
     时钟是虚拟的：取一帧、点一下、睡一会儿都往前走。"""
 
     def __init__(self, rng, hp=1, seconds=15.0, bite_after=2.0, popup_taps=2, swallow=0, full=False, bites=True, start="standby",
-                 mark=True, ring=False, bite_for=0.88, glint=None, inboard=0, freeze=None, mark_stays=False):
+                 mark=True, ring=False, bite_for=0.88, glint=None, inboard=0, freeze=None, mark_stays=False, slip=False):
         self.rng, self.hp, self.seconds = rng, hp, seconds
         self.bite_after, self.popup_taps, self.swallow, self.full, self.bites = bite_after, popup_taps, swallow, full, bites
         self.mark, self.ring = mark, ring    # 咬钩时画不画感叹号、白环
@@ -79,6 +79,7 @@ class Boat:
         self.inboard = inboard               # 人离船边还有几步（0 是就在船边）：不在船边时抛竿键是灰的，按了抛不出去
         self.freeze = freeze                 # 鱼带冰冻：同 fishing_sim.Game 的 freeze
         self.mark_stays = mark_stays         # 夜里：提竿之后感叹号一直亮到判定条出来
+        self.slip = slip                     # 鱼跑掉的那一瞬间，最后一击正好按在刚变回来的抛竿键上：又抛了一竿
         self.t, self.state = 0.0, start
         self.t_line = self.t_bite = 0.0
         self.popup_left = popup_taps
@@ -97,6 +98,8 @@ class Boat:
             if self.game.gone is not None and self.t >= self.game.gone:
                 self.fish.append(self.game.result)
                 self.state, self.popup_left = ("popup" if self.game.result == "caught" else "standby"), self.popup_taps
+                if self.slip and self.state == "standby":
+                    self.state, self.t_line = "line", self.t
 
     def step(self, seconds):
         self.t += seconds
@@ -565,6 +568,19 @@ class RoundTests(FlowCase):
         self.assertTrue(self.round(context))
         self.assertEqual(self.account().last, "lost")
         self.assertTrue(list(self.io.KEEP_DIR.glob("*_lost.png")))
+
+    def test_a_last_shot_that_casts_again_is_not_a_strange_screen(self):
+        """倒计时走完那一瞬间，最后一击按在了刚变回来的抛竿键上：线在水里，鱼没钓上；不空等 20 秒，线留给下一竿（2026-12-31 PC 2 次）。"""
+        context, boat = self.world(hp=500, seconds=2.5, slip=True)
+        self.assertTrue(self.round(context))
+        settle = self.trail("round")[-1]["steps"][-1]
+        self.assertEqual((self.account().last, self.account().streak, settle["seen"]), ("escaped", 0, "line"))
+        self.assertLess(settle["seconds"], 8.0)
+        boat.slip, boat.hp, boat.seconds = False, 1, 15.0
+        self.assertTrue(self.round(context))
+        steps = [one["s"] for one in self.trail("round")[-1]["steps"]]
+        self.assertEqual(self.account().last, "caught")
+        self.assertFalse({"cast", "recover"} & set(steps), steps)
 
     def test_a_strange_screen_is_not_tapped_forever(self):
         """认不出的画面不一定是游戏的（2026-12-27 弹出来的是账号的登录确认页）：点满 dismiss_max 下就只看不点。"""

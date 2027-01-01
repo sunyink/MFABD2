@@ -167,7 +167,7 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
                  + (f"（其中 {out['overs']} 次左边那块压着泡泡球，成 {out['overs_ok']}）" if out.get("overs") else "")
                  + (f"｜碰了反弹壁 {out['bumps']} 次" if out.get("bumps") else "")
                  + (f"｜点泡泡球 {out['balls']} 下，破 {out['balls_ok']}" if out.get("balls") else "")
-                 + {"on": "｜变速照时刻表", "off": "｜变速时刻表对不上，改回现量", "slow": "｜游戏整个慢了，变速改回现量"}.get(out.get("tempo"), "")
+                 + {"on": f"｜变速照时刻表（每段多等 {1000 * (out.get('beat') or 0):.0f} 毫秒）", "off": "｜变速时刻表对不上，改回现量", "slow": "｜游戏整个慢了，变速改回现量"}.get(out.get("tempo"), "")
                  + (f"｜这条用的 {arm}" if arm else ""))
     return out
 

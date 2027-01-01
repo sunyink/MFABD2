@@ -79,6 +79,8 @@ ROUND_DEFAULTS = {
     "dismiss_gap": 0.4,                      # 收场时每隔这么久点一下
     "dismiss_max": 12,                       # ……最多点这么多下，之后只看不点。钓上的 628 竿里 619 竿点 2–4 下、最多 8 下；认不出的画面不一定是游戏的，别一直点
     "settle_max": 20.0,                      # 收场最多这么久，还回不到待机就算认不出画面
+    "line_after": 6.0,                       # 收场过了这么久、抛竿键上却是水花：倒计时走完那一瞬间，最后一击按在了刚变回来的抛竿键上，又抛了一竿
+                                             # （2026-12-31 PC 687 条里 2 次，各空等 20 秒、记成认不出画面）。鱼没钓上，线留给下一竿接着等。正常收场最长 4.2 秒
     "sell_back": 4.0,                        # 卖完鱼之后等这么久回到待机
     "sold_by": "SellFish_ActionButt_Ck",     # 卖鱼链走过这个节点（点了出售的「确认」）才算卖了。写空就只看回没回到待机
     "ashore": [],                            # 画面认不出来时再拿这几个节点各认一次，认到哪个都算人被送回码头了。写空就不问
@@ -446,9 +448,10 @@ class Round:
                 self.step("reel", file=name, frames=len(reel["frames"]), why=why)
                 mfaalog.info(f"[Fishing] 整段画面留下了（{said}）：{len(reel['frames'])} 帧，{name}")
 
-    def until_standby(self, tapping_from, limit=None, also_bite=False):
+    def until_standby(self, tapping_from, limit=None, also_bite=False, line_after=None):
         """看到回到待机为止。tapping_from：过了这么多秒还没回来就开始点屏幕（None 是只看不点）。
-        返回 "standby"／"bar"（判定条又在了）／"bite"／"lost"（到时限还没回来）／"stopped"；self.taps 是点了几下。"""
+        line_after：过了这么多秒，抛竿键上是水花（线在水里）也算有了着落。
+        返回 "standby"／"bar"（判定条又在了）／"bite"／"line"／"lost"（到时限还没回来）／"stopped"；self.taps 是点了几下。"""
         cfg = self.cfg
         limit = cfg["settle_max"] if limit is None else limit
         begin, last_tap, self.taps = time.perf_counter(), None, 0
@@ -464,6 +467,8 @@ class Round:
                     self.bite_by = self.see.bite(image)
                     if self.bite_by:
                         return "bite"
+                if line_after is not None and now - begin >= line_after and self.see.has("line", image):
+                    return "line"
             if now - begin >= limit:
                 return "lost"
             due = last_tap is None or now - last_tap >= cfg["dismiss_gap"]
@@ -479,7 +484,7 @@ class Round:
         判定条又冒出来（操作器提前返回了）就回去接着打；同一条鱼回去太多次，操作器自己会放弃，这里就干等它消失。"""
         begin = time.perf_counter()
         while True:
-            seen = self.until_standby(tapping_from=self.cfg["escape_window"])
+            seen = self.until_standby(tapping_from=self.cfg["escape_window"], line_after=self.cfg["line_after"])
             if seen == "bar":
                 if self.play(resumed=True) == "stopped":
                     return "stopped"
@@ -491,7 +496,7 @@ class Round:
             self.step("settle", seen=seen, taps=self.taps, seconds=round(time.perf_counter() - begin, 2))
             if seen == "standby":
                 return "caught" if self.taps > 0 else "escaped"
-            return seen                      # lost／stopped
+            return "escaped" if seen == "line" else seen                      # 其余是 lost／stopped
 
     def run(self):
         seen = self.first_look()

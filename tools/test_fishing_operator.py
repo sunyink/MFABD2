@@ -18,7 +18,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 sys.path.insert(0, str(ROOT / "tools"))
-from fishing.fishing_operator import (CHANGERS, DEFAULTS, UNITS, Carry, Delay, Limits, Operator, Round, Tempo, View,  # noqa: E402
+from fishing.fishing_operator import (CHANGERS, DEFAULTS, UNITS, Beat, Carry, Delay, Limits, Operator, Round, Tempo, View,  # noqa: E402
                                     read_frame)
 from fishing import fishing_operator as fo  # noqa: E402
 import fishing_sim as sim  # noqa: E402
@@ -3222,7 +3222,7 @@ class SkyIsland(unittest.TestCase):
             total["outer"].append(out["outer"])
             total["lines"] += played.lines
             total["hitches"] += out["hitches"]
-            total["pace"] = op.carry.pace()
+            total["pace"], total["beat"] = op.carry.pace(), op.beat.wait
         return total
 
     def test_paralysed_fish_are_missed_less_with_the_timetable(self):
@@ -3257,6 +3257,52 @@ class SkyIsland(unittest.TestCase):
         self.assertEqual(total["tempo"], ["off", "off", None, None, None])
         total = self.play(4600, count=7, tempo=(3.6, 1.0, 0.4), cfg={"tempo_rest": 2})
         self.assertEqual(total["tempo"], ["off", "off", None, None, "off", None, None])
+
+    def test_the_table_finds_out_how_long_each_stretch_waits(self):
+        """每一段多等几毫秒看机器的帧率，起步值只是猜的：猜错了，打的时候自己对过来
+        （2026-12-31 PC 照安卓的数算，雷鳗鱼 80 条点空 41 下，表停用了 4 回）。"""
+        for real, guess in ((0.0, 1 / 60), (1 / 60, 0.0), (1 / 30, 1 / 60)):
+            with self.subTest(real=real, guess=guess):
+                total = self.play(4600, count=5, cfg={"tempo_wait": guess}, tempo=(3.0, 1.0, 0.4), tempo_wait=real)
+                self.assertEqual(total["tempo"], ["on"] * 5)
+                self.assertAlmostEqual(total["beat"], real, delta=0.004)
+                self.assertLessEqual(total["hitches"], 6)
+                self.assertTrue(any("beat" in line for line in total["lines"] if line["k"] == "f"))
+
+    def test_a_right_guess_is_left_alone(self):
+        total = self.play(4600, count=5, tempo=(3.0, 1.0, 0.4))
+        self.assertAlmostEqual(total["beat"], 1 / 60, delta=0.004)
+        self.assertEqual(total["tempo"], ["on"] * 5)
+
+    def test_one_early_clue_does_not_shake_a_right_guess(self):
+        """起点是倒推的，会差十来毫秒：头一次变速看着像每段多等了十来毫秒，光凭这一次不换表（安卓上换来换去反而推得更偏）。"""
+        beat, real = Beat(DEFAULTS), Tempo(0.0, (3.0, 1.0, 0.4))
+        beat.start(Tempo(-0.014, (3.0, 1.0, 0.4)))
+        for t in np.arange(2.8, 3.2, 0.014):
+            self.assertFalse(beat.add(float(t), 520.0 + 240.0 * float(real.at(t) - real.at(2.8)), 240.0))
+        self.assertAlmostEqual(beat.wait, 1 / 60)
+
+    def watched(self, plan, speed=100.0):
+        """照雷鳗鱼的真时刻走的游标，给拿着 plan 这张表的操作器看两秒。"""
+        op, real = Operator(), Tempo(0.0, (3.0, 1.0, 0.4))
+        op.beat.start(Tempo(0.0, plan))
+        for t in np.arange(2.5, 4.5, 0.02):
+            op.beat.add(float(t), 510.0 + speed * float(real.at(t) - real.at(2.5)), speed)
+        return op
+
+    def test_a_good_table_is_kept_when_the_cursor_is_misread(self):
+        """墨、牙口、旋涡会把游标读歪，对不上满了次数不等于表错了（2026-12-31 PC 弗拉维亚 10 条误停 3 条）：照表算比当它匀速准得多就留着。"""
+        self.assertFalse(self.watched((3.0, 1.0, 0.4)).tempo_wrong(9))
+        self.assertTrue(self.watched((2.0, 1.0, 0.4)).tempo_wrong(9))
+
+    def test_a_cursor_that_stops_or_turns_says_nothing_about_the_table(self):
+        """停着、折返、断档的前后两眼不放在一起比：差得再多也不是表的事。"""
+        beat = Beat(DEFAULTS)
+        beat.start(Tempo(0.0, (3.0, 1.0, 0.4)))
+        before = beat.cost.copy()
+        for t, x in ((1.00, 700.0), (1.02, 705.0), (1.04, 700.0), (1.06, 700.0), (1.08, 700.0), (1.30, 560.0), (1.32, 565.0)):
+            self.assertFalse(beat.add(t, x, 240.0))
+        np.testing.assert_allclose(beat.cost, before)
 
     def test_the_table_is_not_blamed_for_what_every_fish_suffers(self):
         """机器忙的时候，不变速的鱼一条里也对不上好几次：先减掉它们平时的次数，才算表的错。"""
@@ -3372,6 +3418,23 @@ class SkyIsland(unittest.TestCase):
         inside = scene(cursor=660.0, blue=(600, 720), yellow=(740, 766), wave=(0.0, 9.0, 640.0), tips=True)
         self.assertAlmostEqual(read_frame(inside, DEFAULTS, units).cursor, 660.0, delta=1.0)      # 走进浪里：条里认不出，看尖头
         self.assertNotIn("wave", read_frame(image, DEFAULTS, self.units()).units)
+
+    def test_a_zone_cut_off_by_the_wave_has_no_edge_there(self):
+        """浪的两侧有几列半透明的毛边，认不出是浪：蓝区断在那儿不是真的边，黄区只露一半也还是黄区
+        （2026-12-31 PC 布兰什：把断口当真边，以为蓝区快没了，游标从三十像素宽的蓝区上走过去也没点）。"""
+        y0, h, x0 = DEFAULTS["band"][1], DEFAULTS["band"][3], 610 + sim.WAVE
+
+        def smear(image, rows):          # 紧挨着浪的五列：各盖住上面几行
+            for k in range(5):
+                image[y0:y0 + rows(k), x0 + k] = sim.BG
+            return read_frame(image, DEFAULTS, self.units("wave"))
+        spot = dict(cursor=530.0, wave=(0.0, 9.0, 610.0), tips=True)
+        view = smear(scene(blue=(620, 720), yellow=(760, 786), **spot), lambda k: h)
+        self.assertGreater(view.blue[0], x0 + 3)
+        self.assertEqual(view.blue_clear, (False, True))
+        view = smear(scene(blue=(700, 760), yellow=(640, 668), **spot), lambda k: round(h * (5 - k) / 6))      # 浪的边是斜的，黄区一列比一列露得多
+        self.assertIsNotNone(view.yellow)
+        self.assertEqual((view.yellow[1], tuple(view.yellow_edges)), (668, (False, True)))
 
     def test_the_wave_keeps_its_widest_reading(self):
         """浪不挪窝，压在蓝区上的那半截常常认不全：认到过多宽就按多宽挡。"""

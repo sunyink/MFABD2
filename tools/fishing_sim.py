@@ -83,7 +83,7 @@ class Game:
                  rounds=REAL_ROUNDS, width=(FULL, FULL), text_for=0.17, ink=False, lock=False, teeth=False,
                  odd=None, ring_flash=0.0, speed_change=None, tornado=None, hide_text=0.0, late_text=None,
                  yellow=(13, 33), freeze=None, halo=0.0, ghost=None, gleam=False, shells=None, fish_hp=None,
-                 tempo=None, clones=None, wave=None, hold=0.0, blots=None, wall=None, bubble=None, fail_long=1.0):
+                 tempo=None, clones=None, wave=None, hold=0.0, blots=None, wall=None, bubble=None, fail_long=1.0, tempo_wait=1 / 60):
         """rounds 给了就每回合从里面抽一个；给 None 则自己随机摆（蓝区起始宽按 width 抽，默认就是实测的那一个宽度；会摆出游标赶不到的回合）。
         odd：条上一段认不得的东西 (左, 右)；ring_flash：点空或 FAIL 后圆圈被飞线挡住的概率；
         speed_change：(判定条出现后几秒, 倍数)，游标中途变速；
@@ -100,6 +100,7 @@ class Game:
         hold：一个回合换成绿区的概率。绿区的回合没有黄区；在一头按住、到另一头松开算打中，伤害双倍；在一头按住、到两头以外松开算点空，
         底下正好是蓝区的伤害照给，但不出字。两头都没按到、或者在同一头里按下又松开的，和平常点一下一样。
         fail_long：FAIL 一次扣几秒（按 fail_cost 的概率扣）。
+        tempo_wait：定时的技能每一段（歇、持续）多等几秒：安卓模拟器 60 帧是一帧，2026-12-31 那台 PC 72 帧是 0。
         """
         self.rng, self.hp, self.crit_power = rng, hp, crit_power
         self.fail_cost, self.miss_cost, self.text_for, self.fail_long = fail_cost, miss_cost, text_for, fail_long
@@ -138,6 +139,7 @@ class Game:
         self.bite = None           # 牙口：(左, 右, 出现时刻, 到期时刻)
         self.bite_at = t_bar + rng.uniform(0.3, 1.5) if teeth else None
         self.log = []              # (时刻, 'hit'/'crit'/'miss'/'fail'/'void'/'bitten')
+        self.tempo_wait = tempo_wait
         self.base, self.turns = speed, []          # 定时变速：[(时刻, 从这一刻起几倍快)…]
         for on, off in self._spells(tempo):
             self.turns += [(on, tempo[2]), (off, 1.0)]
@@ -177,11 +179,11 @@ class Game:
         return s_ref + self.speed * (self.moved(t) - self.moved(t_ref))
 
     def _spells(self, plan):
-        """歇 plan[0] 秒、持续 plan[1] 秒，周而复始（起、止各等到下一帧）：[(起, 止)…]"""
+        """歇 plan[0] 秒、持续 plan[1] 秒，周而复始（起、止各多等 tempo_wait 秒）：[(起, 止)…]"""
         if not plan:
             return []
-        long = plan[0] + plan[1] + 2 / 60
-        return [(self.t_bar + plan[0] + k * long, self.t_bar + plan[0] + plan[1] + 1 / 60 + k * long) for k in range(int(60 / long))]
+        long = plan[0] + plan[1] + 2 * self.tempo_wait
+        return [(self.t_bar + plan[0] + k * long, self.t_bar + plan[0] + plan[1] + self.tempo_wait + k * long) for k in range(int(60 / long))]
 
     def bump_at(self):
         """照现在的走法，游标几时碰上条上那道反弹壁、碰上时的路程；碰不上是 None。它自己有 3 px 宽，沿一碰上就算；下一帧才折返，所以会多走进去一点。"""
