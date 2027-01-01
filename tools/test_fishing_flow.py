@@ -44,6 +44,11 @@ def pipeline(pack):
     return json.loads((ROOT / f"assets/resource/{pack}/pipeline/Fishing.json").read_text(encoding="utf-8"))
 
 
+def interface():
+    """界面定义的主文件（钓鱼的任务和选项都在里面）；里头有跨行的字符串，要放宽了读。"""
+    return json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"), strict=False)
+
+
 def template(name):
     """模板图（BGR）与它不是绿幕的像素。"""
     bgr = np.array(Image.open(IMAGES / name).convert("RGB"))[..., ::-1]
@@ -1080,25 +1085,57 @@ class SpotNodeTests(unittest.TestCase):
             self.assertGreaterEqual(self.base[name]["max_hit"], 20, name)
 
     def test_the_seas_on_the_left_are_checked_by_name_before_setting_sail(self):
+        """拖地图 → 点名牌上的字 → 右栏标题对上才出航；没对上从头再来，次数有限，最后宁可不去也不去错。"""
         for number, key in (("4", "Abyss"), ("5", "Atlantis"), ("7", "Sky")):
             enter = f"Fishing_EnterFishingSpot_{key}"
-            self.assertEqual((self.cfg["spots"][number], self.base[enter]["action"], self.base[enter]["next"]), (enter, "Swipe", [f"{enter}_Pick"]))
-            self.assertEqual(self.base[f"{enter}_Pick"]["next"], [f"{enter}_Ck", enter, "Fishing_SpotMiss"])
-            check = self.base[f"{enter}_Ck"]
+            drag, pick, check = self.base[enter], self.base[f"{enter}_Pick"], self.base[f"{enter}_Ck"]
+            self.assertEqual((self.cfg["spots"][number], drag["action"], drag["next"]), (enter, "Swipe", [f"{enter}_Pick"]))
+            self.assertGreaterEqual(drag["end_hold"], 300)                       # 到头停一下再松手，不让地图滑出去
+            self.assertGreater(drag["end"][0], drag["begin"][0])                 # 手指往右上拖，地图才停到左下角
+            self.assertLess(drag["end"][1], drag["begin"][1])
+            self.assertTrue(8 <= drag["max_hit"] <= 20)                          # 有界，但要熬得过一阵丢点击：PC 实测连丢过 4 下、约 20 秒，给 3 回时没选中过
+            self.assertEqual((pick["next"], pick["on_error"]), ([f"{enter}_Ck", "Fishing_SpotLocked"], [enter, "Fishing_SpotMiss"]))
             self.assertEqual((check["next"], check["custom_action"], check["custom_action_param"]), (["Fishing_SetSail"], "ClearNodeHitCount", {"node_name": enter}))
-            named = {n for n, names in self.maps.items() for name in names if any(re.search(one, name) for one in check["expected"])}
-            self.assertEqual(named, {number})                                    # 只认得出这一片
-            self.assertTrue(all(any(re.search(one, name) for one in check["expected"]) for name in self.maps[number]))       # 简繁都认得
-            self.assertGreaterEqual(self.base[enter]["max_hit"], 8)              # 点击会丢：PC 实机点图标 24 次丢过 8 次
             for pack, right in ((self.base, 830), (self.pc, 905)):               # 点在地图上，没点到右栏去
-                x, y, w, h = pack[f"{enter}_Pick"]["target"]
-                self.assertTrue(0 < x and x + w < right and 0 < y and y + h < 640, (key, right))
+                name, icon = pack[f"{enter}_Pick"]["any_of"]
+                self.assertEqual((name["recognition"], icon["recognition"]), ("OCR", "DirectHit"))       # 先认字；读不出来才点图标
+                for x, y, w, h in (name["roi"], icon["roi"]):
+                    self.assertTrue(0 < x and x + w < right and 0 < y and y + h < 640, (key, right))
+                self.assertLessEqual(name["roi"][2] * name["roi"][3], 100 * 30)  # 灰字要框紧：PC 的「亞特蘭蒂斯」放到 110×32 就读不出来
+                self.assertEqual(self.named(name["expected"]), {number})
+            self.assertEqual(self.named(check["expected"]), {number})            # 只认得出这一片
+            for words in (check["expected"], self.base[f"{enter}_Pick"]["any_of"][0]["expected"]):
+                self.assertTrue(all(any(re.search(one, name) for one in words) for name in self.maps[number]), key)      # 简繁都认得
+
+    def named(self, words):
+        return {n for n, names in self.maps.items() for name in names if any(re.search(one, name) for one in words)}
+
+    def test_a_locked_sea_stops_there_and_never_buys_the_permit(self):
+        """没解锁的海域右下是「购买进入许可证」，同一个位置、要花钱：认出来就报一声停下，不点任何东西。"""
+        node = self.base["Fishing_SpotLocked"]
+        self.assertEqual((node["custom_action"], "next" in node, "target" in node), ("FishingReport", False, False))
+        self.assertTrue(all(any(re.search(one, text) for one in node["expected"]) for text in ("未解锁", "未解鎖")))
+        for pack in (self.base, {**self.base, **{k: {**self.base.get(k, {}), **v} for k, v in self.pc.items()}}):
+            for text in ("购买进入许可证2500", "購買進入許可證20000", "入許可證10"):
+                self.assertFalse(any(re.search(one, text) for one in pack["Fishing_SetSail"]["expected"]), text)
+        for key in ("Shallow", "Frost", "Abyss_Pick", "Atlantis_Pick", "Sky_Pick"):
+            self.assertIn("Fishing_SpotLocked", self.base[f"Fishing_EnterFishingSpot_{key}"]["next"], key)
+
+    def test_the_menu_offers_every_sea_and_each_choice_goes_to_its_own(self):
+        """界面「钓鱼地点」：六片都在、名字是官方名、各去各的；和被送回码头后走的是同一组节点。"""
+        cases = interface()["option"]["钓鱼地点"]["cases"]
+        number = {names[0]: n for n, names in self.maps.items()}
+        self.assertEqual([c["name"] for c in cases], list(number))
+        for case in cases:
+            self.assertEqual(case["pipeline_override"], {"Fishing_MapNavigate": {"next": [self.cfg["spots"][number[case["name"]]]]}}, case["name"])
+            self.assertTrue(case["label"].startswith(case["name"]), case["label"])
 
     def test_the_seas_in_plain_sight_are_checked_too_but_never_blocked(self):
         """浅岸、寒霜海峡：点了没选中就再点，不然会去默认的烟波湖；一直对不上照旧出航，别把原来走得通的卡住。"""
         for number, key in (("2", "Shallow"), ("3", "Frost")):
             enter = f"Fishing_EnterFishingSpot_{key}"
-            self.assertEqual((self.cfg["spots"][number], self.base[enter]["next"]), (enter, [f"{enter}_Ck", enter, "Fishing_SetSail"]))
+            self.assertEqual((self.cfg["spots"][number], self.base[enter]["next"]), (enter, [f"{enter}_Ck", "Fishing_SpotLocked", enter, "Fishing_SetSail"]))
+            self.assertTrue(10 <= self.base[enter]["max_hit"] <= 20)            # 一回约 1.5 秒；PC 一阵丢点击实测有 25 秒，原来 5 回只熬 7 秒，会去错到烟波湖
             check = self.base[f"{enter}_Ck"]
             self.assertEqual((check["next"], check["custom_action_param"]), (["Fishing_SetSail"], {"node_name": enter}))
             named = {n for n, names in self.maps.items() for name in names if any(re.search(one, name) for one in check["expected"])}
