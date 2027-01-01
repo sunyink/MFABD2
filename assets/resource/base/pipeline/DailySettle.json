@@ -26,7 +26,8 @@
         "focus": "DS.[WRN]今天白嫖抽卡保留了5星保底，每日结算不执行（一键进行会把它抽掉）：狩猎、餐馆、渔笼、助手、玩法与任务奖励今天都没领"
     },
     "DailySettle_Open": {
-        "desc": "打开每日结算页并停在「每日结算」页签 | 已在页签内直接往下走；停在「挑战玩法」页签先点回；在主页点左侧入口；都不是先回主页。",
+        "desc": "打开每日结算页并停在「每日结算」页签 | 已在页签内直接往下走；停在「挑战玩法」页签先点回；在主页点左侧入口；都不是先回主页。max_hit 2：首次进来 1 次，等待条卡死重启后重做 1 次（DailySettle_Running_Out）。",
+        "max_hit": 2,
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 30000,
@@ -2058,7 +2059,8 @@
         "action": "Click",
         "post_delay": 2500,
         "next": [
-            "[JumpBack]DailySettle_Running",
+            "DailySettle_Running",
+            "DailySettle_Running_Out",
             "[JumpBack]DailySettle_Reward",
             "DailySettle_Done",
             "DailySettle_Run"
@@ -2124,8 +2126,8 @@
         "focus": "DS.一键进行未执行-因已执行过"
     },
     "DailySettle_Running": {
-        "desc": "「正在进行每日结算」弹层还在：等它逐项跑完。max_hit 兜住弹层一直不消失的情况（约两分钟）。",
-        "max_hit": 120,
+        "desc": "一键进行的等待条还在：自己循环等它走完，等满次数还在就让位给 Running_Out 去重启 | 一圈约 1.2 秒，50 圈约 60 秒；正常最长 12.6 秒出 REWARD（2026-12-15 至 2027-01-01 十一次）。文字只认「正在进行」「日结算」两截，不要求连成整句：卡死时弹出的 error:112003 错误框会盖住中间的「每」字，要求整句就认不到，按钮又被压暗，会被 Done 看错成做完（2027-01-01 PC）。三次卡死的 58 帧里整句只认到 15 帧，两截全认到。",
+        "max_hit": 50,
         "recognition": "OCR",
         "roi": [
             480,
@@ -2134,10 +2136,69 @@
             60
         ],
         "expected": [
-            "正在[进進]行每日"
+            "正在[进進]行",
+            "日[结結]算"
         ],
         "pre_delay": 0,
-        "post_delay": 1000
+        "post_delay": 1000,
+        "next": [
+            "DailySettle_Running",
+            "DailySettle_Running_Out",
+            "[JumpBack]DailySettle_Reward",
+            "DailySettle_Done",
+            "DailySettle_Run"
+        ]
+    },
+    "DailySettle_Running_Out": {
+        "desc": "等待条等满次数还在，判定游戏卡死：重启游戏，再从头做一次每日结算 | 识别借 DailySettle_Running。重启用 [JumpBack] 调：启动链有好几个出口（主页、箱庭、启动结束、设置流程、超时），从哪个走完都会退栈回到这里，再普通跳到 DailySettle_Open。Open 只放行两次（首次 1 次＋重做 1 次）；重做又卡死时照样先重启，清掉盖着全屏的等待条，再落到 Stuck，后面的任务才跑得动。不试着退回：点返回、点停止都退不出来（2026-12-16、2026-12-30、2027-01-01 三次）。",
+        "recognition": "Or",
+        "any_of": [
+            "DailySettle_Running"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]DailySettle_Restart",
+            "DailySettle_Open",
+            "DailySettle_Stuck"
+        ],
+        "focus": "DS.[WRN]等待条约 60 秒没走完，判定游戏卡死，重启游戏"
+    },
+    "DailySettle_Restart": {
+        "desc": "等待条卡死时重启游戏 | 识别借 DailySettle_Running：重启完退栈回到 Running_Out 重判列表时等待条已经没了，这里不会再命中，不会连着重启。先清掉等待次数和「填次数」两段的次数，重做时才能再等、再填；关卡设过一次游戏会记住，不用重设。重启交给 Global_Null_Panic（一个任务最多 3 次，和复位链共用），用完或被禁用就落到 Stuck。",
+        "recognition": "Or",
+        "any_of": [
+            "DailySettle_Running"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "DailySettle_Running",
+                "DailySettle_Hunt_Rice",
+                "DailySettle_Hunt_Torch"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_Null_Panic",
+            "DailySettle_Stuck"
+        ]
+    },
+    "DailySettle_Stuck": {
+        "desc": "每日结算做不完：停掉本任务并提示 | 两条路到这里：重启后重做仍然卡死（这时游戏已经又重启过，后面的任务照跑）；重启次数用完或被禁用。停法同 StartGame_Stuck：StopTask 只停当前任务。",
+        "pre_delay": 0,
+        "action": "StopTask",
+        "focus": {
+            "start": [
+                "[color:red][WRN] 每日结算的等待条反复卡死，已停止本任务。剩下的奖励请到每日结算页手动点一次「一键进行」。[/color]"
+            ],
+            "toast": [
+                "每日结算卡死",
+                "重启后仍没做完，已停止本任务"
+            ]
+        }
     },
     "Rec_DailySettle_RewardTip_Ocr": {
         "desc": "[识别]REWARD 全屏底部的「点击画面将回到上一个画面」。",
