@@ -109,7 +109,7 @@ def bootstrap(fault):
         assert not PersistentStore._initialized, "Import must not load user saves"
         assert not (root / "save").exists(), "Import must not write user saves"
         if fault == "missing-registration":
-            server._custom_action_holder.pop("FishingAction")
+            server._custom_action_holder.pop("FishingRound")
         elif fault == "missing-sink-registration":
             from maa.tasker import TaskerEventSink
             sinks = list(server._sink_holder.items())

@@ -56,7 +56,7 @@
         ]
     },
     "Weekly_Fishing_Start": {
-        "desc": "周常钓鱼：这一周还没做就把钓鱼的截止条件改成「钓上 3 条，最多 10 分钟」（新链读 Agt_FishStop_Cfg；旧链的 Custom_Fishing_Task 仍是试 3 次），再去钓。钓完从 Fishing_Exit 经锚点 Weekly_Fishing 回来。",
+        "desc": "周常钓鱼：这一周还没做就把钓鱼的截止条件改成「钓上 3 条，最多 10 分钟」（写进 Agt_FishStop_Cfg），再去钓。钓完从 Fishing_Exit 经锚点 Weekly_Fishing 回来。",
         "recognition": "Custom",
         "custom_recognition": "CheckCoolDown",
         "custom_recognition_param": {
@@ -71,11 +71,6 @@
                     "attach": {
                         "count": 3,
                         "minutes": 10
-                    }
-                },
-                "Custom_Fishing_Task": {
-                    "custom_action_param": {
-                        "max_count": 3
                     }
                 }
             }

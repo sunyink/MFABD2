@@ -2583,11 +2583,6 @@
                 }
             ],
             "pipeline_override": {
-                "Custom_Fishing_Task": {
-                    "custom_action_param": {
-                        "max_count": "{目标钓鱼条数}"
-                    }
-                },
                 "Agt_FishStop_Cfg": {
                     "attach": {
                         "count": "{目标钓鱼条数}",

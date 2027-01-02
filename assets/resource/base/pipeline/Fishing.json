@@ -1,72 +1,4 @@
 {
-    "Casting_Rod": {
-        "action": "LongPress",
-        "target": [
-            1130,
-            570
-        ],
-        "duration": 100,
-        "rate_limit": 800,
-        "next": [
-            "Detect_Took_Bait"
-        ],
-        "on_error": [
-            "Move_Forward"
-        ]
-    },
-    "Custom_Fishing_Task": {
-        "desc": "【旧链】旧钓鱼内核 FishingAction（agent/fishing/fishing_legacy_act.py）。三端都已改走 Fishing_Loop（PC 12-12、iOS 2027-01-02 迁），没有入口再到这里，连同 Casting_Rod、Move_Forward、Fishing_Minigame_*、Rec_FishMinigame_* 一起删。钓完从 Fishing_Exit 出去。",
-        "action": "Custom",
-        "custom_action": "FishingAction",
-        "custom_action_param": {
-            "max_count": 100
-        },
-        "next": [
-            "Fishing_Exit"
-        ]
-    },
-    "Fishing_Minigame_Data": {
-        "desc": "【钓鱼小游戏 1/4·数据·三端共用/勿删】小游戏的机制常量,由游戏本身决定,与设备和端无关;py 读取,缺项回落 py 内置默认。cursor_speed=游标移动速度(px/帧);blue_shrink=蓝区单边向心收缩速度(px/帧);cursor_half_cycle=游标单程帧数(一个完整往返=2倍此值);ref_fps=上面两个「每帧」速率所基于的帧率;minigame_seconds=单局时长上界(超时即收尾)。【注意】前四项互相咬合,共同决定「游标此刻在哪、朝哪走」的推算,改任一项都要连带复核其余三项。",
-        "enabled": false,
-        "attach": {
-            "cursor_speed": 4.2,
-            "blue_shrink": 0.83,
-            "cursor_half_cycle": 88,
-            "ref_fps": 60.0,
-            "minigame_seconds": 17
-        }
-    },
-    "Fishing_Minigame_Timing": {
-        "desc": "【钓鱼小游戏 2/4·时序·per端可覆盖(attach 按 key 字典合并)】决策层到画面真正生效之间的时间差补偿,与设备/控制器性能相关。click_lead=点击提前量(判定「还追不追得上目标区」「蓝区归零前来不来得及」时预留的余量,秒);input_comp=从算完到点击生效的链路延迟(秒,直接从等待时长里扣);cursor_reset_wait=点击后游标复位等待(秒);after_cast=抛竿命中后进入小游戏的等待(秒);after_catch=上鱼后结算动画等待(秒)。【调参】点击总是偏早→调小 click_lead 与 input_comp;总是偏晚→调大。",
-        "enabled": false,
-        "attach": {
-            "click_lead": 0.27,
-            "input_comp": 0.045,
-            "cursor_reset_wait": 0.6,
-            "after_cast": 0.2,
-            "after_catch": 3.0
-        }
-    },
-    "Fishing_Minigame_Strategy": {
-        "desc": "【钓鱼小游戏 3/4·策略·per端可覆盖】行为决策阈值;py 读取,缺项回落 py 内置默认。sell_interval=累计钓到几条触发一次自动卖鱼(亦可由 Custom_Fishing_Task 的 custom_action_param 同名键覆盖,该处优先);wait_cap=单次等待时长上限(秒,算出超过此值视为游戏状态已变,放弃本次点击);blue_min_width=蓝区预测宽度下限(px,预测到达时窄于此值则不点)。",
-        "enabled": false,
-        "attach": {
-            "sell_interval": 30,
-            "wait_cap": 5.0,
-            "blue_min_width": 5,
-            "bar_wait_cap": 4.0,
-            "end_invalid_frames": 3
-        }
-    },
-    "Fishing_Minigame_Settle": {
-        "desc": "【钓鱼小游戏 4/4·坐标·per端可覆盖】上鱼后关结算界面的点击点。py 读本节点 target 后自行点击,不走 run_task,故不写 recognition/next —— 它只作为该坐标的唯一出处存在,勿挂进管路。",
-        "enabled": false,
-        "action": "Click",
-        "target": [
-            640,
-            360
-        ]
-    },
     "Agt_FishOperator_Cfg": {
         "desc": "【py 独占，勿挂进管路】钓鱼截图操作器的参数：FishingOperator／FishingLook 读它的 attach，盖在 agent/fishing/fishing_operator.py 的默认值上；没写的项用默认值。这里是安卓端（1280×720）2026-12-08 实测的：band=色区带[x,y,宽,高]；turn=游标折返的两端 x；ring=倒计时圆圈[圆心x,圆心y,取样内半径,外半径]；text=判定字区[x,y,宽,高]，下沿要让开跟着鱼标走的「xxxCM」白字；text_under=光晕色连字区下面这么多行一起数（FAIL 的红光晕一半在字的下方）；badge_under=找技能警示牌（鱼标上的红底「!!!」）时从字区顶往下多看的行数，认到就把它占的列从字区里剔掉；cursor_halo=游标两侧认不准的光晕宽度；tap_point=出手点哪；delay_start=任务头一击用的 delay 起步值（秒，大概值即可，打中一次后就换成实测的）。还能写 colors（按颜色名覆盖 HSV 范围）、k、margin 等。PC 的位置在 pc 覆盖包的同名节点里。margin=余量倍数（核心默认 2；安卓 2026-12-09 实机对比后取 1.5）。margin_yellow=黄区单独用的余量倍数（安卓 2026-12-10 取 1.2：第三章黄区多是 15–23 px，按 1.5 倍常留不出；试过 1，模拟里抖动大时点空多得不划算；降档时最后撤它）。yellow_deep=黄区宽得有富余时往里多瞄：余量最多留到这么多倍、不越过正中（安卓 2026-12-28 取 2：天空岛换竿后黄区 21–27 px，按 1.2 倍贴着边打，普通鱼 37 次点空全落在最靠前的边外面）；判定外沿估多了、还是打空的，另有逐级收外沿（核心默认 outer_steps）。yellow_squeeze=黄区窄到两头的余量都留不出、又不挨着蓝区时，改瞄它的正中，条件是半宽不小于「预计落点可能偏的像素 × 这个数」；这样打有两三成会点空，只在它比蓝区先到时打；一条鱼里瞄黄区连着点空 2 次降一档，先撤它、再连着点空 2 次撤 margin_yellow（安卓 2026-12-10 取 0.6：地图 3 的黄区多是 7–8 px，孤立在蓝区外的原先一律不打）。黄区按宽窄分三档：宽＝留得出余量，窄＝yellow_squeeze，细＝yellow_thin（更冒险，默认不开）；说明在 agent/fishing/fishing_operator.py 的默认值旁。yellow_min=黄区单独的最小宽度（核心默认同 zone_min 是 6；2026-12-16 取 2，照天空岛的黄区定：寒霜海峡带贝壳的那几种鱼黄区够亮的芯子只有 4 px、PC 上 3 px，天空岛 2–3 px，按 6 筛掉后整条鱼读不到黄区，它还被当成不明的列禁点；两端一万张样本上降到 2 没有认出不是黄区的东西）。yellow_halo=黄区的判定范围比读到的每头宽出几个像素（核心默认 0 不算；安卓 2026-12-26 取 5.5：三轮留痕里游标停在读到的黄区外 6 px 以内的 302 击全是 CRITICAL、7 px 起全是 HIT；留余量、瞄正中的门槛都按宽出来的范围算，PC 另写）。speed_blend、fit_frames、frame_at=游标怎么估（安卓 2026-12-26 开，PC 12-13 起就开着）：速度和这条鱼前几回合量到的、鱼表里写的合起来用；量速度看满 0.6 秒；一帧画面的时刻取请求与返回之间的哪一点（MuMu 的模拟器增强截图约在前三分之一）。截图慢、游戏卡顿时差别最大：三轮留痕重放同一批出手，慢段的落点差九成从 10.9 降到 6.1 px，瞄黄区的占比从 46% 估到 84%。freeze_pad=冰冻的冰晶身子比伸到条槽上方的尖顶左、右各宽出多少列（安卓实测 13、5）；freeze_last=冰晶点到只剩「1」变小之后，在记着的位置左右各看多少列（安卓的小冰晶宽 13–15 列，取 11）；freeze_swirl=冻住后转圈的旋臂在游标左右各第几列到第几列（安卓 2026-12-26 整段录像上量的 6–22）；shell_art=贝壳贴图，减掉它就看得见贝壳底下的游标（安卓 2026-12-26 从 1035 张空贝壳取的中位）；冰冻的其余参数（连点几下、间隔、上限、要不要等贝壳）用核心默认值，说明在默认值旁。hold_try=碰到绿区（两块亮绿夹着一段暗绿；布兰什、大白鲨、鲸鲨、独角鲸有）要不要在左边那块按住、走到右边那块松开，打中伤害双倍；不开就不点，那一回合多半 FAIL（核心默认 false；安卓 2026-12-30 起开，之前在天空岛的布兰什上按了 24 次：21 次 CRITICAL，2 次松手时鱼已经没了，1 次松晚了；PC 2026-12-31 起开，之前在深渊巨口按了 162 次，成 160）。bubble_pop=泡泡球（带倒数的透明圆球；桶眼鱼、鲸鲨、罗泽亚、艾里斯有，冒出来 5 秒到点还没点破，鱼的距离就加 130–255CM）要不要顺路点破：游标经过它、离接下来要打的那一下还有 0.25 秒以上时先点它一下，不顺路就不点；不开就只是让开它（核心默认 false；安卓 2026-12-31 起开，之前在深渊巨口三轮里点在球上的 56 下全破，不扣时间；PC 2026-12-31 起开，之前点 45 下破 42）。",
         "enabled": false,
@@ -184,96 +116,6 @@
             "coins": 0
         }
     },
-    "Detect_CountDown": {
-        "next": [
-            "Detect_CountDown_Green",
-            "Detect_CountDown_Red"
-        ]
-    },
-    "Detect_CountDown_Green": {
-        "recognition": "ColorMatch",
-        "roi": [
-            384,
-            571,
-            46,
-            40
-        ],
-        "method": 4,
-        "lower": [
-            51,
-            245,
-            147
-        ],
-        "upper": [
-            71,
-            255,
-            167
-        ],
-        "count": 20
-    },
-    "Detect_CountDown_Red": {
-        "recognition": "ColorMatch",
-        "roi": [
-            384,
-            571,
-            46,
-            40
-        ],
-        "method": 4,
-        "lower": [
-            172,
-            66,
-            82
-        ],
-        "upper": [
-            192,
-            86,
-            102
-        ],
-        "count": 20
-    },
-    "Rec_FishMinigame_BlueZone_Clr": {
-        "recognition": "ColorMatch",
-        "roi": [
-            480,
-            602,
-            383,
-            20
-        ],
-        "method": 40,
-        "lower": [
-            95,
-            130,
-            250
-        ],
-        "upper": [
-            115,
-            255,
-            255
-        ],
-        "count": 10
-    },
-    "Rec_FishMinigame_Cursor_Clr": {
-        "recognition": "ColorMatch",
-        "roi": [
-            480,
-            602,
-            383,
-            20
-        ],
-        "method": 40,
-        "lower": [
-            0,
-            0,
-            240
-        ],
-        "upper": [
-            180,
-            30,
-            255
-        ],
-        "count": 15
-    },
     "Rec_FishSpot_Name_Ocr": {
         "desc": "【py 独占，勿挂进管路】待机画面左上角、「更改」左边的海域名：每个任务头一次待机时 FishingRound 认一次（最多试三竿），查 agent/data/fish_table.json 里的官方简繁名，就知道在哪片海域钓——认鱼只在这片里找，游标多快也不用从头量。识别区带上了「更改」两个字，不碍事。名字最长五个字，按钮跟着往右挪。安卓 2026-12-26 四张待机截图（昼、夜、帆布挡着）量的，全认对。表盘不用来判昼夜：彩色的那半会过时没换，昼夜按电脑时钟的前后半小时算。",
         "recognition": "OCR",
@@ -294,29 +136,8 @@
             44
         ]
     },
-    "Rec_FishMinigame_YellowZone_Clr": {
-        "recognition": "ColorMatch",
-        "roi": [
-            480,
-            602,
-            383,
-            20
-        ],
-        "method": 40,
-        "lower": [
-            15,
-            40,
-            250
-        ],
-        "upper": [
-            35,
-            255,
-            255
-        ],
-        "count": 10
-    },
     "Detect_Took_Bait": {
-        "desc": "【Py 引用】咬钩：鱼标上方冒出感叹号。识别区 2026-12-09 放大过：感叹号是从下往上冒、再往上飘的，模板左上角在 y 176–199 之间走，原来的区域 [626,185,25,53] 比它矮，飘上去之后顶端有 4 px 在外面，得分贴着门槛（最低 0.61，有一次 0.596 没过）。安卓烟波湖两轮共约 1070 张等咬钩的原图上：有感叹号的最低 0.76，没有的最高 0.50。PC 用的也是这一份：12-12 PC 录帧核过，感叹号与安卓同位置同大小，咬钩时 0.60–0.93、不咬钩最高 0.47。正式钓鱼循环里它不进管路：FishingRound 读它的 roi、template、threshold、green_mask，在本地按同一种算法认（Agt_FishRound_Cfg 的 bite），所以改这四项就是改 py 认什么；action、target、timeout 只有旧链与测试入口在用。",
+        "desc": "【Py 引用】咬钩：鱼标上方冒出感叹号。识别区 2026-12-09 放大过：感叹号是从下往上冒、再往上飘的，模板左上角在 y 176–199 之间走，原来的区域 [626,185,25,53] 比它矮，飘上去之后顶端有 4 px 在外面，得分贴着门槛（最低 0.61，有一次 0.596 没过）。安卓烟波湖两轮共约 1070 张等咬钩的原图上：有感叹号的最低 0.76，没有的最高 0.50。PC 用的也是这一份：12-12 PC 录帧核过，感叹号与安卓同位置同大小，咬钩时 0.60–0.93、不咬钩最高 0.47。正式钓鱼循环里它不进管路：FishingRound 读它的 roi、template、threshold、green_mask，在本地按同一种算法认（Agt_FishRound_Cfg 的 bite），所以改这四项就是改 py 认什么；提竿也由它按，本节点不写动作。",
         "recognition": "TemplateMatch",
         "roi": [
             612,
@@ -326,13 +147,7 @@
         ],
         "template": "Fishing_took_bait_GE.png",
         "green_mask": true,
-        "threshold": 0.6,
-        "action": "Click",
-        "target": [
-            1130,
-            570
-        ],
-        "timeout": 6000
+        "threshold": 0.6
     },
     "Fishing_Already_Setsail": {
         "desc": "【Py 引用】待机：抛竿键上的鱼钩图标在。入口链认到它就直接开钓；FishingRound 读它的 roi、template、green_mask（门槛用默认的 0.7），在本地按同一种算法认待机（Agt_FishRound_Cfg 的 standby），所以改这几项就是改 py 认什么。",
@@ -1073,7 +888,7 @@
         ]
     },
     "Fishing_InitialSell_Switch": {
-        "desc": "开局清包,每个任务只走一次。借 SellFish_Start 的识别:卖鱼图标在就去卖,不在就跳过、直接开钓。只做一次的 max_hit 必须挂在这里而不是 SellFish_Start 上 —— 卖鱼链在同一个任务里要走好几遍(开局、背包满了、收尾;旧链的 py 攒够条数也会 run_task),命中次数跨这几遍累计,挂在那边第二次起一步不走、鱼留在包里。",
+        "desc": "开局清包,每个任务只走一次。借 SellFish_Start 的识别:卖鱼图标在就去卖,不在就跳过、直接开钓。只做一次的 max_hit 必须挂在这里而不是 SellFish_Start 上 —— 卖鱼链在同一个任务里要走好几遍(开局、背包满了、收尾),命中次数跨这几遍累计,挂在那边第二次起一步不走、鱼留在包里。",
         "max_hit": 1,
         "recognition": "Or",
         "any_of": [
@@ -1138,7 +953,7 @@
         "focus": "[WRN]钓鱼：连着几竿走不完，停止钓鱼"
     },
     "Fishing_Round_NoBite": {
-        "desc": "往船边挪一步再钓：这一竿没抛出去，或一直没咬钩（py 已把线收回来），FishingRound 经锚点 FishLoop_Detour 指到这里。最常见的是人站在船中间（头一回进钓点、转场之后），抛竿键是灰的，按了只弹「当前位置无法抛竿」。方向键要按住再拖才走，原地长按不动；位置与 Move_Forward 是同一组。拖 1 秒够走到船边（2026-12-26 安卓烟波湖的帆船，从最靠里的灰处起步；更大的船没试过，一次不够会再挪一次），已经在船边时拖也不会掉下去。挪完清掉锚点、回分派口；连着几竿走不完走的是 Fishing_Round_Stuck。",
+        "desc": "往船边挪一步再钓：这一竿没抛出去，或一直没咬钩（py 已把线收回来），FishingRound 经锚点 FishLoop_Detour 指到这里。最常见的是人站在船中间（头一回进钓点、转场之后），抛竿键是灰的，按了只弹「当前位置无法抛竿」。方向键要按住再拖才走，原地长按不动。拖 1 秒够走到船边（2026-12-26 安卓烟波湖的帆船，从最靠里的灰处起步；更大的船没试过，一次不够会再挪一次），已经在船边时拖也不会掉下去。挪完清掉锚点、回分派口；连着几竿走不完走的是 Fishing_Round_Stuck。",
         "action": "Swipe",
         "begin": [
             230,
@@ -1236,33 +1051,6 @@
         "expected": [
             "使用时间",
             "使用時間"
-        ]
-    },
-    "Move_Forward": {
-        "action": "Swipe",
-        "begin": [
-            230,
-            580
-        ],
-        "end": [
-            230,
-            620
-        ],
-        "duration": 1000,
-        "next": [
-            "Casting_Rod"
-        ]
-    },
-    "Reco_Minigame_Total_Time": {
-        "recognition": "OCR",
-        "roi": [
-            384,
-            571,
-            46,
-            40
-        ],
-        "expected": [
-            "^[1-9]\\d*$"
         ]
     },
     "Fishing_Move_Hub": {

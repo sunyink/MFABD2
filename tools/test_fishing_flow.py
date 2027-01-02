@@ -1256,6 +1256,8 @@ class PackTests(unittest.TestCase):
         for pack in (None, *self.OVERLAYS):
             nodes = self.merged(pack)
             self.assertEqual(nodes["Fishing_Start"]["next"][-1], "Fishing_Loop", pack)
+            acts = {n["custom_action"] for n in nodes.values() if n.get("custom_action", "").startswith(("Fishing", "HoldCast"))}
+            self.assertEqual(acts, {"FishingRound", "FishingReport"}, pack)      # 正式流程只用这两个动作
 
     def test_ios_tells_standby_by_the_hook_and_keeps_what_was_measured_there(self):
         """iOS 的钓鱼界面和安卓一样，只有这几处的认法照友军在真机上量的另写（PR #449），别的都跟 base。"""

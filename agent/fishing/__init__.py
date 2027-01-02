@@ -12,7 +12,6 @@
   fishing_session.py     一次任务的账：钓上几条、用了多久、上一竿的结局；截止条件怎么判
   fishing_play_act.py    动作 FishingOperator／FishingLook／FishingRecord：只管判定条出现到消失这一段
   fishing_round_act.py   动作 FishingRound（一竿：抛竿 → 等咬钩 → 提竿 → 小游戏 → 收场，并定下一步去哪）、FishingCast、FishingReport
-  fishing_legacy_act.py  旧内核（FishingAction、HoldCastGreen）：PC 与 PlayCover 迁到新链之前还在用
 
 注册不在这里做：本文件不导入任何子模块，这样核心与库可以脱开 maa 单独导入（离线测试靠这个）。
 注册的入口和别的动作一样，在 agent/action/__init__.py 里各列一行。
