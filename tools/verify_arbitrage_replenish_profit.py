@@ -163,8 +163,8 @@ class ConfigurationTests(unittest.TestCase):
             context = NS(get_node_object=lambda _: NS(attach={"profit_surrender_percent": value}))
             with self.subTest(value=value), self.assertRaises(ValueError):
                 flow.replenish_profit_surrender(context)
-        self.assertIn("每份", config["description"])
-        self.assertIn("原价减60%", config["description"])
+        self.assertIn("每份", field["description"])
+        self.assertIn("原价减60%", field["description"])
 
     def test_profit_callback_uses_per_portion_amounts(self):
         plan = tier_plan()

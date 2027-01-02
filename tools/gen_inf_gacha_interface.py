@@ -54,9 +54,10 @@ def pool_option(pool: dict, picks: list) -> dict:
     return {
         "type": "switch",
         "label": f"④ 卡池 · {pool['title']}（{period}）",
-        "description": f"打开后逐件列出这期池内的 5★ 服装（{len(picks)} 件），每件两个按钮：「想要」「必出」。"
-                       "都不按算不要，两个都按算必出。<br>"
-                       "池内清单按实跑观测整理；当期 Pickup 与限定服装不在无限池里。只打开当前在开的那一期。",
+        # 纯文字、用 \n 分行：客户端直接显示在标题下；带 <br> 等标记会被收进问号气泡。
+        "description": f"只打开当前在开的那一期。池内 {len(picks)} 件 5★ 服装逐件按「想要」或「必出」，"
+                       "都不按算不要、都按算必出。\n"
+                       "池内清单按实跑观测整理；当期 Pickup 与限定服装不在无限池里。",
         "default_case": "No",
         "cases": [{"name": "No"}, {"name": "Yes", "option": picks}],
     }
