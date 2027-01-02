@@ -340,6 +340,35 @@ class RoundTests(FlowCase):
         self.assertEqual((account.last, account.caught, account.escaped), ("escaped", 0, 1))
         self.assertNotIn(CENTER, boat.clicks)                                    # 自己回到待机的：一下都不用点
 
+    def test_a_fish_that_gets_away_is_not_counted_even_when_the_picture_comes_late(self):
+        """收场时有一阵取不到图，或者点击没送出去、界面又回来得慢：鱼照样是跑了，不能因为「点过屏幕」算成钓上。"""
+        play = self.rounds.play_fish
+        for trouble in ("no_picture", "refused"):
+            context, boat = self.world(hp=500, seconds=2.5)
+            real, look, gone = context.tasker.real, boat.frame, []
+
+            def played(*args, **kwargs):
+                out = play(*args, **kwargs)
+                gone.append(boat.t)                                             # 小游戏交还了，接着是收场
+                return out
+
+            def late():
+                return bool(gone) and boat.t - gone[0] < 1.6
+
+            self.rounds.play_fish = played
+            if trouble == "no_picture":
+                grab = real.post_screencap
+                real.post_screencap = lambda: (lambda job: Job(None, False) if late() else job)(grab())
+            else:
+                boat.frame = lambda: boat.base.copy() if late() else look()     # 鱼钩图标慢慢才亮
+                real.post_click = lambda x, y: (boat.step(0.05), Job(None, False))[1]
+            (self.io.DEBUG_DIR / self.io.TRAIL_NAME).unlink(missing_ok=True)
+            self.assertTrue(self.round(context, task_id=30 + len(trouble)))
+            account = self.sessions.session(30 + len(trouble))
+            self.assertEqual((trouble, boat.fish, account.last, account.caught), (trouble, ["lost"], "escaped", 0))
+            self.assertEqual(self.trail("round")[-1]["steps"][-1]["taps"], 0)
+            self.assertNotIn(CENTER, boat.clicks)
+
     def test_watch_only_never_strikes(self):
         context, boat = self.world(seconds=2.0)
         self.assertTrue(self.round(context, watch=True))
@@ -509,6 +538,8 @@ class RoundTests(FlowCase):
         self.assertEqual((self.account().last, boat.fish), ("caught", ["caught"]))
         steps = [s["s"] for s in self.trail("round")[-1]["steps"]]
         self.assertEqual(steps.count("hook"), 2)
+        told = self.mods["play_act"].health_note(7)[0]
+        self.assertTrue(told.startswith("小游戏 1 条："), told)                   # 没提上的那一回没进小游戏，不算一条
 
     def test_an_error_mid_round_is_written_to_the_trail_with_its_text(self):
         context, boat = self.world()
@@ -742,6 +773,31 @@ class ReelTests(FlowCase):
         for count in (4, 5, 5):
             self.round(context)
             self.assertEqual((boat.fish[-1], kept()), ("lost", count))
+
+    def test_a_reel_that_could_not_be_saved_does_not_use_up_the_quota(self):
+        self.spot, self.hp = "天空島變更", "4,600CM"                             # 雷鳗鱼：麻痹
+        context, _ = self.world()
+        self.round(context, set={"debug": "reel", "folder": "skill", "reels": "skill", "reels_each": 1, "stop": {"count": 0, "minutes": 0}})
+        folder, save = next(self.io.KEEP_DIR.glob("*_skill")), self.rounds.save_reel
+        self.rounds.save_reel = lambda reel: ""                                  # 写盘失败
+        self.round(context)
+        self.assertEqual(self.account().reels, {})
+        self.rounds.save_reel = save
+        self.round(context)
+        self.assertEqual((self.account().reels, len(list(folder.glob("*_reel.npz")))), ({"麻痹": 1}, 1))
+
+    def test_a_reel_that_ran_full_says_how_much_is_missing(self):
+        self.io.REEL_MAX = 30
+        context, boat = self.world(hp=3, freeze=(1.0, 3, 5.0))
+        folder = self.register(context)
+        self.assertTrue(self.round(context))
+        frames, saved = self.lines(folder, "f"), np.load(next(folder.glob("*_reel.npz")))
+        self.assertGreater(len(frames), 30)
+        self.assertEqual((len(saved["frames"]), int(saved["cut"])), (30, len(frames) - 30))
+        step = self.lines(folder, "round")[-1]["steps"][-1]
+        self.assertEqual((step["frames"], step["cut"]), (30, len(frames) - 30))
+        self.assertTrue(any(f"后面 {len(frames) - 30} 帧没录" in text for text in self.said), self.said)
+        self.assertFalse(any("整段画面留下了" in text for text in self.said))
 
     def test_an_error_in_the_middle_still_leaves_the_frames_and_the_trail(self):
         errors = []
@@ -1039,6 +1095,23 @@ class AshoreTests(FlowCase):
         boat.state = "standby"                                                   # 管路把人送回去了
         self.assertTrue(self.round(context))
         self.assertEqual((self.account().last, self.account().caught), ("caught", 2))
+
+    def test_back_from_the_dock_the_sea_is_read_again(self):
+        """选海域一直没点中时会照默认的启航：回去以后重认一次，不能还当在原来那片。认不出来的话，就还当在原来那片。"""
+        for task, (now, want) in enumerate((("冰霜海峽 更改", 3), ("看不清", 4)), 40):
+            self.spot = "深淵岔口 更改"
+            context, boat = self.world()
+            self.assertTrue(self.round(context, task_id=task))
+            account = self.sessions.session(task)
+            self.assertEqual(account.spot, 4)
+            self.ashore(boat, "Fishing_TimeUp")
+            self.assertTrue(self.round(context, task_id=task))
+            self.assertEqual(self.anchors[0], ("FishSpot_Back", "Fishing_EnterFishingSpot_Abyss"))
+            boat.state, self.spot, looks = "standby", now, self.spot_looks
+            (self.io.DEBUG_DIR / self.io.TRAIL_NAME).unlink(missing_ok=True)
+            self.assertTrue(self.round(context, task_id=task))
+            self.assertEqual((account.last, account.spot, self.spot_looks - looks), ("caught", want, 1))
+            self.assertEqual([line["spot"] for line in self.trail("fish")], [want])      # 认鱼也换到了那片
 
     def test_the_dock_counts_even_when_the_popup_is_already_closed(self):
         context, boat = self.world()

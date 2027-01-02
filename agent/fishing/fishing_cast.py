@@ -3,6 +3,7 @@
 位置与颜色（抛竿键、蓄力弧的圆心半径角度、填上的颜色）在节点 Agt_FishCast_Cfg 的 attach 里，各端各写。
 蓄力条按下约 0.2 秒后开始涨、0.4 秒涨满、到顶立刻回落（安卓实测），所以不等看到涨满：正在涨、再过 lead 秒就到时就松手。
 按下 dead 秒（默认 1）弧还没涨起来（读数没到过 0.3），就是这一竿没按上（背包满了、正赶上转场、点击没进游戏）：松手，记录里带 dead。
+连着 dead 秒取不到图，看不见该几时松，也松手，记录里带 unseen：竿说不定已经抛出去了，抛没抛出去由等咬钩那一步照画面认。
 """
 
 import time
@@ -68,7 +69,7 @@ def cast_once(tasker, cfg, level=None, shots=None):
     x, y = (int(v) for v in cfg["point"])
     curve, after = [], []
     peak, zero_since, prev, rise, rate = 0.0, None, 0.0, None, float(cfg["rate"])
-    dead = False
+    dead = unseen = False
 
     def look(into, t0):
         job = tasker.controller.post_screencap().wait()
@@ -90,6 +91,9 @@ def cast_once(tasker, cfg, level=None, shots=None):
         while level > 0.0 and time.perf_counter() - t0 < cfg["max_ms"] / 1000.0 and not tasker.stopping:
             now = look(curve, t0)
             if now is None:
+                if time.perf_counter() - t0 - (curve[-1][0] if curve else 0.0) >= cfg["dead"]:
+                    unseen = True
+                    break                        # 一直取不到图：别按满 max_ms
                 continue
             t = curve[-1][0]
             peak = max(peak, now)
@@ -118,13 +122,15 @@ def cast_once(tasker, cfg, level=None, shots=None):
     settled = after[-1][1] if after else None    # 松手后蓄力条会定住：最后读到的就是游戏认的那个力度
     return {"k": "cast", "at": time.time(), "want": level, "got": got, "settled": settled, "peak": round(peak, 3),
             "held": round(held, 3), "rate": round(rate, 2), "lead": cfg["lead"], "curve": curve, "after": after,
-            **({"dead": True} if dead else {})}
+            **({"dead": True} if dead else {}), **({"unseen": True} if unseen else {})}
 
 
 def cast_note(info):
     """日志里报这一竿的那句话；轻点的不报（返回空）。"""
     if info.get("dead"):
         return f"抛竿：按了 {info['held']:.2f} 秒蓄力条没涨起来，松手（这一竿没按上：背包满了，或正赶上转场）"
+    if info.get("unseen"):
+        return f"抛竿：按住时取不到图，看不见蓄力条，按了 {info['held']:.2f} 秒松手"
     if info["want"] > 0.0:
         return (f"抛竿（蓄到 {info['want']:g}）：松手那一帧读到 {info['got']:.2f}，蓄力条定在 {info['settled']}；"
                 f"按了 {info['held']:.2f} 秒，看了 {len(info['curve'])} 帧")

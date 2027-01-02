@@ -53,7 +53,7 @@ def _tally(task_id, operator, out, resumed):
         _HEALTH.clear()
         _HEALTH[task_id] = {"fish": 0, "taps": 0, "yel": 0, "yel_crit": 0, "miss": 0, "fail": 0, "no_text": 0, "grabs": [], "paces": [], "delays": []}
     tally = _HEALTH[task_id]
-    tally["fish"] += not resumed
+    tally["fish"] += not resumed and out["result"] != "no_bar"        # 提了竿判定条却没出来的不算：接着等咬钩，还会再来一次
     for key in ("taps", "yel", "yel_crit", "miss", "fail", "no_text"):
         tally[key] += out.get(key, 0)
     if out.get("frames"):
@@ -112,22 +112,22 @@ def play_fish(context, task_id, mode, cfg_node=None, resumed=False, watch=None, 
         cfg = operator_config(context, cfg_node)
         cfg["watch"] = bool(cfg.get("watch", False) if watch is None else watch)
         cfg["keep_taps"] = mode["keep"]
-        if task_id not in _OPERATORS:
-            _OPERATORS.clear()
-            _OPERATORS[task_id] = Operator(cfg, book=Book())
-        book = _OPERATORS[task_id].book
-        if here and book.here != here:
-            book.settle(here)
         if not resumed:
             _FISH[task_id] = _FISH.get(task_id, 0) + 1
         arm = {k: v[(_FISH.get(task_id, 1) - 1) % len(v)] for k, v in _PLANS.get(task_id, {}).items()}
         cfg.update(arm)
+        if task_id not in _OPERATORS:
+            _OPERATORS.clear()
+            _OPERATORS[task_id] = Operator(cfg, book=Book())
         operator = _OPERATORS[task_id]
-        operator.cfg = cfg
+        operator.cfg.update(cfg)             # 改在原来那份上，别换成新的：操作器里的 Delay、Carry 拿的也是那一份，换掉的话它们还照头一条鱼的参数算
+        book = operator.book
+        if here and book.here != here:
+            book.settle(here)
         tag = stamp()
         reel = None
         if reels is not None:
-            reel = {"tag": tag, "frames": [], "req": [], "got": [], "box": None, "begin": None, "units": [], "blind": 0, "result": "error"}
+            reel = {"tag": tag, "frames": [], "req": [], "got": [], "box": None, "begin": None, "cut": 0, "units": [], "blind": 0, "result": "error"}
             reels.append(reel)                               # 先挂上再打：中途出错，录到的那些帧也还在
         io = MaaIO(context, cfg, tag, mode, reel)
         out = operator.play(io, resumed=resumed, hooked=hooked)

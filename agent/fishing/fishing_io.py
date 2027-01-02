@@ -18,7 +18,7 @@
 reel 是等少见的技能用的（2026-12-26 为冰冻加）：小图隔半秒才一张，冰晶变小那 80 毫秒没有一张图，事后查不了。
 一条鱼的每一帧先攒在内存里，回到待机才定留不留、才写盘，不占出手的时间：带冰冻的、盲打过的、没钓上的留成
 <时刻>_reel.npz，普通钓上的丢掉。npz 里 frames 是色区带到字区那一条（BGR），box 是它在整屏上的 [左, 上, 右, 下]，
-t_req／t_got 与留痕帧行（k=f）的 req／got 同一个起点、逐帧对得上。
+t_req／t_got 与留痕帧行（k=f）的 req／got 同一个起点、逐帧对得上；cut 是录满 REEL_MAX 帧之后没录的帧数，平常是 0。
 FishingRound 的 set 里再写 "reels": "skill" 就换一种留法：会技能的、没认准是哪种鱼的、没打完的、没钓上的留，别的都丢——
 给还没适配过的海域收技能样本用。那儿的普通鱼也多半钓不上，不配下面的 reels_each，一小时要存好几 GB。
 这种留法是连着钓几小时用的，小图也跟着少留：同 lite，只留没打对的那几击与技能的（每一击都留的话一小时上万张）。
@@ -224,7 +224,7 @@ def save_reel(reel):
     """一段录像写成 npz。返回文件名；没存成返回空。"""
     try:
         name = f"{reel['tag']}_reel.npz"
-        np.savez_compressed(keep_dir() / name, frames=np.array(reel["frames"]), box=np.array(reel["box"]),
+        np.savez_compressed(keep_dir() / name, frames=np.array(reel["frames"]), box=np.array(reel["box"]), cut=np.array(reel["cut"]),
                             t_req=np.array(reel["req"]) - reel["begin"], t_got=np.array(reel["got"]) - reel["begin"])
         return name
     except Exception as e:
@@ -313,7 +313,9 @@ class MaaIO:
         if image is None or getattr(image, "ndim", 0) != 3:
             image = None
         t_got = time.perf_counter()
-        if image is not None and self.reel is not None and len(self.reel["frames"]) < REEL_MAX:
+        if image is not None and self.reel is not None and len(self.reel["frames"]) >= REEL_MAX:
+            self.reel["cut"] += 1
+        elif image is not None and self.reel is not None:
             self.reel["box"] = _strip_box(self.cfg, image.shape)
             self.reel["frames"].append(_strip(self.cfg, image).copy())
             self.reel["req"].append(t_req)

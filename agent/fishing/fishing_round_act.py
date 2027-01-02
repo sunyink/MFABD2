@@ -63,7 +63,7 @@ ROUND_DEFAULTS = {
     "bite_boxes": [],                        # 咬钩的辅助判据：抛竿键外那圈白环 12 点左右的两个小框 [[x, y, 宽, 高], [x, y, 宽, 高]]（fishing_see.py）。不写就只认感叹号
     "rehook_after": 1.0,                     # 提竿按下去这么久判定条还没出来、咬钩的记号（感叹号或白环）还在：再按一下
     "rehook_max": 1,                         # ……最多再按几下。白环约 2.4 秒才缩完，再按一下还来得及
-    "spot": "Rec_FishSpot_Name_Ocr",         # 待机画面左上角的海域名用哪个节点认：每个任务认出一次为止，好知道会钓上哪些鱼。写空就不认，照钓到的鱼推
+    "spot": "Rec_FishSpot_Name_Ocr",         # 待机画面左上角的海域名用哪个节点认：每个任务认出一次为止（被送回码头以后重认），好知道会钓上哪些鱼。写空就不认，照钓到的鱼推
     "spot_max": 3,                           # ……最多认这么多次，还认不出就算了
     "bag_full": "SellFish_BagFull",          # 背包满了：这个节点的识别认「背包已满」那行字，认到就从它开始跑卖鱼链。写空就不管背包
     "dismiss": [640, 360],                   # 收场时点哪：跳上鱼动画、关收获与升级弹窗。点这里不会抛竿
@@ -116,7 +116,7 @@ class Round:
         self.tag = stamp()
         self.line = {"k": "round", "tag": self.tag, "task": task_id, "at": time.time(), "debug": self.mode["name"], "steps": []}
         self.last_image = None
-        self.taps = 0                        # 最近一次等回待机时点了几下屏幕
+        self.taps = 0                        # 最近一次等回待机时点了几下屏幕（没点出去的不算）
         self.bite_by = ""                    # 最近一次认到咬钩凭的是什么：mark 感叹号／ring 白环
         self.fish = ""                       # 这一竿是哪种鱼（认不出是空的）
         self.skills = None                   # 它会什么技能（没认准是哪种鱼是 None）
@@ -240,7 +240,7 @@ class Round:
         for i, shot in enumerate(shots or []):
             save_png(shot, f"cast_{self.tag}_{i:02d}.png")
         write_trail([info])
-        self.step("cast", want=info["want"], held=info["held"], **({"dead": True} if info.get("dead") else {}))
+        self.step("cast", want=info["want"], held=info["held"], **{key: True for key in ("dead", "unseen") if info.get(key)})
         return info
 
     def wait_bite(self, pressed, check_full, lit=True):
@@ -301,23 +301,24 @@ class Round:
         return True
 
     def know_spot(self):
-        """还不知道在哪片海域的话，在这张待机图上认一次左上角的名字。认一次约 0.1 秒，一个任务只要认出一次。"""
+        """进了海域还没认出是哪片的话，在这张待机图上认一次左上角的名字。认一次约 0.1 秒，认出一次就不再认，被送回码头以后才重认。"""
         node, sess = self.cfg.get("spot"), self.sess
-        if not node or sess.spot or sess.spot_looks >= self.cfg["spot_max"] or self.last_image is None:
+        if not node or sess.spot_read or sess.spot_looks >= self.cfg["spot_max"] or self.last_image is None:
             return
         sess.spot_looks += 1
         try:
             detail = self.context.run_recognition(node, self.last_image)
             text = "".join(getattr(one, "text", "") for one in (getattr(detail, "all_results", None) or []))
-            sess.spot, name = parse_spot(text, table()["maps"])
+            spot, name = parse_spot(text, table()["maps"])
         except Exception as e:
             mfaalog.debug(f"[Fishing] 认海域名出错: {e!r}")
             return
-        self.line["spot"] = {"map": sess.spot, "text": text}
-        if sess.spot:
+        self.line["spot"] = {"map": spot, "text": text}
+        if spot:
+            sess.spot, sess.spot_read = spot, True
             mfaalog.info(f"[Fishing] 在{name}钓")
         elif sess.spot_looks >= self.cfg["spot_max"]:
-            mfaalog.debug(f"[Fishing] 左上角的海域名认不出来（最后认到 {text!r}），照钓到的鱼推")
+            mfaalog.debug(f"[Fishing] 左上角的海域名认不出来（最后认到 {text!r}），{'还当在原来那片' if sess.spot else '照钓到的鱼推'}")
 
     def bag_full(self, image):
         """这一帧上有没有「背包已满」那行字。用的是卖鱼组件入口节点自己的识别（文字识别，经框架）。"""
@@ -369,9 +370,10 @@ class Round:
         return False
 
     def way_back(self):
-        """从码头该回哪片海域：锚点 BACK_ANCHOR 指到原来那片的进场节点。没认出在哪片、那片没配的清空，照界面选的去；进去以后再认一次海域名。"""
+        """从码头该回哪片海域：锚点 BACK_ANCHOR 指到原来那片的进场节点。没认出在哪片、那片没配的清空，照界面选的去。
+        进去以后再认一次海域名：浅岸、寒霜海峡一直没点中会照默认的启航，去的不一定是原来那片。认不出来就还当在原来那片。"""
         node = str((self.cfg["spots"] or {}).get(str(self.sess.spot), ""))
-        self.sess.spot_looks = 0
+        self.sess.spot_read, self.sess.spot_looks = False, 0
         try:
             if not self.context.set_anchor(BACK_ANCHOR, node):
                 self.oops(f"锚点 {BACK_ANCHOR} 没设上（要去 {node}）", None)
@@ -442,14 +444,17 @@ class Round:
         if each and all(kept.get(text, 0) >= each for text in why):
             self.step("reel", why=why, full=True)
             return
+        saved = [(reel, name) for reel, name in ((reel, save_reel(reel)) for reel in reels) if name]
+        if not saved:
+            return                               # 一段都没存成（save_reel 已经报过）：不占名额
         for text in why:
             kept[text] = kept.get(text, 0) + 1
         said = "、".join(f"{text} {kept[text]}/{each}" if each else text for text in why)
-        for reel in reels:
-            name = save_reel(reel)
-            if name:
-                self.step("reel", file=name, frames=len(reel["frames"]), why=why)
-                mfaalog.info(f"[Fishing] 整段画面留下了（{said}）：{len(reel['frames'])} 帧，{name}")
+        for reel, name in saved:
+            count, cut = len(reel["frames"]), reel["cut"]
+            self.step("reel", file=name, frames=count, why=why, **({"cut": cut} if cut else {}))
+            mfaalog.info(f"[Fishing] {'画面只留下前面一段' if cut else '整段画面留下了'}（{said}）：{count} 帧，{name}"
+                         + (f"；录满了，后面 {cut} 帧没录" if cut else ""))
 
     def until_standby(self, tapping_from, limit=None, also_bite=False, line_after=None):
         """看到回到待机为止。tapping_from：过了这么多秒还没回来就开始点屏幕（None 是只看不点）。
@@ -457,7 +462,7 @@ class Round:
         返回 "standby"／"bar"（判定条又在了）／"bite"／"line"／"lost"（到时限还没回来）／"stopped"；self.taps 是点了几下。"""
         cfg = self.cfg
         limit = cfg["settle_max"] if limit is None else limit
-        begin, last_tap, self.taps = time.perf_counter(), None, 0
+        begin, last_tap, tries, self.taps = time.perf_counter(), None, 0, 0
         while not self.stopping():
             image = self.grab()
             now = time.perf_counter()
@@ -475,9 +480,10 @@ class Round:
             if now - begin >= limit:
                 return "lost"
             due = last_tap is None or now - last_tap >= cfg["dismiss_gap"]
-            if tapping_from is not None and now - begin >= tapping_from and due and self.taps < cfg["dismiss_max"]:
-                self.tap(cfg["dismiss"])
-                self.taps += 1
+            # 取不到图时不点：settle 凭点没点过分钓上和跑了，鱼跑了又正好取不到图的话，瞎点一下就成了钓上
+            if image is not None and tapping_from is not None and now - begin >= tapping_from and due and tries < cfg["dismiss_max"]:
+                tries += 1
+                self.taps += bool(self.tap(cfg["dismiss"]))
                 last_tap = time.perf_counter()
             time.sleep(cfg["poll"])
         return "stopped"

@@ -38,7 +38,8 @@ class Session:
     settings: dict = field(default_factory=dict)     # 这次任务登记的设定：debug（调试图模式）、level（抛竿力度）
     readings: dict = field(default_factory=dict)     # 最近读到的等级、钓鱼币
     spot: int | None = None          # 在哪片海域钓（鱼表里的编号），待机时从画面左上角读的；没读到是 None
-    spot_looks: int = 0              # 读过几次了
+    spot_read: bool = False          # 这一趟进来以后读到过没有。被送回码头再回去要重读（那之前 spot 还是原来那片）
+    spot_looks: int = 0              # 这一趟读过几次了
     ashore_at: int = -1              # 上回被送回码头时已经打完几条鱼
     reels: dict = field(default_factory=dict)        # 录像留了多少条鱼，按留下的理由分开数（登记了 reels_each 才看）
 

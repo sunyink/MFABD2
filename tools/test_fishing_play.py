@@ -202,7 +202,7 @@ class FishingPlayTests(unittest.TestCase):
             self.clock.io.sleep_until(self.clock.io.now() + 0.02)
             share = next(frames, shares[-1])
             taken.append(share)
-            return Job(self.cast_frame(share))
+            return Job(None, False) if share is None else Job(self.cast_frame(share))         # None：这一下截图失败
 
         controller = types.SimpleNamespace(post_touch_down=lambda x, y: (events.append(("down", x, y)), Job(None))[1],
                                            post_touch_up=lambda: (events.append(("up",)), Job(None))[1], post_screencap=screencap)
@@ -270,6 +270,22 @@ class FishingPlayTests(unittest.TestCase):
         ok, events, taken = self.cast([0.3, 0.6] + [0.0] * 80, level=1.0)          # 弧不见了：游戏自己抛出去了，0.6 秒后松手
         self.assertLess(len(self.last_cast()["curve"]), 45)
         self.assertEqual(events[-1], ("up",))
+
+    def test_cast_lets_go_when_no_picture_comes(self):
+        """按住时一直取不到图：看不见蓄力弧，1 秒就松，别按满 6 秒。竿可能已经抛出去了，所以不算「没按上」，留给等咬钩那一步照画面认。"""
+        for shares in ([None] * 400, [0.0, 0.1, 0.25] + [None] * 400):
+            ok, events, taken = self.cast(shares, level=1.0)
+            cast = self.last_cast()
+            self.assertEqual((ok, events[-1], cast.get("unseen"), cast.get("dead")), (True, ("up",), True, None))
+            self.assertLess(cast["held"], 1.6)
+        said = []
+        self.log.info = said.append
+        self.cast([None] * 400, level=1.0)
+        self.assertTrue(any("取不到图" in text for text in said), said)
+        ok, events, taken = self.cast([0.0, None, 0.1, 0.25, None, None, 0.4, 0.55, 0.7, 0.85, 1.0, 0.9, 0.7], level=1.0)
+        cast = self.last_cast()
+        self.assertNotIn("unseen", cast)                                          # 零星丢几帧不算，照常蓄满
+        self.assertGreaterEqual(cast["got"], 0.7)
 
     def test_cast_keeps_the_frames_when_asked(self):
         self.cast([0.2, 0.5, 0.8, 1.0], level=1.0, keep=True)
@@ -549,6 +565,22 @@ class FishingPlayTests(unittest.TestCase):
         action.run(context, self.argv(task_id=8))                                # 换了任务：没有计划，照节点里写的
         self.assertEqual(self.play._OPERATORS[8].cfg["teeth_k"], 0.0)
         self.assertNotIn("arm", [line for line in self.trail() if line["k"] == "fish"][-1])
+
+    def test_a_rotated_parameter_reaches_every_part_of_the_operator(self):
+        """delay、沿用值两个部件拿着自己的那份参数：轮换时也要跟着换，头一条鱼就得是头一组。不然留痕写着换了，打的时候其实没换。"""
+        action, real, seen = self.play.FishingOperatorAction(), self.play.Operator.play, []
+
+        def play(operator, io, **how):
+            operator.delay.samples = []                                         # 没有实测时用的才是起步值
+            seen.append((operator.delay.value(), operator.carry.cfg["speed_gate"]))
+            return real(operator, io, **how)
+
+        action.run(self.fish()[0], self.argv(plan={"delay_start": [0.2, 0.4], "speed_gate": [2.0, 5.0]}))
+        with patch.object(self.play.Operator, "play", play):
+            for _ in range(3):
+                action.run(self.fish()[0], self.argv())
+        self.assertEqual(seen, [(0.2, 2.0), (0.4, 5.0), (0.2, 2.0)])
+        self.assertEqual([line["arm"]["delay_start"] for line in self.trail() if line["k"] == "fish"], [0.2, 0.4, 0.2])
 
     def test_watch_only(self):
         context, controller, _ = self.fish(hp=50)
