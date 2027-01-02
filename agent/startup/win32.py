@@ -31,8 +31,11 @@ def start_outside_job(executable, uri):
     关掉 MFAA、或再点一次开始，启动器和游戏会跟着被结束。WMI 代开的程序不在作业里，
     用户、会话、桌面都和直接拉起时一样。
     """
-    shell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
-                         r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    # 系统目录向 Windows 要，不从环境变量拼：MFAA 常以管理员身份运行，别让外面的变量决定去跑哪个程序。
+    system = C.create_unicode_buffer(260)
+    if not C.WinDLL("kernel32", use_last_error=True).GetSystemDirectoryW(system, len(system)):
+        raise C.WinError(C.get_last_error())
+    shell = ntpath.join(system.value, r"WindowsPowerShell\v1.0\powershell.exe")
     script = ("$ErrorActionPreference = 'Stop'; "
               "$result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
               "-Arguments @{CommandLine = $env:BD2_COMMAND; CurrentDirectory = $env:BD2_FOLDER}; "
