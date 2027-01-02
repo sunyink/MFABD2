@@ -21,18 +21,18 @@
     },
     "SeasonEvent_Battle_Recon_AP_Full": {
         "roi": [
-            1160,
-            22,
-            38,
-            25
+            1121,
+            20,
+            77,
+            28
         ]
     },
     "SeasonEvent_Battle_Recon_AP_Empty": {
         "roi": [
-            1160,
-            22,
-            38,
-            25
+            1121,
+            20,
+            77,
+            28
         ]
     },
     "Event_Battle_IsMenu": {
@@ -172,7 +172,7 @@
         ]
     },
     "SeasonEvent_Refight_Battle": {
-        "desc": "|[PC覆盖] all_of 整组换掉:只有末项不同,小星标在 PC 上更小。三行全亮 1080p 窗口 123、720p 窗口 138,只亮两行 82、92,取中间",
+        "desc": "|[PC覆盖] all_of 整组换掉:免费 AP 的框同 SeasonEvent_Battle_Recon_AP_Empty;末项的小星标在 PC 上更小,三行全亮 1080p 窗口 123、720p 窗口 138,只亮两行 82、92,取中间",
         "all_of": [
             {
                 "sub_name": "OCR",
@@ -182,6 +182,18 @@
                 ]
             },
             "Sub_Ocr_Enable_Clr",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    1121,
+                    20,
+                    77,
+                    28
+                ],
+                "expected": [
+                    "[1-9]\\s*/\\s*5"
+                ]
+            },
             {
                 "recognition": "ColorMatch",
                 "roi": [

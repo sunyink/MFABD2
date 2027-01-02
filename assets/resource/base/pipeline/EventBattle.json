@@ -346,41 +346,39 @@
         ]
     },
     "SeasonEvent_Battle_Recon_AP_Full": {
-        "desc": "判断AP为:满",
+        "desc": "判断免费AP为:满 | 框同 SeasonEvent_Battle_Recon_AP_Empty",
         "recognition": "OCR",
         "roi": [
-            1141,
-            31,
-            35,
-            20
+            1090,
+            27,
+            92,
+            28
         ],
         "expected": [
-            "(\\d+)\\s*[/:：|\\-~]\\s*\\1(?!\\d)"
+            "5\\s*/\\s*5"
         ],
-        "only_rec": true,
         "next": [
             "Event_Battle_IsMenu"
         ]
     },
     "SeasonEvent_Battle_Recon_AP_Empty": {
-        "desc": "判断AP为:空",
+        "desc": "判断免费AP为:空 | 框罩住右上整个 AP 底框、开着检测:没加购时是「0/5」;加购过是「0/5 +5」,整体往左挪(2027-01-02 两端实拍)。免费的认斜杠前一位数(上限一直是 5),带「+」的是加购的,不看。只认斜杠:正上方是倒计时「20:52」,放宽到冒号会误判",
         "recognition": "OCR",
         "roi": [
-            1141,
-            31,
-            35,
-            20
+            1090,
+            27,
+            92,
+            28
         ],
         "expected": [
-            "(?<!\\d)0\\s*[/:：|\\-~]\\s*0*[1-9]\\d*(?!\\d)"
+            "0\\s*/\\s*5"
         ],
-        "only_rec": true,
         "next": [
             "SeasonEvent_Main_Return",
             "[JumpBack]StartGame_7dAD_Check",
             "[JumpBack]Global_BackPageHub_Once"
         ],
-        "focus": "AP为空,复位赛季界面后,模块退出"
+        "focus": "免费AP为空(加购的不动),复位赛季界面后,模块退出"
     },
     "Event_Battle_IsMenu": {
         "desc": "判定，处于一般/挑战 战斗页面",
@@ -2353,7 +2351,8 @@
         "focus": "点击挑战战斗"
     },
     "SeasonEvent_Defeat_Back": {
-        "desc": "15战打输了：点「返回」回到关卡页，再按选项「打输以后」收场 | 由锚点 BattleDefeat 从自动战斗模块转来。停手（Stop）由选项开关，开着就先命中，后面几项都轮不到",
+        "desc": "15战打输了：点「返回」回到关卡页，再按选项「打输以后」收场 | 由锚点 BattleDefeat 从自动战斗模块转来。选项开着走 Fallback，关着只会停下来（Stop）",
+        "max_hit": 5,
         "recognition": "Or",
         "any_of": [
             "AutoBattle_Egress_TurnBack"
@@ -2361,27 +2360,39 @@
         "action": "Click",
         "post_delay": 5000,
         "next": [
+            "SeasonEvent_Defeat_Fallback",
             "SeasonEvent_Defeat_Stop",
-            "SeasonEvent_Defeat_PickStar",
-            "[JumpBack]SeasonEvent_Defeat_ListUp",
-            "SeasonEvent_Defeat_ToNormal",
-            "SeasonEvent_Defeat_Ask",
             "SeasonEvent_Defeat_Back",
             "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
             "[JumpBack]Global_WaitingForLoading"
         ],
         "focus": "EM.15战.这一关没打过"
     },
+    "SeasonEvent_Defeat_Fallback": {
+        "desc": "选项「打输以后」开着：人已回到关卡页，改打三星关把 AP 打完 | enabled 是 interface 的抓手，默认关。选关、续战、换难度都在它下游，关着时走不到，不靠哪一次识别来拦",
+        "enabled": false,
+        "recognition": "Or",
+        "any_of": [
+            "Event_Battle_IsMenu"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "SeasonEvent_Defeat_PickStar",
+            "[JumpBack]SeasonEvent_Defeat_ListUp",
+            "SeasonEvent_Defeat_ToNormal",
+            "SeasonEvent_Defeat_Ask"
+        ]
+    },
     "SeasonEvent_Defeat_Stop": {
-        "desc": "选项「打输以后」＝停下来：弹窗告诉玩家，AP 留着，不写 next 退栈去跑魔兽、小游戏。enabled 是 interface 的抓手",
-        "enabled": true,
+        "desc": "选项「打输以后」关着：弹窗告诉玩家，AP 留着，不写 next 退栈去跑魔兽、小游戏",
         "recognition": "Or",
         "any_of": [
             "Event_Battle_IsMenu"
         ],
         "focus": {
             "Node.Action.Starting": {
-                "content": "赛季活动15战：有一关没打过，今天剩下的AP给你留着，请自己上手打。想让脚本把AP用完，把任务选项「打输以后」改成退到三星关。",
+                "content": "赛季活动15战：有一关没打过，今天剩下的AP给你留着，请自己上手打。想让脚本改打三星关把AP用完，打开任务选项「打输以后」。",
                 "display": [
                     "log",
                     "dialog"
@@ -2410,6 +2421,7 @@
         "action": "Click",
         "post_delay": 1000,
         "next": [
+            "SeasonEvent_Refight_Done",
             "SeasonEvent_Refight_Quick",
             "SeasonEvent_Refight_Battle",
             "SeasonEvent_Defeat_PickStar"
@@ -2571,7 +2583,7 @@
         "focus": "EM.15战.这一关能快速战斗,直接扫完"
     },
     "SeasonEvent_Refight_Battle": {
-        "desc": "退到的关没有快速战斗：点「战斗」自动打一回，赢了回来再打，直到 AP 用完 | 末项数右侧三行通关奖励的小星标，三行全亮才够 140（亮两行约 120、没过的关是 0），保证打的是三星关而不是刚输的那关。两个锚点：赢了返回关卡页（不去下一关），再输就改去能快速战斗的关",
+        "desc": "退到的关没有快速战斗：点「战斗」自动打一回，赢了回来再打，直到免费 AP 用完 | 第三项读到免费 AP 至少 1 点才点，读不到就不点：有加购的 AP 时按钮一直亮着，点了直接扣加购的（2027-01-02 实机 +5 变 +4）；框同 SeasonEvent_Battle_Recon_AP_Empty。末项数右侧三行通关奖励的小星标，三行全亮才够 140（亮两行约 120、没过的关是 0），保证打的是三星关而不是刚输的那关。两个锚点：赢了返回关卡页（不去下一关），再输就改去能快速战斗的关",
         "max_hit": 10,
         "recognition": "And",
         "all_of": [
@@ -2583,6 +2595,18 @@
                 ]
             },
             "Sub_Ocr_Enable_Clr",
+            {
+                "recognition": "OCR",
+                "roi": [
+                    1090,
+                    27,
+                    92,
+                    28
+                ],
+                "expected": [
+                    "[1-9]\\s*/\\s*5"
+                ]
+            },
             {
                 "recognition": "ColorMatch",
                 "roi": [
@@ -2622,6 +2646,7 @@
     },
     "SeasonEvent_Refight_Back": {
         "desc": "这一回赢了：点「返回」回关卡页，AP 还有就接着打 | 由锚点 BattleVictory 从自动战斗模块转来",
+        "max_hit": 10,
         "recognition": "Or",
         "any_of": [
             "AutoBattle_Egress_TurnBack"
@@ -2656,10 +2681,11 @@
                 ]
             }
         ],
-        "focus": "EM.15战.AP打完了"
+        "focus": "EM.15战.免费AP打完了"
     },
     "SeasonEvent_Refight_Lost": {
         "desc": "三星关也打输了：回关卡页，改去能快速战斗的关；没有就去普通，再没有就请玩家处理",
+        "max_hit": 5,
         "recognition": "Or",
         "any_of": [
             "AutoBattle_Egress_TurnBack"
