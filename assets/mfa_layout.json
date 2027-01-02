@@ -11,8 +11,8 @@
   "settings": {
     "row": 0,
     "col": 3,
-    "row_span": 4,
-    "col_span": 4
+    "row_span": 5,
+    "col_span": 6
   },
   "live_view": {
     "row": 5,
@@ -21,15 +21,15 @@
     "col_span": 3
   },
   "task_desc": {
-    "row": 4,
+    "row": 5,
     "col": 3,
     "row_span": 4,
-    "col_span": 4
+    "col_span": 6
   },
   "log": {
     "row": 0,
-    "col": 7,
+    "col": 9,
     "row_span": 8,
-    "col_span": 5
+    "col_span": 4
   }
 }
