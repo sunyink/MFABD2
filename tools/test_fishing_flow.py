@@ -1085,9 +1085,8 @@ class SpotNodeTests(unittest.TestCase):
             self.assertEqual(self.base[name]["anchor"], {"FishLoop_Detour": ""}, name)
 
     def test_popups_are_looked_for_before_the_button_behind_them(self):
-        for pack in ("base", "playcover"):
-            entry = pipeline(pack)["Fishing_Entry"]["next"]
-            self.assertLess(entry.index("[JumpBack]Fishing_TimeUp"), entry.index("Fishing_InMap"), pack)
+        entry = self.base["Fishing_Entry"]["next"]
+        self.assertLess(entry.index("[JumpBack]Fishing_TimeUp"), entry.index("Fishing_InMap"))
         sail = self.base["Fishing_SetSail"]["next"]
         self.assertLess(sail.index("[JumpBack]Fishing_SetSail_LowLevel"), sail.index("Fishing_SetSail"))
         self.assertEqual(self.base["Fishing_InMap"]["next"], ["Fishing_InMap", "[Anchor]FishSpot_Back", "Fishing_MapNavigate"])
@@ -1232,6 +1231,43 @@ class SellNodeTests(unittest.TestCase):
             words = self.sell[name]["expected"]
             self.assertTrue(all(any(re.search(one, text) for one in words) for text in texts), name)
             self.assertFalse(any(re.search(one, text) for one in words for text in others), name)
+
+
+class PackTests(unittest.TestCase):
+    """各端走的是不是同一条钓鱼循环。覆盖包里抄一份 next，base 一改它就成了旧快照，框架也不报错：
+    iOS 2027-01-02 迁过来之前就是这样，入口每改一次都要跟着手抄一次。"""
+
+    OVERLAYS = ("pc", "playcover")
+
+    def setUp(self):
+        self.base = pipeline("base")
+
+    def merged(self, pack):
+        return {**self.base, **{k: {**self.base.get(k, {}), **v} for k, v in (pipeline(pack) if pack else {}).items()}}
+
+    def test_every_pack_walks_the_same_loop(self):
+        """覆盖包只许换位置、模板、门槛、颜色、文字和参数，走哪一步、点几下、等多久都照 base。"""
+        allowed = {"desc", "roi", "target", "template", "threshold", "green_mask", "expected", "recognition", "any_of", "all_of", "method", "lower", "upper", "count", "attach"}
+        for pack in self.OVERLAYS:
+            for name, node in pipeline(pack).items():
+                self.assertIn(name, self.base, (pack, name))                     # base 里没有的，就是没人接的孤儿
+                self.assertLessEqual(set(node), allowed, (pack, name))
+                self.assertEqual(node.get("recognition", self.base[name].get("recognition")), self.base[name].get("recognition"), (pack, name))
+        for pack in (None, *self.OVERLAYS):
+            nodes = self.merged(pack)
+            self.assertEqual(nodes["Fishing_Start"]["next"][-1], "Fishing_Loop", pack)
+
+    def test_ios_tells_standby_by_the_hook_and_keeps_what_was_measured_there(self):
+        """iOS 的钓鱼界面和安卓一样，只有这几处的认法照友军在真机上量的另写（PR #449），别的都跟 base。"""
+        ios = pipeline("playcover")
+        self.assertEqual(set(ios), {"Rec_Fishing_UI_Tpl", "SellFish_Start", "SellFish_Shop", "SellFish_SwichAll"})
+        self.assertEqual(ios["SellFish_Start"]["any_of"], ["Fishing_Already_Setsail"])      # 卖鱼图标有没有只差 0.03 分，认不准
+        self.assertTrue(0.303 < ios["Rec_Fishing_UI_Tpl"]["threshold"] < 0.68)              # 夜里最低 0.680，商店页 0.303
+        self.assertTrue({"商店", "钓鱼包", "釣魚背包"} <= set(ios["SellFish_Shop"]["expected"]))
+        off = ios["SellFish_SwichAll"]
+        self.assertEqual(off["method"], 4)                                                  # base 是 HSV：不写明就把 RGB 当 HSV 解
+        for rgb, hit in (((253, 253, 253), True), ((181, 215, 255), False)):                # iOS 实测：关着、开着
+            self.assertEqual(all(lo <= v <= hi for v, lo, hi in zip(rgb, off["lower"], off["upper"])), hit, rgb)
 
 
 class SeeTests(unittest.TestCase):

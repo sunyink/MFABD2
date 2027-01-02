@@ -1,86 +1,24 @@
 {
-    "Casting_Rod": {
-        "desc": "iOS 抛竿改为按住蓄力、蓄力环变绿瞬间松手(Perfect Cast),由 agent 的 HoldCastGreen 执行。base(安卓)仍走原 LongPress。注意本节点的 target 由 base 继承下来且必须保留 —— _load_coords 从它取拉杆坐标,HoldCastGreen 也按住这一点。",
-        "action": "Custom",
-        "custom_action": "HoldCastGreen"
-    },
-    "Fishing_PlayCover_Cast": {
-        "desc": "[配置] iOS 蓄力抛竿参数。实测:蓄力环是抛竿键外圈的一道弧,半径 95~125(不是按钮本体那圈),按住后颜色循环 橙(色相15)→黄(25)→绿(46),约 1.5~2s 一轮,绿色时环带内亮像素约 6300 个。松手即抛竿 —— 绿色只是完美抛竿加成,不是抛竿的前提。仅 PlayCover 端存在,agent 以本节点是否存在判定「当前是 iOS 端」。",
-        "enabled": false,
-        "attach": {
-            "ring_center_x": 1138,
-            "ring_center_y": 570,
-            "ring_r_inner": 95,
-            "ring_r_outer": 125,
-            "green_h_min": 35,
-            "green_h_max": 85,
-            "green_s_min": 110,
-            "green_v_min": 140,
-            "green_px_min": 800,
-            "max_hold": 10.0,
-            "retry_on_no_press": 2,
-            "no_green_rescue_streak": 3
-        }
-    },
-    "Fishing_PlayCover_Sell": {
-        "desc": "[配置] iOS 卖鱼前置:结算后游戏仍停在钓鱼态并可能压着结算浮层,先点几下屏幕中央退回初始态再走卖鱼链。中央点取自 Fishing_Minigame_Settle.target,是这套界面里已知的安全点,不会误触抛竿键。",
-        "enabled": false,
-        "attach": {
-            "center_tap_times": 3,
-            "settle_wait": 1.5
-        }
-    },
-    "Fishing_Exit": {
-        "desc": "[暂时] 出口不看画面：base 的 Fishing_Exit 借 SellFish_Start 等卖鱼图标，本包的 SellFish_Start 认的是抛竿键，旧链钓完时抛竿键在不在没核过，先保持原样。迁新链时删掉这一条。",
-        "recognition": "DirectHit"
-    },
-    "Fishing_Start": {
-        "desc": "入场判据换成抛竿按钮,且不再顺手清包。base 用「卖鱼图标可见」入场,而 iOS 端该图标在天空/海面背景上模板匹配不出来(有无图标只差 0.03),每次新开一轮都卡死;顺带触发的入场清包又会把游戏带进商店并停在那里。抛竿按钮只要在船上就一定在(实测 0.99),用它入场后直接进钓鱼循环。清包由「攒够 sell_interval 条自动卖」与「鱼包满导致抛竿失效时的卖鱼自救」两条路负责。",
-        "recognition": "TemplateMatch",
-        "roi": [
-            1057,
-            483,
-            162,
-            175
-        ],
-        "template": [
-            "Fishhook.png"
-        ],
-        "green_mask": true,
-        "next": [
-            "Custom_Fishing_Task"
-        ]
+    "Rec_Fishing_UI_Tpl": {
+        "desc": "[iOS覆盖] 船上 UI 的绿色小船图标，门槛放到 0.6：夜里分数低，友军真机拍的 5 张只有 0.680–0.729，骑在默认的 0.7 上；白天 0.989 以上，商店页 0.303，离得远（PR #449 量的，0.6 也是他给的）。",
+        "threshold": 0.6
     },
     "SellFish_Start": {
-        "desc": "不以卖鱼图标为判据。iOS 的该图标是半透明白色浮在天空/海面上,实测「有图标 0.759 / 无图标(纯天空) 0.727」,间距只有 0.03 —— 灰度模板匹配无法与背景区分,压低阈值必然误命中(实测误命中后会点开商店并卡在里面),抬高阈值则永远进不去。改用抛竿按钮确认「人在船上」(实测 0.95),点击位仍用 base 的 target:该位置实测可靠打开商店(即便图标未渲染出来也有效),是否真的进入交由下游 SellFish_Shop 的 OCR 把关。max_hit 不在这里写:base 已删掉该字段(协议默认即不限次),覆盖层不写就沿用 base。",
-        "recognition": "TemplateMatch",
-        "roi": [
-            1057,
-            483,
-            162,
-            175
-        ],
-        "template": [
-            "Fishhook.png"
-        ],
-        "green_mask": true
+        "desc": "[iOS覆盖] 人在船上待机，改认抛竿键上的鱼钩（借 Fishing_Already_Setsail）：顶栏的卖鱼图标在 iOS 上认不准，有图标 0.759、只有天空 0.727；base 的另一个判据鱼饵包在 iOS 上没量过。鱼钩白天 0.972 以上、夜里 0.929 以上，商店页 0.184 以下（PR #449 真机量的）。点的位置照 base，图标没显出来时点那儿也进得了店。开局清包、收尾清包、出口都借本节点，跟着一起换。",
+        "any_of": [
+            "Fishing_Already_Setsail"
+        ]
     },
     "SellFish_Shop": {
-        "desc": "iOS 点钱袋打开的页面标题是「钓鱼包」而非「商店」,两者都接受。后续出售流程与安卓一致。",
+        "desc": "[iOS覆盖] 店名多认一个「钓鱼包」：PR #449 在 iOS 上点卖鱼图标，打开的页面标题是它，后面的一键出售、全选、确认和安卓一样。",
         "expected": [
             "商店",
             "钓鱼包",
             "釣魚背包"
         ]
     },
-    "Fishing_Minigame_Strategy": {
-        "desc": "iOS 鱼包容量 30。留 5 条余量,避免开局未能清包时计数与实际背包脱节导致包满、抛竿被禁用。",
-        "attach": {
-            "sell_interval": 25
-        }
-    },
     "SellFish_SwichAll": {
-        "desc": "iOS 的全选「关」态判据换成本端实测值。iOS 实测同一小块 roi 上 开=浅蓝(RGB≈181,215,255)、关=白色旋钮(≈253,253,253),两态判别度 132/132 与 127/132;base 的关态看的是右半边轨道 [1026,656,13,11] 的灰色,iOS 上那半边没测过。开态无需覆盖:iOS 的浅蓝正落在 base SellFish_ActionButt 的 RGB 区间内。⚠️ method 必须显式写 4:base 本节点是 ColorMatch method 40(HSV),同 type 覆盖按字段合并,不写就继承 40、把这组 RGB 当 HSV 解(色相上限 179)。",
+        "desc": "[iOS覆盖] 全选开关关着，认左半边的白色圆钮：iOS 真机量过的是这一块（关 253,253,253，开 181,215,255，和安卓同色），base 认的右半边灰色轨道在 iOS 上没量过。method 要写明 4（RGB）：base 本节点是 40（HSV），不写就会把这组数当 HSV 解。",
         "recognition": "ColorMatch",
         "roi": [
             1012,
@@ -100,46 +38,5 @@
             255
         ],
         "count": 60
-    },
-    "Fishing_PlayCover_ReelIn": {
-        "desc": "线还在水里时先收线。上一轮若在「已抛竿」状态下被打断(掉线、手动停止、鱼跑了),抛竿键会变成收线图标,Fishing_Already_Setsail 认不出钓鱼场景,整条链只能退到 [JumpBack]Global_ToHomePage 空转 —— agent 侧的 ensure_castable 救不了,因为压根没走到 Custom_Fishing_Task。故在入口这层补一个复位:认出收线图标就点一下把线收回来。模板取自 iOS 实机,实测 收线态 1.00 / 可抛竿态 0.21 / 商店 0.16,判别很干净。",
-        "recognition": "TemplateMatch",
-        "roi": [
-            1057,
-            483,
-            162,
-            175
-        ],
-        "template": [
-            "Fish/Reelin_playcover.png"
-        ],
-        "green_mask": true,
-        "action": "Click",
-        "target": [
-            1130,
-            570,
-            1,
-            1
-        ],
-        "post_delay": 3000,
-        "next": [
-            "Fishing_Already_Setsail",
-            "Fishing_PlayCover_ReelIn"
-        ]
-    },
-    "Fishing_Entry": {
-        "desc": "next 在 base 的基础上、紧跟 Fishing_Already_Setsail 插入 Fishing_PlayCover_ReelIn:线还在水里时先收线,再走原有识别。其余字段继承 base。12-07 base 改走快速卡带进钓鱼卡带,本列表照抄 base 新列表;iOS 上快速卡带这条路没跑过。12-12 照 base 插入 Fishing_Entry_InShop(人在鱼店里先退出来),iOS 上没验。12-31 照 base 插入 Fishing_TimeUp(待满 6 小时被送回码头的提示),iOS 上没验。",
-        "next": [
-            "Env_AgentLost_Stop",
-            "Fishing_Already_Setsail",
-            "Fishing_PlayCover_ReelIn",
-            "[JumpBack]Fishing_TimeUp",
-            "Fishing_InMap",
-            "[JumpBack]Fishing_InMap_TalkSkip",
-            "[JumpBack]Fishing_Entry_InShop",
-            "[JumpBack]Global_WaitingForLoading",
-            "[JumpBack]Fishing_QuickCart",
-            "[JumpBack]Global_ToSandBox"
-        ]
     }
 }

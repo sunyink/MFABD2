@@ -15,7 +15,7 @@
         ]
     },
     "Custom_Fishing_Task": {
-        "desc": "【旧链】旧钓鱼内核 FishingAction（agent/fishing/fishing_legacy_act.py）。安卓、PC 已改走 Fishing_Loop（PC 12-12 迁）；PlayCover 的覆盖包还把 Fishing_Start 指到这里，迁完之后连同 Casting_Rod、Move_Forward、Fishing_Minigame_*、Rec_FishMinigame_* 一起删。钓完从 Fishing_Exit 出去。",
+        "desc": "【旧链】旧钓鱼内核 FishingAction（agent/fishing/fishing_legacy_act.py）。三端都已改走 Fishing_Loop（PC 12-12、iOS 2027-01-02 迁），没有入口再到这里，连同 Casting_Rod、Move_Forward、Fishing_Minigame_*、Rec_FishMinigame_* 一起删。钓完从 Fishing_Exit 出去。",
         "action": "Custom",
         "custom_action": "FishingAction",
         "custom_action_param": {
@@ -352,7 +352,7 @@
         ]
     },
     "Fishing_Entry_LineOut": {
-        "desc": "【Py 引用】线在水里：任务开始前竿就抛出去了，抛竿键上是水花图标（不是待机的鱼钩）。以前入口认不出这个画面，会一路退到回箱庭；认到就直接进 Fishing_Start，由 FishingRound 接着等咬钩（不点屏幕）。FishingRound 也借它的 roi、template、green_mask 在本地认（Agt_FishRound_Cfg 的 line）。模板思路取自 PlayCover 的 Fishing_PlayCover_ReelIn（iOS 实机裁的 Reelin_playcover.png，在安卓上 0.96）；LineOut.png 是安卓 12-12 白天无损截图上同一位置裁的 90×90，掩码照它。安卓实测：线在水里 1.0、待机 0.22。",
+        "desc": "【Py 引用】线在水里：任务开始前竿就抛出去了，抛竿键上是水花图标（不是待机的鱼钩）。以前入口认不出这个画面，会一路退到回箱庭；认到就直接进 Fishing_Start，由 FishingRound 接着等咬钩（不点屏幕）。FishingRound 也借它的 roi、template、green_mask 在本地认（Agt_FishRound_Cfg 的 line）。思路取自友军给 iOS 做的收线判据（PR #449）；LineOut.png 是安卓 12-12 白天无损截图上裁的 90×90，掩码照友军那张。安卓实测：线在水里 1.0、待机 0.22；在友军从 iOS 真机裁的图上 0.96，位置一个像素不差，所以 iOS 也用这一张。",
         "recognition": "TemplateMatch",
         "roi": [
             1057,
@@ -1059,7 +1059,7 @@
         "focus": "[WRN]钓鱼：没选中要去的海域，没有出航，停止钓鱼"
     },
     "Fishing_Start": {
-        "desc": "已在钓点的船上（钓鱼 UI 在）：先清一次包（Fishing_InitialSell_Switch，每个任务一次），再进钓鱼循环。选了蓄满抛竿时先经 Fishing_Loop_Charge 登记。PlayCover 在覆盖包里把 next 指回旧链 Custom_Fishing_Task（PC 12-12 起跟 base 走）。",
+        "desc": "已在钓点的船上（钓鱼 UI 在）：先清一次包（Fishing_InitialSell_Switch，每个任务一次），再进钓鱼循环。选了蓄满抛竿时先经 Fishing_Loop_Charge 登记。各端都从这里进同一条循环，覆盖包不改走法。",
         "recognition": "Or",
         "any_of": [
             "Rec_Fishing_UI_Tpl",
@@ -1198,7 +1198,7 @@
         ]
     },
     "Fishing_Exit": {
-        "desc": "钓鱼出口：等顶栏卖鱼图标亮出来再出去（借 SellFish_Start 的识别）。周常进来时由 Weekly_Fishing_Anchor 设了返回锚点 Weekly_Fishing，从这里回周常链记完成；单独跑自动钓鱼时没人设，就地结束（锚点出口：没设时立即结束，不等 timeout）。为什么等图标：收完最后一条鱼时顶栏图标在淡入，左上角的 UI 却早就在了（12-12 实机同一帧：卖鱼图标 0.51、Rec_Fishing_UI_Tpl 0.99）；出口不看画面的话，排在前面的收尾清包只有一帧的机会，认不到就走了。借同一个识别，同一帧上两个一起中或一起不中，图标没亮时都等着（每秒认一次，最多等 Fishing_End 的 20 秒，超时按默认退栈、周常不记完成）。新旧两条链都从这里出去；PlayCover 的覆盖包暂时改回不看画面（PC 的 SellFish_Start 改认图标下的「T」牌，跟 base 一样等）。",
+        "desc": "钓鱼出口：等顶栏卖鱼图标亮出来再出去（借 SellFish_Start 的识别）。周常进来时由 Weekly_Fishing_Anchor 设了返回锚点 Weekly_Fishing，从这里回周常链记完成；单独跑自动钓鱼时没人设，就地结束（锚点出口：没设时立即结束，不等 timeout）。为什么等图标：收完最后一条鱼时顶栏图标在淡入，左上角的 UI 却早就在了（12-12 实机同一帧：卖鱼图标 0.51、Rec_Fishing_UI_Tpl 0.99）；出口不看画面的话，排在前面的收尾清包只有一帧的机会，认不到就走了。借同一个识别，同一帧上两个一起中或一起不中，图标没亮时都等着（每秒认一次，最多等 Fishing_End 的 20 秒，超时按默认退栈、周常不记完成）。各端的 SellFish_Start 认的东西不一样（PC 是图标下的「T」牌，iOS 是抛竿键上的鱼钩），出口都跟着它等。",
         "recognition": "Or",
         "any_of": [
             "SellFish_Start"
