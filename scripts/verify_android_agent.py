@@ -109,7 +109,7 @@ def bootstrap(fault):
         assert not PersistentStore._initialized, "Import must not load user saves"
         assert not (root / "save").exists(), "Import must not write user saves"
         if fault == "missing-registration":
-            server._custom_action_holder.pop("FishingAction")
+            server._custom_action_holder.pop("FishingRound")
         elif fault == "missing-sink-registration":
             from maa.tasker import TaskerEventSink
             sinks = list(server._sink_holder.items())
@@ -190,7 +190,6 @@ def real_binding(python_version, maafw_version):
     try:
         import action
         import recognition
-        import fishing_agent
         from utils.log_event_sink import LogEventSink
     finally:
         sys.setprofile(previous_profile)

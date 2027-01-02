@@ -426,13 +426,16 @@
             "entry": "Fishing_Entry",
             "controller": [
                 "Adb",
+                "PC客户端",
+                "PC客户端(Cursor)",
                 "PlayCover"
             ],
             "option": [
                 "钓鱼地点",
-                "目标次数"
+                "目标次数",
+                "蓄满抛竿"
             ],
-            "description": "自动导航至指定钓鱼点，持续钓鱼至目标条数后结束。<br>注意：受鱼类判定复杂度影响，成功率因鱼种而异。适合挂机刷普通鱼类经验与兑换币。<br><span style=\"color:Crimson;font-size:12px\">钓鱼模块重构进行中，当前为先行版，行为与参数可能随后续版本调整。</span>"
+            "description": "<b>去选好的海域，用手动模式钓鱼，攒幸运银币和钓鱼经验。全部基于图像识别。</b><br>到了「目标钓鱼条数」或「钓鱼时长」就停。<br>开始前、背包满了、结束时各卖一次鱼。<br><br><span style=\"background-color:rgba(255,160,0,0.2)\"><b>⚠️ 运行前须知</b><br>• <b>没锁定的鱼会全部卖掉，包括稀有鱼。</b>想留的请先在游戏里锁定。<br>• 海域要先自己解锁，脚本不会花幸运银币买许可证。<br>• PC 客户端请用窗口模式：全屏下截图慢，落点会偏。<br>• PC 客户端建议在显卡驱动里给游戏开启「性能优先」和「低延迟模式」，减少帧率抖动的影响。</span><br><small>大鱼、稀有鱼能不能钓上来，也看鱼竿和钓鱼等级；装备属性不够时，点得再准鱼也会跑。</small>"
         },
         {
             "name": "[全局]库存结账",
@@ -2310,10 +2313,11 @@
         },
         "钓鱼地点": {
             "type": "select",
-            "description": "选择前往的钓鱼场所，各地点鱼种不同。",
+            "description": "去哪片海域钓，括号里是游戏推荐的钓鱼等级。等级不到也能去「越级执法」，只是鱼更容易跑。<br>没解锁的海域去不了，会提示并停下。<br>人已经在船上时就地开钓，不换海域。",
             "cases": [
                 {
                     "name": "烟波湖",
+                    "label": "烟波湖（推荐 1 级）",
                     "pipeline_override": {
                         "Fishing_MapNavigate": {
                             "next": [
@@ -2324,6 +2328,7 @@
                 },
                 {
                     "name": "浅岸",
+                    "label": "浅岸（推荐 7 级）",
                     "pipeline_override": {
                         "Fishing_MapNavigate": {
                             "next": [
@@ -2334,10 +2339,44 @@
                 },
                 {
                     "name": "寒霜海峡",
+                    "label": "寒霜海峡（推荐 12 级）",
                     "pipeline_override": {
                         "Fishing_MapNavigate": {
                             "next": [
                                 "Fishing_EnterFishingSpot_Frost"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "深渊巨口",
+                    "label": "深渊巨口（推荐 19 级）",
+                    "pipeline_override": {
+                        "Fishing_MapNavigate": {
+                            "next": [
+                                "Fishing_EnterFishingSpot_Abyss"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "亚特兰蒂斯",
+                    "label": "亚特兰蒂斯（推荐 22 级）",
+                    "pipeline_override": {
+                        "Fishing_MapNavigate": {
+                            "next": [
+                                "Fishing_EnterFishingSpot_Atlantis"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "天空岛",
+                    "label": "天空岛（推荐 31 级）",
+                    "pipeline_override": {
+                        "Fishing_MapNavigate": {
+                            "next": [
+                                "Fishing_EnterFishingSpot_Sky"
                             ]
                         }
                     }
@@ -2354,16 +2393,43 @@
                     "default": "100",
                     "verify": "^(\\d+)$",
                     "pattern_msg": "应为非负整数",
-                    "description": "达到目标条数后自动结束流程。"
+                    "description": "钓上这么多条就停，跑掉的不算。填 0 不限条数。"
+                },
+                {
+                    "name": "钓鱼时长分钟",
+                    "label": "钓鱼时长（分钟）",
+                    "pipeline_type": "int",
+                    "default": "0",
+                    "verify": "^(\\d+)$",
+                    "pattern_msg": "应为非负整数",
+                    "description": "钓满这么多分钟就停。填 0 不限时长。<br>和目标条数哪个先到算哪个；两个都填 0，就一直钓到你手动停止。"
                 }
             ],
             "pipeline_override": {
-                "Custom_Fishing_Task": {
-                    "custom_action_param": {
-                        "max_count": "{目标钓鱼条数}"
+                "Agt_FishStop_Cfg": {
+                    "attach": {
+                        "count": "{目标钓鱼条数}",
+                        "minutes": "{钓鱼时长分钟}"
                     }
                 }
             }
+        },
+        "蓄满抛竿": {
+            "type": "switch",
+            "description": "每一竿都把力蓄满再抛，更容易钓到大鱼。大鱼卖得更贵，也更难钓上来。<br>鱼竿和钓鱼等级还不高时建议关闭：轻点一下就抛，碰上的多是好钓的鱼。",
+            "cases": [
+                {
+                    "name": "No"
+                },
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "Fishing_Loop_Charge": {
+                            "enabled": true
+                        }
+                    }
+                }
+            ]
         },
         "选择要刷取的技能": {
             "type": "select",

@@ -16,6 +16,9 @@ from .currency_read import *
 from .bag_scan import *
 from .ledger_point import *
 from .clear_node_hit_count import *
+# 钓鱼的代码单独在 agent/fishing/ 里（见那里的 __init__.py）；注册的入口照旧列在这里。
+from fishing.fishing_play_act import *
+from fishing.fishing_round_act import *
 from .inventory_archive import *
 # 商店套利的代码单独在 agent/arbitrage/ 里（见那里的 __init__.py）；注册的入口照旧列在这里。
 from arbitrage.arbitrage_stage_act import *
