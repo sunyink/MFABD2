@@ -138,6 +138,50 @@ class InstallationTests(unittest.TestCase):
                 self.assertIn("唯一有效安装", selected.diagnostics[-1])
                 self.assertEqual(self.registry.closed, [number, "install", "protocol"])
 
+    def launch_outside_job(self, wmi=None, check=lambda: None):
+        with patch.object(win32, "start_outside_job", side_effect=wmi) as outside, \
+                patch.dict(sys.modules, {"winreg": self.registry}), \
+                patch.object(os, "stat", self.stat_file), \
+                patch.object(os, "startfile", create=True) as start:
+            return win32.WindowsAPI.launch(None, check=check, outside_job=True), outside, start
+
+    def test_outside_job_goes_through_wmi_with_the_checked_launcher(self):
+        selected, outside, start = self.launch_outside_job()
+        outside.assert_called_once_with(r"C:\ProgramData\Neowiz\Browndust2Starter.exe", selected.uri)
+        start.assert_not_called()
+        self.assertEqual(selected.warning, "")
+
+    def test_outside_job_falls_back_to_the_plain_request_and_says_so(self):
+        selected, _, start = self.launch_outside_job(OSError("WMI 返回 2"))
+        start.assert_called_once_with(selected.uri)
+        self.assertIn("WMI 返回 2", selected.warning)
+
+    def test_outside_job_never_runs_an_unfamiliar_registered_command(self):
+        self.registry.command = (r'"C:\ProgramData\Neowiz\Browndust2Starter.exe" --new "%1"', 1)
+        selected, outside, start = self.launch_outside_job()
+        outside.assert_not_called()
+        start.assert_called_once_with(selected.uri)
+        self.assertIn("--new", selected.warning)
+
+    def test_stop_during_the_wmi_attempt_does_not_fall_back(self):
+        stopped = []
+
+        def check():
+            if stopped:
+                raise Cancelled("停止")
+
+        def wmi(*_):
+            stopped.append(True)
+            raise OSError("没有回应")
+
+        with patch.object(win32, "start_outside_job", side_effect=wmi), \
+                patch.dict(sys.modules, {"winreg": self.registry}), \
+                patch.object(os, "stat", self.stat_file), \
+                patch.object(os, "startfile", create=True) as start:
+            with self.assertRaises(Cancelled):
+                win32.WindowsAPI.launch(None, check=check, outside_job=True)
+            start.assert_not_called()
+
     def test_invalid_numbers_are_not_unicode_digits(self):
         for number in ("", "１００００００２", "²", "12\n", "-1", "1?x=2"):
             with self.subTest(number=number):

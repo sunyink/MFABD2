@@ -71,6 +71,20 @@ class StartupGuard:
 
         threading.Thread(target=run, name="PCKeepMinimized", daemon=True).start()
 
+    def realign(self, context):
+        """任务中途换绑到新窗口后，再整理一遍尺寸与最小化；sink 每个任务只整理首节点那一次。
+
+        失败直接抛给调用方，由它决定怎么收场。
+        """
+        from .pc import PC_TASK_TIMEOUT
+
+        tasker = context.tasker
+        controller = tasker.controller
+        budget = self.budget_factory(self.report, lambda: tasker.stopping,
+                                     timeout=PC_TASK_TIMEOUT, warn=self.warn)
+        self.pc_prepare(controller, controller.info, budget, PCOptions.from_context(context))
+        budget.success()
+
     def task_finished(self):
         if self.minimize_watch is not None:
             self.minimize_watch.set()

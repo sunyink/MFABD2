@@ -155,6 +155,13 @@
             10
         ]
     },
+    "DailySettle_Restart": {
+        "desc": "[PC覆盖] 重启换成 PC 自己的 Global_RestartGame_PC：pc 包禁用了 Global_Null_Panic。",
+        "next": [
+            "Global_RestartGame_PC",
+            "DailySettle_Stuck"
+        ]
+    },
     "DailySettle_Challenge_TabSwitch": {
         "desc": "[PC覆盖] 左侧双剑图标约 (117,165)。",
         "target": [
