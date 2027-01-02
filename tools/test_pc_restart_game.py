@@ -17,7 +17,7 @@ class RestartGameTests(unittest.TestCase):
         self.calls = []
         self.windows = [[7]]
         self.binds = []  # 每次换绑的结果，用完默认成功
-        self.relaunch = lambda api, budget: self.calls.append("重新启动")
+        self.relaunch = lambda api, budget, old_pid: self.calls.append(f"等{old_pid}退出再启动")
         self.close = lambda: (self.calls.append("关游戏"), (True, "已关闭"))[1]
         modules = {name: types.ModuleType(name) for name in (
             "maa", "maa.agent", "maa.agent.agent_server", "maa.custom_action", "maa.context",
@@ -38,6 +38,10 @@ class RestartGameTests(unittest.TestCase):
 
             def scan(self):
                 return test.windows[0], True, ()
+
+            def window_pid(self, hwnd):
+                test.assertNotIn("关游戏", test.calls)  # 窗口关掉以后就查不到进程号了
+                return hwnd * 100
 
         modules["startup.win32"].WindowsAPI = API
         self.log = types.SimpleNamespace(info=Mock(), warning=Mock(), error=Mock(), debug=Mock())
@@ -60,7 +64,7 @@ class RestartGameTests(unittest.TestCase):
     def restart(self):
         context = types.SimpleNamespace(tasker=self.tasker, run_action=self.run_action)
         with patch.object(self.module, "_find_and_close_window", self.close), \
-                patch("startup.pc.relaunch", lambda api, budget: self.relaunch(api, budget)):
+                patch("startup.pc.relaunch", lambda *args: self.relaunch(*args)):
             return self.module.PC_RestartGame().run(context, None)
 
     def assert_stopped(self, reason):
@@ -69,7 +73,7 @@ class RestartGameTests(unittest.TestCase):
 
     def test_rebind_is_tried_before_the_game_is_closed(self):
         self.assertTrue(self.restart())
-        self.assertEqual(self.calls, ["换绑0", "关游戏", "重新启动", "换绑10000", "整理窗口"])
+        self.assertEqual(self.calls, ["换绑0", "关游戏", "等700退出再启动", "换绑10000", "整理窗口"])
         self.tasker.post_stop.assert_not_called()
 
     def test_old_kernel_never_closes_the_game(self):
@@ -92,28 +96,34 @@ class RestartGameTests(unittest.TestCase):
     def test_crashed_game_is_still_restarted(self):
         self.windows = [[]]
         self.assertTrue(self.restart())
-        self.assertEqual(self.calls, ["关游戏", "重新启动", "换绑10000", "整理窗口"])
+        self.assertEqual(self.calls, ["关游戏", "等0退出再启动", "换绑10000", "整理窗口"])
 
     def test_failures_after_closing_stop_the_queue(self):
-        def launcher_stuck(api, budget):
+        def launcher_stuck(*_):
             raise PreparationError("启动准备超时")
 
         self.relaunch = launcher_stuck
         self.assertFalse(self.restart())
         self.assert_stopped("启动准备超时")
         self.tasker.post_stop.reset_mock()
-        self.relaunch, self.binds = lambda api, budget: None, [True, False]
+        self.calls.clear()
+        self.relaunch, self.binds = lambda *_: None, [True, False]
         self.assertFalse(self.restart())
         self.assert_stopped("没能换绑")
 
     def test_user_stop_is_not_reported_as_failure(self):
-        def cancelled(api, budget):
+        def cancelled(*_):
             raise Cancelled("启动准备已取消")
 
         self.relaunch = cancelled
         self.assertFalse(self.restart())
         self.tasker.post_stop.assert_not_called()
         self.log.error.assert_not_called()
+
+    def test_stop_queue_action_stops_the_whole_queue(self):
+        context = types.SimpleNamespace(tasker=self.tasker)
+        self.assertTrue(self.module.PC_StopQueue().run(context, None))
+        self.tasker.post_stop.assert_called_once()
 
 
 if __name__ == "__main__":

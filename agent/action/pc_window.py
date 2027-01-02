@@ -208,21 +208,32 @@ class PC_RestartGame(CustomAction):
         from startup.win32 import WindowsAPI
 
         with WindowsAPI() as api:
+            old_pid = 0
             # 先试换绑再关游戏：换不了绑还把游戏关掉，只会更糟。游戏已经闪退（没有窗口）时没什么可试的。
             if windows := api.scan()[0]:
                 if len(windows) > 1:
                     raise PreparationError(f"同时开着 {len(windows)} 个游戏窗口，不知道该重启哪个")
                 if not _rebind(context, 0):
                     raise PreparationError("当前 MaaFramework 不能在任务中途更换窗口（需要 6.0 以上）")
+                old_pid = api.window_pid(windows[0])  # 窗口一关就查不到了
             closed, message = _find_and_close_window()
             if not closed:
                 raise PreparationError(message)
             mfaalog.info(f"[PC重启] {message}")
             # 启动器可能要先更新程序，沿用启动准备的 5 分钟预算。
             budget = Budget(mfaalog.info, lambda: context.tasker.stopping, warn=mfaalog.warning)
-            relaunch(api, budget)
+            relaunch(api, budget, old_pid)
             if not _rebind(context, 10000):
                 raise PreparationError("新的游戏窗口已经出现，但没能换绑过去")
             budget.success()
         guard.realign(context)
         mfaalog.info("[PC重启] 已换到新的游戏窗口，接着走登录流程")
+
+
+@AgentServer.custom_action("PC_StopQueue")
+class PC_StopQueue(CustomAction):
+    """停掉整个队列；框架自带的 StopTask 只停当前任务。为什么停，由节点的 focus 告诉用户。"""
+
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        context.tasker.post_stop()
+        return True

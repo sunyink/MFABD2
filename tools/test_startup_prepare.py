@@ -357,25 +357,68 @@ class PCTests(ContractTest):
         self.assertEqual(sum("本轮不发送启动请求" in text for text in self.messages), 1)
         self.assertTrue(any("选择唯一有效安装 10000002" in text for text in self.messages))
 
+    def relaunch_api(self, frames, alive=(), *, dies_when_killed=True):
+        """中途重启用的替身：alive 是旧进程 41 依次的存活情况，用完后一直保持最后一个。"""
+        api = NativeAPI(frames)
+        states, api.killed, api.outside_job = list(alive), [], []
+
+        def game_running(pid):
+            self.assertEqual(pid, 41)
+            if api.killed and dies_when_killed:
+                return False
+            return states.pop(0) if len(states) > 1 else bool(states and states[0])
+
+        def launch(*, check, outside_job=False):
+            api.outside_job.append(outside_job)
+            return SimpleNamespace(**vars(NativeAPI.launch(api, check=check)), warning=api.warning)
+
+        api.game_running, api.terminate, api.launch, api.warning = game_running, api.killed.append, launch, ""
+        return api
+
     def test_relaunch_waits_for_the_old_process_and_ignores_a_resident_launcher(self):
         # 启动器一直留在后台：开队列时的准备见到它就不发启动请求，中途重启必须照发，否则白等到超时。
-        api = NativeAPI([([], True, ["Starter"]), ([9], True, [])])
-        alive = [True, True, False]
-        api.game_running = lambda: alive.pop(0)
-        self.assertEqual(pc.relaunch(api, self.budget()), 9)
-        self.assertEqual((api.launches, alive), (1, []))
+        api = self.relaunch_api([([], True, ["Starter"]), ([9], True, [])], [True, True, False])
+        self.assertEqual(pc.relaunch(api, self.budget(), 41), 9)
+        self.assertEqual((api.launches, api.killed), (1, []))
         self.assertAlmostEqual(self.clock.now, 0.5 * 2 + 2 + pc.SETTLE_AFTER_LAUNCH)
 
+    def test_relaunch_starts_the_launcher_outside_the_agent_job(self):
+        # agent 直接拉起的游戏会随 MFAA 关闭一起被结束；pretask 不在那个作业里，照旧直接拉起。
+        api = self.relaunch_api([([9], True, [])])
+        pc.relaunch(api, self.budget())
+        self.assertEqual(api.outside_job, [True])
+        api = self.relaunch_api([([], False, []), ([7], True, [])])
+        pc.prepare(api, self.budget())
+        self.assertEqual(api.outside_job, [False])
+
+    def test_relaunch_passes_on_the_launcher_warning(self):
+        api = self.relaunch_api([([9], True, [])])
+        api.warning = "改为直接拉起"
+        warnings = []
+        pc.relaunch(api, self.budget(warn=warnings.append))
+        self.assertEqual(warnings, ["[PC重启] 改为直接拉起"])
+
+    def test_relaunch_kills_an_old_process_that_will_not_exit(self):
+        api = self.relaunch_api([([9], True, [])], [True])
+        self.assertEqual(pc.relaunch(api, self.budget(), 41), 9)
+        self.assertEqual((api.killed, api.launches), ([41], 1))
+        self.assertAlmostEqual(self.clock.now, pc.EXIT_WINDOW + 0.5 + pc.SETTLE_AFTER_LAUNCH)
+
+    def test_relaunch_gives_up_soon_when_the_old_process_cannot_be_killed(self):
+        api = self.relaunch_api([([9], True, [])], [True], dies_when_killed=False)
+        with self.assertRaisesRegex(PreparationError, "退不掉"):
+            pc.relaunch(api, self.budget(), 41)
+        self.assertEqual((api.killed, api.launches), ([41], 0))
+        self.assertLess(self.clock.now, 2 * pc.EXIT_WINDOW + 2)
+
     def test_relaunch_timeout_names_the_launcher_window(self):
-        api = NativeAPI([([], True, ["Starter ERROR"])])
-        api.game_running = lambda: False
+        api = self.relaunch_api([([], True, ["Starter ERROR"])])
         with self.assertRaisesRegex(PreparationError, "等待新的游戏窗口（启动器窗口：Starter ERROR）"):
             pc.relaunch(api, self.budget(timeout=20))
         self.assertEqual(api.launches, 1)
 
     def test_relaunch_keeps_waiting_when_the_window_vanishes_before_ready(self):
-        api = NativeAPI([([8], True, []), ([9], True, [])])
-        api.game_running = lambda: False
+        api = self.relaunch_api([([8], True, []), ([9], True, [])])
         api.is_game = lambda hwnd: hwnd == 9
         self.assertEqual(pc.relaunch(api, self.budget()), 9)
         self.assertEqual(api.launches, 1)

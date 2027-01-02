@@ -6,7 +6,7 @@
         "focus": "[color:red][WRN][PC] 管路逻辑失控，无法恢复。\n\nPC端不支持自动重启游戏，请检查游戏状态后手动重新运行任务。[/color]"
     },
     "Global_RestartGame_PC": {
-        "desc": "[PC] 任务中途重启游戏：关掉游戏、拉起官方启动器、等新窗口出现后换绑过去，再走登录流程 | 相当于 base 的 Global_Null_Panic，目前只有每日结算卡死时用（DailySettle_Restart）。动作 PC_RestartGame 在 agent/action/pc_window.py，换绑靠 MaaFw 6.0 的 BindTarget；哪一步做不成都会停掉整个队列并提示，因为控制器绑着的窗口已经没了，后面的任务也跑不了。登录流程走完退栈，回到 [JumpBack] 的调用方接着跑。候选照 StartGame_Check_Win32_SetSize，另加主页、箱庭和加载画面；等 2 分钟是因为冷启动要先过开场动画。",
+        "desc": "[PC] 任务中途重启游戏：关掉游戏、拉起官方启动器、等新窗口出现后换绑过去，再走登录流程 | 相当于 base 的 Global_Null_Panic，目前只有每日结算卡死时用（DailySettle_Restart）。动作 PC_RestartGame 在 agent/action/pc_window.py，换绑靠 MaaFw 6.0 的 BindTarget；哪一步做不成都会停掉整个队列并提示，因为控制器绑着的窗口已经没了，后面的任务也跑不了。登录流程走完退栈，回到 [JumpBack] 的调用方接着跑。候选照 StartGame_Check_Win32_SetSize，另加主页、箱庭；黑屏、白屏交给 Global_RestartGame_PC_Loading 有限次地等，等满还没画面就由 _Stuck 停队列。等 2 分钟是因为冷启动要先过开场动画。",
         "max_hit": 2,
         "pre_delay": 0,
         "action": "Custom",
@@ -26,9 +26,41 @@
             "StartGame_MainMsgBox_Remove",
             "Global_ToHomePage_Enter",
             "Global_ToSandBox_Enter",
-            "[JumpBack]Global_WaitingForLoading"
+            "[JumpBack]Global_RestartGame_PC_Loading",
+            "Global_RestartGame_PC_Stuck"
         ],
         "focus": "GO.[PC]重启游戏"
+    },
+    "Global_RestartGame_PC_Loading": {
+        "desc": "[PC] 重启后还在黑屏、白屏或载入画面：等 5 秒退栈再看 | 识别借 Global_WaitingForLoading，但不直接用它：它没有次数上限，每次退栈回来 Global_RestartGame_PC 又重新计 2 分钟，画面一直黑着就永远等不完。一圈约 5.5 秒（OCR 走 CPU 时约 9.5 秒），20 圈约 2～3 分钟；正常重启只命中 1 次（2027-01-02 实机）。",
+        "max_hit": 20,
+        "recognition": "Or",
+        "any_of": [
+            "Global_WaitingForLoading"
+        ],
+        "pre_delay": 0,
+        "post_delay": 5000,
+        "focus": "GO.[PC]等游戏出画面"
+    },
+    "Global_RestartGame_PC_Stuck": {
+        "desc": "[PC] 重启后等满次数还没出画面：停掉整个队列并提示 | 识别与 Global_RestartGame_PC_Loading 相同，它的次数用完才轮得到这里。不用 StopTask：那只停当前任务，后面的任务会对着黑屏逐个空转。",
+        "recognition": "Or",
+        "any_of": [
+            "Global_WaitingForLoading"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "PC_StopQueue",
+        "post_delay": 0,
+        "focus": {
+            "start": [
+                "[color:red][WRN][PC] 游戏重启后一直黑屏或白屏，已停止整个队列。请手动重开游戏再点一次开始，会从没做完的任务接着跑。[/color]"
+            ],
+            "toast": [
+                "重启后游戏没有画面",
+                "一直黑屏或白屏，已停止整个队列"
+            ]
+        }
     },
     "Agt_RedDot_Preset": {
         "desc": "[PC覆盖] 通用红点预设(覆盖base同名节点)。移除已弃用 inner_s_max/inner_v_min。当前生效值:S下限140 / red_area[30,1200] / 命中阈值0.55——注意 sc_min_conf(0.55) 按新名优先规则覆盖了同存的 min_confidence(0.25),后者是死字段,别照它读。形状清晰的大红点(商品邮箱/每周任务页签)720实测 conf 0.92~0.93,余量充足。⚠️曾把S下限降到100,已回滚,勿再降:373条语料回放实测全局 S140→100 净损失15个命中(新增11/丢失26)。新增的11个里10个是 Pass_SelectPass[262,130,40,478] 大ROI误命中(18条无红点样本误报10条);丢失的26个里23个卡 confidence——降S使红环变厚吞掉白芯,white/vert 主轴分项一起掉分。S 是双向悬崖(过高红环破损/过低吞白芯),140 是全语料最优工作点(202命中峰值)。单点低饱和场景另开分档预设,勿动本节点,见 Agt_RedDot_Preset_LowSat。⚠️注:对极小红点(如邮件图标'!'仅~3px),RedDotDetector形状模型在720下不可靠(conf 0.0~0.43飘),应改用 ColorMatch 计数,见 Mail_NewRed。flt_relevel 是换档重看,含义见 base 同名节点;本节点的参数整体替换 base 的那份,所以这里也要写一份,改 base 时同步。",

@@ -57,8 +57,18 @@ class SettleStallStaticTests(unittest.TestCase):
         self.assertEqual(PC["DailySettle_Restart"]["next"], ["Global_RestartGame_PC", "DailySettle_Stuck"])
         self.assertEqual(PC["Global_RestartGame_PC"]["custom_action"], "PC_RestartGame")
 
+    def test_black_screen_after_pc_restart_cannot_wait_forever(self):
+        # [JumpBack] 每退栈回来一次，Global_RestartGame_PC 的 timeout 都重新计；等画面的候选没有次数上限就永远等不完。
+        candidates = PC["Global_RestartGame_PC"]["next"]
+        self.assertNotIn("[JumpBack]Global_WaitingForLoading", candidates)
+        self.assertEqual(candidates[-2:], ["[JumpBack]Global_RestartGame_PC_Loading", "Global_RestartGame_PC_Stuck"])
+        wait, stuck = PC["Global_RestartGame_PC_Loading"], PC["Global_RestartGame_PC_Stuck"]
+        self.assertTrue(60 <= wait["max_hit"] * wait["post_delay"] / 1000 <= 180)
+        self.assertEqual((stuck["recognition"], stuck["any_of"]), (wait["recognition"], wait["any_of"]))
+        self.assertEqual(stuck["custom_action"], "PC_StopQueue")
+
     def test_no_pack_contains_bind_target(self):
-        # BindTarget 是 MaaFw 6.0 的动作，5.x 内核（如 VS Code 插件自带的）读到会整包加载失败，只能在 agent 里临时覆盖。
+        # BindTarget 是 MaaFw 6.0 的动作，5.x 内核读到会整包加载失败，只能在 agent 里临时覆盖。
         for pack in ("base", "pc", "playcover", "android_native"):
             for name, node in load_pack(pack).items():
                 self.assertNotEqual(node.get("action") if isinstance(node, dict) else None, "BindTarget", name)
