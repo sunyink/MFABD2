@@ -7,6 +7,7 @@
    关着时后面几步一步都走不到。
 4. PC 覆盖包：all_of 是整组替换，项数与接口名要和 base 对得上；按钮框与阈值落在 12-30 实机量到的数之间。
 5. 免费 AP：没加购与加购后两种排版都读得到，读不到免费 AP 就不许点「战斗」（否则会扣加购的）。
+6. 推关：没打过的关用游戏自带的自动战斗连打；「仅使用免费活动AP」开着才开打，右下还是「结束自动战斗」就等着。
 
 跑法(仓库根):  python -m unittest tools.test_season_battle
 """
@@ -31,6 +32,7 @@ BASE = load_bundle("base")
 PC = json.loads((RES / "pc/pipeline/EventBattle.json").read_text(encoding="utf-8"))
 UI = json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"), strict=False)
 NEW = [n for n in BASE if n.startswith(("SeasonEvent_Defeat_", "SeasonEvent_Refight_"))]
+PUSH = [n for n in BASE if n.startswith("SeasonEvent_Push_")]
 OPTION = "赛季活动打输以后-停下|改打三星关"
 
 
@@ -88,9 +90,12 @@ class WiringTest(unittest.TestCase):
             self.assertNotIn(anchor, BASE)  # 锚点名不能与实体节点重名
 
     def test_references_exist(self):
-        for name in NEW:
+        for name in NEW + PUSH:
             node = BASE[name]
-            self.assertNotIn("on_error", node, name)
+            if "on_error" in node:  # 只有关弹窗用得着；写了就得配超时、末位留静默退栈，且不和 next 指同一处
+                self.assertIn(name, ("SeasonEvent_Push_Open", "SeasonEvent_Push_Max"))
+                self.assertEqual((node["on_error"][-1], node["timeout"]), ("Global_Null", 10000), name)
+                self.assertFalse(set(node["on_error"]) & set(map(target_name, node["next"])), name)
             for entry in node.get("next", []):
                 self.assertIn(target_name(entry), BASE, f"{name}.next -> {entry}")
             for sub in walk(node):
@@ -99,14 +104,16 @@ class WiringTest(unittest.TestCase):
 
     def test_loops_are_bounded(self):
         # 自己接自己的点击节点必须有次数上限，点不动时不会一直点下去
-        for name in NEW:
+        for name in NEW + PUSH:
             if name in map(target_name, BASE[name].get("next", [])):
                 self.assertIn("max_hit", BASE[name], name)
 
     def test_clicks_are_retried(self):
         # PC 偶尔吞掉一次点击：点完还要接着走的节点，next 里都得有自己
-        for name in NEW:
+        for name in NEW + PUSH:
             node = BASE[name]
+            if name == "SeasonEvent_Push_Max":  # 没点到只是少打几场：打完 1 场回关卡页还会再来
+                continue
             if node.get("action") == "Click" and node.get("next"):
                 self.assertIn(name, map(target_name, node["next"]), name)
 
@@ -132,34 +139,110 @@ class FreeApTest(unittest.TestCase):
     SPANS = {"base": ((1145, 1170), (1103, 1129), (1092, 1118)), "pc": ((1167, 1189), (1131, 1155), (1123, 1145))}
     CURRENCY = {"base": 1093, "pc": 1124}
 
-    @staticmethod
-    def guard(nodes):
-        """续战前「免费 AP 还有」那一项。"""
-        return next(s for s in nodes["SeasonEvent_Refight_Battle"]["all_of"] if isinstance(s, dict) and s["recognition"] == "OCR")
+    LEFT, EMPTY = (f"SeasonEvent_Battle_Recon_AP_{n}" for n in ("Left", "Empty"))
 
     def test_texts(self):
-        full, empty = (BASE[f"SeasonEvent_Battle_Recon_AP_{n}"]["expected"] for n in ("Full", "Empty"))
-        for expected, want in ((empty, self.TEXTS["用完"]), (self.guard(BASE)["expected"], self.TEXTS["还有"])):
-            hits = [t for group in self.TEXTS.values() for t in group if any(re.search(e, t) for e in expected)]
-            self.assertEqual(hits, list(want))
-        self.assertEqual([t for t in self.TEXTS["还有"] if re.search(full[0], t)], ["5/5", "5/5+5", "25/5"])
-        self.assertEqual(self.guard(PC)["expected"], self.guard(BASE)["expected"])
+        for name, want in ((self.EMPTY, self.TEXTS["用完"]), (self.LEFT, self.TEXTS["还有"])):
+            self.assertEqual([t for group in self.TEXTS.values() for t in group if hit(name, t)], list(want), name)
 
     def test_one_box_covers_both_layouts(self):
         for pack, nodes in (("base", BASE), ("pc", PC)):
-            rois = [nodes[f"SeasonEvent_Battle_Recon_AP_{n}"]["roi"] for n in ("Full", "Empty")] + [self.guard(nodes)["roi"]]
-            self.assertEqual(rois, rois[:1] * 3, pack)
-            x, _, w, _ = rois[0]
+            self.assertEqual(nodes[self.LEFT]["roi"], nodes[self.EMPTY]["roi"], pack)
+            x, _, w, _ = nodes[self.LEFT]["roi"]
             for left, right in self.SPANS[pack]:
                 self.assertTrue(x <= left and right <= x + w, pack)
             self.assertGreaterEqual(x, self.CURRENCY[pack] - 4, pack)  # 罩进货币数字就会粘成「2725/5」
-        # 框比字大，要开检测自己找字；只识别时有一期的 1/5 会读成 175
-        for node in (BASE["SeasonEvent_Battle_Recon_AP_Full"], BASE["SeasonEvent_Battle_Recon_AP_Empty"], self.guard(BASE), self.guard(PC)):
-            self.assertNotIn("only_rec", node)
+        for name in (self.LEFT, self.EMPTY):  # 框比字大，要开检测自己找字；只识别时有一期的 1/5 会读成 175
+            self.assertNotIn("only_rec", BASE[name])
+
+    def test_every_fight_checks_free_ap(self):
+        # 关卡页上点「战斗」的只有这两处，都要先读到还有免费 AP；PC 覆盖 all_of 时不能漏掉
+        for nodes, name in ((BASE, "Event_Battle_TabAutoBattle_Battle"), (BASE, "SeasonEvent_Refight_Battle"), (PC, "SeasonEvent_Refight_Battle")):
+            self.assertIn(self.LEFT, nodes[name]["all_of"], name)
+        self.assertNotIn("all_of", PC.get("Event_Battle_TabAutoBattle_Battle", {}))
+        # 赢了先回关卡页再看 AP：「前往下一个战斗」不管免费还是加购都照扣
+        self.assertEqual(BASE["Event_Battle_TabAutoBattle_Battle"]["anchor"], {"BattleVictory": "SeasonEvent_Push_Back"})
+
+    def test_done_only_on_stage_page(self):
+        # 胜利页右上也有 AP：「返回」没点到、AP 又是 0 时，不能在胜利页上就收工
+        self.assertIn({"recognition": "And", "all_of": ["Event_Battle_IsMenu", self.EMPTY]}, BASE["SeasonEvent_Refight_Done"]["any_of"])
+        self.assertNotIn(self.EMPTY, BASE["SeasonEvent_Refight_Done"]["any_of"])
 
     def test_checked_again_after_picking(self):
         # 每打完一回都跳回最新一关、要重新选关：选完先看 AP，再决定扫还是打
         self.assertEqual(BASE["SeasonEvent_Defeat_PickStar"]["next"][0], "SeasonEvent_Refight_Done")
+
+
+class PushTest(unittest.TestCase):
+    """推关：游戏自带的「自动战斗」（2027-01-02 安卓实机走通；繁体取自游戏文本库，PC 打的过程没见过）。"""
+
+    P = "SeasonEvent_Push_"
+    YELLOW, GREY = "Rec_SliderSwitch_YewOn_Clr", "Rec_SliderSwitch_GryOff_Clr"
+
+    def needs(self, name):
+        """识别里要同时成立的全部子项，借用的节点也展开。"""
+        for sub in BASE[name].get("all_of", []):
+            yield sub
+            if isinstance(sub, str):
+                yield from self.needs(sub)
+            else:
+                yield from (s for s in walk(sub))
+
+    def test_tried_before_old_button(self):
+        for name in ("Event_Battle_TabAutoBattle_General", "Event_Battle_TabAutoBattle_Challenge"):
+            self.assertEqual(BASE[name]["next"], [self.P + "Open", "Event_Battle_TabAutoBattle_Battle"], name)
+
+    def test_toggle_read_by_label(self):
+        # 胜利页右下也有「OFF」，「返回」没点到时会误认；开关底下的字只有关卡页有，弹窗盖着时变暗
+        label, bright = BASE[self.P + "Open"]["all_of"]
+        for text, want in (("自动战斗", True), ("自動進行", True), ("OFF", False), ("战斗1", False)):
+            self.assertEqual(any(re.search(p, text) for p in label["expected"]), want, text)
+        self.assertEqual((label["sub_name"], bright), ("OCR", "Sub_Ocr_Enable_Clr"))
+        # 点的是字上方的开关：字框平移后要落在开关里（安卓、PC 实拍）
+        dx, dy, dw, dh = BASE[self.P + "Open"]["target_offset"]
+        for (x, y, w, h), (x1, y1, x2, y2) in (((1072, 664, 74, 21), (1069, 625, 1152, 662)), ((1104, 670, 63, 21), (1103, 641, 1173, 671))):
+            self.assertTrue(x1 <= x + dx and y1 <= y + dy and x + dx + w + dw <= x2 and y + dy + h + dh <= y2)
+
+    def test_fights_only_with_free_slider_on(self):
+        for name in ("Max", "Start"):
+            self.assertIn(self.YELLOW, list(self.needs(self.P + name)), name)
+        for name in ("FreeOn", "NoFree"):  # 还是灰的才点、才取消：淡入途中两种颜色都认不到，接着等
+            self.assertIn(self.GREY, list(self.needs(self.P + name)), name)
+        # 开打只有一条路：弹窗 → MAX → 战斗；点不开滑块就取消，取消后不再往下走
+        leads = [n for n in BASE if self.P + "Start" in map(target_name, BASE[n].get("next", []))]
+        self.assertEqual(leads, [self.P + "Max", self.P + "Start"])
+        self.assertEqual(BASE[self.P + "FreeOn"]["next"][-1], self.P + "NoFree")
+        self.assertNotIn("next", BASE[self.P + "NoFree"])
+
+    def test_waits_for_button_not_victory(self):
+        for text in ("结束自动战斗", "結束自動進行"):
+            self.assertTrue(hit(self.P + "Running", text), text)
+        for text in ("自动战斗中", "返回", "前往下一个战斗", "OFF", "重新挑战"):
+            self.assertFalse(hit(self.P + "Running", text), text)
+        self.assertNotIn("action", BASE[self.P + "Running"])
+        steps = BASE[self.P + "Start"]["next"]
+        self.assertFalse({"AutoBattle_Entry", "AutoBattle_Settlement_Victory"} & set(map(target_name, steps)))
+        # 收场先认；潜力锁定弹窗盖着时底下的「结束自动战斗」还读得到，要排在它前面
+        order = [steps.index(s) for s in ("AutoBattle_Settlement_Defeat", self.P + "Back", "[JumpBack]AutoBattle_PotentialLock_Msg", "[JumpBack]" + self.P + "Running")]
+        self.assertEqual(order, sorted(order))
+
+    def test_start_button_text(self):
+        go = BASE[self.P + "Start"]["all_of"][1]["expected"]
+        for text, want in (("战斗1", True), ("戰鬥5", True), ("动进行下一场战斗。", False), ("通關後將自動進行下一場戰鬥。", False), ("取消", False)):
+            self.assertEqual(any(re.search(p, text) for p in go), want, text)
+
+    def test_boxes_cover_both_ends(self):
+        # (节点, 哪一项, 安卓字框, PC 字框)；PC 的「結束自動進行」按右下角锚定、缩 1.2 倍推算
+        for name, item, *boxes in (
+            ("Open", 0, (1072, 664, 74, 21), (1104, 670, 63, 21)),
+            ("Max", 2, (781, 283, 52, 25), (758, 308, 42, 20)),
+            ("Start", 1, (664, 572, 79, 27), (661, 527, 61, 18)),
+            ("Running", None, (1104, 644, 100, 20), (1133, 656, 84, 17)),
+        ):
+            self.assertNotIn(self.P + name, PC)
+            x, y, w, h = (BASE[self.P + name] if item is None else BASE[self.P + name]["all_of"][item])["roi"]
+            for bx, by, bw, bh in boxes:
+                self.assertTrue(x <= bx and y <= by and bx + bw <= x + w and by + bh <= y + h, name)
 
 
 class OptionTest(unittest.TestCase):
