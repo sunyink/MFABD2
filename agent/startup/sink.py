@@ -34,5 +34,6 @@ class StartupTaskSink(TaskerEventSink):
         if is_queue_hold(detail.entry):
             return
         # 任务结束后框架会自己撤销伪最小化（post_inactive），那是它的收尾，不该再被补回去。
-        if noti_type in (NotificationType.Succeeded, NotificationType.Failed):
+        # 不点名结束的种类：6.0 起中途停掉报 Cancelled，5.x 没有这个成员。
+        if noti_type != NotificationType.Starting:
             guard.task_finished()
