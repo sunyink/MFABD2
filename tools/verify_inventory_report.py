@@ -467,6 +467,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((rice["deltas"], rice["spans"][0]["cols"], rice["spans"][0]["delta"], rice["spans"][0]["reason"]),
                          ({}, ["collect", "shop"], 6, "unknown"))
         self.assertTrue(any("没读准" in notice["text"] for notice in model["notices"]))
+        unread = next(notice for notice in model["notices"] if "没读准" in notice["text"])
+        self.assertEqual(unread["names"], ["米"])
+        self.assertIn('<div class="names">米</div>', render_day_html(model))
+
+    def test_unread_names_are_listed_in_full(self):
+        """提醒里的名单列全（12-13 用户：以前 46 项只露前 6 个名字）；短的直接列，长的折叠，点开看全份。"""
+        from utils.inventory_report_render import NOTICE_INLINE_NAMES, _notice
+        few = [f"物品{index}" for index in range(NOTICE_INLINE_NAMES)]
+        page = _notice({"level": "warn", "text": "S1 的盘点有 6 项没读准。", "names": few})
+        self.assertIn(f'<div class="names">{"、".join(few)}</div>', page)
+        self.assertNotIn("<details", page)
+        many = [f"物品{index}" for index in range(46)]
+        page = _notice({"level": "warn", "text": "S1 的盘点有 46 项没读准。", "names": many})
+        self.assertIn("<summary>46 项名单</summary>", page)
+        self.assertIn("、".join(many), page)
+        self.assertEqual(_notice({"level": "info", "text": "无名单"}), '<div class="alert info">无名单</div>')
 
     def test_zero_between_two_equal_readings_is_a_missed_read(self):
         """11-14 实机：吸取开头那次盘点把 9 万多个鸡蛋判成了 0，前后两次读数相同。"""
@@ -526,8 +542,47 @@ class ReportTests(unittest.TestCase):
                          (-5, -25, 20, 0))
         self.assertEqual(model["shop"]["gold"], {"net": 187_600, "sales": 190_000, "replenish": -1700, "residual": -700,
                                                  "unconfirmed_sales": 0, "carried": 0, "unknown_sales": [],
-                                                 "regular": True})
+                                                 "tonic": None, "regular": True})   # 配方表没给瓶数：神药不核
         self.assertEqual(model["shop"]["mismatch"], [])
+
+    def test_shop_tonic_beyond_cooking_and_bargaining_is_not_regular_purchase(self):
+        """12-17：无折扣店一键购买连带买进两格天赋神药。神药在商店里只会被做菜、砍价用掉，扣掉做菜用量还多出来，
+        金币余额项里就混着买它的钱：不叫常规采购，C3 标红。平时只剩砍价那 10 瓶，照旧叫常规采购。"""
+        def run(potions=0, potion_gold=0, bottles=None):
+            story = Story()
+            story.task("Arbitrage_Start").at("begin", "shop", FULL)
+            story.work(10, tonic=-10)                                    # 砍价花掉 10 瓶
+            story.cook("包饭", 20).work(10, tonic=-100)                  # 20 份 × 5 瓶
+            story.work(10, gold=-1_048_600 - potion_gold, tonic=potions)   # ② 一键购买全部收藏
+            story.at("end", "shop", ("A",))
+            ledger = story.end().ledger()
+            cookbook = {**COOKBOOK, "tonic": bottles or {"包饭": 5}}
+            return build_report(ledger, game_day="2026-11-14", as_of=iso(story.now), cookbook=cookbook)
+
+        model = run()
+        money = model["shop"]["gold"]
+        self.assertEqual(money["tonic"], {"net": -110, "used": 100, "rest": -10, "missing": []})
+        self.assertTrue(money["regular"])
+        self.assertTrue(all(check["ok"] for check in model["checks"]), model["checks"])
+
+        model = run(potions=199_998, potion_gold=9_999_900)
+        money = model["shop"]["gold"]
+        self.assertEqual((money["tonic"]["rest"], money["residual"], money["regular"]), (199_988, -11_048_500, False))
+        check = next(check for check in model["checks"] if check["name"].startswith("C3"))
+        self.assertFalse(check["ok"])
+        self.assertIn("天赋神药扣掉做菜用量还多了 199,988 瓶", check["detail"])
+        labels = [row["label"] for row in model["statement"]["rows"]]
+        self.assertIn("未分清的金币（余额项）", labels)
+        self.assertNotIn("常规采购支出", labels)
+        page = render_day_html(model)
+        self.assertIn("多了 199,988 瓶", page)
+        self.assertIn("天赋神药多出 199,988 瓶", page)
+
+        model = run(potions=199_998, potion_gold=9_999_900, bottles={"别的菜": 5})   # 有菜查不到星级：算不全就不判
+        money = model["shop"]["gold"]
+        self.assertEqual((money["tonic"]["rest"], money["tonic"]["missing"]), (None, ["包饭"]))
+        self.assertTrue(money["regular"])
+        self.assertIn("查不到星级", render_day_html(model))
 
     def test_sale_confirmed_by_stock_takes_the_quote_or_stays_unknown(self):
         """11-16 试跑7：金币没核上、回读库存确认卖光——按开窗时核对过的报价记；少的不是选量那么多、或没有报价，记未知（用户 11-16）。"""
@@ -1011,6 +1066,19 @@ class OutputTests(unittest.TestCase):
         self.assertEqual((catalog["兽肉"]["scope"], catalog["兽肉"]["category"]), ("A", "ingredient"))
         self.assertEqual(catalog["牛奶"]["category"], "ingredient")   # 亲密饮品里有同名的，不能盖掉食材
         self.assertTrue(any(row["category"] == "ticket" for row in catalog.values()))
+
+    def test_new_anniversary_tickets_follow_their_siblings(self):
+        """物品表里还没有的周年族新成员（以后的 4 周年券之类）：凭证里出现了就按兄弟补科目，不落进「其他」（用户 12-13）。
+        3.5 周年那张 12-06 快照起已在物品表里，与 3 周年那张同科目。"""
+        names = {"3.5周年5★服装抽抽乐券", "4周年服装选择券", "4周年特别投票券", "兽肉"}
+        catalog = output.load_catalog(ROOT / "agent", names)
+        self.assertEqual(catalog["3.5周年5★服装抽抽乐券"], catalog["3周年5★服装抽抽乐券"])
+        self.assertEqual(catalog["4周年服装选择券"], {"category": "ticket", "scope": "B", "kind": "服装券"})
+        self.assertNotIn("4周年特别投票券", catalog)      # 目录外的周年物品不成族，照旧不收
+        self.assertIsNone(catalog["3.5周年特别投票券"]["scope"])   # 物品表里有，但是目录外：不归任何扫描类型
+        self.assertEqual(output._voucher_names([{"kind": "inventory_scan", "quantities": {"米": 1}, "absent": ["盐"],
+                                                 "unknown": {"糖": "cell_unverified"}}, {"kind": "sale", "item": "兽肉"}]),
+                         {"米", "盐", "糖"})
 
     def test_vouchers_come_from_hot_and_cold_and_reports_are_written(self):
         story = next_morning(preset_run(Story()))

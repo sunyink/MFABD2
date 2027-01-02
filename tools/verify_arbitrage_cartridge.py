@@ -5,6 +5,8 @@
 
 from copy import deepcopy
 from pathlib import Path
+import json
+import re
 import sys
 from types import SimpleNamespace as NS
 import unittest
@@ -12,9 +14,11 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
-from action import arbitrage_result as ar
-from utils import arbitrage_store as store
-from utils import arbitrage_cartridge as cart
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage.pricelist import pricelist_act as ar
+from arbitrage import arbitrage_catalog as catalog
+from arbitrage.pricelist import pricelist_store as store
+from arbitrage.pricelist import pricelist_cartridge as cart
 from verify_arbitrage_number_geometry import row_image
 
 
@@ -43,7 +47,7 @@ class Reader:
         return NS(recognition=NS(param=NS(roi=[960, 209, 102, 344])))
 
     def run_recognition(self, node, image, pipeline_override=None):
-        if node == ar._RESCUE_NODE:
+        if node == cart.RESCUE_NODE:
             self.rois.append(pipeline_override[node]["roi"])
             result = NS(text=self.number, score=.99, box=pipeline_override[node]["roi"])
             return NS(all_results=[result], filtered_results=[result])
@@ -108,7 +112,7 @@ class CartridgeGeometryTests(unittest.TestCase):
         typed = det("剧情游戏卡", 982, 297, 67, 18)
         number = det("11", 1030, 314, 17, 14)
         reader = Reader(number="11", image=row_image(typed, "11"))
-        result = ar._rescue_tail_num(reader, reader.image, [typed], ar._RESCUE_CFG,
+        result = cart.rescue_tail_num(reader, reader.image, [typed], ar._RESCUE_CFG,
                                      (960, 280, 1062, 346), [number])
         self.assertEqual(result[0], "11")
         self.assertGreaterEqual(len(reader.rois), 2)
@@ -122,7 +126,7 @@ class CartridgeGeometryTests(unittest.TestCase):
         typed = det("剧情游戏卡", 980, 300, 70, 17)
         reader = Reader(image=row_image(typed, "14"))
         number = det("19", 1030, 337, 20, 24)
-        ar._rescue_tail_num(reader, reader.image, [typed],
+        cart.rescue_tail_num(reader, reader.image, [typed],
                            ar._RESCUE_CFG, (960, 280, 1062, 333), [number])
         self.assertTrue(reader.rois)
         self.assertTrue(all(y + h <= 333 for x, y, w, h in reader.rois))
@@ -144,7 +148,7 @@ class CartridgeGeometryTests(unittest.TestCase):
                 if not with_base:
                     source[ar._COL_NAME] = source[ar._COL_NAME][:1]
                 reader = Reader(source)
-                rows = ar.ArbitrageSellController()._parse_current_page(reader)
+                rows = ar.ArbitragePriceListScan()._parse_current_page(reader)
                 self.assertEqual(len(rows), 1)
                 self.assertEqual(rows[0]["target_cartridge"], "剧情游戏卡14")
                 self.assertEqual(rows[0]["monthly_cartridge"], "角色游戏卡4")
@@ -198,8 +202,28 @@ class CartridgeRescueTests(unittest.TestCase):
 
     def test_family_number_ranges_are_used(self):
         self.assertTrue(cart.valid_number("19", "story", cart.DEFAULT_CONFIG))
-        for number, family in [("19", "character"), ("8", "event"), ("15", "event"), ("1", "manager"), ("0", "story")]:
+        for number, family in [("19", "character"), ("18", "character"), ("8", "event"), ("15", "event"),
+                               ("1", "manager"), ("0", "story")]:
             self.assertFalse(cart.valid_number(number, family, cart.DEFAULT_CONFIG))
+
+    def test_merged_character_carts_13_to_17_dispatch(self):
+        # 2026-12-03 改版：原活动游戏卡 1/2/3/5/7 成了角色游戏卡 13～17（12-10 价目表豆子在角色 15 被拒收）
+        for number in ("13", "14", "15", "16", "17"):
+            with self.subTest(number=number):
+                self.assertTrue(cart.valid_number(number, "character", cart.DEFAULT_CONFIG))
+                for raw in (f"角色游戏卡{number}", f"角色遊戲卡帶{number}"):
+                    self.assertEqual(catalog.cartridge_identity(raw), ("character", number))
+                patterns = catalog.cartridge_expected(f"角色游戏卡{number}")
+                for shown in (f"角色游戏卡{number}", f"角色遊戲卡帶{number}"):
+                    self.assertTrue(any(re.search(p, shown) for p in patterns), shown)
+        # 柜台列表里同屏有 1 和 13：两边不能互相冒认
+        one, thirteen = catalog.cartridge_expected("角色游戏卡1"), catalog.cartridge_expected("角色游戏卡13")
+        self.assertFalse(any(re.search(p, "角色游戏卡13") for p in one))
+        self.assertFalse(any(re.search(p, "角色游戏卡1") for p in thirteen))
+        # 节点 attach 与 py 默认值一致，免得 attach 把范围又收回去
+        node = json.loads((Path(__file__).resolve().parents[1] / "assets/resource/base/pipeline/Arbitrage.json")
+                          .read_text(encoding="utf-8"))[cart.RESCUE_NODE]
+        self.assertEqual(node["attach"]["number_ranges"], cart.DEFAULT_CONFIG["number_ranges"])
 
     def test_general_bad_digit_can_be_corrected_not_only_prefixed(self):
         result, _ = self.choose("故事遊戲卡带", "0", score=.4, reads="9")
@@ -270,7 +294,7 @@ class CartridgeRescueTests(unittest.TestCase):
         item = {"name": "马铃薯", "target_cartridge": "剧情游戏卡", "current_rate": 100,
                 "current_price": 5, "is_max_price": False}
         fresh = {**item, "target_cartridge": "剧情游戏卡2", "current_cartridge": "剧情游戏卡2"}
-        controller = ar.ArbitrageSellController()
+        controller = ar.ArbitragePriceListScan()
         ctx = NS(tasker=NS(stopping=False), run_task=lambda _: NS(status=NS(succeeded=True)))
         with patch.object(controller, "_parse_current_page", side_effect=[[item], [fresh]]):
             scan = controller._scan_price_list(ctx, 3, False)
@@ -312,14 +336,11 @@ class CartridgeRescueTests(unittest.TestCase):
             self.assertEqual(data["untouched"], original["untouched"])
             save.assert_called_once()
 
-    def test_serialized_number_evidence_keeps_low_score_rival_and_no_image(self):
-        import json
-        evidence = {"geometry_version": 1, "number_candidates": ["3", "5"],
-                    "crops": [{"roi": [965, 320, 18, 14], "admitted": True,
-                               "reads": [{"raw_text": "3", "number": "3", "score": .2, "supporting": False}]}]}
+    def test_number_evidence_stays_out_of_the_saved_market(self):
+        # 明细只在扫描当时用来判冲突；进存档会攒成几十兆（12-27 起不存），结论照存
         items = store._normalized_market_items([{"name": "咖啡豆", "cart_conflict": True,
-                                                 "cartridge_evidence": evidence}])
-        self.assertEqual(json.loads(json.dumps(items))[0]["cartridge_evidence"], evidence)
+                                                 "cartridge_evidence": {"number_candidates": ["3", "5"]}}])
+        self.assertEqual(items, [{"name": "咖啡豆", "is_max_price": False, "cart_conflict": True}])
 
 
 if __name__ == "__main__":

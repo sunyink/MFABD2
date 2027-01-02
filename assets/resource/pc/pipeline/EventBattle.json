@@ -19,20 +19,20 @@
             48
         ]
     },
-    "SeasonEvent_Battle_Recon_AP_Full": {
+    "SeasonEvent_Battle_Recon_AP_Left": {
         "roi": [
-            1160,
-            22,
-            38,
-            25
+            1121,
+            20,
+            77,
+            28
         ]
     },
     "SeasonEvent_Battle_Recon_AP_Empty": {
         "roi": [
-            1160,
-            22,
-            38,
-            25
+            1121,
+            20,
+            77,
+            28
         ]
     },
     "Event_Battle_IsMenu": {
@@ -52,10 +52,11 @@
         ]
     },
     "SeasonEvent_NormlBattle": {
+        "desc": "|[PC覆盖] 按钮整行:左界须在「快速戰鬥」(x=729起)左边,切进去会只剩「戰鬥」被当成战斗按钮",
         "roi": [
-            802,
+            640,
             635,
-            164,
+            540,
             52
         ]
     },
@@ -101,6 +102,108 @@
             441,
             103,
             151
+        ]
+    },
+    "SeasonEvent_Defeat_PickStar": {
+        "desc": "|[PC覆盖] 列表小一圈:一屏 10 行、行距 66,模板另裁。星小、描边占比大,受底图影响比安卓大,阈值要低些:12-30 实机 1080p、720p 窗口三星行最低 0.982、0.980,9 期安卓图缩小模拟最低 0.971;两星、灰星、底图最高 0.927",
+        "roi": [
+            196,
+            80,
+            72,
+            630
+        ],
+        "template": [
+            "Event_Stage_Star3_GE_PC.png"
+        ],
+        "threshold": 0.95
+    },
+    "SeasonEvent_Defeat_PickQuick": {
+        "desc": "|[PC覆盖] all_of 整组换掉:两张模板与框都按 PC 列表另取",
+        "all_of": [
+            {
+                "sub_name": "QuickMark",
+                "recognition": "TemplateMatch",
+                "roi": [
+                    180,
+                    80,
+                    32,
+                    630
+                ],
+                "template": [
+                    "Event_Stage_Quick_GE_PC.png"
+                ],
+                "green_mask": true,
+                "threshold": 0.5
+            },
+            {
+                "recognition": "TemplateMatch",
+                "roi": "QuickMark",
+                "roi_offset": [
+                    13,
+                    -5,
+                    52,
+                    8
+                ],
+                "template": [
+                    "Event_Stage_Star3_GE_PC.png"
+                ],
+                "green_mask": true,
+                "method": 10001,
+                "threshold": 0.95,
+                "order_by": "Vertical",
+                "index": -1
+            }
+        ]
+    },
+    "SeasonEvent_Defeat_ListUp": {
+        "begin": [
+            190,
+            150
+        ],
+        "end": [
+            190,
+            620
+        ]
+    },
+    "SeasonEvent_Defeat_ListTop": {
+        "target": [
+            234,
+            100
+        ]
+    },
+    "SeasonEvent_Refight_Battle": {
+        "desc": "|[PC覆盖] all_of 整组换掉:只有末项不同,小星标在 PC 上更小。三行全亮 1080p 窗口 123、720p 窗口 138,只亮两行 82、92,取中间",
+        "all_of": [
+            {
+                "sub_name": "OCR",
+                "recognition": "And",
+                "all_of": [
+                    "SeasonEvent_NormlBattle"
+                ]
+            },
+            "Sub_Ocr_Enable_Clr",
+            "SeasonEvent_Battle_Recon_AP_Left",
+            {
+                "recognition": "ColorMatch",
+                "roi": [
+                    526,
+                    205,
+                    20,
+                    165
+                ],
+                "method": 40,
+                "lower": [
+                    0,
+                    0,
+                    200
+                ],
+                "upper": [
+                    180,
+                    50,
+                    255
+                ],
+                "count": 107
+            }
         ]
     },
     "SeasonEvent_MiniGame_Quiz_Entry": {
@@ -467,6 +570,14 @@
             143,
             272,
             22
+        ]
+    },
+    "Rec_Mamono_Damage_Challenged_Ocr": {
+        "roi": [
+            681,
+            168,
+            175,
+            37
         ]
     },
     "SeasonEvent_ReMamono_Enter": {

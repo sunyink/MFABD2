@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -85,6 +86,9 @@ class GitHub:
                 return json.loads(payload) if payload else {}
         except HTTPError as error:
             raise ReleaseError(f"GitHub {method} {endpoint} failed: HTTP {error.code}") from error
+        except HTTPException as error:
+            # A response cut off midway (IncompleteRead) is neither an OSError nor a ValueError.
+            raise ReleaseError(f"GitHub {method} {endpoint} failed: {error!r}") from error
 
     def listing(self, endpoint: str) -> list:
         items = []

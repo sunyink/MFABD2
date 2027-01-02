@@ -1,79 +1,99 @@
 {
     "PVP_TaskStart": {
-        "desc": "竞技场 task 入口：已在竞技场箱庭就直接走箱庭确认链，否则经每日结算的「挑战玩法」页进卡带（先看免费鸡尾酒还有没有）。| 锚点 BgBattle_Leave：后台开打回到主页后换卡带走哪条恢复链，现在是传统卡带回故事 1（主页调不出快速卡带）；要换路线只改这里。",
+        "desc": "竞技场 task 入口：今天记过「免费鸡尾酒 0」就直接结束，否则经快速卡带进竞技场箱庭（PVP_QuickCart_Open）。| 锚点 BgBattle_Leave：后台开打回到主页后换卡带走哪条恢复链，现在是传统卡带回故事 1（主页调不出快速卡带）；要换路线只改这里。",
         "anchor": {
             "BgBattle_Leave": "Global_BackToPve_1#"
         },
-        "timeout": 15000,
         "next": [
             "Env_AgentLost_Stop",
             "[JumpBack]Ledger_Begin_Daily",
-            "PVP_Sandplay",
-            "PVP_Challenge_Open"
+            "PVP_ApZero_Skip",
+            "PVP_QuickCart_Open"
         ]
     },
-    "PVP_Challenge_Open": {
-        "desc": "打开每日结算的「挑战玩法」页签，看镜中之战这一行：免费鲜血鸡尾酒 0/N 就结束本任务，否则点「立刻前往」进竞技场箱庭 | 已在挑战页签直接判；停在每日结算页签先点左侧双剑切过去；在主页先收掉后台打完还没看的结算，再点左侧「每日结算」入口；都不是先回主页。",
+    "PVP_ApZero_Skip": {
+        "desc": "今天竞技场的免费鸡尾酒已经是 0/N：不进卡带，本任务结束 | 记录 PVP_ApZero 由两处写：每日结算收尾时在挑战玩法页读到 0/N（PVP_Challenge_ApZero_Mark），或之前进卡带遇到 AP 不足且剩 0（PVP_ApZero_End）。只认读到的 0，开打成功不记（用户 12-12）。按游戏日刷新（北京时间 08:00）。",
+        "recognition": "Custom",
+        "custom_recognition": "CheckCoolDown",
+        "custom_recognition_param": {
+            "targets": [
+                {
+                    "card_name": "PVP_ApZero",
+                    "cycle_type": "g_daily"
+                }
+            ],
+            "match": "all_done"
+        },
         "pre_delay": 0,
+        "post_delay": 0,
+        "focus": "PM.今天竞技场免费鸡尾酒已用完(0/N),不进卡带,本任务结束"
+    },
+    "PVP_QuickCart_Open": {
+        "desc": "进竞技场箱庭：已在就直接走箱庭确认链；否则回箱庭，开快速卡带切战斗玩法页签，点镜中之战卡带（锚点 QCPack → PVP_PullUp_QuickCart_PVP，本节点设）| 12-12 用户要求换回 12-05 以前的快速卡带入口（12-05～12-11 经每日结算挑战玩法页「立刻前往」）。宠物派遣、晋级页、防守分结算等弹窗由 [JumpBack] 顺手关；在主页先收掉后台战斗打完没看的结算再回箱庭。卡带点下去加载完，PullUp 认不到卡带列表、超时退回这里，由 PVP_Sandplay 接走。",
+        "pre_delay": 0,
+        "anchor": {
+            "QCPack": "PVP_PullUp_QuickCart_PVP"
+        },
         "post_delay": 0,
         "timeout": 30000,
         "next": [
-            "PVP_Challenge_Settling",
-            "PVP_Challenge_NoAP",
-            "PVP_Challenge_Go",
-            "[JumpBack]DailySettle_Tutorial",
+            "PVP_Sandplay",
+            "[JumpBack]PVP_PerPetTask",
+            "[JumpBack]PVP_PVPMes",
+            "[JumpBack]PVP_PVPMes2",
+            "[JumpBack]PVP_PerOperationsMain_Error",
             "[JumpBack]PVP_BgDone_Open",
-            "[JumpBack]PVP_Challenge_TabSwitch",
-            "[JumpBack]DailySettle_HomeEntry_OCR",
-            "[JumpBack]DailySettle_HomeEntry_Tpl",
-            "[JumpBack]Global_ToHomePage"
+            "[JumpBack]Global_ToSandBox",
+            "[JumpBack]Global_BackToQC_Battleplay_Anc"
         ],
-        "focus": "PM.PVP.打开挑战玩法"
+        "focus": "PM.PVP.经快速卡带进竞技场"
     },
-    "PVP_Challenge_TabSwitch": {
-        "desc": "停在每日结算页签：点左侧双剑图标切到挑战玩法。",
-        "max_hit": 3,
-        "recognition": "And",
-        "all_of": [
-            "Rec_DailySettle_Title_Ocr"
+    "PVP_PullUp_QuickCart_PVP": {
+        "desc": "快速卡带战斗玩法页签里点镜中之战卡带，加载进竞技场箱庭 | 快速卡带链的业务出口（锚点 QCPack，PVP_QuickCart_Open 设），点一下就把锚点清掉。加载完认不到卡带列表，3 秒超时退回 PVP_QuickCart_Open，由它认箱庭往下走（不能在这里直接接箱庭链：本节点在 [JumpBack] 里，接下去打完会被弹回入口再进一次）。有上一批后台战斗没收的结算时，点卡带可能先弹「反复战斗结果」（挑战玩法页「立刻前往」时是这样，12-05 用户实测），关掉后还在列表上就再点。最多点 5 次。",
+        "max_hit": 5,
+        "recognition": "TemplateMatch",
+        "roi": [
+            51,
+            550,
+            873,
+            133
+        ],
+        "template": [
+            "QuickCart_PVP.png"
         ],
         "action": "Click",
-        "target": [
-            130,
-            190,
-            18,
-            18
-        ],
-        "post_delay": 1500
-    },
-    "PVP_Challenge_NoAP": {
-        "desc": "挑战玩法页镜中之战这一行的免费鲜血鸡尾酒是 0/N：今天打完了，不进卡带，回主页后结束本任务。| 不回主页就停在挑战玩法页，下一个任务赛季活动会把这页的「魔兽追踪者」当成活动页，一直点它。",
-        "recognition": "And",
-        "all_of": [
-            "Rec_PVP_Challenge_Title_Ocr",
-            "Rec_PVP_Challenge_ApZero_Ocr"
-        ],
+        "anchor": {
+            "QCPack": ""
+        },
+        "post_delay": 2000,
+        "timeout": 3000,
         "next": [
-            "Global_ToHomePage",
-            "Global_ToHomePage_Enter"
+            "PVP_PullUp_QuickCart_PVP",
+            "[JumpBack]Global_WaitingForLoading",
+            "[JumpBack]PVP_BgResult_Close"
         ],
-        "focus": "PM.PVP.今日免费鸡尾酒已用完(0/N),本任务结束"
+        "focus": "PCM.PVP玩法卡带-点击"
     },
-    "PVP_Challenge_Settling": {
-        "desc": "挑战玩法页镜中之战这一行写着「赛季结算中」：结算期间进不了竞技场，回主页后结束本任务。| 结算期间这一行沉到列表下面（12-07 截图在第 5 行），第一行换成黄金竞技场，原先只看第一行的节点全认不到，会一直回主页再进来（#631）；所以先在左列整列找「镜中之战」，再往右偏移读同一行。| 和 PVP_Challenge_NoAP 一样要回主页：这页最下面有「魔兽追踪者」，停在这里赛季活动会当成活动页一直点。",
+    "PVP_Challenge_ApZero_Mark": {
+        "desc": "挑战玩法页镜中之战一行的免费鲜血鸡尾酒是 0/N：记下今天酒已空（PVP_ApZero），竞技场任务入口据此直接结束 | 挂在每日结算收尾 DailySettle_Challenge_Open 的 next 里，用 [JumpBack] 调、不写 next。认不到（不是 0，或这一行写着赛季结算中）什么都不记，竞技场照常进卡带。记一次就够（max_hit 1）；写存档失败按默认退栈，每日结算照常往下走。",
+        "max_hit": 1,
         "recognition": "And",
         "all_of": [
             "Rec_PVP_Challenge_TitleAny_Ocr",
-            "Rec_PVP_Challenge_Settling_Ocr"
+            "Rec_PVP_Challenge_ApZero_Ocr"
         ],
-        "next": [
-            "Global_ToHomePage",
-            "Global_ToHomePage_Enter"
-        ],
-        "focus": "PM.PVP.镜中之战赛季结算中,本任务结束"
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "PVP_ApZero",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
+        "focus": "PM.竞技场免费鸡尾酒 0/N,已记今天不用进卡带"
     },
     "Rec_PVP_Challenge_TitleAny_Ocr": {
-        "desc": "[识别]挑战玩法页左列任意一行的标题「镜中之战」。| 平时在第一行，赛季结算期间会沉到下面，所以整列都看。",
+        "desc": "[识别]挑战玩法页左列整列找「镜中之战」这一行的标题 | 平时在第一行，赛季结算期间会沉到下面（12-07 在第 5 行，#631），所以整列都看；酒数窗口按这个框偏移。12-05 ADB 框 [206,93,112,25]，连着左边奖杯图标一起读；图标单独读开时框从 230 左右起。",
         "recognition": "OCR",
         "roi": [
             200,
@@ -85,81 +105,18 @@
             "[镜鏡]中之[战戰]"
         ]
     },
-    "Rec_PVP_Challenge_Settling_Ocr": {
-        "desc": "[识别]镜中之战标题同一行右侧的「赛季结算中」。| roi 借 Rec_PVP_Challenge_TitleAny_Ocr 的标题框往右偏移。",
+    "Rec_PVP_Challenge_ApZero_Ocr": {
+        "desc": "[识别]挑战玩法页镜中之战一行的免费鲜血鸡尾酒读数是 0/N | roi 借标题框偏移：12-05 ADB 标题框 [206,93,112,25] → 窗口 [830,111,195,27]，读出「40/40+2.78K」[889,114,125,18]；标题单读文字时框会右移约 25px、矮几 px，窗口上下各留了余量。酒数在右侧胶囊框里，比标题低约 17px。窗口左端放在胶囊框左边的空白里：标题框左端会随图标连读与否浮动约 25px，左端落进数字就会把 40/40 切成 0/40；再往左是「积分2297」，有数字，也不能进（x≈790 止）。上沿避开胶囊框上方的刷新倒计时（不满时才显示）。「0」前一位不是数字才算；右侧「+2.78K」是额外库存，不看。",
         "recognition": "OCR",
         "roi": "Rec_PVP_Challenge_TitleAny_Ocr",
         "roi_offset": [
-            420,
-            -4,
-            144,
-            12
-        ],
-        "expected": [
-            "[结結]算中"
-        ]
-    },
-    "PVP_Challenge_Go": {
-        "desc": "挑战玩法页点镜中之战的「立刻前往」：加载镜中之战卡带约 10 秒，落在竞技场箱庭，接原来的箱庭确认链。| 有上一批后台战斗没收的结算时，点下去不进卡带、先弹「反复战斗结果」（12-05 用户实测）：关掉后留在挑战页，再点一次「立刻前往」；整个任务最多点 10 次。",
-        "max_hit": 10,
-        "recognition": "And",
-        "all_of": [
-            "Rec_PVP_Challenge_Title_Ocr",
-            "Rec_PVP_Challenge_Go_Ocr"
-        ],
-        "box_index": 1,
-        "action": "Click",
-        "post_delay": 3000,
-        "timeout": 30000,
-        "next": [
-            "PVP_Sandplay",
-            "[JumpBack]PVP_PerPetTask",
-            "[JumpBack]PVP_PVPMes",
-            "[JumpBack]PVP_PVPMes2",
-            "[JumpBack]PVP_PerOperationsMain_Error",
-            "[JumpBack]Global_WaitingForLoading",
-            "[JumpBack]PVP_BgResult_Close",
-            "PVP_Challenge_Go"
-        ],
-        "focus": "PM.PVP.挑战玩法-立刻前往镜中之战"
-    },
-    "Rec_PVP_Challenge_Title_Ocr": {
-        "desc": "[识别]挑战玩法页第一行的标题「镜中之战」。",
-        "recognition": "OCR",
-        "roi": [
-            200,
-            88,
-            130,
-            34
-        ],
-        "expected": [
-            "[镜鏡]中之[战戰]"
-        ]
-    },
-    "Rec_PVP_Challenge_ApZero_Ocr": {
-        "desc": "[识别]挑战玩法页镜中之战一行的免费鲜血鸡尾酒读数是 0/N | 窗口左端压在红酒图标里，免得切掉十位把 40/40 读成 0/40；「0」前一位不是数字才算（图标可能被读成杂字）。右侧「+2.78K」是额外库存，不看。",
-        "recognition": "OCR",
-        "roi": [
-            878,
-            112,
-            147,
-            24
+            624,
+            18,
+            83,
+            2
         ],
         "expected": [
             "(^|[^0-9])0\\s*/\\s*\\d+"
-        ]
-    },
-    "Rec_PVP_Challenge_Go_Ocr": {
-        "desc": "[识别]挑战玩法页镜中之战一行右侧的「立刻前往」按钮（繁体「立即前往」）。",
-        "recognition": "OCR",
-        "roi": [
-            1070,
-            102,
-            100,
-            37
-        ],
-        "expected": [
-            "立[刻即]前往"
         ]
     },
     "PVP_Sandplay": {
@@ -301,7 +258,7 @@
         "post_delay": 1500
     },
     "PVP_BgResult_Close": {
-        "desc": "镜中之战/黄金竞技场「后台模式」打完的「反复战斗结果」弹窗：点右上 X 关掉，关掉后留在原画面。会弹出来的时机：点主页「完成·自动战斗」图标（PVP_BgDone_Open）；打完后在主页点「返回战场」或左上返回（12-05 ADB 实测，弹在主页上、不进箱庭）；在挑战玩法页点「立刻前往」（12-05 用户实测，弹在挑战页上、关掉后留在原页）；还在镜中之战卡带里按返回（12-03 用户实测，时机随机）。黄金竞技场的结算同一个标题，少一行奖牌。点框外也能关（用户 12-05）。所以除了跟在 BgDone_Open 后面，还挂在回主页、回箱庭的异常处理里，各任务遇到都能顺手清掉。",
+        "desc": "镜中之战/黄金竞技场「后台模式」打完的「反复战斗结果」弹窗：点右上 X 关掉，关掉后留在原画面。会弹出来的时机：点主页「完成·自动战斗」图标（PVP_BgDone_Open）；打完后在主页点「返回战场」或左上返回（12-05 ADB 实测，弹在主页上、不进箱庭）；在挑战玩法页点「立刻前往」（12-05 用户实测，弹在挑战页上、关掉后留在原页）；还在镜中之战卡带里按返回（12-03 用户实测，时机随机）。黄金竞技场的结算同一个标题，少一行奖牌。点框外也能关（用户 12-05）。所以除了跟在 BgDone_Open、快速卡带点镜中之战卡带（PVP_PullUp_QuickCart_PVP）后面，还挂在回主页、回箱庭的异常处理里，各任务遇到都能顺手清掉。",
         "recognition": "OCR",
         "roi": [
             500,
@@ -324,7 +281,7 @@
         "focus": "PM.PVP.关闭后台战斗结算弹窗"
     },
     "PVP_BgDone_Open": {
-        "desc": "主页左上第一行的「完成·自动战斗」图标（后台模式打完、结算还没看）：点开「反复战斗结果」再关掉。挂在本任务开头和回主页复位里，后台打完之后谁先回到主页谁顺手收掉；弹窗 5 秒没出来就退回，不影响原流程。| 镜中之战、黄金竞技场可以同时在后台打，图标图案跟着换（黄金是斗技场图案），「完成」二字与位置不变、右上多个红点（12-05 用户实测）；一次点开一份结算，挂的地方都用 [JumpBack]，回来还认得到「完成」就再收一份。",
+        "desc": "主页左上第一行的「完成·自动战斗」图标（后台模式打完、结算还没看）：点开「反复战斗结果」再关掉。挂在本任务进卡带前（PVP_QuickCart_Open）和回主页复位里，后台打完之后谁先回到主页谁顺手收掉；弹窗 5 秒没出来就退回，不影响原流程。| 镜中之战、黄金竞技场可以同时在后台打，图标图案跟着换（黄金是斗技场图案），「完成」二字与位置不变、右上多个红点（12-05 用户实测）；一次点开一份结算，挂的地方都用 [JumpBack]，回来还认得到「完成」就再收一份。",
         "max_hit": 3,
         "recognition": "And",
         "all_of": [
@@ -422,7 +379,7 @@
         "focus": "PM.PVP.点击舞台物件"
     },
     "PVP_PerPetTask": {
-        "desc": "宠物派遣。初始位置就在pvp图防错。Or 只借用 StartGame_PerPetTask 的识别参数,不继承它的 max_hit,这里必须自带上限,否则气泡点了没消失时会在 PVP_TaskStart 里无限往复",
+        "desc": "宠物派遣。初始位置就在pvp图防错。Or 只借用 StartGame_PerPetTask 的识别参数,不继承它的 max_hit,这里必须自带上限,否则气泡点了没消失时会在 PVP_QuickCart_Open 里无限往复",
         "max_hit": 3,
         "recognition": "Or",
         "any_of": [
@@ -996,7 +953,7 @@
         "focus": "PM.PVP-AP不足以执行计划"
     },
     "PVP_AutoBattle_APShortage_Depleted": {
-        "desc": "此时AP为零,结束。数量统一去除额外库存(+数字)与空白,兼容ADB的0/40和PC的0/40 +668。",
+        "desc": "此时AP为零：记下今天酒已空（PVP_ApZero_End），再经快速卡带回剧情卡带。数量统一去除额外库存(+数字)与空白,兼容ADB的0/40和PC的0/40 +668。",
         "recognition": "OCR",
         "roi": [
             1040,
@@ -1031,8 +988,23 @@
             1
         ],
         "next": [
-            "Global_BackToQC1"
+            "PVP_ApZero_End"
         ]
+    },
+    "PVP_ApZero_End": {
+        "desc": "卡带里 AP 不足且免费鸡尾酒剩 0：记下今天酒已空（同 PVP_Challenge_ApZero_Mark），当天再跑竞技场就不进卡带，然后经快速卡带回剧情卡带。",
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "MarkComplete",
+        "custom_action_param": {
+            "card_name": "PVP_ApZero",
+            "cycle_type": "g_daily"
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_BackToQC1"
+        ],
+        "focus": "PM.竞技场免费鸡尾酒用完,已记今天不用再进卡带"
     },
     "PVP_AutoBattle_APShortage_Remaining": {
         "desc": "还有残余AP但是不够刷满目标倍数,改到1刷完。数量统一去除额外库存(+数字)与空白,兼容ADB的10/40和PC的10/40 +668。",

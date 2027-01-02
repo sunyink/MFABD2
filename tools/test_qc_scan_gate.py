@@ -20,6 +20,8 @@ _EvenPack 上游写死 max_hit:1 —— 一个 task 内每个分类**只能进�
   6. 2026-12-03 游戏更新：卡带列表新增「每周奖励」页签（本周没采完的卡都在这页，剧情、角色混排），
      活动游戏卡并入角色页签、活动页签取消。普通采集只扫每周奖励；剧情、角色两个入口默认关闭，
      只在调试直采时由 interface 打开（已完成的卡不在每周奖励页）；活动页签已取消，整条链已删除。
+     12-10：原活动卡节点 Collect_Pack_Event_1..5 改名 Collect_Pack_Character_13..17（游戏里的新编号），
+     界面的「活动游戏卡」三个输入框并进角色输入框。
 
 跑法(仓库根):  python -m unittest tools.test_qc_scan_gate
 """
@@ -65,7 +67,9 @@ RETIRED = (
 INTERFACE = "assets/interface.json"
 
 ENTRIES = ["Collect_StartGame_HomePage", "Collect_StartGame_HomePage_OnlyOnce"]
-PACK_NAME_RE = re.compile(r"^Collect_Pack_(Story|Character|Event)_\d+$")
+PACK_NAME_RE = re.compile(r"^Collect_Pack_(Story|Character)_\d+$")
+# 12-03 改版并入角色页签的原活动卡：夏日骑士、恶梦之冬、海滨天使、记忆边缘、戏水女王
+FORMER_EVENT = range(13, 18)
 
 
 def load_counter():
@@ -464,8 +468,22 @@ class StaticWiringTests(unittest.TestCase):
         self.assertEqual({t["switch"] for t in types_}, {n for n, _t, _s, _m in BRANCHES})
         # 每周奖励页混排全部具名卡，前缀必须覆盖三种节点
         weekly = next(t for t in types_ if t["switch"] == "Collect_FeatureSwitch_WeeklyPack")
-        self.assertEqual(sorted(weekly["pack_prefix"]),
-                         ["Collect_Pack_Character_", "Collect_Pack_Event_", "Collect_Pack_Story_"])
+        self.assertEqual(sorted(weekly["pack_prefix"]), ["Collect_Pack_Character_", "Collect_Pack_Story_"])
+
+    def test_former_event_cards_renamed_to_character_13_17(self):
+        """原活动卡用游戏里的新编号：节点、自指锚点、完成记录卡名都是 Character_13..17，Event 名字不再出现。"""
+        names = {13: "夏日骑士", 14: "恶梦之冬", 15: "海滨天使", 16: "记忆边缘", 17: "戏水女王"}
+        for n, title in names.items():
+            node_name = f"Collect_Pack_Character_{n}"
+            with self.subTest(node=node_name):
+                node = self.d[node_name]
+                self.assertEqual(node["template"], [f"Cartridges/Q_vp{n - 12}.png"])
+                self.assertEqual(node["anchor"]["Pack_Click"], node_name)
+                self.assertEqual(node["anchor"]["CurrentCollectPack"], node_name)
+                card = node["custom_action_param"]["patch"]["custom_action_param"]["card_name"]
+                self.assertEqual(card, f"Character_{n}_{title}")
+        self.assertFalse([k for k in self.d if k.startswith("Collect_Pack_Event_")])
+        self.assertNotIn("EventPack", json.dumps(self.d["Collect_BlackList_User"], ensure_ascii=False))
 
     def test_old_gate_chain_removed(self):
         for name in ("Collect_QC_Skip_Story", "Collect_QC_Skip_Character",
@@ -638,14 +656,17 @@ class CollectConfigTests(unittest.TestCase):
     def test_debug_list_read_isolated_and_disabled_residue_ignored(self):
         """启用才读取名单；空类、残留 attach 和不同账号的上下文不会相互放行。"""
         launcher = load_launcher()
-        configured = {"StoryPack": "1,3~5", "CharacterPack": "", "EventPack": "2，4"}
+        configured = {"StoryPack": "1,3~5", "CharacterPack": "14，16"}
         disabled = FakeContext(launcher, attach={"Collect_DebugList_User": configured})
         self.assertEqual(self.selector.debug_list_numbers(disabled), {})
         first = FakeContext(launcher, debug_map={}, attach={"Collect_DebugList_User": configured})
-        self.assertEqual(self.selector.debug_list_numbers(first), {"StoryPack": {1, 3, 4, 5}, "EventPack": {2, 4}})
-        second = FakeContext(launcher, debug_map={"CharacterPack": {3}})
+        self.assertEqual(self.selector.debug_list_numbers(first), {"StoryPack": {1, 3, 4, 5}, "CharacterPack": {14, 16}})
+        second = FakeContext(launcher, debug_map={"CharacterPack": {3, 13}})
         numbers = self.selector.debug_list_numbers(second)
         self.assertTrue(self.selector.card_in_debug_list("Character_3_美丽无望", numbers))
+        self.assertTrue(self.selector.card_in_debug_list("Character_13_夏日骑士", numbers))
+        # 12-10 以前的旧卡名不再对应任何输入框
+        self.assertFalse(self.selector.card_in_debug_list("Event_1_夏日骑士", numbers))
         self.assertFalse(self.selector.card_in_debug_list("Story_03_雾之叹息", numbers))
         self.assertFalse(self.selector.card_in_debug_list("Unknown_3", numbers))
 
@@ -661,7 +682,7 @@ class SelectorTests(unittest.TestCase):
         cls.node = cls.d["Collect_PackType_Select"]
         cls.story = card_names(cls.d, "Collect_Pack_Story_")
         cls.char = card_names(cls.d, "Collect_Pack_Character_")
-        cls.event = card_names(cls.d, "Collect_Pack_Event_")
+        cls.event = {n: c for n, c in cls.char.items() if n in FORMER_EVENT}
 
     def _run(self, done, sync_ok=True, **ctx):
         module = load_selector(set(done), sync_ok=sync_ok)
@@ -706,7 +727,7 @@ class SelectorTests(unittest.TestCase):
 
     def test_type_with_no_enabled_card_is_closed(self):
         """角色与原活动卡全被名单关掉 -> 角色整类不进；剧情仍有卡，每周奖励保留。"""
-        disabled = {f"Collect_Pack_Event_{n}" for n in self.event} | {f"Collect_Pack_Character_{n}" for n in self.char}
+        disabled = {f"Collect_Pack_Character_{n}" for n in self.char}
         _r, patches = self._run(done=[], disabled=disabled)
         self.assertEqual(patches, {"Collect_FeatureSwitch_CharacterPack": {"enabled": False}})
 
@@ -725,7 +746,7 @@ class SelectorTests(unittest.TestCase):
     def test_unreadable_card_name_keeps_type_open(self):
         """读不到卡名就不关该类(宁可多扫，不可漏采)。"""
         all_done = list(self.story.values()) + list(self.char.values()) + list(self.event.values())
-        _r, patches = self._run(done=all_done, broken={"Collect_Pack_Event_2"})
+        _r, patches = self._run(done=all_done, broken={"Collect_Pack_Character_14"})
         self.assertNotIn("Collect_FeatureSwitch_CharacterPack", patches)
         self.assertNotIn("Collect_FeatureSwitch_WeeklyPack", patches)
         self.assertIn("Collect_FeatureSwitch_StoryPack", patches)
@@ -787,9 +808,15 @@ class ListPatchTests(unittest.TestCase):
         self.assertEqual(on, ["Collect_Pack_Story_3"])
         self.assertEqual(ctx.patches["Collect_Pack_Unnamed"], {"enabled": False}, "没有具名节点的新卡也在范围外")
 
+    def test_range_accepts_former_event_cards_as_character_13_17(self):
+        """原活动卡按游戏里的新编号填在角色框里：只填角色 13、15 -> 只留这两张。"""
+        ctx = self._run("WhiteListPatch", "Collect_WhiteList_User", {"CharacterPack": "13,15"})
+        on = [k for k in self.packs if ctx.get_node_data(k)["enabled"]]
+        self.assertEqual(on, ["Collect_Pack_Character_13", "Collect_Pack_Character_15"])
+
     def test_empty_or_invalid_range_means_off(self):
         """开着却没有有效编号 -> 视为没开，一个节点都不动(否则会一张都不采)。"""
-        for attach in ({}, {"StoryPack": "", "CharacterPack": " "}, {"EventPack": "99"}):
+        for attach in ({}, {"StoryPack": "", "CharacterPack": " "}, {"CharacterPack": "99"}):
             with self.subTest(attach=attach):
                 ctx = self._run("WhiteListPatch", "Collect_WhiteList_User", attach)
                 self.assertEqual(ctx.patches, {})

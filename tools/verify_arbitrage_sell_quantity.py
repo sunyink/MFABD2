@@ -17,9 +17,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
 
-from action import arbitrage_sell_batch as dispatch
-from action import arbitrage_sell_quantity as quantity
-from action import arbitrage_buy_precise as buy
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage import arbitrage_catalog as shop_catalog, arbitrage_precise_act as buy, arbitrage_quantity_act as quantity
+from arbitrage import arbitrage_sale_act as dispatch
+from arbitrage.arbitrage_quantity_act import parse_quote
 
 
 class QuantityUI(quantity.SaleQuantityAdjuster):
@@ -86,8 +87,9 @@ class StackQuantityTests(unittest.TestCase):
         if pc_path.exists():
             overlays.append(json.loads(pc_path.read_text(encoding="utf-8")))
         shops = json.loads((ROOT / "agent/data/arbitrage_replenish.json").read_text(encoding="utf-8"))["shops"]
-        catalog = buy.load_purchase_catalog()
+        catalog = shop_catalog.load_purchase_catalog()
         selectors = {key.split(":", 1)[1]: value["selector"] for key, value in catalog.items()}
+        titles = {key.split(":", 1)[1]: shop_catalog.card_title(key) for key in catalog}
         for overlay in overlays:
             for shop in shops:
                 selector = selectors[shop]
@@ -99,13 +101,15 @@ class StackQuantityTests(unittest.TestCase):
                     get_node_object=lambda name: SimpleNamespace(attach=base[name].get("attach", {})))
                 with self.subTest(shop=shop, pc=bool(overlay)):
                     override = buy.buy_overrides(context, {"item_name": "蘑菇", "shop_name": shop})
-                    self.assertEqual(override["Arbitrage_Sell_PackShopSwich"]["expected"], node["expected"])
+                    # 标题在前、卡名在后；卡名原样取自当前资源包的选卡节点
+                    self.assertEqual(override["Arbitrage_Sell_PackShopSwich"]["expected"],
+                                     shop_catalog.cartridge_expected(titles[shop]) + node["expected"])
 
     def test_purchase_shop_patterns_preserve_runtime_regex_and_partial_names(self):
         expected = ["国同盟", "國同盟", "[魯鲁]的迷[宮宫]", "新资源名称"]
         context = SimpleNamespace(get_node_data=lambda name: {
             "recognition": {"type": "OCR", "param": {"expected": expected}}})
-        actual = buy._shop_expected(context, "三国同盟")
+        actual = shop_catalog.card_names(context, "S16:三国同盟")
         for text in ("三国同盟", "三國同盟", "魯的迷宮", "新资源名称"):
             self.assertTrue(any(re.search(pattern, text) for pattern in actual))
         self.assertEqual(actual, expected)
@@ -118,9 +122,9 @@ class StackQuantityTests(unittest.TestCase):
             with self.subTest(node=node):
                 context = SimpleNamespace(get_node_data=lambda name: node)
                 with self.assertRaises(ValueError):
-                    buy._shop_expected(context, "血骑士")
+                    shop_catalog.words_for_shop(context, "血骑士")
         with self.assertRaises(ValueError):
-            buy._shop_expected(context, "未收录柜台")
+            shop_catalog.words_for_shop(context, "未收录柜台")
 
     def test_purchase_recognition_uses_resources_without_overwriting_sale_quote(self):
         pipeline = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
@@ -149,9 +153,20 @@ class StackQuantityTests(unittest.TestCase):
                 self.assertEqual(buy.parse_available([count]), 400)
 
     def test_inventory_labels_from_simplified_and_pc_screens(self):
-        for text in ("拥有153,730个", "持有153,730個", "持有１５３，７３０個"):
+        for text in ("拥有153,730个", "持有153,730個", "持有１５３，７３０個", "持有153.730個"):
             with self.subTest(text=text):
                 self.assertEqual(quantity.parse_quantity([text], inventory=True), 153730)
+
+    def test_comma_read_as_period_is_still_a_thousands_mark(self):
+        """12-14 PC 实跑：屏幕上「持有1,060個」的小逗号被读成句点，豆子整批没卖。整数读数里句点也当千分位。"""
+        self.assertEqual(quantity.parse_quantity(["持有1.060個"], inventory=True), 1060)
+        self.assertEqual(quantity.parse_quantity(["1.060個 16.960"]), 1060)
+        self.assertEqual(buy.parse_available(["可購買1.200個"]), 1200)
+        self.assertEqual(parse_quote(["1.060個16.960+"]), (1060, 16960))
+        for texts in (["持有1.06個"], ["持有1.0600個"], ["持有1,06.0個"]):
+            with self.subTest(texts=texts):
+                with self.assertRaises(ValueError):
+                    quantity.parse_quantity(texts, inventory=True)
 
     def test_inventory_requires_a_complete_unambiguous_label(self):
         for texts in (["持有153.7"], ["持有153,730"], ["可購買400個"],
@@ -364,6 +379,74 @@ def pc_slider(x, stack):
     return round((x - 377.66) * stack / 220.0)
 
 
+class MarketCheckTests(unittest.TestCase):
+    """柜台和日期表核对：倍率对不上、或倍率对得上但单价不是最高价，都不卖，并且说得出是哪一种。"""
+
+    def sell(self, *, shown="118%", expected="118%", unit_price=None):
+        from arbitrage import arbitrage_round
+        from arbitrage.arbitrage_sale_state import SaleBatch, put_batch, take_batch
+
+        class UI(QuantityUI):
+            def state(ui, image):
+                return quantity.QuantityAdjuster.state(ui, image)
+
+            def inventory_state(ui, image):
+                return ui.inventory
+
+            def recognize(ui, key, image):
+                return SimpleNamespace(hit=shown == expected, all_results=[SimpleNamespace(text=f"溢价率 {shown}")])
+
+            def read(ui, full=False):
+                if full:
+                    try:
+                        return ui.state(None), ui.selected
+                    except ValueError as exc:
+                        raise RuntimeError(str(exc)) from None
+                return ui.selected
+
+        arbitrage_round.begin(object())
+        request = {"request_id": "核对", "item_name": "小麦", "reserve": 0, "managed_sale": True, "from_calendar": True,
+                   "unit_price": unit_price}
+        batch = SaleBatch(request, "test", "2026-12-27")
+        put_batch(batch)
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False), override_pipeline=lambda nodes: True,
+                                  get_node_object=lambda name: SimpleNamespace(attach={}))
+        with patch.object(quantity, "SaleQuantityAdjuster", side_effect=lambda c, config, r: UI(100, 100, request=r)), \
+             patch.object(dispatch, "check_scope"), patch.object(dispatch.gold, "get_baseline", return_value=1):
+            sold = quantity.ArbitrageSellQuantity().run(context, SimpleNamespace(
+                node_name="Arbitrage_Sell_Item_Quantity", custom_action_param=json.dumps(request)))
+        take_batch("核对")
+        return sold, batch, arbitrage_round
+
+    def test_matching_rate_proves_the_calendar(self):
+        sold, batch, state = self.sell(unit_price=33)                       # 替身窗口每个报价 33
+        self.assertTrue(sold)
+        self.assertEqual((batch.status, batch.mismatch, state.calendar_proven()), ("ready", False, True))
+
+    def test_other_rate_is_a_mismatch_with_the_number_seen(self):
+        sold, batch, state = self.sell(shown="103%")
+        self.assertFalse(sold)
+        self.assertEqual((batch.status, batch.mismatch, state.calendar_proven()), ("rejected", True, False))
+        self.assertIn("103%", batch.reason)
+
+    def test_rate_glued_to_the_amount_is_still_read(self):
+        # 真实读数里总额和倍率常粘成一串
+        for text, rate in (("19402.328120%+", 120), ("67118%", 118), ("33204,38895%", 95), ("8843001,061,160  100% +", 100)):
+            self.assertEqual([int(value) for value in quantity._RATE.findall(quantity._clean(text))], [rate], text)
+
+    def test_unreadable_rate_is_not_held_against_the_calendar(self):
+        sold, batch, state = self.sell(shown="")
+        self.assertFalse(sold)
+        self.assertEqual((batch.mismatch, state.calendar_proven(), state.calendar_refuted()), (False, False, False))
+        self.assertIn("未通过本轮行情核对", batch.reason)
+
+    def test_low_rate_sale_requires_the_best_unit_price(self):
+        sold, batch, state = self.sell(unit_price=34)
+        self.assertFalse(sold)
+        self.assertEqual((batch.status, batch.mismatch, state.calendar_proven()), ("rejected", True, False))
+        self.assertIn("柜台单价是 33，不是表里的最高价 34", batch.reason)
+
+
 class SliderTests(unittest.TestCase):
     def test_pc_slider_reaches_the_tail_in_a_few_probes(self):
         # 原先从中点二分，这两批各点了 10 下滑块，加上逐格微调超过 90 秒时限。
@@ -487,12 +570,12 @@ class StackDispatchTests(unittest.TestCase):
         for name, value in [("sync_from_context", True), ("check_scope", None)]:
             self.mocks.enter_context(patch.object(dispatch, name, return_value=value))
         self.mocks.enter_context(patch.object(dispatch.PersistentStore, "_current_account_id", "test"))
-        self.mocks.enter_context(patch.object(dispatch.store, "market_day", return_value="2026-09-12"))
+        self.mocks.enter_context(patch.object(dispatch, "market_day", return_value="2026-09-12"))
         self.saved = self.mocks.enter_context(patch.object(
             dispatch.store, "set_inventory_quantities", return_value=True))
         self.invalidated = self.mocks.enter_context(patch.object(
             dispatch.store, "invalidate_inventory_quantities", return_value=True))
-        self.mocks.enter_context(patch.object(dispatch.gold_verify, "clear_verdict"))
+        self.mocks.enter_context(patch.object(dispatch.gold, "clear_verdict"))
 
     def test_large_stack_sale_completes_in_one_batch(self):
         for reserve, target, expected in [(11410, None, 89170), (0, None, 100580),
@@ -545,7 +628,7 @@ class SaleBatchProofTests(unittest.TestCase):
     """金币没核上、回读库存确认的那一段，凭证要带上这一批的选量与报价，做账才能按报价记金币（U64，11-16 试跑7）。"""
 
     def test_stock_recheck_keeps_the_quote_of_that_batch(self):
-        from utils.arbitrage_sale_state import SaleBatch
+        from arbitrage.arbitrage_sale_state import SaleBatch
         batch = SaleBatch({"request_id": "r", "item_name": "甜辣鲜虾"}, "10", "2026-11-16")
         batch.arm({"inventory": 1960, "selected": 1960, "quoted_total": 1_540_560})
         self.assertTrue(batch.retry())
@@ -556,7 +639,7 @@ class SaleBatchProofTests(unittest.TestCase):
                                              "selected": 1960, "quoted_total": 1_540_560}])
 
     def test_partial_recheck_keeps_the_quote_for_the_whole_selection(self):
-        from utils.arbitrage_sale_state import SaleBatch
+        from arbitrage.arbitrage_sale_state import SaleBatch
         batch = SaleBatch({"request_id": "r", "item_name": "包饭"}, "10", "2026-11-16")
         batch.arm({"inventory": 40, "selected": 10, "quoted_total": 70_000})
         batch.retry()

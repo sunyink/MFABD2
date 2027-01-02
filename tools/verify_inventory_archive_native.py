@@ -22,9 +22,10 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "custom_recognition", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
-    from action import inventory_archive as action, arbitrage_flow as flow
+    from action import inventory_archive as action
+    from arbitrage import arbitrage_stage_act as flow
     from recognition import agent_ping
-from utils import arbitrage_store as store, inventory_archive as history
+from utils import inventory_archive as history, inventory_store as store
 from verify_inventory_archive import ArchiveFixture, MemoryStore
 from verify_arbitrage_purchase_cycle import OfflineController
 
@@ -136,6 +137,8 @@ class NativeTests(ActionFixture):
             "Global_ToSandBox": {"recognition": "DirectHit", "inverse": False, "action": "DoNothing",
                                   "next": [], "max_hit": 1, "pre_delay": 0, "post_delay": 0},
             "Arbitrage_Archive_End": {"timeout": 1, "rate_limit": 0},
+            # 收尾之后会回主页补领红点；空白画面上永远到不了主页，公共复位要转上几十分钟，这里不测它
+            "Global_ToHomePage": {"enabled": False},
         })
         if sandbox:
             overrides["Global_ToSandBox_Enter"] = {"recognition": "DirectHit", "inverse": False}

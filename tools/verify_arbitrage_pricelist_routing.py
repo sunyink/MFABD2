@@ -29,7 +29,8 @@ with patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "register_custom_recognition", return_value=True), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
     from verify_arbitrage_preview import ROOT, item
-    from action import arbitrage_result as ar
+    import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+    from arbitrage.pricelist import pricelist_act as ar
     from action.smart_action import SmartAction
 
 
@@ -97,7 +98,7 @@ class PriceListRoutingTests(unittest.TestCase):
                         state.calibrations += 1
                         state.events.append("calibrate")
                         return True
-                    controller = ar.ArbitrageSellController()
+                    controller = ar.ArbitragePriceListScan()
 
                     def read_page(ctx):
                         state.events.append("read")

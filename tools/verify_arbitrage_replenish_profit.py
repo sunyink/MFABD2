@@ -12,17 +12,17 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
+sys.path.append(str(ROOT / "scripts"))
+import release_interface  # 套利选项在 assets/tasks/Arbitrage.json，经 import 合并后才读得到
 
-from action import arbitrage_flow as flow
-from action import arbitrage_replenish as controller
-from action import arbitrage_replenish_buy as buying
-from utils.arbitrage_replenish_plan import build_replenish_plan, order_purchase_requests
-from utils.arbitrage_replenish_profit import select_purchase
+import action  # noqa: F401  先按正常顺序注册一遍：动作文件单独先导入会和 action 绕成圈
+from arbitrage import arbitrage_replenish_act as controller, arbitrage_replenish_act as buying, arbitrage_stage_act as flow
+from arbitrage.arbitrage_replenish_plan import build_replenish_plan, order_purchase_requests, select_purchase
 
 
 DAY = "2026-09-17"
 PIPE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
-INTERFACE = json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"))
+INTERFACE = release_interface.load_source()
 
 
 def offer(price, quantity, name="店"):
@@ -184,7 +184,7 @@ class ConfigurationTests(unittest.TestCase):
              patch.object(controller, "replenishment_entries", return_value=[NS(name="菜", enabled=True)]), \
              patch.object(controller, "completed_purchase_items", return_value=set()), \
              patch.object(controller.store, "get_replenish_inventory", return_value={"quantities": {"甲": 0}}), \
-             patch.object(controller.store, "get_market_snapshot", return_value={"complete": True}), \
+             patch.object(controller.arbitrage_market, "today", return_value={"complete": True}), \
              patch.object(controller, "build_replenish_plan", return_value=plan) as build, \
              patch.object(controller, "ensure_shop"), patch.object(controller, "_gold", return_value=10000), \
              patch.object(controller, "execute_replenish_purchases", return_value={"status": "prepared"}), \
@@ -198,7 +198,7 @@ class ReceiptTests(unittest.TestCase):
     def test_execution_sorts_same_material_by_unit_price_after_merging(self):
         plan = tier_plan(second_recipe=True)
         plan["requests"][0], plan["requests"][1] = plan["requests"][1], plan["requests"][0]
-        with patch.object(buying.store, "market_day", return_value=DAY):
+        with patch.object(buying, "market_day", return_value=DAY):
             requests = buying._requests(plan)
         self.assertEqual([(row["item_name"], row["shop_name"]) for row in requests],
                          [("甲", "便宜"), ("甲", "昂贵"), ("丙", "后店")])
@@ -236,7 +236,7 @@ class ReceiptTests(unittest.TestCase):
         context = NS(tasker=NS(stopping=False), set_anchor=lambda *args: True)
         with patch.object(buying, "sync_from_context", return_value=True), patch.object(buying, "ensure_shop"), \
              patch.object(buying, "execute_buy", side_effect=execute), \
-             patch.object(buying.store, "market_day", return_value=DAY), \
+             patch.object(buying, "market_day", return_value=DAY), \
              patch.object(buying.store, "get_replenish_inventory", side_effect=lambda _: {"quantities": dict(inventory)}), \
              patch.object(buying.store, "set_inventory_quantities", side_effect=save), \
              patch.object(buying.store, "invalidate_inventory_quantities", side_effect=invalidate), \

@@ -84,6 +84,8 @@
 
 **uv 必须能被调试器找到。** `assets/interface.json` 的 `agent.child_exec` 写的就是 `uv`（`uv run` 会自己找到项目里的 `.venv`，所以 Windows、macOS、Linux 用同一份配置，不用再本地改路径）。装完 uv 要**重开一次 VS Code**，让它读到新的 PATH；否则 Agent 进程起不来，日志里什么都看不到。`.vscode/mse_config.json` 里那张调试映射表的 key 是 `child_exec` 的原始字面值，现在同样是 `uv`，两边要保持一致。
 
+**在插件里调试时，库存记账默认不盘。** 从节点直接启动只跑那一个节点、不带任何选项，为免每趟都多花几分钟盘背包，插件里没跑过「⚙️ 库存记账」任务时一律不盘、不记账（日志里会说一次）。要调记账本身，把这个任务排进任务配置最前、选 Yes 再启动。
+
 **发布包不受影响**：打包时 `scripts/release_interface.py` 按目标平台无条件覆写 agent 段（Windows 用内嵌 Python、macOS 用便携版、Linux/Android 用系统 `python3`），用户那边不需要 uv。发布 interface 的所有改写都在这个文件里，平台差异只写在它的 `PLATFORMS` 表中。
 
 **别拿 MFAAvalonia 当测试环境。** MFAA 是发给终端用户的**构建物**（打包好的 GUI），人手一份；它不是开发调试用的。想用它验改动，得开调试模式、或手动替换包里的资源文件，很折腾。开发阶段用上面的调试器，别从 MFAA 起步。

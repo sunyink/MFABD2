@@ -1,5 +1,5 @@
 {
-    "source": "2026-10-29",
+    "source": "2026-12-06",
     "note": "tools/gen_bag_templates.py 生成，别手改。背包消耗品页的物品：档案 other 是目录外的，只为认出来好跳过。",
     "packs": {
         "base": {
@@ -2778,6 +2778,14 @@
             "icon": "icon_resource40029_413"
         },
         {
+            "cn": "3.5周年5★服装抽抽乐券",
+            "tw": "3.5週年★5服裝抽抽樂券",
+            "alias": [],
+            "profile": "growth",
+            "kind": "票券",
+            "icon": null
+        },
+        {
             "cn": "初学者用5★服装选择券",
             "tw": "新手用★5服裝選擇券",
             "alias": [],
@@ -3466,6 +3474,30 @@
             "icon": null
         },
         {
+            "cn": "血蔷薇藤",
+            "tw": "血薔薇藤蔓",
+            "alias": [],
+            "profile": "other",
+            "kind": "活动道具",
+            "icon": null
+        },
+        {
+            "cn": "签名棒球",
+            "tw": "簽名球",
+            "alias": [],
+            "profile": "other",
+            "kind": "活动道具",
+            "icon": null
+        },
+        {
+            "cn": "充满童心的礼物箱",
+            "tw": "童心滿滿的禮物箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "活动道具",
+            "icon": null
+        },
+        {
             "cn": "超合金褐煤",
             "tw": "超合金褐炭",
             "alias": [],
@@ -3802,6 +3834,14 @@
             "icon": null
         },
         {
+            "cn": "折桂彩带",
+            "tw": "勝利彩紙",
+            "alias": [],
+            "profile": "other",
+            "kind": "活动道具",
+            "icon": null
+        },
+        {
             "cn": "幸运抽抽乐券",
             "tw": "幸運抽抽樂券",
             "alias": [],
@@ -3922,6 +3962,14 @@
             "icon": null
         },
         {
+            "cn": "卢班希亚至臻皮肤幸运抽抽乐券",
+            "tw": "盧班希亞尊爵不凡造型幸運抽抽樂券",
+            "alias": [],
+            "profile": "growth",
+            "kind": "票券",
+            "icon": null
+        },
+        {
             "cn": "2.5周年前夜祭纪念兑换所硬币",
             "tw": "2.5週年前夜祭紀念交換所硬幣",
             "alias": [],
@@ -3946,6 +3994,14 @@
             "icon": "icon_resource90084_392"
         },
         {
+            "cn": "3.5周年纪念兑换所硬币",
+            "tw": "3.5週年紀念交換所硬幣",
+            "alias": [],
+            "profile": "other",
+            "kind": "活动道具",
+            "icon": null
+        },
+        {
             "cn": "3周年普通投票券",
             "tw": "3週年一般投票券",
             "alias": [],
@@ -3960,6 +4016,22 @@
             "profile": "other",
             "kind": "其他券",
             "icon": "icon_resource90086_394"
+        },
+        {
+            "cn": "3.5周年普通投票券",
+            "tw": "3.5週年一般投票券",
+            "alias": [],
+            "profile": "other",
+            "kind": "其他券",
+            "icon": null
+        },
+        {
+            "cn": "3.5周年特别投票券",
+            "tw": "3.5週年特別投票券",
+            "alias": [],
+            "profile": "other",
+            "kind": "其他券",
+            "icon": null
         },
         {
             "cn": "口感丝滑细腻的牛奶",
@@ -4016,6 +4088,22 @@
             "profile": "other",
             "kind": "饮品",
             "icon": "icon_resource190007_401"
+        },
+        {
+            "cn": "饼干棒",
+            "tw": "巧克力棒",
+            "alias": [],
+            "profile": "other",
+            "kind": "饮品",
+            "icon": null
+        },
+        {
+            "cn": "巧克力",
+            "tw": "巧克力",
+            "alias": [],
+            "profile": "other",
+            "kind": "饮品",
+            "icon": null
         },
         {
             "cn": "半周年纪念UR传说装备箱",
@@ -4144,6 +4232,62 @@
             "profile": "other",
             "kind": "宝箱",
             "icon": "icon_resource50040_281"
+        },
+        {
+            "cn": "UR传说武器装备自选箱",
+            "tw": "UR傳說武器裝備選擇箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "宝箱",
+            "icon": null
+        },
+        {
+            "cn": "UR传说防具装备自选箱",
+            "tw": "UR傳說防禦裝備選擇箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "宝箱",
+            "icon": null
+        },
+        {
+            "cn": "UR传说头盔装备自选箱",
+            "tw": "UR傳說頭盔裝備選擇箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "宝箱",
+            "icon": null
+        },
+        {
+            "cn": "UR传说饰品装备自选箱",
+            "tw": "UR傳說飾品裝備選擇箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "宝箱",
+            "icon": null
+        },
+        {
+            "cn": "UR传说手套装备自选箱",
+            "tw": "UR傳說手套裝備選擇箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "宝箱",
+            "icon": null
+        },
+        {
+            "cn": "UR传说装备箱",
+            "tw": "UR傳說裝備箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "宝箱",
+            "icon": null
+        },
+        {
+            "cn": "UR传说装备自选箱",
+            "tw": "UR傳說裝備選擇箱",
+            "alias": [],
+            "profile": "other",
+            "kind": "宝箱",
+            "icon": null
         },
         {
             "cn": "镜中之战\\n传说装备宝箱",

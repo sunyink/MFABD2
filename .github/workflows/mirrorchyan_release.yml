@@ -7,9 +7,11 @@ on:
         default: ""
         required: false
 
+# 上传只用到 bash、Python 和 Node，与系统无关。别改回 macos-latest：GitHub 的 mac 机器不够分，
+# 作业排不到就被取消，而这里一次要 8 台（release_note 还要 1 台）。
 jobs:
   mirrorchyan:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'sunyink' }}
     strategy:
       fail-fast: false
@@ -53,7 +55,7 @@ jobs:
   # 安卓：原样上传签名 APK，只传正式与公测。安卓端没有内测频道，CI 身份的包不带 RID；
   # .apk.json/.apk.sha256 与 -ci.apk 都不匹配 filename。不填 tag 时不猜最新 Release。
   mirrorchyan_android:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'sunyink' && inputs.tag != '' && !contains(inputs.tag, '-alpha') }}
     steps:
       - uses: MirrorChyan/uploading-action@v1
@@ -73,7 +75,7 @@ jobs:
 
   # 热更新资源包：从全量包中抽取 resource + interface.json
   mirrorchyan_res:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'sunyink' }}
     steps:
       - uses: MirrorChyan/uploading-action@v1

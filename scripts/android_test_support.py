@@ -26,6 +26,7 @@ class NotificationType(IntEnum):
     Starting = 1
     Succeeded = 2
     Failed = 3
+    Cancelled = 4
 
 
 @dataclass
@@ -226,7 +227,7 @@ def expected_registrations():
     """Read declared decorators independently of the runtime registration code."""
     expected = {"custom_action": {}, "custom_recognition": {}, "context_sink": {}, "tasker_sink": {}}
     paths = []
-    for directory in ("action", "recognition", "startup", "fishing"):
+    for directory in ("action", "recognition", "startup", "fishing", "arbitrage", "arbitrage/pricelist"):
         paths.extend((ROOT / "agent" / directory).glob("*.py"))
     for path in paths:
         if path.name.startswith("test_"):

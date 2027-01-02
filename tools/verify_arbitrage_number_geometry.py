@@ -11,8 +11,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
-from utils import arbitrage_cartridge as cart
-from utils import arbitrage_number_geometry as geo
+from arbitrage.pricelist import pricelist_cartridge as cart, pricelist_geometry as geo
 
 
 def det(text, x=914, y=307, w=66, h=14, score=.99):

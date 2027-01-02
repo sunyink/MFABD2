@@ -25,6 +25,8 @@ MIN_SHORT_SIDE = TARGET[1]
 PC_TASK_TIMEOUT = 22.0
 # pretask 亲手拉起游戏后，留给界面线程的稳定时间。游戏本来就在跑时不花这个钱。
 SETTLE_AFTER_LAUNCH = 3.0
+# 中途重启时，窗口关掉后留给旧进程自己退出的时间；到点还在就强制结束，再等这么久仍在就放弃。
+EXIT_WINDOW = 10.0
 
 
 class ResolutionUnavailable(PreparationError):
@@ -328,6 +330,41 @@ def launch_and_confirm(api, budget):
                 budget.report(f"[启动准备] {message}")
             budget.report("[启动准备] 已调用官方启动器")
         budget.phase = "等待启动器更新并交接游戏主窗口"
+        budget.pause(2)
+
+
+def relaunch(api, budget, old_pid=0):
+    """任务中途重启：游戏窗口已由调用方关掉，等旧进程退干净再拉起官方启动器，返回新窗口。
+
+    只等 old_pid 这一个进程（关之前就没有窗口时传 0，不等）：进程列表是整台机器的，
+    另一个 Windows 用户开着的游戏也在里面，等它只会白等到超时。
+
+    不复用 launch_and_confirm：它见到启动器进程就不发启动请求（可能正在更新），而启动器可能
+    一直留在后台。这里游戏刚刚还在跑，不会有更新到一半的启动器，所以只看游戏进程。
+    """
+    budget.phase = "等待旧的游戏进程退出"
+    until, forced = budget.clock() + EXIT_WINDOW, False
+    while old_pid and api.game_running(old_pid):
+        if budget.clock() >= until:
+            if forced:
+                raise PreparationError(f"旧的游戏进程退不掉(pid={old_pid})")
+            api.terminate(old_pid)
+            budget.report(f"[PC重启] 旧的游戏进程 {EXIT_WINDOW:g} 秒没有退出，强制结束(pid={old_pid})")
+            until, forced = budget.clock() + EXIT_WINDOW, True
+        budget.pause(0.5)
+    budget.phase = "重新启动游戏"
+    selected = api.launch(check=budget.check, outside_job=True)
+    for message in selected.diagnostics:
+        budget.report(f"[PC重启] {message}")
+    if selected.warning:
+        budget.warn(f"[PC重启] {selected.warning}")
+    budget.report("[PC重启] 已调用官方启动器，等待新的游戏窗口")
+    while True:
+        windows, _, dialogs = api.scan()
+        if windows and settle_after_launch(api, windows[0], budget):
+            return windows[0]
+        # 超时的报错会带上 phase，启动器停在更新或报错窗口时能直接看出来。
+        budget.phase = "等待新的游戏窗口" + (f"（启动器窗口：{', '.join(dialogs)}）" if dialogs else "")
         budget.pause(2)
 
 

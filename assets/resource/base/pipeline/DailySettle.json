@@ -26,7 +26,8 @@
         "focus": "DS.[WRN]今天白嫖抽卡保留了5星保底，每日结算不执行（一键进行会把它抽掉）：狩猎、餐馆、渔笼、助手、玩法与任务奖励今天都没领"
     },
     "DailySettle_Open": {
-        "desc": "打开每日结算页并停在「每日结算」页签 | 已在页签内直接往下走；停在「挑战玩法」页签先点回；在主页点左侧入口；都不是先回主页。",
+        "desc": "打开每日结算页并停在「每日结算」页签 | 已在页签内直接往下走；停在「挑战玩法」页签先点回；在主页点左侧入口；都不是先回主页。max_hit 2：首次进来 1 次，等待条卡死重启后重做 1 次（DailySettle_Running_Out）。",
+        "max_hit": 2,
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 30000,
@@ -40,7 +41,7 @@
         "focus": "DS.打开每日结算"
     },
     "DailySettle_HomeEntry_OCR": {
-        "desc": "主页左侧「每日结算」按钮（2026-12-03 起占了原「经营管理」的位置），点开每日结算页。",
+        "desc": "主页左侧「每日结算」按钮（2026-12-03 起占了原「经营管理」的位置），点开每日结算页。| 点击区从字框收窄、上移：字框下沿已出了按钮，12-11 ADB 两次点在 (109,250)/(110,250)（字框 [97,228,71,23] 的左下角）落进主页背景预览，各绕回主页约 18 秒；点在 y≤243 的都进得去。偏移后 ADB 点击区约 [109,222,47,15]。",
         "max_hit": 3,
         "recognition": "OCR",
         "roi": [
@@ -53,11 +54,18 @@
             "每日[结結]算"
         ],
         "action": "Click",
+        "target_offset": [
+            16,
+            -10,
+            -28,
+            -12
+        ],
         "post_delay": 2500,
         "focus": "进入'每日结算'-OCR"
     },
     "DailySettle_HomeEntry_Tpl": {
         "desc": "主页面左侧,一键日常入口",
+        "max_hit": 3,
         "recognition": "TemplateMatch",
         "roi": [
             93,
@@ -204,10 +212,18 @@
         ]
     },
     "DailySettle_Day_Ck": {
-        "desc": "确认每日结算列表到顶：第 1 行「狩猎场」标题在原位。先把四行次数清零，再去分配。",
+        "desc": "确认每日结算列表已出来：四行狩猎任一标题在画面里、每日结算页签点亮。先把四行次数清零，再去分配。 | 不要求狩猎场排第 1 行：做完的行会挪到列表后面。四行都不在画面里才去 ScrollTop 往回拖。",
         "recognition": "And",
         "all_of": [
-            "Rec_DailySettle_Row1_Ocr",
+            {
+                "recognition": "Or",
+                "any_of": [
+                    "Rec_DailySettle_Row1_Ocr",
+                    "Rec_DailySettle_Row2_Ocr",
+                    "Rec_DailySettle_Row3_Ocr",
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
             "Rec_DailySettle_TabDaily_On_Clr"
         ],
         "pre_delay": 0,
@@ -253,56 +269,57 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 400,
         "post_delay": 800
     },
     "Rec_DailySettle_Row1_Ocr": {
-        "desc": "[识别]第 1 行「狩猎场」的标题。",
+        "desc": "[识别]「狩猎场」那一行的标题，在列表里整列找，不看排第几行（列表会把做不了、做完的行挪到后面，关设定弹窗也会重排）。 | roi 左缘避开行首图标与副标题首字，副标题里的同名字（如「哥布林遗迹·极难」）认不进来。节点名里的行号是旧名，不表示位置。",
         "recognition": "OCR",
         "roi": [
-            195,
+            235,
             80,
-            200,
-            45
+            165,
+            560
         ],
         "expected": [
             "狩[猎獵][场場]"
         ]
     },
     "Rec_DailySettle_Row2_Ocr": {
-        "desc": "[识别]第 2 行「哥布林遗迹」的标题。",
+        "desc": "[识别]「哥布林遗迹」那一行的标题，在列表里整列找，不看排第几行。roi 的取法同 Rec_DailySettle_Row1_Ocr。",
         "recognition": "OCR",
         "roi": [
-            195,
-            178,
-            200,
-            45
+            235,
+            80,
+            165,
+            560
         ],
         "expected": [
             "哥布林[遗遺][迹跡]"
         ]
     },
     "Rec_DailySettle_Row3_Ocr": {
-        "desc": "[识别]第 3 行「史莱姆王国」的标题。",
+        "desc": "[识别]「史莱姆王国」那一行的标题，在列表里整列找，不看排第几行。roi 的取法同 Rec_DailySettle_Row1_Ocr。",
         "recognition": "OCR",
         "roi": [
-            195,
-            274,
-            200,
-            45
+            235,
+            80,
+            165,
+            560
         ],
         "expected": [
             "史[莱萊]姆王[国國]"
         ]
     },
     "Rec_DailySettle_Row4_Ocr": {
-        "desc": "[识别]第 4 行「圣石洞穴」的标题。",
+        "desc": "[识别]「圣石洞穴」那一行的标题，在列表里整列找，不看排第几行。roi 的取法同 Rec_DailySettle_Row1_Ocr。",
         "recognition": "OCR",
         "roi": [
-            195,
-            370,
-            200,
-            45
+            235,
+            80,
+            165,
+            560
         ],
         "expected": [
             "[圣聖]石洞穴"
@@ -393,6 +410,28 @@
             "极难",
             "超困難"
         ]
+    },
+    "Sub_DailySettle_RowMenu_Clr": {
+        "desc": "[识别]该行副标题右端的 ≡（设定按钮）：借标题框在右下方找亮像素，输出 ≡ 自己的外框，供打开设定弹窗时点。调用方须先产出 sub_name 为 Title 的标题框。 | 标题框宽度随字数变，≡ 位置不变，所以只借标题框定窗口、点色核框。行做完变灰后认不到。",
+        "recognition": "ColorMatch",
+        "roi": "Title",
+        "roi_offset": [
+            270,
+            25,
+            -5,
+            15
+        ],
+        "lower": [
+            120,
+            120,
+            120
+        ],
+        "upper": [
+            255,
+            255,
+            255
+        ],
+        "count": 40
     },
     "Sub_DailySettle_GroundsC7_Ocr": {
         "desc": "[检测]狩猎场副标题是第 7 关（按编号认，简繁通用）。调用方须先产出 sub_name 为 Title 的标题框。",
@@ -592,11 +631,10 @@
         "post_delay": 2000
     },
     "DailySettle_Hunt_Assign": {
-        "desc": "清零做完后先按选项设好狩猎场章节、圣石洞穴属性，再分配米饭与火把：四段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。",
+        "desc": "清零做完后分米饭、按选项设好圣石洞穴属性、分火把：三段各做一次，哪段出问题就退回这里接着做下一段，最后点一键进行。狩猎场章节在米饭段里、轮到②狩猎场时才设。",
         "pre_delay": 0,
         "post_delay": 0,
         "next": [
-            "[JumpBack]DailySettle_Grounds_Set",
             "[JumpBack]DailySettle_Hunt_Rice",
             "[JumpBack]DailySettle_Cave_Set",
             "[JumpBack]DailySettle_Hunt_Torch",
@@ -605,7 +643,7 @@
         ]
     },
     "DailySettle_Hunt_Rice": {
-        "desc": "米饭这一段：免费米饭已用完就不分；否则按①双倍时先打、②平时打的顺序，第一个命中的行点 MAX 拿走全部米饭。都没命中（选了不打）就结束这一段。",
+        "desc": "米饭这一段：免费米饭已用完就不分；否则按①双倍时先打、②平时打的顺序，第一个命中的行点 MAX 拿走全部米饭。①没命中、②是狩猎场时，先回跳设好狩猎场章节再回来看②；①命中就不碰狩猎场设定。都没命中（选了不打）就结束这一段。",
         "max_hit": 1,
         "pre_delay": 0,
         "post_delay": 0,
@@ -615,6 +653,7 @@
             "DailySettle_Hunt_DoubleExpBefore",
             "DailySettle_Hunt_DoubleGold",
             "DailySettle_Hunt_DoubleExpAfter",
+            "[JumpBack]DailySettle_Grounds_Set",
             "DailySettle_Hunt_NormalGrounds",
             "DailySettle_Hunt_NormalGold",
             "DailySettle_Hunt_NormalExp"
@@ -846,14 +885,13 @@
         ]
     },
     "DailySettle_Grounds_Set": {
-        "desc": "狩猎场设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。只做一次，出问题退回分配接着做下一段。",
+        "desc": "狩猎场设定：副标题已是所选目标的最高难度就跳过，否则打开 ≡ 设定弹窗去改。由米饭段在①双倍没命中、轮到②狩猎场时回跳进来，米饭给了双倍行就不设；免费米饭已用完由米饭段先拦下。只做一次，做完或出问题都退回米饭段，副标题不是最高难度狩猎场就不打。",
         "enabled": true,
         "max_hit": 1,
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 1,
         "next": [
-            "DailySettle_Hunt_NoRice",
             "DailySettle_Grounds_Ok_C7",
             "DailySettle_Grounds_Ok_C9",
             "DailySettle_Grounds_Ok_C1",
@@ -861,24 +899,27 @@
         ]
     },
     "DailySettle_Grounds_Open": {
-        "desc": "点狩猎场那行的 ≡ 打开设定弹窗。没有免费米饭时点不开，等不到弹窗就退回。",
-        "max_hit": 2,
+        "desc": "点狩猎场那行的 ≡ 打开设定弹窗（行在哪就点哪，≡ 由 Sub_DailySettle_RowMenu_Clr 借标题框找）。没有免费米饭时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Grounds_Redo 重开一轮。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
-            "Rec_DailySettle_Row1_Ocr"
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row1_Ocr"
+                ]
+            },
+            "Sub_DailySettle_RowMenu_Clr"
         ],
+        "box_index": 1,
         "pre_delay": 0,
         "action": "Click",
-        "target": [
-            540,
-            128,
-            24,
-            22
-        ],
         "post_delay": 1500,
         "timeout": 3000,
         "next": [
-            "DailySettle_Grounds_Popup"
+            "DailySettle_Grounds_Popup",
+            "DailySettle_Grounds_Open"
         ]
     },
     "DailySettle_Grounds_Popup": {
@@ -970,6 +1011,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
@@ -990,6 +1032,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
@@ -1045,7 +1088,8 @@
         }
     },
     "DailySettle_Grounds_Confirm": {
-        "desc": "点确认，回到结算页核对副标题。",
+        "desc": "点确认，回到结算页核对副标题。 | 弹窗还在（确认没点上）就再点，每轮最多两下、两轮共 4 次；弹窗关了副标题却不对（多半是选项那一下没点上），经 DailySettle_Grounds_Redo 重开弹窗再设一轮；还不对才走 Unset 告警。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
             "Rec_DailySettle_PopConfirm_Ocr"
@@ -1057,11 +1101,27 @@
             "DailySettle_Grounds_Ok_C7",
             "DailySettle_Grounds_Ok_C9",
             "DailySettle_Grounds_Ok_C1",
+            "DailySettle_Grounds_Confirm",
+            "DailySettle_Grounds_Redo",
             "DailySettle_Grounds_Unset"
         ]
     },
+    "DailySettle_Grounds_Redo": {
+        "desc": "确认后弹窗已关、副标题却不是所选目标：选项那一下多半被吞了（点完列表看不出来，没法就地重点），重开弹窗再设一轮。只做一次，第二轮还不对就走 Unset。",
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row1_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Grounds_Open"
+        ],
+        "focus": "DS.狩猎场设定没生效，重开弹窗再设一次"
+    },
     "DailySettle_Grounds_Unset": {
-        "desc": "确认后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
+        "desc": "重开弹窗再设一轮后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 2000,
@@ -1224,24 +1284,27 @@
         ]
     },
     "DailySettle_Cave_Open": {
-        "desc": "点圣石洞穴那行的 ≡ 打开设定弹窗。没有免费火把时点不开，等不到弹窗就退回。",
-        "max_hit": 2,
+        "desc": "点圣石洞穴那行的 ≡ 打开设定弹窗（行在哪就点哪，≡ 由 Sub_DailySettle_RowMenu_Clr 借标题框找）。没有免费火把时点不开，等不到弹窗就退回。 | 等不到弹窗而 ≡ 还在就再点。max_hit 4：每轮最多点两下，确认后没设上还会经 DailySettle_Cave_Redo 重开一轮。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
-            "Rec_DailySettle_Row4_Ocr"
+            {
+                "sub_name": "Title",
+                "recognition": "And",
+                "all_of": [
+                    "Rec_DailySettle_Row4_Ocr"
+                ]
+            },
+            "Sub_DailySettle_RowMenu_Clr"
         ],
+        "box_index": 1,
         "pre_delay": 0,
         "action": "Click",
-        "target": [
-            540,
-            416,
-            24,
-            22
-        ],
         "post_delay": 1500,
         "timeout": 3000,
         "next": [
-            "DailySettle_Cave_Popup"
+            "DailySettle_Cave_Popup",
+            "DailySettle_Cave_Open"
         ]
     },
     "DailySettle_Cave_Popup": {
@@ -1333,6 +1396,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
@@ -1353,6 +1417,7 @@
             1,
             1
         ],
+        "end_hold": 500,
         "duration": 500,
         "post_delay": 800
     },
@@ -1410,7 +1475,8 @@
         }
     },
     "DailySettle_Cave_Confirm": {
-        "desc": "点确认，回到结算页核对副标题。",
+        "desc": "点确认，回到结算页核对副标题。 | 弹窗还在（确认没点上）就再点，每轮最多两下、两轮共 4 次；弹窗关了副标题却不对（多半是选项那一下没点上），经 DailySettle_Cave_Redo 重开弹窗再设一轮；还不对才走 Unset 告警。",
+        "max_hit": 4,
         "recognition": "And",
         "all_of": [
             "Rec_DailySettle_PopConfirm_Ocr"
@@ -1424,11 +1490,27 @@
             "DailySettle_Cave_Ok_Wind",
             "DailySettle_Cave_Ok_Light",
             "DailySettle_Cave_Ok_Dark",
+            "DailySettle_Cave_Confirm",
+            "DailySettle_Cave_Redo",
             "DailySettle_Cave_Unset"
         ]
     },
+    "DailySettle_Cave_Redo": {
+        "desc": "确认后弹窗已关、副标题却不是所选目标：选项那一下多半被吞了（点完列表看不出来，没法就地重点），重开弹窗再设一轮。只做一次，第二轮还不对就走 Unset。",
+        "max_hit": 1,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Row4_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_Cave_Open"
+        ],
+        "focus": "DS.圣石洞穴设定没生效，重开弹窗再设一次"
+    },
     "DailySettle_Cave_Unset": {
-        "desc": "确认后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
+        "desc": "重开弹窗再设一轮后副标题仍不是所选目标的最高难度（多半是还没打通该难度）：告警；弹窗还开着就取消。",
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 2000,
@@ -1716,8 +1798,9 @@
         "box_index": 3
     },
     "DailySettle_Hunt_DoubleExpBefore": {
-        "desc": "①双倍时先打（经验排在金币前）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。",
+        "desc": "①双倍时先打（经验排在金币前）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
             "Cpt_DailySettle_DoubleExpMax"
@@ -1728,13 +1811,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Exp_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_DoubleExpBefore"
         ],
         "focus": "DS.双倍：米饭全给史莱姆王国"
     },
     "DailySettle_Hunt_DoubleGold": {
-        "desc": "①双倍时先打（金币）：哥布林遗迹有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①开关。",
+        "desc": "①双倍时先打（金币）：哥布林遗迹有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①开关。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": true,
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
             "Cpt_DailySettle_DoubleGoldMax"
@@ -1745,13 +1830,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Gold_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_DoubleGold"
         ],
         "focus": "DS.双倍：米饭全给哥布林遗迹"
     },
     "DailySettle_Hunt_DoubleExpAfter": {
-        "desc": "①双倍时先打（经验排在金币后或单独）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。",
+        "desc": "①双倍时先打（经验排在金币后或单独）：史莱姆王国有双倍就点 MAX，免费米饭全给它，跳过②平时打。由 interface 按①的顺序开关。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "Or",
         "any_of": [
             "Cpt_DailySettle_DoubleExpMax"
@@ -1762,13 +1849,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Exp_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_DoubleExpAfter"
         ],
         "focus": "DS.双倍：米饭全给史莱姆王国"
     },
     "DailySettle_Hunt_NormalGrounds": {
-        "desc": "②平时打·狩猎场：副标题是最高难度才点 MAX，剩下的免费米饭全打狩猎场（章节按「狩猎场章节」选项自动设定）。",
+        "desc": "②平时打·狩猎场：副标题是最高难度才点 MAX，剩下的免费米饭全打狩猎场（章节按「狩猎场章节」选项自动设定）。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": true,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1789,13 +1878,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Grounds_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_NormalGrounds"
         ],
         "focus": "DS.平时：米饭给狩猎场"
     },
     "DailySettle_Hunt_NormalGold": {
-        "desc": "②平时打·冒险航线金币：哥布林遗迹行点 MAX，剩下的免费米饭全打它。",
+        "desc": "②平时打·冒险航线金币：哥布林遗迹行点 MAX，剩下的免费米饭全打它。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1815,13 +1906,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Gold_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_NormalGold"
         ],
         "focus": "DS.平时：米饭给哥布林遗迹"
     },
     "DailySettle_Hunt_NormalExp": {
-        "desc": "②平时打·冒险航线经验：史莱姆王国行点 MAX，剩下的免费米饭全打它。",
+        "desc": "②平时打·冒险航线经验：史莱姆王国行点 MAX，剩下的免费米饭全打它。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": false,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1841,13 +1934,15 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Exp_Ck",
-            "DailySettle_Hunt_NoRice"
+            "DailySettle_Hunt_NoRice",
+            "DailySettle_Hunt_NormalExp"
         ],
         "focus": "DS.平时：米饭给史莱姆王国"
     },
     "DailySettle_Hunt_Cave": {
-        "desc": "圣石洞穴行副标题是最高难度才点 MAX，免费火把全打（属性按「圣石洞穴属性」选项自动设定）。",
+        "desc": "圣石洞穴行副标题是最高难度才点 MAX，免费火把全打（属性按「圣石洞穴属性」选项自动设定）。 | 点完没生效（复检认不到次数）就再点，最多 3 次：这游戏常吞点击，重复点 MAX 也只是填满。起因：12-14 PC 狩猎场那下 MAX 被吞，180 米饭一次没打。",
         "enabled": true,
+        "max_hit": 3,
         "recognition": "And",
         "all_of": [
             {
@@ -1868,7 +1963,8 @@
         "timeout": 3000,
         "next": [
             "DailySettle_Hunt_Cave_Ck",
-            "DailySettle_Hunt_NoTorch"
+            "DailySettle_Hunt_NoTorch",
+            "DailySettle_Hunt_Cave"
         ]
     },
     "DailySettle_Hunt_Grounds_Ck": {
@@ -1963,7 +2059,8 @@
         "action": "Click",
         "post_delay": 2500,
         "next": [
-            "[JumpBack]DailySettle_Running",
+            "DailySettle_Running",
+            "DailySettle_Running_Out",
             "[JumpBack]DailySettle_Reward",
             "DailySettle_Done",
             "DailySettle_Run"
@@ -1994,7 +2091,7 @@
         "post_delay": 0,
         "next": [
             "[JumpBack]DailySettle_Busin_Enter",
-            "DailySettle_End"
+            "DailySettle_Challenge_Open"
         ],
         "focus": "DS.一键进行-已执行过"
     },
@@ -2024,13 +2121,13 @@
         "post_delay": 0,
         "next": [
             "[JumpBack]DailySettle_Busin_Enter",
-            "DailySettle_End"
+            "DailySettle_Challenge_Open"
         ],
         "focus": "DS.一键进行未执行-因已执行过"
     },
     "DailySettle_Running": {
-        "desc": "「正在进行每日结算」弹层还在：等它逐项跑完。max_hit 兜住弹层一直不消失的情况（约两分钟）。",
-        "max_hit": 120,
+        "desc": "一键进行的等待条还在：自己循环等它走完，等满次数还在就让位给 Running_Out 去重启 | 一圈约 1.2 秒，50 圈约 60 秒；正常最长 12.6 秒出 REWARD（2026-12-15 至 2027-01-01 十一次）。文字只认「正在进行」「日结算」两截，不要求连成整句：卡死时弹出的 error:112003 错误框会盖住中间的「每」字，要求整句就认不到，按钮又被压暗，会被 Done 看错成做完（2027-01-01 PC）。三次卡死的 58 帧里整句只认到 15 帧，两截全认到。",
+        "max_hit": 50,
         "recognition": "OCR",
         "roi": [
             480,
@@ -2039,10 +2136,69 @@
             60
         ],
         "expected": [
-            "正在[进進]行每日"
+            "正在[进進]行",
+            "日[结結]算"
         ],
         "pre_delay": 0,
-        "post_delay": 1000
+        "post_delay": 1000,
+        "next": [
+            "DailySettle_Running",
+            "DailySettle_Running_Out",
+            "[JumpBack]DailySettle_Reward",
+            "DailySettle_Done",
+            "DailySettle_Run"
+        ]
+    },
+    "DailySettle_Running_Out": {
+        "desc": "等待条等满次数还在，判定游戏卡死：重启游戏，再从头做一次每日结算 | 识别借 DailySettle_Running。重启用 [JumpBack] 调：启动链有好几个出口（主页、箱庭、启动结束、设置流程、超时），从哪个走完都会退栈回到这里，再普通跳到 DailySettle_Open。Open 只放行两次（首次 1 次＋重做 1 次）；重做又卡死时照样先重启，清掉盖着全屏的等待条，再落到 Stuck，后面的任务才跑得动。不试着退回：点返回、点停止都退不出来（2026-12-16、2026-12-30、2027-01-01 三次）。",
+        "recognition": "Or",
+        "any_of": [
+            "DailySettle_Running"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]DailySettle_Restart",
+            "DailySettle_Open",
+            "DailySettle_Stuck"
+        ],
+        "focus": "DS.[WRN]等待条约 60 秒没走完，判定游戏卡死，重启游戏"
+    },
+    "DailySettle_Restart": {
+        "desc": "等待条卡死时重启游戏 | 识别借 DailySettle_Running：重启完退栈回到 Running_Out 重判列表时等待条已经没了，这里不会再命中，不会连着重启。先清掉等待次数和「填次数」两段的次数，重做时才能再等、再填；关卡设过一次游戏会记住，不用重设。重启交给 Global_Null_Panic（一个任务最多 3 次，和复位链共用），用完或被禁用就落到 Stuck。PC 由覆盖包换成 Global_RestartGame_PC。",
+        "recognition": "Or",
+        "any_of": [
+            "DailySettle_Running"
+        ],
+        "pre_delay": 0,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "DailySettle_Running",
+                "DailySettle_Hunt_Rice",
+                "DailySettle_Hunt_Torch"
+            ]
+        },
+        "post_delay": 0,
+        "next": [
+            "Global_Null_Panic",
+            "DailySettle_Stuck"
+        ]
+    },
+    "DailySettle_Stuck": {
+        "desc": "每日结算做不完：停掉本任务并提示 | 两条路到这里：重启后重做仍然卡死（这时游戏已经又重启过，后面的任务照跑）；重启次数用完或被禁用。停法同 StartGame_Stuck：StopTask 只停当前任务。",
+        "pre_delay": 0,
+        "action": "StopTask",
+        "focus": {
+            "start": [
+                "[color:red][WRN] 每日结算的等待条反复卡死，已停止本任务。剩下的奖励请到每日结算页手动点一次「一键进行」。[/color]"
+            ],
+            "toast": [
+                "每日结算卡死",
+                "重启后仍没做完，已停止本任务"
+            ]
+        }
     },
     "Rec_DailySettle_RewardTip_Ocr": {
         "desc": "[识别]REWARD 全屏底部的「点击画面将回到上一个画面」。",
@@ -2215,6 +2371,52 @@
         "pre_delay": 0,
         "action": "Click",
         "post_delay": 2000
+    },
+    "DailySettle_Challenge_Open": {
+        "desc": "每日结算收尾：切到「挑战玩法」页签看一眼，镜中之战的免费鸡尾酒、恶魔城的钥匙是 0/N 就各记一条（按游戏日），当天竞技场、肉鸽塔就不进卡带；看完回主页 | 两条记录由所属模块的节点写（PVP_Challenge_ApZero_Mark、Redemption_Challenge_KeyZero_Mark），用 [JumpBack] 调，各记一次就让位，认不到就不记、两个任务照常进卡带。这页只在这里读，竞技场、肉鸽塔都不再开（用户 12-12）。停在每日结算页签点左侧双剑切过去；进餐馆升级回来时在剧情箱庭，先回主页再从左侧入口进。",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 30000,
+        "next": [
+            "[JumpBack]PVP_Challenge_ApZero_Mark",
+            "[JumpBack]Redemption_Challenge_KeyZero_Mark",
+            "DailySettle_Challenge_Read",
+            "[JumpBack]DailySettle_Tutorial",
+            "[JumpBack]DailySettle_Challenge_TabSwitch",
+            "[JumpBack]DailySettle_HomeEntry_OCR",
+            "[JumpBack]DailySettle_HomeEntry_Tpl",
+            "[JumpBack]Global_ToHomePage"
+        ],
+        "focus": "DS.看挑战玩法页的竞技场与恶魔城次数"
+    },
+    "DailySettle_Challenge_TabSwitch": {
+        "desc": "停在每日结算页签：点左侧双剑图标切到挑战玩法。",
+        "max_hit": 3,
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_Title_Ocr"
+        ],
+        "action": "Click",
+        "target": [
+            130,
+            190,
+            18,
+            18
+        ],
+        "post_delay": 1500
+    },
+    "DailySettle_Challenge_Read": {
+        "desc": "停在挑战玩法页签、镜中之战这一行已画出来：两条记录在同一帧里判过了（是 0 的已记下），走每日结算正常出口回主页 | 要求认到镜中之战标题，免得页签刚切过来、各行还没画出来就收尾。回主页不能省：这页最下面有「魔兽追踪者」，停在这里赛季活动会当成活动页一直点（#635）。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_DailySettle_ChallengeTitle_Ocr",
+            "Rec_PVP_Challenge_TitleAny_Ocr"
+        ],
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "DailySettle_End"
+        ]
     },
     "DailySettle_End": {
         "desc": "每日结算正常出口：回主页。",

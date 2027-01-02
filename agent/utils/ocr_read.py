@@ -1,4 +1,4 @@
-"""OCR 读数的共用小工具：取识别文字、只认完整且唯一的数值。料理采集与背包仓检共用。"""
+"""OCR 读数的共用小工具：取识别文字、只认完整且唯一的数值。料理采集、背包仓检、套利买卖、代币商店共用。"""
 
 import re
 import unicodedata
@@ -7,7 +7,16 @@ import numpy as np
 from PIL import Image
 
 
-NUMBER = r"(0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)"
+# 整数读数（数量、金额）：纯数字，或 1–3 位开头、之后每组正好 3 位的千分位。
+# 游戏里分隔符是逗号，字小时 OCR 常读成句点（12-14 出售读到「持有1.060個」）；整数没有小数，两种都当千分位。
+# 分组不规整的（「1,23」「1.5」）不认，不猜残缺数字。
+GROUPED = r"(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:[,.][0-9]{3})+)"
+NUMBER = "(" + GROUPED + ")"
+
+
+def grouped_int(text: str) -> int:
+    """GROUPED 认下的一段文字去掉千分位转整数。"""
+    return int(re.sub(r"[,.]", "", text))
 
 
 def clean(text: str) -> str:
@@ -49,5 +58,5 @@ def unique_parsed(texts: list[str], pattern: str):
     for text in texts:
         match = re.fullmatch(pattern, clean(text))
         if match:
-            values.add(tuple(int(value.replace(",", "")) for value in match.groups()))
+            values.add(tuple(grouped_int(value) for value in match.groups()))
     return next(iter(values)) if len(values) == 1 else None

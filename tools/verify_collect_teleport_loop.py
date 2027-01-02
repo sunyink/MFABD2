@@ -14,6 +14,13 @@
 - area_map_purple_two_white.png：2026-10-26 战斗Ⅰ 亚拉里克遗迹，紫阵 [509,347]、白阵 [559,318] 与 [647,310]；
 - pc_area_map_two_gray.png：2026-10-26 PC，两个灰阵 [565,361]、[645,280]；
 - pc_area_map_white_purple.png：2026-10-26 PC，紫阵 [597,285]、白阵 [632,333]。
+- pc_area_map_pages.png：PR #650 提供的 PC 第 7 章五页，每行左边 69 列是左箭头、右边是底部页码条。
+  页码条是实拍；左箭头是同一块贴进每一行，只用来模拟「第一页仍有左箭头」的客户端（#636）。
+- area_map_page_markers.png：2026-12-13 无损截图的页码带，每行 30 像素高、整宽 1280：
+  安卓卢戈镇第 1 页（取自 y 660）、安卓 S18 第 3 页（y 660）、PC S18 第 4 页（y 670）。
+
+进卡选图（#636）：ToAreaMap 先认页码最左一格亮不亮；不亮就借 Collect_MapLift 连点 7 下、退栈回来重认，
+每开一次面板最多 5 轮；认不到页码时退回左箭头消失的旧判据 Collect_TargetMap1-1。
 
 运行：python -B tools/verify_collect_teleport_loop.py -v
 """
@@ -79,6 +86,16 @@ RUIN_WHITE2 = [647, 310, 29, 28]
 PC_GRAYS = [[565, 361, 19, 20], [645, 280, 19, 20]]
 PC_PURPLE = [597, 285, 19, 20]
 PC_WHITE = [632, 333, 19, 20]
+MAP_ENTRY = "Collect_OperationsMain_ToAreaMap"
+MAP_NAME = "Collect_TargetMap1-2"
+PAGE_MARKER = "Collect_TargetMap1_PageMarker"
+LIFT_ROUND = "Collect_OperationsMain_ToAreaMap_Lift"
+LIFT_ROUNDS = 5  # LIFT_ROUND 的 max_hit
+LIFT_CLICKS = 7  # Collect_MapLift 的 repeat
+OLD_FIRST_PAGE = "Collect_TargetMap1-1"
+PC_LEFT_ARROW = [223, 319, 69, 55]  # pc 覆盖后的 Rec_AreaMap_ButtLift_Tmp roi
+# area_map_page_markers.png 每一行：(资源包, 截图里的起始 y, 是否第一页)
+MARKER_BANDS = [(BASE, 660, True), (BASE, 660, False), (PC, 670, False)]
 
 
 def load(name):
@@ -135,6 +152,33 @@ class AreaMapController(CustomController):
 
     def count(self, box):
         return sum(inside(box, c) for c in self.clicks)
+
+
+class MapPagesController(AreaMapController):
+    """PC 区域地图五页。wrap=True 是 #636 那种客户端：第一页仍有左箭头，往左绕到末页；
+    wrap=False 是正常客户端：第一页没有左箭头，左翻到头就停。markers=False 时底部不画页码。"""
+
+    def __init__(self, page, wrap, markers=True, moves=True):
+        super().__init__(load("pc_area_map_white_purple.png"), [])
+        self.pages = np.split(load("pc_area_map_pages.png"), 5)
+        self.page = page
+        self.wrap = wrap
+        self.markers = markers
+        self.moves = moves
+        self.frame[666:700, 200:1080] = 10
+
+    def screencap(self):
+        row = self.pages[self.page]
+        x, y, w, h = PC_LEFT_ARROW
+        self.frame[y:y + h, x:x + w] = row[:, :69] if self.wrap or self.page else 10
+        if self.markers:
+            self.frame[680:688, 570:710] = row[23:31, 69:]
+        return self.frame
+
+    def click(self, x, y):
+        if self.moves and inside(PC_LEFT_ARROW, (x, y)):
+            self.page = (self.page - 1) % len(self.pages) if self.wrap else max(self.page - 1, 0)
+        return super().click(x, y)
 
 
 class TeleportPickTests(unittest.TestCase):
@@ -222,6 +266,71 @@ class TeleportPickTests(unittest.TestCase):
         self.assertEqual(ctrl.count(PC_PURPLE), 1)
         self.assertEqual(names[-1], SKILL_ENTRY)
 
+    # ---- 进卡选图：按页码回到第一页（#636）----
+    def test_page_marker_judges_real_bands(self):
+        # 两端实机页码带：只有最左一格亮才算第一页；安卓 S18 第 3 格亮，色核若验到所有格就会误判
+        bands = np.split(load("area_map_page_markers.png"), len(MARKER_BANDS))
+        for band, (bundles, top, first) in zip(bands, MARKER_BANDS):
+            with self.subTest(bundle=bundles[-1], top=top, first=first):
+                frame = np.full((720, 1280, 3), 10, np.uint8)
+                frame[top:top + band.shape[0]] = band
+                fixture = {PAGE_MARKER: {"action": "DoNothing", "next": [], "timeout": 300}}
+                names, _, timed_out = self.run_task(bundles, AreaMapController(frame, []), PAGE_MARKER, fixture)
+                self.assertFalse(timed_out)
+                self.assertEqual(PAGE_MARKER in names, first)
+
+    def test_wraparound_client_lands_on_first_page(self):
+        # 第一页仍有左箭头、往左循环：每轮 7 下落点会变，按页码认到第一页才停
+        for page in range(5):
+            with self.subTest(start_page=page + 1):
+                rounds = next(r for r in range(LIFT_ROUNDS + 1) if (page - LIFT_CLICKS * r) % 5 == 0)
+                ctrl = MapPagesController(page, wrap=True)
+                names, timed_out = self.seek_first_page(ctrl)
+                self.assertFalse(timed_out)
+                self.assertEqual((ctrl.page, len(ctrl.clicks)), (0, LIFT_CLICKS * rounds))
+                self.assertIn(PAGE_MARKER, names)
+                self.assertEqual(names[-1], MAP_NAME)
+
+    def test_normal_client_one_round_from_any_page(self):
+        for page in range(5):
+            with self.subTest(start_page=page + 1):
+                ctrl = MapPagesController(page, wrap=False)
+                names, timed_out = self.seek_first_page(ctrl)
+                self.assertFalse(timed_out)
+                self.assertEqual((ctrl.page, len(ctrl.clicks)), (0, LIFT_CLICKS if page else 0))
+                self.assertIn(PAGE_MARKER, names)
+                self.assertEqual(names[-1], MAP_NAME)
+
+    def test_without_markers_falls_back_to_arrow_gone(self):
+        ctrl = MapPagesController(3, wrap=False, markers=False)
+        names, timed_out = self.seek_first_page(ctrl)
+        self.assertFalse(timed_out)
+        self.assertEqual((ctrl.page, len(ctrl.clicks)), (0, LIFT_CLICKS))
+        self.assertNotIn(PAGE_MARKER, names)
+        self.assertIn(OLD_FIRST_PAGE, names)
+        self.assertEqual(names[-1], MAP_NAME)
+
+    def test_lift_rounds_are_capped(self):
+        # 左箭头点不动、或循环客户端认不到页码：5 轮用完就不再点，本卡不进第一页分支
+        for name, ctrl in (("unresponsive", MapPagesController(1, wrap=False, moves=False)),
+                           ("wrap_without_markers", MapPagesController(1, wrap=True, markers=False))):
+            with self.subTest(name):
+                names, timed_out = self.seek_first_page(ctrl)
+                self.assertFalse(timed_out)
+                self.assertEqual(len(ctrl.clicks), LIFT_CLICKS * LIFT_ROUNDS)
+                self.assertNotIn(MAP_NAME, names)
+
+    def seek_first_page(self, controller):
+        # 源码仓库没有 OCR 模型：面板标题换成右换页箭头模板；第一页的地图名识别直接收尾
+        quick = {"pre_delay": 0, "post_delay": 0, "rate_limit": 0, "timeout": 300}
+        fixture = {node: dict(quick) for node in (MAP_ENTRY, LIFT_ROUND, PAGE_MARKER, OLD_FIRST_PAGE)}
+        fixture[MAP_ENTRY].update(recognition="Or", any_of=["Rec_AreaMap_ButtRight_Tmp"], post_wait_freezes=0)
+        fixture["Collect_MapLift"] = {"pre_delay": 0, "post_delay": 0, "repeat_delay": 0}
+        fixture["Collect_TargetMap1_Special_PerRight"] = {"enabled": False}
+        fixture[MAP_NAME] = {"recognition": "DirectHit", "next": [], "pre_delay": 0, "post_delay": 0}
+        names, _, timed_out = self.run_task(PC, controller, MAP_ENTRY, fixture)
+        return names, timed_out
+
     def run_entry(self, bundles, frame, working, extra=None):
         no_wait = {"post_delay": 0, "rate_limit": 0}
         # 源码仓库没有 OCR 模型：依赖标题 OCR 的放弃 / 结束节点换成右换页箭头模板，同样代表「仍在区域地图上」
@@ -236,6 +345,11 @@ class TeleportPickTests(unittest.TestCase):
         })
         for name, override in (extra or {}).items():
             fixture[name] = {**fixture.get(name, {}), **override}
+        controller = AreaMapController(frame, working)
+        names, _, timed_out = self.run_task(bundles, controller, ENTRY, fixture)
+        return controller, names, timed_out
+
+    def run_task(self, bundles, controller, entry, fixture):
         # MaaFramework keeps its log handle open until process exit on Windows.
         with tempfile.TemporaryDirectory(prefix="mfabd2-teleport-", ignore_cleanup_errors=True) as directory:
             Tasker.set_log_dir(directory)
@@ -243,7 +357,6 @@ class TeleportPickTests(unittest.TestCase):
             Tasker.set_save_draw(False)
             Tasker.set_save_on_error(False)
             resource = Resource()
-            controller = AreaMapController(frame, working)
             tasker = Tasker()
             # 点不动的图标若被无界重点，看门狗停掉后交给断言报错
             fired = threading.Event()
@@ -257,8 +370,8 @@ class TeleportPickTests(unittest.TestCase):
                 self.assertTrue(controller.post_connection().wait().succeeded)
                 self.assertTrue(tasker.bind(resource, controller))
                 watchdog.start()
-                detail = tasker.post_task(ENTRY).wait().get()
-                return controller, [node.name for node in detail.nodes if node], fired.is_set()
+                detail = tasker.post_task(entry).wait().get()
+                return [node.name for node in detail.nodes if node], detail.status.succeeded, fired.is_set()
             finally:
                 watchdog.cancel()
                 tasker.post_stop().wait()

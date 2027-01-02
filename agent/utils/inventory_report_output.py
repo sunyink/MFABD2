@@ -16,6 +16,8 @@ import os
 from pathlib import Path
 import re
 
+from . import item_family
+from arbitrage.arbitrage_replenish_plan import TONIC_BOTTLES_BY_LEVEL
 from .inventory_ledger import build_ledger, ts
 from .inventory_report import VALUED, build_report
 from .inventory_report_render import clock, render_day_html, render_entry_html, render_index_html
@@ -40,27 +42,53 @@ def _read_json(path: Path):
         return None
 
 
-def load_catalog(agent_dir) -> dict:
-    """物品名 → 科目与扫描类型。"""
+def _entry(item) -> dict:
+    category = "ticket" if item.get("kind") in TICKET_KINDS else PROFILE_CATEGORY.get(item.get("profile"), "other")
+    return {"category": category, "scope": PROFILE_SCOPE.get(item.get("profile")), "kind": item.get("kind")}
+
+
+def load_catalog(agent_dir, names=()) -> dict:
+    """物品名 → 科目与扫描类型。
+
+    names：凭证里出现过的物品名。物品表里还没有的周年族新成员（3.5 周年那张券之类，utils/item_family）按兄弟补上，
+    科目、种类、扫描类型跟兄弟走；不补就成了「其他」，也不知道哪次盘点扫过它。
+    """
     data = _read_json(Path(agent_dir) / "data" / "bag_item_names.json") or {}
+    items = data.get("items") or ()
     catalog = {}
-    for item in data.get("items") or ():
-        category = "ticket" if item.get("kind") in TICKET_KINDS else PROFILE_CATEGORY.get(item.get("profile"), "other")
-        scope = PROFILE_SCOPE.get(item.get("profile"))
-        if scope is None and (catalog.get(item["cn"]) or {}).get("scope"):
+    for item in items:
+        entry = _entry(item)
+        if entry["scope"] is None and (catalog.get(item["cn"]) or {}).get("scope"):
             continue   # 目录外有同名的东西（亲密饮品里也有「牛奶」）：盘点读的是会被扫到的那一个，不让它盖掉
-        catalog[item["cn"]] = {"category": category, "scope": scope, "kind": item.get("kind")}
+        catalog[item["cn"]] = entry
+    families = item_family.build(items)
+    for name in names:
+        found = None if name in catalog else item_family.member(name, families)
+        if found is not None and found["name"] == name:
+            catalog[name] = _entry(found["item"])
     return catalog
 
 
+def _voucher_names(vouchers) -> set:
+    """盘点凭证里读到、判 0、记未知的全部物品名。"""
+    names = set()
+    for event in vouchers:
+        if event.get("kind") == "inventory_scan":
+            for key in ("quantities", "absent", "unknown"):
+                names.update(event.get(key) or ())
+    return names
+
+
 def load_cookbook(agent_dir) -> dict:
-    """配方、能在商店买到的材料、静态参考价。"""
+    """配方、能在商店买到的材料、静态参考价、每道菜做一份用几瓶天赋神药（按星级查表）。"""
     data = _read_json(Path(agent_dir) / "data" / "arbitrage_replenish.json") or {}
     recipes = {dish: dict(row.get("ingredients") or {}) for dish, row in (data.get("recipes") or {}).items()}
     reference = {name: row.get("peak_reference") for section in ("recipes", "materials")
                  for name, row in (data.get(section) or {}).items() if type(row.get("peak_reference")) is int}
     purchasable = {name for shop in (data.get("shops") or {}).values() for name in shop.get("items") or ()}
-    return {"recipes": recipes, "purchasable": purchasable, "reference": reference}
+    tonic = {dish: TONIC_BOTTLES_BY_LEVEL[row["level"]] for dish, row in (data.get("recipes") or {}).items()
+             if row.get("level") in TONIC_BOTTLES_BY_LEVEL}
+    return {"recipes": recipes, "purchasable": purchasable, "reference": reference, "tonic": tonic}
 
 
 def load_labels(agent_dir) -> dict:
@@ -255,7 +283,7 @@ def generate_reports(store_dir, account, *, agent_dir, as_of: str | None = None,
     # 那张还是没有余额块的旧表时，这一回把冷档读全，从账里把余额推出来；之后定稿的表都带着，就不用再读全了。
     partial = frozen is not None and _balance(saved[frozen]) is not None
     vouchers = load_vouchers(store_dir, account, since=frozen if partial else None, hot=hot)
-    catalog, cookbook = load_catalog(agent_dir), load_cookbook(agent_dir)
+    catalog, cookbook = load_catalog(agent_dir, _voucher_names(vouchers)), load_cookbook(agent_dir)
     ledger = build_ledger(vouchers, catalog=catalog, quiet=quiet, gap=gap)
     prices = load_prices(store_dir, ledger["scans"], cookbook)
     if not any(name in row for row in prices.values() for name, entry in ledger["items"].items()

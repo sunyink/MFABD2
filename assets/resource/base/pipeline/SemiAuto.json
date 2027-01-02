@@ -3,8 +3,7 @@
         "next": [
             "Env_AgentLost_Stop",
             "SemiAuto_TotalStart",
-            "SemiAuto_LastNight_Start",
-            "SemiAuto_SequentialRefined_Str"
+            "SemiAuto_LastNight_Start"
         ]
     },
     "SemiAuto_TotalStart": {
@@ -320,9 +319,9 @@
     },
     "SemiAuto_LastNight_End": {},
     "SemiAuto_SequentialRefined_Str": {
-        "desc": "连刷精炼",
-        "enabled": false,
+        "desc": "连续精炼 task 入口：从「连续精炼」按钮所在页面开始（用户先手动点开待精炼的装备）",
         "next": [
+            "Env_AgentLost_Stop",
             "SemiAuto_SRef_SequentialRefined"
         ],
         "focus": "半自动-连续精炼开始"

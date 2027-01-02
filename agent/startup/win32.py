@@ -4,7 +4,9 @@ import ctypes as C
 import ntpath
 import os
 import re
+import subprocess
 from ctypes import wintypes as W
+from dataclasses import replace
 
 from .common import Cancelled, PreparationError
 
@@ -20,6 +22,35 @@ class ProcessEntry(C.Structure):
                 ("th32ModuleID", W.DWORD), ("cntThreads", W.DWORD),
                 ("th32ParentProcessID", W.DWORD), ("pcPriClassBase", W.LONG),
                 ("dwFlags", W.DWORD), ("szExeFile", W.WCHAR * 260)]
+
+
+def start_outside_job(executable, uri):
+    """托 WMI（Windows 自带的管理服务）打开启动器，没打开就抛异常。
+
+    MFAA 把 agent 放进一个「关闭即结束」、不许脱离的作业，agent 直接拉起的程序也落在里面：
+    关掉 MFAA、或再点一次开始，启动器和游戏会跟着被结束。WMI 代开的程序不在作业里，
+    用户、会话、桌面都和直接拉起时一样。
+    """
+    # 系统目录向 Windows 要，不从环境变量拼：MFAA 常以管理员身份运行，别让外面的变量决定去跑哪个程序。
+    system = C.create_unicode_buffer(260)
+    if not C.WinDLL("kernel32", use_last_error=True).GetSystemDirectoryW(system, len(system)):
+        raise C.WinError(C.get_last_error())
+    shell = ntpath.join(system.value, r"WindowsPowerShell\v1.0\powershell.exe")
+    script = ("$ErrorActionPreference = 'Stop'; "
+              "$result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
+              "-Arguments @{CommandLine = $env:BD2_COMMAND; CurrentDirectory = $env:BD2_FOLDER}; "
+              "exit $result.ReturnValue")
+    try:
+        # 路径可能带中文，经环境变量传，免得命令行按代码页转乱。
+        done = subprocess.run(  # nosec
+            [shell, "-NoProfile", "-NonInteractive", "-Command", script],
+            env={**os.environ, "BD2_COMMAND": f'"{executable}" "{uri}"', "BD2_FOLDER": ntpath.dirname(executable)},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW, timeout=30)
+    except subprocess.TimeoutExpired:
+        raise OSError("等了 30 秒没有回应") from None
+    if done.returncode:
+        raise OSError(f"WMI 返回 {done.returncode}")
 
 
 class WindowsAPI:
@@ -49,6 +80,7 @@ class WindowsAPI:
             (self.user, "GetLayeredWindowAttributes", W.BOOL, [W.HWND, C.POINTER(W.DWORD), C.POINTER(W.BYTE), C.POINTER(W.DWORD)]),
             (self.user, "SetThreadDpiAwarenessContext", W.HANDLE, [W.HANDLE]),
             (self.kernel, "OpenProcess", W.HANDLE, [W.DWORD, W.BOOL, W.DWORD]),
+            (self.kernel, "TerminateProcess", W.BOOL, [W.HANDLE, W.UINT]),
             (self.kernel, "CloseHandle", W.BOOL, [W.HANDLE]),
             (self.kernel, "QueryFullProcessImageNameW", W.BOOL, [W.HANDLE, W.DWORD, W.LPWSTR, C.POINTER(W.DWORD)]),
             (self.kernel, "CreateToolhelp32Snapshot", W.HANDLE, [W.DWORD, W.DWORD]),
@@ -103,7 +135,7 @@ class WindowsAPI:
         finally:
             self.kernel.CloseHandle(handle)
 
-    def _pid(self, hwnd):
+    def window_pid(self, hwnd):
         pid = W.DWORD()
         self.user.GetWindowThreadProcessId(hwnd, C.byref(pid))
         return pid.value
@@ -120,7 +152,7 @@ class WindowsAPI:
 
     def is_game(self, hwnd):
         return bool(self.user.IsWindow(hwnd) and self._class(hwnd) == GAME_CLASS
-                    and ntpath.basename(self.process_path(self._pid(hwnd))).lower() == GAME_EXE)
+                    and ntpath.basename(self.process_path(self.window_pid(hwnd))).lower() == GAME_EXE)
 
     def scan(self):
         processes = self._processes()
@@ -130,7 +162,7 @@ class WindowsAPI:
         def collect(hwnd, _):
             if not self.user.IsWindowVisible(hwnd):
                 return True
-            exe = processes.get(self._pid(hwnd), "")
+            exe = processes.get(self.window_pid(hwnd), "")
             # Match the UI's main-window filter before handing control back;
             # a transient Unity window with no final title is not connectable.
             if exe == GAME_EXE and self.is_game(hwnd) and self._title(hwnd) == GAME_TITLE:
@@ -144,7 +176,19 @@ class WindowsAPI:
         running = any(exe in (GAME_EXE, STARTER_EXE) for exe in processes.values())
         return games, running, tuple(sorted(set(dialogs)))
 
-    def launch(self, *, check):
+    def game_running(self, pid):
+        """这个游戏进程还在不在，不管它有没有窗口。"""
+        return self._processes().get(pid) == GAME_EXE
+
+    def terminate(self, pid):
+        """强制结束进程；成没成由调用方再看 game_running。"""
+        handle = self.kernel.OpenProcess(1, False, pid)
+        if handle:
+            self.kernel.TerminateProcess(handle, 0)
+            self.kernel.CloseHandle(handle)
+
+    def launch(self, *, check, outside_job=False):
+        """拉起官方启动器。outside_job 给 agent 进程用（见 start_outside_job），不成就照旧直接拉起，并在 warning 里说明。"""
         import winreg
         from .pc_install import discover_installations, file_issue, select_installation
 
@@ -158,8 +202,8 @@ class WindowsAPI:
             check()
             if kind not in (winreg.REG_SZ, winreg.REG_EXPAND_SZ) or not isinstance(command, str):
                 raise PreparationError("官方启动器注册命令不是字符串")
-            match = re.match(r'^\s*(?:"([^"]+)"|(\S+))', os.path.expandvars(command))
-            executable = next((part for part in match.groups() if part), "") if match else ""
+            match = re.match(r'^\s*(?:"([^"]+)"|(\S+))(.*)', os.path.expandvars(command), re.S)
+            executable, arguments = (match[1] or match[2], match[3].strip()) if match else ("", "")
             if ntpath.basename(executable).lower() != STARTER_EXE or file_issue(executable):
                 raise PreparationError("官方启动器注册路径无效，请修复 PC 独立版安装")
             phase = "启动前复核游戏文件"
@@ -169,6 +213,18 @@ class WindowsAPI:
                 raise PreparationError(issue)
             phase = "提交官方启动请求"
             check()
+            if outside_job:
+                try:
+                    # 不照搬注册表里的整段命令，只认「启动器 + 启动地址」这一种写法。
+                    if arguments not in ('"%1"', "%1"):
+                        raise OSError(f"注册命令带有别的参数：{arguments}")
+                    start_outside_job(executable, selected.uri)
+                    return selected
+                except OSError as exc:
+                    # 杀毒软件可能拦，精简过的系统可能没有 WMI；重启本身不该因此失败。
+                    selected = replace(selected, warning=(
+                        f"没能通过 WMI 拉起启动器（{exc}），改为直接拉起；这次关掉 MFAA 或再点开始时，游戏会一起被关"))
+                check()
             os.startfile(selected.uri)
         except Cancelled:
             raise

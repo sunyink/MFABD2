@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import datetime
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -23,6 +24,8 @@ from maa.tasker import Tasker
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "agent"))
+sys.path.append(str(ROOT / "scripts"))
+import release_interface  # 套利选项在 assets/tasks/Arbitrage.json，经 import 合并后才读得到
 
 # 在进程内直接调用真实内核；业务类稍后向 Resource 注册，不启动 AgentServer。
 Library.version()
@@ -32,17 +35,18 @@ with patch.object(AgentServer, "custom_action", return_value=lambda cls: cls), \
      patch.object(AgentServer, "custom_recognition", return_value=lambda cls: cls), \
      patch.object(AgentServer, "_set_api_properties"), \
      patch.object(AgentServer, "context_sink", return_value=lambda cls: cls):
-    from action import arbitrage_buy_list as buy
+    from arbitrage import arbitrage_buy_act as buy
     from action import cartridge_lib as cycles
     from action.pipeline_manager import PatchPipeline
     from action.smart_action import SmartAction
-from utils import arbitrage_purchase_lists as lists, arbitrage_store as store
+from arbitrage import arbitrage_catalog as catalog, arbitrage_purchase_list as lists
+from utils import inventory_store as store
 from utils.persistent_store import PersistentStore
 
 
 PIPE = json.loads((ROOT / "assets/resource/base/pipeline/Arbitrage.json").read_text(encoding="utf-8"))
-INTERFACE = json.loads((ROOT / "assets/interface.json").read_text(encoding="utf-8"), strict=False)
-CATALOG = lists.load_purchase_catalog()
+INTERFACE = release_interface.load_source()
+CATALOG = catalog.load_purchase_catalog()
 TABLE, TABLE_ERRORS = lists.resolve_purchase_table(PIPE[lists.DATA_NODE]["attach"], CATALOG, {})
 assert not TABLE_ERRORS, TABLE_ERRORS
 CHECK = "Arbitrage_Buy_CheckCycle"
@@ -159,7 +163,7 @@ class PurchaseCycleTests(unittest.TestCase):
                         run["pending"].remove(card)
                         run["failed_cards"][card] = "test: cannot verify"
                         continue
-                    assert store.save_purchase_alignment(card, run["table"][card])
+                    assert lists.save_purchase_alignment(card, run["table"][card])
                     run["pending"].remove(card)
                 if traverse:
                     selectors = {row["selector"]: {"enabled": False} for row in CATALOG.values()}
@@ -224,6 +228,8 @@ class PurchaseCycleTests(unittest.TestCase):
                                     "pre_delay": 0, "post_delay": 0},
             "Arbitrage_Buy_Open": {"next": ["Arbitrage_Buy_Button"], "pre_delay": 0, "post_delay": 0},
             "Arbitrage_Buy_Button": {"recognition": "DirectHit", "pre_delay": 0, "post_delay": 0},
+            # 空白画面认不到右上折扣标；这里模拟砍过价的店，没折扣的情形单测见 test_no_discount_*。
+            "Arbitrage_Buy_Discounted": {"recognition": "DirectHit", "pre_delay": 0, "post_delay": 0},
             # 空白控制器不模拟商店页面；只验证实际收尾分支能够返回外层。
             "Arbitrage_ShopOut": {"recognition": "DirectHit", "next": [], "pre_delay": 0, "post_delay": 0},
             "Arbitrage_PackList_ResetEnter": {
@@ -308,7 +314,7 @@ class PurchaseCycleTests(unittest.TestCase):
         self.assertEqual(self.scanned, [{FIRST}])
 
     def test_full_scan_preparation_failure_cannot_enable_marker(self):
-        with patch.object(store, "invalidate_purchase_alignments", return_value=False):
+        with patch.object(lists, "invalidate_purchase_alignments", return_value=False):
             self.run_native()
         self.assertEqual(self.events, ["buy"])
         self.assertNotIn(KEY, self.data)
@@ -318,7 +324,7 @@ class PurchaseCycleTests(unittest.TestCase):
         self.assertTrue(run["scan_error"])
 
     def test_full_scan_preparation_failure_strict_skips_purchase(self):
-        with patch.object(store, "invalidate_purchase_alignments", return_value=False):
+        with patch.object(lists, "invalidate_purchase_alignments", return_value=False):
             self.run_native(allow_unverified=False)
         self.assertEqual(self.events, [])
         self.assertNotIn(KEY, self.data)
@@ -369,7 +375,7 @@ class PurchaseCycleTests(unittest.TestCase):
 
     def test_sync_failure_bypasses_all_store_access(self):
         with patch.object(buy, "sync_from_context", return_value=False), \
-             patch.object(store, "get_purchase_alignments") as read:
+             patch.object(lists, "get_purchase_alignments") as read:
             self.run_native()
         read.assert_not_called()
         self.assertEqual(self.events, ["buy"])
@@ -384,7 +390,7 @@ class PurchaseCycleTests(unittest.TestCase):
         self.assertEqual(self.continued, 1)
 
     def test_completion_record_failure_still_cleans_up(self):
-        with patch.object(store, "market_day", side_effect=ValueError("record unavailable")) as record:
+        with patch.object(buy, "market_day", side_effect=ValueError("record unavailable")) as record:
             result = self.run_native(extra={"Arbitrage_Favorit_Buy": {"next": ["Arbitrage_Buy_Select_End"]}})
         record.assert_called_once()
         self.assertEqual(self.events.count("buy"), 1)
@@ -404,6 +410,35 @@ class PurchaseCycleTests(unittest.TestCase):
         self.assertEqual(self.events, ["scan", "mark", "buy"])
         self.assertEqual(self.continued, 1)
 
+    def test_no_discount_leaves_once_then_skips_without_buying(self):
+        self.fresh_cycle()
+        result = self.run_native(extra={
+            "Arbitrage_Buy_Open": {"next": PIPE["Arbitrage_Buy_Open"]["next"]},
+            "Arbitrage_Buy_Discounted": {"recognition": "DirectHit", "inverse": True},
+        })
+        names = [node.name for node in result.nodes]
+        self.assertEqual(names.count("Arbitrage_Buy_FullPrice_Leave"), 1)
+        self.assertIn("Arbitrage_Buy_FullPrice_Skip", names)
+        self.assertNotIn("Arbitrage_Buy_Purchase", names)
+        self.assertNotIn("buy", self.events)
+        self.assertEqual(self.continued, 1)
+
+    def test_purchase_limit_passes_every_ticked_cell_and_stops_one_potion_stack(self):
+        node = PIPE["Arbitrage_Favorit_Buy_WithinLimit"]
+        (pattern, repl), = node["replace"]
+
+        def passes(text):
+            text = re.sub(pattern, repl, text)
+            return any(re.search(expected, text) for expected in node["expected"])
+
+        # 12-16 实买 1,048,600；全目录除神药 298 格都勾上、技能书不打折的上限 2,537,900；
+        # 无折扣店照常名单原价 2,670,000 由折扣标那道闸拦，不归这里。
+        for text in ("1,048,600", "购买金额 1,048,600", "1.048.600", "2,537,900", "2,999,999", "999,999", "0"):
+            self.assertTrue(passes(text), text)
+        # 一格天赋神药 99,999 瓶：良好脸 45 价、普通 50 价；12-17 实买 12,669,900。
+        for text in ("3,000,000", "4,499,955", "4,999,950", "12,669,900", "购买金额 12,669,900", ""):
+            self.assertFalse(passes(text), text)
+
     def test_disabled_purchase_stage_cannot_enter_fallback(self):
         self.run_native(extra={"Arbitrage_BuyItem": {"enabled": False}})
         self.assertFalse(self.events)
@@ -414,7 +449,7 @@ class PurchaseCycleTests(unittest.TestCase):
         lists.get_purchase_run(99)["pending"].clear()
         argv = NS(task_detail=NS(task_id=99), custom_action_param={"result": "bought"})
         self.assertTrue(buy.ArbitrageBuyComplete().run(self.context, argv))
-        self.assertTrue(lists.completed_purchase_items(99, store.market_day()))
+        self.assertTrue(lists.completed_purchase_items(99, buy.market_day()))
         self.assertEqual(self.writes, [])
         self.invalidate.assert_called_once()
 
@@ -429,13 +464,13 @@ class PurchaseCycleTests(unittest.TestCase):
         self.data["arbitrage"]["purchase_alignments"][FIRST].pop("name_version")
         self.run_native()
         self.assertEqual(self.scanned, [{FIRST}])
-        records = store.get_purchase_alignments()
+        records = lists.get_purchase_alignments()
         self.assertEqual(records[FIRST]["name_version"], lists.PURCHASE_NAME_VERSION)
         self.assertEqual(lists.changed_cartridges(TABLE, records), [])
 
     def test_batch_invalidation_preserves_other_records_and_accounts_data(self):
         self.data["unrelated"] = "keep"
-        self.assertTrue(store.invalidate_purchase_alignments([FIRST]))
+        self.assertTrue(lists.invalidate_purchase_alignments([FIRST]))
         self.assertNotIn(FIRST, self.data["arbitrage"]["purchase_alignments"])
         self.assertEqual(len(self.data["arbitrage"]["purchase_alignments"]), len(TABLE) - 1)
         self.assertEqual(self.data["unrelated"], "keep")

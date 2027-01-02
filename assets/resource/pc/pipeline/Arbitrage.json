@@ -175,7 +175,16 @@
         ]
     },
     "Arbitrage_PackList_ResetEnter": {
-        "desc": "确认列表已复位到顶(血骑士可见)。|PC 覆盖:base 用的是安卓坐标,在 PC 上永不满足→复位无限滑,故按 PC 名字列位置重框 roi。",
+        "desc": "确认列表已复位到顶（第一张卡标题带编号读得出来）。|PC 覆盖:标题行实测 x209～305、y87～104，框上沿与 PC 选卡框同为 85。",
+        "roi": [
+            200,
+            85,
+            130,
+            22
+        ]
+    },
+    "Arbitrage_PackList_ResetLoose": {
+        "desc": "回顶的宽松判据（血骑士露在列表上部）。|PC 覆盖:按 PC 名字列位置重框 roi。",
         "roi": [
             207,
             85,
@@ -542,9 +551,28 @@
                     "[键鍵][购購][买買]全部收藏"
                 ]
             },
-            "Sub_Ocr_Enable_Clr"
+            "Sub_Ocr_Enable_Clr",
+            "Arbitrage_Buy_Discounted"
         ],
         "focus": "Arb.PC.执行一键购买全部收藏"
+    },
+    "Arbitrage_Buy_Discounted": {
+        "desc": "砍过价的购买页。|PC 覆盖：PC 右上折扣标比 ADB 高约 10 像素（12-16 PC 实帧 x1080-1137、y52-70），折扣标 OCR 的 roi 上移；其余同 base。",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    1000,
+                    46,
+                    220,
+                    32
+                ],
+                "expected": [
+                    "\\d{1,2}\\s*%"
+                ]
+            },
+            "Arbitrage_Buy_Button"
+        ]
     },
     "Arbitrage_Favorit_Buy_Empty": {
         "roi": [
@@ -907,7 +935,7 @@
         ]
     },
     "Arbitrage_Sell_PackShopSwich_Locked": {
-        "desc": "PC 未解锁卡带识别。LockIcon 使用 base 的 17×24 锁图按 PC 商店控件约 5/6 比例缩成 14×20 的 PackLocked_PC.png，锁区随选卡命中框推算为 [-43,-21,0,42]；顶部提示区按相同比例估计高度并居中留宽。简体词保留实测值，另补繁体提示词。模板和 ROI 为推算适配，2026-11-01 在 PC 繁体客户端实机核对通过（#569 评论）：锁图得分 0.976–0.982，锁区只含本行；繁体提示 OCR 得分 0.997，落在提示区内。PC 简体提示未实机核对；阈值沿用 0.8。any_of 整段覆盖，保留锁图、提示两路，流程与出口继承 base。",
+        "desc": "PC 未解锁卡带识别。LockIcon 使用 base 的 17×24 锁图按 PC 商店控件约 5/6 比例缩成 14×20 的 PackLocked_PC.png，锁区随选卡命中框推算为 [-43,-21,0,42]；顶部提示区按相同比例估计高度并居中留宽。简体词保留实测值，另补繁体提示词。模板和 ROI 为推算适配，2026-11-01 在 PC 繁体客户端实机核对通过（#569 评论）：锁图得分 0.976–0.982，锁区只含本行；繁体提示 OCR 得分 0.997，落在提示区内。PC 简体提示未实机核对；阈值沿用 0.8。提示词与 base 相同，前后半句各一条（ADB 长卡名的提示会被 OCR 拆成两个框，见 base）。any_of 整段覆盖，保留锁图、提示两路，流程与出口继承 base。",
         "any_of": [
             {
                 "sub_name": "LockIcon",
@@ -934,8 +962,10 @@
                     80
                 ],
                 "expected": [
-                    "游戏卡尚未解锁.*无法使用商店功能",
-                    "遊戲卡帶為鎖定狀態.*無法使用商店"
+                    "游戏卡尚未解锁",
+                    "无法使用商店功能",
+                    "遊戲卡帶為鎖定狀態",
+                    "無法使用商店"
                 ]
             }
         ]
@@ -1027,50 +1057,6 @@
             "threshold": 3.0
         }
     },
-    "Agt_SellList_Swip_Shifted": {
-        "desc": "PC 版换点重试：起手点比本包 Arbitrage_ItemList_Swip 上移 44 像素，其余照抄。PC 上那条拖不动的空隙没实测过，坐标按 base 的做法推出来，未实机。",
-        "custom_action_param": {
-            "detect_roi": [
-                329,
-                123,
-                56,
-                202
-            ],
-            "loop_exhausted": "error",
-            "loop_limit": 3,
-            "on_changed": "next",
-            "on_unchanged": "loop",
-            "proxy_node": "Agt_Proxy_Blank",
-            "proxy_override": {
-                "action": "Swipe",
-                "begin": [
-                    569,
-                    562,
-                    1,
-                    1
-                ],
-                "duration": 800,
-                "end": [
-                    569,
-                    61,
-                    1,
-                    1
-                ],
-                "end_hold": 800,
-                "post_wait_freezes": {
-                    "target": [
-                        344,
-                        142,
-                        26,
-                        97
-                    ],
-                    "time": 500
-                }
-            },
-            "settle_delay": 500,
-            "threshold": 3.0
-        }
-    },
     "Agt_<Sell_Item>_Ocr": {
         "roi": [
             392,
@@ -1107,22 +1093,6 @@
                 24
             ]
         }
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End": {
-        "roi": [
-            321,
-            84,
-            187,
-            553
-        ]
-    },
-    "Arbitrage_Sell_Item_ListTraverse_End_Recipes": {
-        "roi": [
-            321,
-            84,
-            187,
-            553
-        ]
     },
     "Rec_<Arbitrage_Sell_Item_SellMenu>_Ocr_02": {
         "roi": [
@@ -1244,28 +1214,6 @@
             ]
         }
     },
-    "Arbitrage_Sell_Item_Exit_ResetSwip": {
-        "begin": [
-            200,
-            135,
-            1,
-            1
-        ],
-        "end": [
-            200,
-            660,
-            1,
-            1
-        ],
-        "post_wait_freezes": {
-            "target": [
-                157,
-                81,
-                129,
-                42
-            ]
-        }
-    },
     "Arbitrage_PackList_ResetSwip": {
         "desc": "卡带列表复位下滑。|[PC覆盖·2026-07-14实录] base x285在PC落商品格区滑错面板;移侧栏x200(同Select_Swip)。",
         "begin": [
@@ -1296,75 +1244,6 @@
             20,
             177,
             32
-        ]
-    },
-    "Arbitrage_SellB_Button": {
-        "roi": [
-            1062,
-            650,
-            114,
-            40
-        ]
-    },
-    "Arbitrage_SellB_SubMenu": {
-        "roi": [
-            761,
-            555,
-            98,
-            42
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_Rate": {
-        "roi": [
-            760,
-            587,
-            96,
-            45
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_Rate_ChgMax": {
-        "roi": [
-            1125,
-            579,
-            69,
-            53
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_SetFood": {
-        "all_of": [
-            {
-                "sub_name": "Clr",
-                "recognition": "ColorMatch",
-                "roi": [
-                    1048,
-                    511,
-                    17,
-                    17
-                ],
-                "lower": [
-                    [
-                        0,
-                        0,
-                        0
-                    ]
-                ],
-                "upper": [
-                    [
-                        255,
-                        255,
-                        255
-                    ]
-                ]
-            },
-            "Rec_SliderSwitch_GryOff_Clr"
-        ]
-    },
-    "Arbitrage_SellB_SubMenu_Send": {
-        "roi": [
-            1166,
-            662,
-            23,
-            18
         ]
     },
     "Arbitrage_Cooking_SetupToSkill": {
@@ -2389,7 +2268,7 @@
         "roi": [
             322,
             79,
-            101,
+            140,
             44
         ],
         "post_wait_freezes": {
@@ -2408,28 +2287,6 @@
                 127,
                 55,
                 338
-            ]
-        }
-    },
-    "Arbitrage_Sale_Shop_Reset": {
-        "begin": [
-            200,
-            135,
-            1,
-            1
-        ],
-        "end": [
-            200,
-            660,
-            1,
-            1
-        ],
-        "post_wait_freezes": {
-            "target": [
-                157,
-                81,
-                129,
-                42
             ]
         }
     },

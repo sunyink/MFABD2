@@ -1,0 +1,1220 @@
+{
+    "QuickStory_Entry": {
+        "desc": "快速剧情推进 task 入口：先查 Agent 通信，再进 QuickStory_Start 读卡带编号。从任意页面开始，回珍藏集由 QuickStory_Shelf 负责。",
+        "next": [
+            "Env_AgentLost_Stop",
+            "QuickStory_Start"
+        ]
+    },
+    "QuickStory_Start": {
+        "desc": "快速剧情推进起点：把三类卡带编号（界面输入框注入 attach，写法同采集「范围内的卡带」）改写成挑卡时编号 OCR 的允许范围，没填的类别关掉它的两个轮次项；三类都没填就报一句结束。 | 设好战败锚点，自动战斗输了走停止出口。",
+        "action": "Custom",
+        "custom_action": "QuickStoryRange",
+        "custom_action_param": {
+            "node_name": "QuickStory_Start"
+        },
+        "anchor": {
+            "BattleDefeat": "QuickStory_Defeat"
+        },
+        "next": [
+            "QuickStory_Main"
+        ],
+        "focus": "快速剧情推进开始",
+        "attach": {
+            "StoryPack": "",
+            "CharacterPack": "",
+            "ShopPack": ""
+        }
+    },
+    "QuickStory_Main": {
+        "desc": "两轮六项，按顺序各跑一次：困难轮剧情→角色→店长，再极难轮同样三类。困难打完会冒出极难下标，困难轮不认它，留给极难轮。",
+        "next": [
+            "[JumpBack]QuickStory_Hard_Story",
+            "[JumpBack]QuickStory_Hard_Character",
+            "[JumpBack]QuickStory_Hard_Shop",
+            "[JumpBack]QuickStory_VeryHard_Story",
+            "[JumpBack]QuickStory_VeryHard_Character",
+            "[JumpBack]QuickStory_VeryHard_Shop",
+            "QuickStory_End"
+        ]
+    },
+    "QuickStory_End": {
+        "desc": "六项都跑过：收尾，只发回调。",
+        "focus": "快速剧情推进完成"
+    },
+    "QuickStory_Hard_Story": {
+        "desc": "困难轮·剧情行：锚点指向剧情行与它的困难挑卡节点，清掉挑卡、拖回行首、行尾补扫的次数，去书架。",
+        "enabled": true,
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Story_Hard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
+            ]
+        },
+        "anchor": {
+            "StoryPick_Row": "QuickStory_Story_Row",
+            "StoryPick_Card": "QuickStory_Story_Hard"
+        },
+        "next": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_Hard_Character": {
+        "desc": "困难轮·角色行。",
+        "enabled": true,
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Character_Hard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
+            ]
+        },
+        "anchor": {
+            "StoryPick_Row": "QuickStory_Character_Row",
+            "StoryPick_Card": "QuickStory_Character_Hard"
+        },
+        "next": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_Hard_Shop": {
+        "desc": "困难轮·店长行。",
+        "enabled": true,
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Shop_Hard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
+            ]
+        },
+        "anchor": {
+            "StoryPick_Row": "QuickStory_Shop_Row",
+            "StoryPick_Card": "QuickStory_Shop_Hard"
+        },
+        "next": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_VeryHard_Story": {
+        "desc": "极难轮·剧情行。",
+        "enabled": true,
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Story_VeryHard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
+            ]
+        },
+        "anchor": {
+            "StoryPick_Row": "QuickStory_Story_Row",
+            "StoryPick_Card": "QuickStory_Story_VeryHard"
+        },
+        "next": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_VeryHard_Character": {
+        "desc": "极难轮·角色行。",
+        "enabled": true,
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Character_VeryHard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
+            ]
+        },
+        "anchor": {
+            "StoryPick_Row": "QuickStory_Character_Row",
+            "StoryPick_Card": "QuickStory_Character_VeryHard"
+        },
+        "next": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_VeryHard_Shop": {
+        "desc": "极难轮·店长行。",
+        "enabled": true,
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Shop_VeryHard",
+                "QuickStory_Lift",
+                "QuickStory_Rewind"
+            ]
+        },
+        "anchor": {
+            "StoryPick_Row": "QuickStory_Shop_Row",
+            "StoryPick_Card": "QuickStory_Shop_VeryHard"
+        },
+        "next": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_Shelf": {
+        "desc": "回珍藏集：已在珍藏集直接排序；在主页走传统卡带复位链（出口经锚点 BackToPack 接排序，顺手关掉战场奖励）；停在冒险指南就点「前往游戏卡珍藏集」；在卡里的子页面（快速进行页等）先点左上返回到箱庭，再由复位链点主页回珍藏集。每次到这里清掉翻页、排序、返回的次数。主页左上也有返回箭头，所以「在主页」排在「点返回」前面。",
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Up",
+                "QuickStory_Sort_Fix",
+                "QuickStory_Back"
+            ]
+        },
+        "anchor": {
+            "BackToPack": "QuickStory_Sort"
+        },
+        "next": [
+            "QuickStory_Sort",
+            "QuickStory_Shelf_Home",
+            "QuickStory_After_ToShelf",
+            "[JumpBack]Global_UnlockNotice_Close",
+            "[JumpBack]QuickStory_Back",
+            "Global_BackToPve_Anc"
+        ]
+    },
+    "QuickStory_Shelf_Home": {
+        "desc": "在主页：直接走传统卡带复位链，别去点主页左上的返回箭头。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_HomePage_GA_Ocr",
+            "Rec_HomePage_GA_Clr"
+        ],
+        "next": [
+            "Global_BackToPve_Anc"
+        ]
+    },
+    "QuickStory_Back": {
+        "desc": "卡里的子页面（快速进行页、冒险指南等）左上有返回箭头：点一下退回箱庭，再回 QuickStory_Shelf 重判。识别借 Global_BackPageHub_Once，次数用本节点自己的（回书架时清零），不占它的全局 35 次。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            "Global_BackPageHub_Once"
+        ],
+        "action": "Click",
+        "post_delay": 3000
+    },
+    "QuickStory_Sort": {
+        "desc": "在珍藏集：关掉战场奖励（开着时卡带下面不显示下标），排序钮读到「321」点回「123」，再把页面拖到最顶。复位链的锚点 BackToPack 用完清掉。",
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1"
+        ],
+        "anchor": {
+            "BackToPack": ""
+        },
+        "next": [
+            "[JumpBack]Global_CardMenu_RewardBubble_TurnOFF",
+            "[JumpBack]QuickStory_Sort_Fix",
+            "QuickStory_Top"
+        ]
+    },
+    "QuickStory_Sort_Fix": {
+        "desc": "珍藏集右上排序钮读到「321」（倒序）：点一下变回「123」，卡带从 1 号排起。",
+        "max_hit": 3,
+        "recognition": "OCR",
+        "roi": [
+            1140,
+            0,
+            140,
+            70
+        ],
+        "expected": [
+            "^321$"
+        ],
+        "action": "Click",
+        "post_delay": 1500,
+        "focus": "快速剧情：排序改回 123"
+    },
+    "QuickStory_Top": {
+        "desc": "珍藏集往下拖两次回到页顶（打开时会滚到当前卡带那一行）：店长、剧情行在顶上，角色行要再往上拖一点。",
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1"
+        ],
+        "action": "Swipe",
+        "begin": [
+            660,
+            200
+        ],
+        "end": [
+            660,
+            680
+        ],
+        "end_hold": 300,
+        "duration": 500,
+        "post_delay": 1200,
+        "next": [
+            "QuickStory_Top_Again"
+        ]
+    },
+    "QuickStory_Top_Again": {
+        "desc": "第二次往下拖，确保到页顶；再找这一项的行。",
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1"
+        ],
+        "action": "Swipe",
+        "begin": [
+            660,
+            200
+        ],
+        "end": [
+            660,
+            680
+        ],
+        "end_hold": 300,
+        "duration": 500,
+        "post_delay": 1200,
+        "next": [
+            "[Anchor]StoryPick_Row",
+            "QuickStory_Up"
+        ]
+    },
+    "QuickStory_Up": {
+        "desc": "要找的行还不在「下标也露得出来」的高度：页面往上拖一段再找。最多 4 次，找不到这一项就结束。",
+        "max_hit": 4,
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1"
+        ],
+        "action": "Swipe",
+        "begin": [
+            660,
+            600
+        ],
+        "end": [
+            660,
+            350
+        ],
+        "end_hold": 500,
+        "duration": 600,
+        "post_delay": 1200,
+        "next": [
+            "[Anchor]StoryPick_Row",
+            "QuickStory_Up"
+        ]
+    },
+    "QuickStory_Story_Row": {
+        "desc": "珍藏集剧情行标题「剧情游戏卡」（繁体「故事遊戲卡帶」，OCR 常把「帶」读成「带」所以只认到「卡」）。roi 下沿只放到下标那一条还在屏内的位置，更低就先往上拖。挑卡节点借这个框。",
+        "recognition": "OCR",
+        "roi": [
+            100,
+            80,
+            300,
+            430
+        ],
+        "expected": [
+            "^剧情游戏卡",
+            "^故事[遊游][戲戏]卡"
+        ],
+        "next": [
+            "QuickStory_Lift",
+            "QuickStory_Scan"
+        ]
+    },
+    "QuickStory_Character_Row": {
+        "desc": "珍藏集角色行标题「角色游戏卡」（繁体「角色遊戲卡帶」）。roi 同剧情行。",
+        "recognition": "OCR",
+        "roi": [
+            100,
+            80,
+            300,
+            430
+        ],
+        "expected": [
+            "^角色游戏卡",
+            "^角色[遊游][戲戏]卡"
+        ],
+        "next": [
+            "QuickStory_Lift",
+            "QuickStory_Scan"
+        ]
+    },
+    "QuickStory_Shop_Row": {
+        "desc": "珍藏集店长行标题「店长游戏卡」（繁体「店長遊戲卡帶」）。roi 同剧情行。",
+        "recognition": "OCR",
+        "roi": [
+            100,
+            80,
+            300,
+            430
+        ],
+        "expected": [
+            "^店长游戏卡",
+            "^店[長长][遊游][戲戏]卡"
+        ],
+        "next": [
+            "QuickStory_Lift",
+            "QuickStory_Scan"
+        ]
+    },
+    "QuickStory_Lift": {
+        "desc": "这一行往右拖回行首：一直拖到画面不变（到头了）再开始挑卡。代理 Agt_QuickStory_SwipeRight 从最左一张卡带身上起手。拖不了（这一行没卡）就结束这一项。 | 每项只在第一次到书架时拖（队列项清次数）：打完一张回珍藏集，书架会停在刚打完的卡带上，从那里接着往后挑；行尾补扫 QuickStory_Rewind 会再放开一次。",
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "SmartAction",
+        "custom_action_param": {
+            "proxy_node": "Agt_QuickStory_SwipeRight",
+            "detect_roi": [
+                0,
+                90,
+                1280,
+                630
+            ],
+            "threshold": 3.0,
+            "settle_delay": 500,
+            "on_changed": "loop",
+            "on_unchanged": "next",
+            "unchanged_streak": 1,
+            "loop_limit": 8,
+            "loop_exhausted": "next"
+        },
+        "timeout": 60000,
+        "next": [
+            "QuickStory_Scan"
+        ],
+        "on_error": [
+            "QuickStory_RowDone"
+        ]
+    },
+    "QuickStory_Scan": {
+        "desc": "这一屏挑卡：锚点 StoryPick_Card 指向本项的挑卡节点（行×难度），挑中就点进去；挑不中就往左翻一屏。",
+        "next": [
+            "[Anchor]StoryPick_Card",
+            "QuickStory_Next"
+        ]
+    },
+    "QuickStory_Next": {
+        "desc": "往左翻一屏再挑；画面没变就是翻到头了：先回行首补扫一遍（每项一次），再结束这一项。代理 Agt_QuickStory_SwipeLeft 从最右一张卡带身上起手。",
+        "action": "Custom",
+        "custom_action": "SmartAction",
+        "custom_action_param": {
+            "proxy_node": "Agt_QuickStory_SwipeLeft",
+            "detect_roi": [
+                0,
+                90,
+                1280,
+                630
+            ],
+            "threshold": 3.0,
+            "settle_delay": 500,
+            "on_changed": "next",
+            "on_unchanged": "error",
+            "unchanged_streak": 1
+        },
+        "timeout": 20000,
+        "next": [
+            "QuickStory_Scan"
+        ],
+        "on_error": [
+            "QuickStory_Rewind",
+            "QuickStory_RowDone"
+        ]
+    },
+    "QuickStory_Rewind": {
+        "desc": "翻到行尾后回行首补扫一遍：放开 QuickStory_Lift 的次数再拖回行首挑一轮，补上前面某屏没认到的卡（滑动没停稳之类）。每项一次，用完翻到行尾就结束这一项。",
+        "max_hit": 1,
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Lift"
+            ]
+        },
+        "next": [
+            "QuickStory_Lift"
+        ]
+    },
+    "QuickStory_RowDone": {
+        "desc": "这一行本轮没有可推的卡了（或进卡后情况不明被丢弃）：退回队列，跑下一项。",
+        "focus": "快速剧情：这一类本轮结束"
+    },
+    "Anc_QuickStory_RowFirstPlus": {
+        "desc": "[识别]本项那一行（锚点 StoryPick_Row 借行标题框）往下偏移到卡带那一条，找最左一个「+」圆钮。",
+        "recognition": "TemplateMatch",
+        "roi": "[Anchor]StoryPick_Row",
+        "roi_offset": [
+            1166,
+            52,
+            -1600,
+            13
+        ],
+        "template": [
+            "CardMenu/PackPlus.png"
+        ],
+        "threshold": 0.8,
+        "order_by": "Horizontal"
+    },
+    "Anc_QuickStory_RowLastPlus": {
+        "desc": "[识别]同 Anc_QuickStory_RowFirstPlus，取最右一个「+」圆钮。",
+        "recognition": "TemplateMatch",
+        "roi": "[Anchor]StoryPick_Row",
+        "roi_offset": [
+            1166,
+            52,
+            -1600,
+            13
+        ],
+        "template": [
+            "CardMenu/PackPlus.png"
+        ],
+        "threshold": 0.8,
+        "order_by": "Horizontal",
+        "index": -1
+    },
+    "Agt_QuickStory_SwipeRight": {
+        "desc": "py独占（QuickStory_Lift 的 SmartAction 代理），勿挂进管路。从最左一张卡带身上起手往右拖 900，卡带之间的空隙拖不动。",
+        "recognition": "And",
+        "all_of": [
+            "Anc_QuickStory_RowFirstPlus"
+        ],
+        "action": "Swipe",
+        "begin": true,
+        "begin_offset": [
+            -70,
+            45,
+            0,
+            0
+        ],
+        "end": true,
+        "end_offset": [
+            830,
+            45,
+            0,
+            0
+        ],
+        "end_hold": 800,
+        "duration": 500,
+        "post_delay": 500
+    },
+    "Agt_QuickStory_SwipeLeft": {
+        "desc": "py独占（QuickStory_Next 的 SmartAction 代理），勿挂进管路。从最右一张卡带身上起手往左拖 900。",
+        "recognition": "And",
+        "all_of": [
+            "Anc_QuickStory_RowLastPlus"
+        ],
+        "action": "Swipe",
+        "begin": true,
+        "begin_offset": [
+            -70,
+            45,
+            0,
+            0
+        ],
+        "end": true,
+        "end_offset": [
+            -970,
+            45,
+            0,
+            0
+        ],
+        "end_hold": 800,
+        "duration": 500,
+        "post_delay": 500
+    },
+    "Sub_QuickStory_Plus": {
+        "desc": "[检测]每个下标（借 And 里的 Label）往上找这张卡右上角的「+」圆钮。下标的 OCR 框有时连带左边的罗马数字、有时不带，左边界会差约 40 像素，所以窗口放宽；圆钮是固定尺寸的模板框，后面读编号按它偏移。",
+        "recognition": "TemplateMatch",
+        "roi": "Label",
+        "roi_offset": [
+            80,
+            -140,
+            0,
+            36
+        ],
+        "template": [
+            "CardMenu/PackPlus.png"
+        ],
+        "threshold": 0.8
+    },
+    "Sub_QuickStory_StoryNum": {
+        "desc": "[检测]从「+」圆钮往左读这张卡左上圆圈里的编号，只放行用户填的范围（QuickStoryRange 按「剧情游戏卡」输入框改写 expected）。只识别不检测：圆圈里的小数字开着检测常漏读或读成旁边的罗马数字。窗口右边界钉在罗马数字之前，负宽向左展开（不出现负 x）。",
+        "recognition": "OCR",
+        "roi": "Sub_QuickStory_Plus",
+        "roi_offset": [
+            -112,
+            -8,
+            -60,
+            8
+        ],
+        "expected": [
+            "^$"
+        ],
+        "only_rec": true,
+        "order_by": "Horizontal"
+    },
+    "Sub_QuickStory_CharacterNum": {
+        "desc": "[检测]同 Sub_QuickStory_StoryNum，范围取「角色游戏卡」输入框。",
+        "recognition": "OCR",
+        "roi": "Sub_QuickStory_Plus",
+        "roi_offset": [
+            -112,
+            -8,
+            -60,
+            8
+        ],
+        "expected": [
+            "^$"
+        ],
+        "only_rec": true,
+        "order_by": "Horizontal"
+    },
+    "Sub_QuickStory_ShopNum": {
+        "desc": "[检测]同 Sub_QuickStory_StoryNum，范围取「店长游戏卡」输入框。",
+        "recognition": "OCR",
+        "roi": "Sub_QuickStory_Plus",
+        "roi_offset": [
+            -112,
+            -8,
+            -60,
+            8
+        ],
+        "expected": [
+            "^$"
+        ],
+        "only_rec": true,
+        "order_by": "Horizontal"
+    },
+    "QuickStory_Story_Hard": {
+        "desc": "困难轮挑剧情卡：行标题 → 往下认这一行所有「可进行困难难度」→ 每个往上找「+」→ 往左读编号，在范围内的取最左一张，点它的下标进卡。下标条取行标题下 135～220（两端下标离标题约 150～205）。最多进 30 次，防下标不消失时原地转。",
+        "max_hit": 30,
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Story_Row",
+            {
+                "sub_name": "Label",
+                "recognition": "OCR",
+                "roi": "QuickStory_Story_Row",
+                "roi_offset": [
+                    1170,
+                    135,
+                    -1600,
+                    66
+                ],
+                "expected": [
+                    "可进行困难难度",
+                    "可進行困難難度"
+                ]
+            },
+            "Sub_QuickStory_Plus",
+            "Sub_QuickStory_StoryNum"
+        ],
+        "box_index": 3,
+        "action": "Click",
+        "target": true,
+        "target_offset": [
+            88,
+            126,
+            0,
+            0
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Card_Enter"
+        ],
+        "focus": "快速剧情：进剧情卡（困难）"
+    },
+    "QuickStory_Story_VeryHard": {
+        "desc": "极难轮挑剧情卡：同 QuickStory_Story_Hard，下标认「可进行极难难度」（繁体「可進行超困難難度」）。",
+        "max_hit": 30,
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Story_Row",
+            {
+                "sub_name": "Label",
+                "recognition": "OCR",
+                "roi": "QuickStory_Story_Row",
+                "roi_offset": [
+                    1170,
+                    135,
+                    -1600,
+                    66
+                ],
+                "expected": [
+                    "可进行极难难度",
+                    "可進行超困難難度"
+                ]
+            },
+            "Sub_QuickStory_Plus",
+            "Sub_QuickStory_StoryNum"
+        ],
+        "box_index": 3,
+        "action": "Click",
+        "target": true,
+        "target_offset": [
+            88,
+            126,
+            0,
+            0
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Card_Enter"
+        ],
+        "focus": "快速剧情：进剧情卡（极难）"
+    },
+    "QuickStory_Character_Hard": {
+        "desc": "困难轮挑角色卡：同 QuickStory_Story_Hard，换角色行与角色编号范围。",
+        "max_hit": 30,
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Character_Row",
+            {
+                "sub_name": "Label",
+                "recognition": "OCR",
+                "roi": "QuickStory_Character_Row",
+                "roi_offset": [
+                    1170,
+                    135,
+                    -1600,
+                    66
+                ],
+                "expected": [
+                    "可进行困难难度",
+                    "可進行困難難度"
+                ]
+            },
+            "Sub_QuickStory_Plus",
+            "Sub_QuickStory_CharacterNum"
+        ],
+        "box_index": 3,
+        "action": "Click",
+        "target": true,
+        "target_offset": [
+            88,
+            126,
+            0,
+            0
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Card_Enter"
+        ],
+        "focus": "快速剧情：进角色卡（困难）"
+    },
+    "QuickStory_Character_VeryHard": {
+        "desc": "极难轮挑角色卡。",
+        "max_hit": 30,
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Character_Row",
+            {
+                "sub_name": "Label",
+                "recognition": "OCR",
+                "roi": "QuickStory_Character_Row",
+                "roi_offset": [
+                    1170,
+                    135,
+                    -1600,
+                    66
+                ],
+                "expected": [
+                    "可进行极难难度",
+                    "可進行超困難難度"
+                ]
+            },
+            "Sub_QuickStory_Plus",
+            "Sub_QuickStory_CharacterNum"
+        ],
+        "box_index": 3,
+        "action": "Click",
+        "target": true,
+        "target_offset": [
+            88,
+            126,
+            0,
+            0
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Card_Enter"
+        ],
+        "focus": "快速剧情：进角色卡（极难）"
+    },
+    "QuickStory_Shop_Hard": {
+        "desc": "困难轮挑店长卡。",
+        "max_hit": 30,
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Shop_Row",
+            {
+                "sub_name": "Label",
+                "recognition": "OCR",
+                "roi": "QuickStory_Shop_Row",
+                "roi_offset": [
+                    1170,
+                    135,
+                    -1600,
+                    66
+                ],
+                "expected": [
+                    "可进行困难难度",
+                    "可進行困難難度"
+                ]
+            },
+            "Sub_QuickStory_Plus",
+            "Sub_QuickStory_ShopNum"
+        ],
+        "box_index": 3,
+        "action": "Click",
+        "target": true,
+        "target_offset": [
+            88,
+            126,
+            0,
+            0
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Card_Enter"
+        ],
+        "focus": "快速剧情：进店长卡（困难）"
+    },
+    "QuickStory_Shop_VeryHard": {
+        "desc": "极难轮挑店长卡。",
+        "max_hit": 30,
+        "recognition": "And",
+        "all_of": [
+            "QuickStory_Shop_Row",
+            {
+                "sub_name": "Label",
+                "recognition": "OCR",
+                "roi": "QuickStory_Shop_Row",
+                "roi_offset": [
+                    1170,
+                    135,
+                    -1600,
+                    66
+                ],
+                "expected": [
+                    "可进行极难难度",
+                    "可進行超困難難度"
+                ]
+            },
+            "Sub_QuickStory_Plus",
+            "Sub_QuickStory_ShopNum"
+        ],
+        "box_index": 3,
+        "action": "Click",
+        "target": true,
+        "target_offset": [
+            88,
+            126,
+            0,
+            0
+        ],
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Card_Enter"
+        ],
+        "focus": "快速剧情：进店长卡（极难）"
+    },
+    "QuickStory_Card_Enter": {
+        "desc": "点了卡带下标：清掉点画面的次数，进卡后巡逻。",
+        "action": "Custom",
+        "custom_action": "ClearNodeHitCount",
+        "custom_action_param": {
+            "node_name": [
+                "QuickStory_Card_Tap"
+            ]
+        },
+        "next": [
+            "QuickStory_Card"
+        ]
+    },
+    "QuickStory_Card": {
+        "desc": "进卡后的巡逻：认右上主线。①「开始困难／极难难度」→ 点 → 接受任务 → 跳过对话 →「快速进行任务」弹窗点立即前往；②主线旁直接是「快速进行任务」→ 点；到快速进行页就开跑。6 秒什么都没认到先点一下画面（开场黑底字幕要点才继续，最多 8 次），还不行（③普通都没打完之类）走 Card_Lost 丢弃这一类。",
+        "timeout": 6000,
+        "next": [
+            "QuickStory_Run",
+            "QuickStory_Card_QuickDialog",
+            "QuickStory_Card_Accept",
+            "[JumpBack]QuickStory_SkipConfirm",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
+            "QuickStory_Card_Fast",
+            "QuickStory_Card_Start",
+            "QuickStory_Card_Shelf"
+        ],
+        "on_error": [
+            "QuickStory_Card_Tap",
+            "QuickStory_Card_Lost"
+        ]
+    },
+    "QuickStory_Card_Tap": {
+        "desc": "进卡巡逻 6 秒没认到任何东西：点一下画面左侧（开场黑底字幕「本剧情发生在…」要点才继续；加载中点了也没事）。位置照原 PR #620 实测。每张卡最多 8 次。",
+        "max_hit": 8,
+        "action": "Click",
+        "target": [
+            265,
+            385,
+            1,
+            1
+        ],
+        "post_delay": 1000,
+        "next": [
+            "QuickStory_Card"
+        ]
+    },
+    "QuickStory_Card_Start": {
+        "desc": "右上主线下面写「开始困难难度」「开始极难难度」（繁体「開始困難難度」「開始超困難難度」）：这张卡只通关了普通，点它接这一难度的主线。",
+        "recognition": "OCR",
+        "roi": [
+            960,
+            60,
+            320,
+            140
+        ],
+        "expected": [
+            "开始(困难|极难)难度",
+            "開始(困難|超困難)難度"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "QuickStory_Card"
+        ],
+        "focus": "快速剧情：开始这一难度的主线"
+    },
+    "QuickStory_Card_Accept": {
+        "desc": "接受任务窗：标题「困难难度」或「极难难度」，点「领取探索」（繁体「接受任務」）。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    460,
+                    170,
+                    360,
+                    80
+                ],
+                "expected": [
+                    "(困难|极难)难度",
+                    "(困難|超困難)難度"
+                ]
+            },
+            {
+                "sub_name": "Button",
+                "recognition": "OCR",
+                "roi": [
+                    600,
+                    460,
+                    220,
+                    90
+                ],
+                "expected": [
+                    "^领取探索$",
+                    "^接受任務$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "QuickStory_Card"
+        ]
+    },
+    "QuickStory_Card_QuickDialog": {
+        "desc": "「快速进行任务」弹窗（简体标题「进行快速探索」，繁体「快速進行任務」）：点「立刻前往」（繁体「立即前往」），进快速进行页。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    440,
+                    240,
+                    400,
+                    90
+                ],
+                "expected": [
+                    "^进行快速探索$",
+                    "^快速進行任務$"
+                ]
+            },
+            {
+                "sub_name": "Button",
+                "recognition": "OCR",
+                "roi": [
+                    620,
+                    390,
+                    220,
+                    80
+                ],
+                "expected": [
+                    "^立刻前往$",
+                    "^立即前往$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Card"
+        ]
+    },
+    "QuickStory_Card_Fast": {
+        "desc": "右上主线旁的「进行快速探索」按钮（繁体「快速進行任務」）：任务已接（中途停过、或刚接完弹窗没出），点它进快速进行页。",
+        "recognition": "OCR",
+        "roi": [
+            960,
+            100,
+            320,
+            90
+        ],
+        "expected": [
+            "^进行快速探索$",
+            "^快速進行任務$"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "QuickStory_Card"
+        ]
+    },
+    "QuickStory_Card_Lost": {
+        "desc": "进卡 45 秒既没有「开始难度」也没有「快速进行任务」（普通没打完之类，一般进不来）：报一句，这一类本轮丢弃——回书架后锚点 StoryPick_Row 指向 RowDone，直接退回队列。",
+        "anchor": {
+            "StoryPick_Row": "QuickStory_RowDone"
+        },
+        "next": [
+            "QuickStory_Shelf"
+        ],
+        "focus": "快速剧情：进卡后认不出主线状态，这一类本轮跳过"
+    },
+    "QuickStory_SkipConfirm": {
+        "desc": "「跳过对话」确认框（开场剧情的大框、战斗前的小框都有）：点「确认」。跳过钮那条链（AutoBattle_Egress_TurnBack_SkipTalk）点完 >>| 若确认框弹得晚，它已退栈，由这里接住。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    400,
+                    150,
+                    480,
+                    200
+                ],
+                "expected": [
+                    "跳过对话",
+                    "跳過對話"
+                ]
+            },
+            {
+                "sub_name": "Button",
+                "recognition": "OCR",
+                "roi": [
+                    600,
+                    380,
+                    200,
+                    190
+                ],
+                "expected": [
+                    "^确认$",
+                    "^確認$"
+                ]
+            }
+        ],
+        "box_index": 1,
+        "action": "Click",
+        "post_delay": 2000
+    },
+    "QuickStory_Card_Shelf": {
+        "desc": "点了下标还停在珍藏集（点击没生效）：回去重挑这一屏。挑卡节点有 30 次上限兜着。",
+        "recognition": "And",
+        "all_of": [
+            "Global_BackToPve_CardMenu_Tp1"
+        ],
+        "next": [
+            "QuickStory_Scan"
+        ]
+    },
+    "QuickStory_Run": {
+        "desc": "快速进行页（右上「当前战斗力」、左下「前往当前探索」）：进巡逻。",
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "roi": [
+                    640,
+                    0,
+                    560,
+                    80
+                ],
+                "expected": [
+                    "当前战斗力",
+                    "目前戰鬥力"
+                ]
+            },
+            {
+                "recognition": "OCR",
+                "roi": [
+                    60,
+                    630,
+                    280,
+                    90
+                ],
+                "expected": [
+                    "前往当前探索",
+                    "前往當前任務"
+                ]
+            }
+        ],
+        "next": [
+            "QuickStory_Loop"
+        ],
+        "focus": "快速剧情：到快速进行页"
+    },
+    "QuickStory_Loop": {
+        "desc": "快速进行巡逻（到主线打完之间）：先看主线打完没有，再领奖、点自动进行／战斗、跳过对话、接自动战斗；各自处理完回到这里。",
+        "timeout": 60000,
+        "next": [
+            "QuickStory_Run_Done",
+            "QuickStory_Run_Reward",
+            "QuickStory_Run_Leave",
+            "QuickStory_Run_Auto",
+            "QuickStory_Run_Battle",
+            "[JumpBack]QuickStory_SkipConfirm",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk",
+            "[JumpBack]AutoBattle_Entry"
+        ]
+    },
+    "QuickStory_Run_Auto": {
+        "desc": "快速进行页右下「自动进行」（繁体「自動進行」）：这一步是剧情，点了直接跳到领奖。",
+        "recognition": "OCR",
+        "roi": [
+            960,
+            620,
+            320,
+            100
+        ],
+        "expected": [
+            "^自动进行$",
+            "^自動進行$"
+        ],
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Loop"
+        ]
+    },
+    "QuickStory_Run_Battle": {
+        "desc": "快速进行页右下「战斗」（繁体「戰鬥」）：点了进战斗，开场可能先有对话，之后交自动战斗模块。",
+        "recognition": "OCR",
+        "roi": [
+            960,
+            620,
+            320,
+            100
+        ],
+        "expected": [
+            "^战斗$",
+            "^戰鬥$"
+        ],
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Loop"
+        ],
+        "focus": "快速剧情：进入战斗"
+    },
+    "QuickStory_Run_Reward": {
+        "desc": "领奖全屏（REWARD，底部「点击画面即可返回」）：点掉。",
+        "recognition": "And",
+        "all_of": [
+            "Rec_Reward_Ocr"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "QuickStory_Loop"
+        ]
+    },
+    "QuickStory_Run_Leave": {
+        "desc": "胜利页右下还有「离开」（自动战斗模块点完退栈回到这里、那一下没点上时）：再点一次，回巡逻。",
+        "recognition": "And",
+        "all_of": [
+            "AutoBattle_Egress_Leave"
+        ],
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Loop"
+        ]
+    },
+    "QuickStory_Run_Done": {
+        "desc": "主线打完的结算：简体「完成主线任务困难」（难度在后），繁体「完成困難主線任務」（难度在中间），副标题「已完成困难难度的所有探索」（繁体「…的所有任務」）——文本库 LocalTextTable 781、782。点掉后回书架，下标变了（困难打完会冒出极难，留给极难轮）就挑下一张。",
+        "recognition": "OCR",
+        "roi": [
+            560,
+            160,
+            700,
+            220
+        ],
+        "expected": [
+            "完成主线任务",
+            "完成.{0,4}主[線线]任[務务]",
+            "已完成.{0,4}(难度|難度)的所有"
+        ],
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "QuickStory_After"
+        ],
+        "focus": "快速剧情：这一难度主线完成"
+    },
+    "QuickStory_After": {
+        "desc": "主线结算点掉之后：冒险指南右下「前往游戏卡珍藏集」直接回书架；结算还在就再点。30 秒都认不到走通用回书架（之后回主页时的解锁播报由公共返回里的 Global_UnlockNotice_Close 关掉）。",
+        "timeout": 30000,
+        "next": [
+            "QuickStory_After_ToShelf",
+            "QuickStory_Run_Done",
+            "[JumpBack]AutoBattle_Egress_TurnBack_SkipTalk"
+        ],
+        "on_error": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_After_ToShelf": {
+        "desc": "冒险指南右下「前往游戏卡珍藏集」（繁体「前往遊戲卡帶收藏集」，OCR 常把「帶」读成「带」）：点了直接回珍藏集。下面还有「继续进行」时按钮会上移到 y≈520，框要盖住两种排法。",
+        "recognition": "OCR",
+        "roi": [
+            900,
+            480,
+            380,
+            240
+        ],
+        "expected": [
+            "前往游戏卡珍藏集",
+            "前往遊戲卡[帶带]收藏集"
+        ],
+        "action": "Click",
+        "post_delay": 3000,
+        "next": [
+            "QuickStory_Shelf"
+        ]
+    },
+    "QuickStory_Defeat": {
+        "desc": "自动战斗输了（自动战斗模块经锚点 BattleDefeat 转到这里）：脚本解决不了，停止任务。",
+        "action": "StopTask",
+        "focus": "快速剧情：战斗失败，停止任务"
+    }
+}

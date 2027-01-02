@@ -1,4 +1,5 @@
-"""MFAA 队列占位任务的识别：新旧客户端的名字都要认，别的名字一个都不能误认。纯离线，不加载原生库。
+"""MFAA 队列占位任务的识别：新旧客户端的名字都要认，别的名字一个都不能误认；
+任务流水账在每种结束通知下都要记上结束时刻。纯离线，不加载原生库。
 
 python tools/test_queue_hold.py
 """
@@ -13,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
 
 # task_journal 只用到这两个名字；换成桩，测试不碰 maa 包（导入即加载原生库）。
 _event_sink = types.ModuleType("maa.event_sink")
-setattr(_event_sink, "NotificationType", Enum("NotificationType", "Starting Succeeded Failed"))
+setattr(_event_sink, "NotificationType", Enum("NotificationType", "Starting Succeeded Failed Cancelled"))
 _tasker = types.ModuleType("maa.tasker")
 setattr(_tasker, "TaskerEventSink", object)
 sys.modules.setdefault("maa", types.ModuleType("maa"))
@@ -55,6 +56,23 @@ class TaskJournalSkipTests(unittest.TestCase):
         self.assertEqual([row["entry"] for row in rows], ["Daily_Entry", "Shop_Entry"])
         self.assertEqual(rows[0]["status"], "succeeded")
         self.assertIsNone(rows[1]["end"])
+
+
+class TaskJournalSinkTests(unittest.TestCase):
+    def test_every_ending_closes_the_row(self):
+        """MaaFw 6.0 起中途停掉的任务报 Cancelled；漏记结束时刻，停下多久再跑都会被当成连着的。"""
+        kinds = sys.modules["maa.event_sink"].NotificationType
+        for task_id, name in enumerate(("Succeeded", "Failed", "Cancelled"), 1):
+            with self.subTest(name=name):
+                task_journal.reset()
+                sink = task_journal.TaskJournalSink()
+                detail = types.SimpleNamespace(entry="Daily_Entry", task_id=task_id)
+                sink.on_tasker_task(None, kinds.Starting, detail)
+                self.assertIsNone(task_journal.rows()[0]["end"])
+                sink.on_tasker_task(None, kinds[name], detail)
+                row, = task_journal.rows()
+                self.assertIsNotNone(row["end"])
+                self.assertEqual(row["status"], name.lower())
 
 
 if __name__ == "__main__":

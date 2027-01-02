@@ -34,6 +34,7 @@ class Selection:
     installation: Installation
     uri: str
     diagnostics: tuple
+    warning: str = ""
 
 
 class _InvalidRecord(ValueError):

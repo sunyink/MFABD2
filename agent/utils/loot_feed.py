@@ -22,6 +22,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+try:
+    from .ocr_read import GROUPED, grouped_int
+except ImportError:      # 单测直接 python agent/utils/test_loot_feed.py 时不在包里
+    from ocr_read import GROUPED, grouped_int
+
 
 @dataclass(frozen=True)
 class Layout:
@@ -464,7 +469,7 @@ def pack_lines(strips, canvas=(720, 1280), max_gap=None):
 
 # ---- 读数解析 ----
 
-ROW_RE = re.compile(r"^(?P<name>.+?)[×xX✕*](?P<count>[0-9][0-9,]{0,11})$")
+ROW_RE = re.compile(r"^(?P<name>.+?)[×xX✕*](?P<count>" + GROUPED + r")$")
 
 
 def clean_text(text):
@@ -472,12 +477,11 @@ def clean_text(text):
 
 
 def parse_row(text):
-    """「名字×数量」→ (名字, 数量)。整段必须恰好是这个形状，后面带任何多余字符都不认。"""
+    """「名字×数量」→ (名字, 数量)。整段必须恰好是这个形状，后面带任何多余字符都不认；数量写法见 ocr_read.GROUPED。"""
     m = ROW_RE.match(clean_text(text))
     if not m:
         return None
-    digits = m.group("count").replace(",", "")
-    return (m.group("name"), int(digits)) if digits else None
+    return m.group("name"), grouped_int(m.group("count"))
 
 
 def split_line(text, n):
